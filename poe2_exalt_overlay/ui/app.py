@@ -1,0 +1,360 @@
+"""Uygulama denetleyicisi, sistem tepsisi ve arka plan iş parçacığı yönetimi."""
+
+from __future__ import annotations
+
+import webbrowser
+from datetime import datetime
+from typing import Any, Callable
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+
+from ..config import AppConfig
+from ..economy_client import EconomyClient
+from ..models import EconomyQuote, PriceCheckContext, TradeFilterRow, TradeSearchResult
+from ..pricer import PriceChecker
+from ..stat_matcher import StatMatcher
+from ..trade_client import Trade2Client
+from ..win_hook import (
+    IS_WINDOWS,
+    Win32HotkeyFilter,
+    parse_hotkey,
+    restore_window_focus,
+    trigger_poe2_copy,
+)
+from .dashboard_window import DashboardWindow
+from .overlay_window import OverlayWindow
+from .theme import DARK_QSS, create_exalt_icon, format_exalted
+
+
+class _WorkerSignals(QObject):
+    finished = Signal(object)
+    failed = Signal(str)
+
+
+class _AsyncWorker(QRunnable):
+    def __init__(self, fn: Callable[[], Any]) -> None:
+        super().__init__()
+        self.fn = fn
+        self.signals = _WorkerSignals()
+
+    def run(self) -> None:
+        try:
+            res = self.fn()
+            self.signals.finished.emit(res)
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
+class PoE2OverlayController(QObject):
+    """Overlay, Dashboard, Tray ve Win32 kısayollarını koordine eder."""
+
+    HK_PRICE_CHECK = 1
+    HK_OPEN_TRADE = 2
+    HK_QUICK_SEARCH = 3
+
+    def __init__(self, qt_app: QApplication, config: AppConfig | None = None) -> None:
+        super().__init__()
+        self.app = qt_app
+        self.app.setQuitOnLastWindowClosed(False)
+        self.app.setStyleSheet(DARK_QSS)
+        self.app.setWindowIcon(create_exalt_icon())
+
+        self.config = config or AppConfig.load()
+        self.economy = EconomyClient()
+        self.matcher = StatMatcher()
+        self.trade = Trade2Client(poesessid=self.config.poesessid)
+        self.pricer = PriceChecker(self.config, self.economy, self.matcher, self.trade)
+
+        self.overlay = OverlayWindow()
+        self.overlay.url_builder = self.pricer.build_trade_url
+        self.overlay.setWindowOpacity(self.config.overlay_opacity)
+        self.dashboard = DashboardWindow(self.config)
+        self._hotkey_sink = QWidget()
+        self._failed_hotkeys: list[str] = []
+
+        self._game_hwnd_to_restore: int = 0
+        self._active_workers: set[_AsyncWorker] = set()
+
+        self._wire_signals()
+        self._setup_tray()
+
+        self.hotkey_filter = Win32HotkeyFilter(self._on_win32_hotkey)
+        self.app.installNativeEventFilter(self.hotkey_filter)
+        self._register_hotkeys()
+        self.app.aboutToQuit.connect(self._cleanup)
+
+    def _wire_signals(self) -> None:
+        self.overlay.trade_search_requested.connect(self._run_trade_search)
+        self.overlay.open_trade_url_requested.connect(self._open_url)
+        self.overlay.quick_search_query_changed.connect(self._update_quick_search)
+        self.overlay.quick_item_selected.connect(self._open_quote_in_overlay)
+        self.overlay.closed_requested.connect(self._restore_game_focus)
+
+        self.dashboard.refresh_requested.connect(lambda all_cats: self.refresh_economy(force=True, include_all=all_cats))
+        self.dashboard.check_text_requested.connect(lambda txt: self.check_clipboard_text(txt, None))
+        self.dashboard.open_quote_requested.connect(self._open_quote_in_overlay)
+        self.dashboard.open_trade_url_requested.connect(self._open_url)
+        self.dashboard.market_filter_changed.connect(self._update_dashboard_market)
+        self.dashboard.settings_saved.connect(self._apply_settings)
+
+    def _setup_tray(self) -> None:
+        self.tray = QSystemTrayIcon(create_exalt_icon(), self.app)
+        self.tray.setToolTip("PoE2 Exalt Overlay")
+
+        menu = QMenu()
+        act_dash = menu.addAction("Kontrol Panelini Aç")
+        act_dash.triggered.connect(self.show_dashboard)
+
+        act_clip = menu.addAction("Panodaki Eşyayı Sorgula")
+        act_clip.triggered.connect(self._check_current_clipboard)
+
+        act_quick = menu.addAction("Hızlı Arama (Rune / Unique)")
+        act_quick.triggered.connect(self.overlay.open_quick_search)
+
+        act_refresh = menu.addAction("Piyasa Verilerini Yenile")
+        act_refresh.triggered.connect(lambda: self.refresh_economy(force=True, include_all=False))
+
+        menu.addSeparator()
+        act_quit = menu.addAction("Çıkış")
+        act_quit.triggered.connect(self.app.quit)
+
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray.show()
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+            QSystemTrayIcon.ActivationReason.Trigger,
+        ):
+            self.show_dashboard()
+
+    def _register_hotkeys(self) -> None:
+        bindings = {
+            self.HK_PRICE_CHECK: self.config.hotkey_price_check,
+            self.HK_OPEN_TRADE: self.config.hotkey_open_trade,
+            self.HK_QUICK_SEARCH: self.config.hotkey_quick_search,
+        }
+        hwnd = int(self._hotkey_sink.winId()) if IS_WINDOWS else None
+        results = self.hotkey_filter.register_all(bindings, hwnd=hwnd)
+        self._failed_hotkeys = [bindings[hid] for hid, ok in results.items() if not ok]
+        if IS_WINDOWS and self._failed_hotkeys:
+            warn_msg = (
+                f"Kısayol çakışması: {', '.join(self._failed_hotkeys)} başka bir uygulama tarafından kullanılıyor olabilir."
+            )
+            self.dashboard.ticker_lbl.setText(warn_msg)
+            if QSystemTrayIcon.isSystemTrayAvailable():
+                self.tray.showMessage("PoE2 Exalt Overlay", warn_msg, QSystemTrayIcon.MessageIcon.Warning, 5000)
+
+    def _spawn(self, fn: Callable[[], Any], on_done: Callable[[Any], None], on_err: Callable[[str], None] | None = None) -> None:
+        worker = _AsyncWorker(fn)
+        self._active_workers.add(worker)
+
+        def _cleanup_done(res: Any) -> None:
+            self._active_workers.discard(worker)
+            on_done(res)
+
+        def _cleanup_err(msg: str) -> None:
+            self._active_workers.discard(worker)
+            if on_err:
+                on_err(msg)
+
+        worker.signals.finished.connect(_cleanup_done)
+        worker.signals.failed.connect(_cleanup_err)
+        QThreadPool.globalInstance().start(worker)
+
+    def start(self, show_dashboard: bool | None = None, demo_text: str | None = None) -> None:
+        should_show = self.config.show_dashboard_on_start if show_dashboard is None else show_dashboard
+        if should_show:
+            self.show_dashboard()
+        self.refresh_economy(force=False, include_all=False)
+        if demo_text:
+            self.check_clipboard_text(demo_text, None)
+
+    def show_dashboard(self) -> None:
+        self.dashboard.show()
+        self.dashboard.raise_()
+        self.dashboard.activateWindow()
+
+    def refresh_economy(self, force: bool = False, include_all: bool = False) -> None:
+        def _task():
+            leagues = self.economy.get_leagues(force_refresh=force)
+            active = self.economy.resolve_league(self.config.league)
+            self.economy.ensure_loaded(active, include_all_categories=include_all, force_refresh=force)
+            rates = self.economy.get_rates(active)
+            quotes = self.economy.search_market(active, "", "ALL", include_all=include_all)
+            # Arka planda Trade2 stat listesini de tazelemeyi dene (hata verirse bundled kullanılır)
+            self.matcher.refresh_from_trade2_api(self.trade.http)
+            return leagues, active, rates, quotes
+
+        def _done(res: tuple) -> None:
+            leagues, active, rates, quotes = res
+            self.dashboard.set_leagues(leagues, active)
+            self.dashboard.set_rates_header(rates)
+            if IS_WINDOWS and self._failed_hotkeys:
+                self.dashboard.ticker_lbl.setText(
+                    f"Uyarı: {', '.join(self._failed_hotkeys)} kısayolu kaydedilemedi (başka uygulama kullanıyor olabilir)."
+                )
+            self.dashboard.set_market_rows(quotes)
+
+        self._spawn(_task, _done)
+
+    def _update_dashboard_market(self, query: str, category: str, include_all: bool) -> None:
+        def _task():
+            active = self.economy.resolve_league(self.config.league)
+            return self.economy.search_market(active, query, category, include_all=include_all)
+
+        self._spawn(_task, self.dashboard.set_market_rows)
+
+    def _update_quick_search(self, query: str) -> None:
+        def _task():
+            active = self.economy.resolve_league(self.config.league)
+            return self.economy.search_market(active, query, "ALL", include_all=False)
+
+        self._spawn(_task, self.overlay.set_quick_results)
+
+    def _open_quote_in_overlay(self, quote_obj: EconomyQuote) -> None:
+        active = self.economy.resolve_league(self.config.league)
+        rates = self.economy.get_rates(active)
+        self.overlay.set_economy_quote_preview(quote_obj, rates)
+        self.overlay.show_near_cursor(None)
+
+    def _hotkey_vk(self, hotkey_id: int) -> int | None:
+        hk_map = {
+            self.HK_PRICE_CHECK: self.config.hotkey_price_check,
+            self.HK_OPEN_TRADE: self.config.hotkey_open_trade,
+            self.HK_QUICK_SEARCH: self.config.hotkey_quick_search,
+        }
+        parsed = parse_hotkey(hk_map.get(hotkey_id, ""))
+        return parsed[1] if parsed else None
+
+    def _on_win32_hotkey(self, hotkey_id: int) -> None:
+        if hotkey_id == self.HK_QUICK_SEARCH:
+            self.overlay.open_quick_search()
+            return
+
+        overlay_hwnds = {int(self.overlay.winId())}
+        trigger_vk = self._hotkey_vk(hotkey_id)
+        _copied, game_hwnd, cursor = trigger_poe2_copy(overlay_hwnds, trigger_vk=trigger_vk)
+        self._game_hwnd_to_restore = game_hwnd
+        clip_text = self.app.clipboard().text()
+        if not clip_text or "Item Class:" not in clip_text:
+            msg = (
+                "Eşya okunamadı — PoE 2 içinde bir eşyanın üzerinde Ctrl+D'ye basın "
+                "(oyun Yönetici olarak çalışıyorsa uygulamayı da Yönetici çalıştırın)."
+            )
+            if self.dashboard.isVisible():
+                self.dashboard.ticker_lbl.setText(msg)
+            if QSystemTrayIcon.isSystemTrayAvailable():
+                self.tray.showMessage("PoE2 Exalt Overlay", msg, QSystemTrayIcon.MessageIcon.Information, 4000)
+            return
+
+        if hotkey_id == self.HK_OPEN_TRADE:
+            def _task():
+                return self.pricer.prepare_check(clip_text)
+
+            self._spawn(_task, lambda ctx: self._open_url(ctx.trade_url))
+            return
+
+        if hotkey_id == self.HK_PRICE_CHECK:
+            self.check_clipboard_text(clip_text, cursor)
+
+    def _check_current_clipboard(self) -> None:
+        txt = self.app.clipboard().text()
+        if txt.strip():
+            self.check_clipboard_text(txt, None)
+
+    def check_clipboard_text(self, raw_text: str, cursor_pos: tuple[int, int] | None) -> None:
+        def _task() -> PriceCheckContext:
+            return self.pricer.prepare_check(raw_text)
+
+        def _done(ctx: PriceCheckContext) -> None:
+            self.overlay.set_context(ctx, instant_buyout_default=self.config.instant_buyout_only)
+            self.overlay.show_near_cursor(cursor_pos)
+
+            price_str = "—"
+            if ctx.economy_quote:
+                price_str = format_exalted(ctx.economy_quote.exalted_value)
+            elif ctx.unidentified_candidates:
+                lo = min(c.exalted_value for c in ctx.unidentified_candidates)
+                hi = max(c.exalted_value for c in ctx.unidentified_candidates)
+                price_str = f"{format_exalted(lo)}–{format_exalted(hi)}"
+            else:
+                price_str = "Trade2 Filtresi"
+
+            self.config.add_history({
+                "time": datetime.now().strftime("%H:%M"),
+                "title": ctx.item.display_title,
+                "rarity": ctx.item.rarity,
+                "price": price_str,
+                "league": ctx.league,
+                "trade_url": ctx.trade_url,
+                "raw_text": raw_text,
+            })
+            self.dashboard.set_history(self.config.history)
+
+        self._spawn(_task, _done)
+
+    def _run_trade_search(
+        self,
+        ctx: PriceCheckContext,
+        filter_rows: list[TradeFilterRow],
+        use_base: bool,
+        match_all: bool,
+        instant_only: bool,
+    ) -> None:
+        def _task() -> TradeSearchResult:
+            return self.pricer.run_trade_search(
+                ctx,
+                filter_rows,
+                use_base_type=use_base,
+                match_all=match_all,
+                instant_only=instant_only,
+            )
+
+        def _done(res: TradeSearchResult) -> None:
+            self.overlay.set_trade_result(res)
+            if res.median_exalted is not None and self.config.history:
+                self.config.history[0]["price"] = f"~{format_exalted(res.median_exalted)}"
+                self.config.save()
+                self.dashboard.set_history(self.config.history)
+
+        def _err(msg: str) -> None:
+            self.overlay.set_trade_result(
+                TradeSearchResult(query_id="", total=0, trade_url=ctx.trade_url, error=msg)
+            )
+
+        self._spawn(_task, _done, _err)
+
+    def _apply_settings(self, payload: dict[str, Any]) -> None:
+        self.config.league = str(payload.get("league", "auto"))
+        self.config.hotkey_price_check = str(payload.get("hotkey_price_check", "Ctrl+D"))
+        self.config.hotkey_open_trade = str(payload.get("hotkey_open_trade", "Ctrl+Alt+D"))
+        self.config.hotkey_quick_search = str(payload.get("hotkey_quick_search", "Ctrl+Shift+D"))
+        self.config.overlay_opacity = float(payload.get("overlay_opacity", 0.94))
+        self.config.instant_buyout_only = bool(payload.get("instant_buyout_only", True))
+        self.config.min_roll_ratio = float(payload.get("min_roll_ratio", 0.85))
+        self.config.poesessid = str(payload.get("poesessid", ""))
+        self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
+        self.config.save()
+
+        self.overlay.setWindowOpacity(self.config.overlay_opacity)
+        self.trade.set_poesessid(self.config.poesessid)
+        self._register_hotkeys()
+        self.refresh_economy(force=False, include_all=False)
+
+    def _open_url(self, url: str) -> None:
+        if url:
+            webbrowser.open(url)
+
+    def _restore_game_focus(self) -> None:
+        if self._game_hwnd_to_restore:
+            restore_window_focus(self._game_hwnd_to_restore)
+            self._game_hwnd_to_restore = 0
+
+    def _cleanup(self) -> None:
+        self.hotkey_filter.unregister_all()
+        self.economy.close()
+        self.trade.close()

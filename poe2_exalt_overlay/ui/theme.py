@@ -1,0 +1,350 @@
+"""Koyu obsidian ve Exalted altın PoE 2 arayüz teması ve biçimlendiriciler."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QPointF
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
+
+from ..models import CurrencyRates
+
+RARITY_COLORS: dict[str, str] = {
+    "Normal": "#D2D4DA",
+    "Magic": "#7E8CFF",
+    "Rare": "#FCE66D",
+    "Unique": "#E57A35",
+    "Currency": "#E6B84C",
+    "Gem": "#28C7B7",
+}
+
+
+def rarity_color(rarity: str) -> str:
+    return RARITY_COLORS.get(rarity, "#E6B84C")
+
+
+def format_exalted(value: float | None) -> str:
+    if value is None or value <= 0:
+        return "—"
+    if value >= 1000:
+        return f"{value:,.0f} Ex"
+    if value >= 100:
+        return f"{value:.1f} Ex"
+    if value >= 10:
+        return f"{value:.1f} Ex"
+    if value >= 1:
+        return f"{value:.2f} Ex"
+    return f"{value:.3f} Ex"
+
+
+def format_exalted_full(value: float | None) -> str:
+    if value is None or value <= 0:
+        return "—"
+    if value >= 1000:
+        return f"{value:,.0f} Exalted"
+    if value >= 10:
+        return f"{value:.1f} Exalted"
+    if value >= 1:
+        return f"{value:.2f} Exalted"
+    return f"{value:.3f} Exalted"
+
+
+def format_divine(value: float | None) -> str:
+    if value is None or value <= 0:
+        return "—"
+    if value >= 10:
+        return f"{value:.1f} Div"
+    if value >= 0.1:
+        return f"{value:.2f} Div"
+    return f"{value:.3f} Div"
+
+
+def format_b_o(exalted_val: float, rates: CurrencyRates | None = None) -> str:
+    if exalted_val <= 0:
+        return "~b/o 1 exalted"
+    if exalted_val >= 10:
+        rounded = int(round(exalted_val))
+        return f"~b/o {rounded} exalted"
+    if exalted_val >= 1:
+        rounded = round(exalted_val, 1)
+        if rounded == int(rounded):
+            return f"~b/o {int(rounded)} exalted"
+        return f"~b/o {rounded} exalted"
+    return "~b/o 1 exalted"
+
+
+def create_exalt_icon(size: int = 64) -> QIcon:
+    """Harici görsel dosyası gerektirmeyen altın Exalted amblemi üretir."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+    # Dış koyu madalyon
+    bg_grad = QLinearGradient(0, 0, size, size)
+    bg_grad.setColorAt(0.0, QColor("#1E2331"))
+    bg_grad.setColorAt(1.0, QColor("#0C0E14"))
+    painter.setBrush(bg_grad)
+    painter.setPen(QPen(QColor("#E6B84C"), max(2.0, size * 0.05)))
+    pad = size * 0.08
+    painter.drawEllipse(int(pad), int(pad), int(size - 2 * pad), int(size - 2 * pad))
+
+    # İç altın elmas / Exalted yüzü motifi
+    c = size / 2.0
+    r = size * 0.28
+    gold_grad = QLinearGradient(c - r, c - r, c + r, c + r)
+    gold_grad.setColorAt(0.0, QColor("#FFE394"))
+    gold_grad.setColorAt(0.55, QColor("#E6B84C"))
+    gold_grad.setColorAt(1.0, QColor("#9C7221"))
+    painter.setBrush(gold_grad)
+    painter.setPen(QPen(QColor("#FFF0BF"), max(1.0, size * 0.02)))
+
+    poly = QPolygonF([
+        QPointF(c, c - r),
+        QPointF(c + r * 0.88, c),
+        QPointF(c, c + r),
+        QPointF(c - r * 0.88, c),
+    ])
+    painter.drawPolygon(poly)
+
+    # Merkez vurgu noktası
+    painter.setBrush(QColor("#141822"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    ir = r * 0.28
+    painter.drawEllipse(QPointF(c, c), ir, ir)
+
+    painter.end()
+    return QIcon(pm)
+
+
+DARK_QSS = """
+QWidget {
+    background-color: #0E1016;
+    color: #E7EAF2;
+    font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif;
+    font-size: 12px;
+}
+
+QFrame#OverlayRoot {
+    background-color: #10131B;
+    border: 1px solid #5F4A20;
+    border-radius: 10px;
+}
+
+QFrame#HeroCard, QFrame#SurfaceCard {
+    background-color: #161B26;
+    border: 1px solid #2A3142;
+    border-radius: 8px;
+}
+
+QFrame#GoldCard {
+    background-color: #181D29;
+    border: 1px solid #6E5623;
+    border-radius: 8px;
+}
+
+QFrame#WarningBanner {
+    background-color: #2A2013;
+    border: 1px solid #916A28;
+    border-radius: 6px;
+}
+
+QFrame#ErrorBanner {
+    background-color: #2A1518;
+    border: 1px solid #8A353D;
+    border-radius: 6px;
+}
+
+QLabel#MutedLabel {
+    color: #8E97AD;
+    background: transparent;
+}
+
+QLabel#GoldHeroValue {
+    color: #F3CA63;
+    font-size: 24px;
+    font-weight: 700;
+    background: transparent;
+}
+
+QLabel#BadgePill {
+    background-color: #202636;
+    border: 1px solid #303950;
+    border-radius: 4px;
+    padding: 3px 8px;
+    color: #CFD6E6;
+    font-size: 11px;
+}
+
+QLabel#GoldPill {
+    background-color: #2A2313;
+    border: 1px solid #755B24;
+    border-radius: 4px;
+    padding: 3px 8px;
+    color: #F3CA63;
+    font-weight: 600;
+    font-size: 11px;
+}
+
+QPushButton {
+    background-color: #1E2433;
+    border: 1px solid #323B52;
+    border-radius: 6px;
+    padding: 6px 12px;
+    color: #E7EAF2;
+    font-weight: 500;
+}
+
+QPushButton:hover {
+    background-color: #272F42;
+    border-color: #556386;
+}
+
+QPushButton:pressed {
+    background-color: #171C28;
+}
+
+QPushButton#GoldButton {
+    background-color: #B98B2E;
+    border: 1px solid #E6B84C;
+    color: #0C0E14;
+    font-weight: 700;
+}
+
+QPushButton#GoldButton:hover {
+    background-color: #D4A43C;
+}
+
+QPushButton#GoldButton:disabled {
+    background-color: #4A3B1E;
+    border-color: #5B4824;
+    color: #8E846C;
+}
+
+QPushButton#ChipButton {
+    background-color: #191F2C;
+    border: 1px solid #2F384E;
+    border-radius: 12px;
+    padding: 4px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #AEB7CC;
+}
+
+QPushButton#ChipButton:checked {
+    background-color: #2E2514;
+    border-color: #C89B3C;
+    color: #F5CF76;
+    font-weight: 600;
+}
+
+QPushButton#IconCloseBtn {
+    background-color: transparent;
+    border: none;
+    color: #8E97AD;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 2px 6px;
+}
+
+QPushButton#IconCloseBtn:hover {
+    color: #F46060;
+    background-color: #251B21;
+    border-radius: 4px;
+}
+
+QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit {
+    background-color: #141822;
+    border: 1px solid #2D3548;
+    border-radius: 5px;
+    padding: 4px 7px;
+    color: #E7EAF2;
+    selection-background-color: #C89B3C;
+    selection-color: #0E1016;
+}
+
+QLineEdit:focus, QDoubleSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus {
+    border-color: #C89B3C;
+}
+
+QCheckBox {
+    spacing: 6px;
+    background: transparent;
+}
+
+QCheckBox::indicator {
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+    border: 1px solid #485370;
+    background-color: #131721;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #D4A43C;
+    border-color: #F3CA63;
+}
+
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+
+QScrollBar:vertical {
+    background: #11151E;
+    width: 8px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical {
+    background: #303950;
+    border-radius: 4px;
+    min-height: 24px;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QTableWidget {
+    background-color: #121620;
+    alternate-background-color: #161B27;
+    border: 1px solid #272E40;
+    border-radius: 6px;
+    gridline-color: #202636;
+    selection-background-color: #2D2618;
+    selection-color: #F5CF76;
+}
+
+QHeaderView::section {
+    background-color: #191E2B;
+    color: #9DA7BE;
+    border: none;
+    border-bottom: 1px solid #2D3548;
+    padding: 5px 8px;
+    font-weight: 600;
+    font-size: 11px;
+}
+
+QTabWidget::pane {
+    border: 1px solid #262D3E;
+    border-radius: 6px;
+    background-color: #10131B;
+}
+
+QTabBar::tab {
+    background-color: #161B26;
+    color: #939DB5;
+    border: 1px solid #262D3E;
+    border-bottom: none;
+    padding: 7px 14px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    margin-right: 3px;
+    font-weight: 600;
+}
+
+QTabBar::tab:selected {
+    background-color: #1E2434;
+    color: #F3CA63;
+    border-color: #6E5623;
+}
+"""

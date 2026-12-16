@@ -1,0 +1,94 @@
+"""Uygulama yapılandırması ve yerel önbellek yolları."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+def get_config_dir() -> Path:
+    """Platforma göre ayar dizinini döndürür."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+        return base / "PoE2ExaltOverlay"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg) if xdg else (Path.home() / ".config")
+    return base / "poe2-exalt-overlay"
+
+
+def get_cache_dir() -> Path:
+    """Platforma göre önbellek dizinini döndürür."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return base / "PoE2ExaltOverlay" / "cache"
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    base = Path(xdg) if xdg else (Path.home() / ".cache")
+    return base / "poe2-exalt-overlay"
+
+
+@dataclass
+class AppConfig:
+    league: str = "auto"
+    hotkey_price_check: str = "Ctrl+D"
+    hotkey_open_trade: str = "Ctrl+Alt+D"
+    hotkey_quick_search: str = "Ctrl+Shift+D"
+    overlay_opacity: float = 0.94
+    instant_buyout_only: bool = True
+    min_roll_ratio: float = 0.85
+    poesessid: str = ""
+    show_dashboard_on_start: bool = True
+    history: list[dict[str, Any]] = field(default_factory=list)
+
+    @classmethod
+    def config_path(cls) -> Path:
+        return get_config_dir() / "config.json"
+
+    @classmethod
+    def load(cls, path: Path | None = None) -> AppConfig:
+        target = path or cls.config_path()
+        if not target.exists():
+            return cls()
+        try:
+            raw = json.loads(target.read_text(encoding="utf-8"))
+        except Exception:
+            return cls()
+        if not isinstance(raw, dict):
+            return cls()
+        defaults = asdict(cls())
+        merged: dict[str, Any] = {}
+        for k, default_val in defaults.items():
+            val = raw.get(k, default_val)
+            if k == "overlay_opacity":
+                try:
+                    val = max(0.45, min(1.0, float(val)))
+                except (TypeError, ValueError):
+                    val = default_val
+            elif k == "min_roll_ratio":
+                try:
+                    val = max(0.5, min(1.0, float(val)))
+                except (TypeError, ValueError):
+                    val = default_val
+            elif k == "history" and not isinstance(val, list):
+                val = []
+            merged[k] = val
+        return cls(**merged)
+
+    def save(self, path: Path | None = None) -> Path:
+        target = path or self.config_path()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        payload = asdict(self)
+        payload["history"] = payload["history"][:50]
+        target.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return target
+
+    def add_history(self, entry: dict[str, Any], max_items: int = 40) -> None:
+        self.history.insert(0, entry)
+        self.history = self.history[:max_items]
+        self.save()

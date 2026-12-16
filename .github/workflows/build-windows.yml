@@ -1,0 +1,55 @@
+name: Build Windows EXE
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ "v*" ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt "pytest>=8.0" "pyinstaller>=6.10"
+
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          pytest -v -k "not live_api"
+
+      - name: Build single-file Windows executable
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name "PoE2-Exalt-Overlay" --add-data "poe2_exalt_overlay/data;poe2_exalt_overlay/data" --collect-submodules poe2_exalt_overlay launch.py
+
+      - name: Upload PoE2-Exalt-Overlay.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: PoE2-Exalt-Overlay-Windows
+          path: dist/PoE2-Exalt-Overlay.exe
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/PoE2-Exalt-Overlay.exe `
+            --title "PoE2 Exalt Overlay ${{ github.ref_name }}" `
+            --notes "Path of Exile 2 oyun ici Exalted Orb fiyat sorgulama overlay uygulamasi (Windows x64 tek dosya .exe).`n`nKullanim:`n1. Path of Exile 2'yi Windowed Fullscreen modunda acin.`n2. PoE2-Exalt-Overlay.exe dosyasini calistirin.`n3. Oyun icinde esya uzerinde Ctrl+D ile aninda Exalted fiyatini gorun."

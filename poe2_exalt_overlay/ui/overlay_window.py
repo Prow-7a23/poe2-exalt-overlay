@@ -1,0 +1,931 @@
+"""Oyun içi sürüklenebilir, yarı saydam Exalted fiyat overlay penceresi."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QPoint, QTimer, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QCheckBox,
+    QDoubleSpinBox,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..economy_client import CATEGORY_LABELS_TR
+from ..models import (
+    CurrencyRates,
+    EconomyQuote,
+    PriceCheckContext,
+    TradeFilterRow,
+    TradeListing,
+    TradeSearchResult,
+)
+from .sparkline import SparklineWidget
+from .theme import (
+    format_b_o,
+    format_divine,
+    format_exalted,
+    format_exalted_full,
+    rarity_color,
+)
+
+
+class _FilterRowWidget(QWidget):
+    """Tek bir mod/istatistik filtre satırı."""
+
+    changed = Signal()
+
+    def __init__(self, row: TradeFilterRow, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.row = row
+        self.setMinimumHeight(26)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 2, 4, 2)
+        layout.setSpacing(6)
+
+        self.checkbox = QCheckBox()
+        self.checkbox.setChecked(row.enabled)
+        self.checkbox.setEnabled(bool(row.stat_id or row.filter_kind))
+        self.checkbox.toggled.connect(self._on_changed)
+        layout.addWidget(self.checkbox)
+
+        tag_text = row.tier_tag or row.origin_tag
+        self.tag_lbl = QLabel(tag_text)
+        self.tag_lbl.setFixedWidth(46)
+        self.tag_lbl.setFixedHeight(20)
+        self.tag_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if row.origin_tag == "RUNE":
+            self.tag_lbl.setStyleSheet(
+                "background:#242E3D;border:1px solid #486B99;border-radius:3px;color:#7CC4FF;font-size:10px;font-weight:700;"
+            )
+        elif row.origin_tag == "PSD":
+            self.tag_lbl.setStyleSheet(
+                "background:#2E2514;border:1px solid #8A6B29;border-radius:3px;color:#F3CA63;font-size:10px;font-weight:700;"
+            )
+        elif row.is_key_mod:
+            self.tag_lbl.setStyleSheet(
+                "background:#2B2314;border:1px solid #7A6024;border-radius:3px;color:#F3CA63;font-size:10px;font-weight:700;"
+            )
+        else:
+            self.tag_lbl.setStyleSheet(
+                "background:#1D2230;border:1px solid #2F384E;border-radius:3px;color:#9DA7BE;font-size:10px;font-weight:600;"
+            )
+        layout.addWidget(self.tag_lbl)
+
+        self.text_lbl = QLabel(row.label)
+        self.text_lbl.setToolTip(row.label)
+        self.text_lbl.setWordWrap(False)
+        if row.is_low_value or row.note in ("DPS içinde", "Savunma içinde"):
+            self.text_lbl.setStyleSheet("color:#747D94;background:transparent;")
+        elif row.is_key_mod:
+            self.text_lbl.setStyleSheet("color:#F5E8C4;font-weight:500;background:transparent;")
+        else:
+            self.text_lbl.setStyleSheet("color:#D4DAE8;background:transparent;")
+        layout.addWidget(self.text_lbl, 1)
+
+        if row.note:
+            note_lbl = QLabel(row.note)
+            note_lbl.setStyleSheet("color:#7F89A3;font-size:10px;background:transparent;")
+            layout.addWidget(note_lbl)
+
+        self.min_spin: QDoubleSpinBox | None = None
+        if row.value is not None and row.filter_kind != "corrupted":
+            spin = QDoubleSpinBox()
+            spin.setRange(-99999.0, 99999.0)
+            spin.setDecimals(1 if abs(row.value) < 100 and row.value != int(row.value) else 0)
+            spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
+            spin.setFixedWidth(62)
+            spin.setFixedHeight(22)
+            spin.setPrefix("≥")
+            spin.setValue(row.min_val if row.min_val is not None else row.value)
+            spin.valueChanged.connect(self._on_changed)
+            layout.addWidget(spin)
+            self.min_spin = spin
+
+    def _on_changed(self) -> None:
+        self.row.enabled = self.checkbox.isChecked()
+        if self.min_spin is not None:
+            self.row.min_val = float(self.min_spin.value())
+        self.changed.emit()
+
+
+class OverlayWindow(QWidget):
+    """Path of Exile 2 üzerinde açılan frameless fiyat sorgulama overlay penceresi."""
+
+    trade_search_requested = Signal(object, list, bool, bool, bool)
+    open_trade_url_requested = Signal(str)
+    quick_search_query_changed = Signal(str)
+    quick_item_selected = Signal(object)
+    closed_requested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("PoE2 Exalt Overlay")
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFixedWidth(545)
+        self.setMinimumHeight(260)
+        self.setMaximumHeight(820)
+
+        self._ctx: PriceCheckContext | None = None
+        self._filter_widgets: list[_FilterRowWidget] = []
+        self._current_listings: list[TradeListing] = []
+        self._quick_results: list[EconomyQuote] = []
+        self._last_bo_text: str = "~b/o 1 exalted"
+        self._drag_offset: QPoint | None = None
+        self.url_builder = None
+
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(6, 6, 6, 6)
+
+        self.root = QFrame()
+        self.root.setObjectName("OverlayRoot")
+        outer.addWidget(self.root)
+
+        root_lay = QVBoxLayout(self.root)
+        root_lay.setContentsMargins(14, 10, 14, 12)
+        root_lay.setSpacing(8)
+
+        # 1. Üst başlık çubuğu (sürüklenebilir)
+        self.header_bar = QWidget()
+        self.header_bar.setStyleSheet("background:transparent;")
+        self.header_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        hdr_lay = QHBoxLayout(self.header_bar)
+        hdr_lay.setContentsMargins(0, 0, 0, 2)
+        hdr_lay.setSpacing(8)
+
+        self.rarity_stripe = QFrame()
+        self.rarity_stripe.setFixedWidth(4)
+        self.rarity_stripe.setFixedHeight(38)
+        self.rarity_stripe.setStyleSheet("background:#E6B84C;border-radius:2px;")
+        hdr_lay.addWidget(self.rarity_stripe)
+
+        title_col = QVBoxLayout()
+        title_col.setContentsMargins(0, 0, 0, 0)
+        title_col.setSpacing(2)
+
+        title_top = QHBoxLayout()
+        title_top.setContentsMargins(0, 0, 0, 0)
+        title_top.setSpacing(8)
+        self.title_lbl = QLabel("PoE2 Exalt Overlay")
+        self.title_lbl.setStyleSheet("font-size:15px;font-weight:700;color:#F3CA63;background:transparent;")
+        title_top.addWidget(self.title_lbl)
+
+        self.league_pill = QLabel("Lig")
+        self.league_pill.setObjectName("GoldPill")
+        self.league_pill.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        title_top.addWidget(self.league_pill)
+        title_top.addStretch(1)
+        title_col.addLayout(title_top)
+
+        self.subtitle_lbl = QLabel("Eşya üzerinde Ctrl+D ile fiyat sorgulayın")
+        self.subtitle_lbl.setObjectName("MutedLabel")
+        self.subtitle_lbl.setStyleSheet("font-size:11px;color:#8E97AD;background:transparent;")
+        title_col.addWidget(self.subtitle_lbl)
+        hdr_lay.addLayout(title_col, 1)
+
+        self.tab_price_btn = QPushButton("Fiyat")
+        self.tab_price_btn.setObjectName("ChipButton")
+        self.tab_price_btn.setCheckable(True)
+        self.tab_price_btn.setChecked(True)
+        self.tab_price_btn.setMinimumHeight(24)
+        self.tab_price_btn.clicked.connect(lambda: self._switch_page(0))
+        hdr_lay.addWidget(self.tab_price_btn)
+
+        self.tab_quick_btn = QPushButton("Hızlı Ara")
+        self.tab_quick_btn.setObjectName("ChipButton")
+        self.tab_quick_btn.setCheckable(True)
+        self.tab_quick_btn.setMinimumHeight(24)
+        self.tab_quick_btn.clicked.connect(lambda: self._switch_page(1))
+        hdr_lay.addWidget(self.tab_quick_btn)
+
+        self.close_btn = QPushButton("✕")
+        self.close_btn.setObjectName("IconCloseBtn")
+        self.close_btn.setToolTip("Kapat (Esc)")
+        self.close_btn.clicked.connect(self._handle_close)
+        hdr_lay.addWidget(self.close_btn)
+
+        root_lay.addWidget(self.header_bar)
+
+        # 2. Görünümler: price_page ve quick_page (QStackedWidget yükseklik şişmesini önler)
+        self.root_lay = root_lay
+
+        # --- SAYFA 0: Fiyat ---
+        price_page = QWidget()
+        price_page.setStyleSheet("background:transparent;")
+        price_lay = QVBoxLayout(price_page)
+        price_lay.setContentsMargins(0, 0, 0, 0)
+        price_lay.setSpacing(8)
+
+        # Hero Kartı
+        self.hero_card = QFrame()
+        self.hero_card.setObjectName("GoldCard")
+        self.hero_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        hero_lay = QVBoxLayout(self.hero_card)
+        hero_lay.setContentsMargins(12, 10, 12, 10)
+        hero_lay.setSpacing(8)
+
+        hero_top = QHBoxLayout()
+        hero_top.setSpacing(10)
+
+        hero_left = QVBoxLayout()
+        hero_left.setSpacing(6)
+        self.hero_caption_lbl = QLabel("Piyasa Değeri (Exalted Orb)")
+        self.hero_caption_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
+        self.hero_caption_lbl.setMinimumHeight(18)
+        hero_left.addWidget(self.hero_caption_lbl)
+
+        self.hero_value_lbl = QLabel("—")
+        self.hero_value_lbl.setObjectName("GoldHeroValue")
+        self.hero_value_lbl.setMinimumHeight(38)
+        hero_left.addWidget(self.hero_value_lbl)
+
+        pills_row = QHBoxLayout()
+        pills_row.setSpacing(6)
+        self.stack_pill = QLabel("")
+        self.stack_pill.setObjectName("GoldPill")
+        self.stack_pill.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.stack_pill.setMinimumHeight(26)
+        self.stack_pill.hide()
+        pills_row.addWidget(self.stack_pill)
+
+        self.cross_pill = QLabel("")
+        self.cross_pill.setObjectName("BadgePill")
+        self.cross_pill.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.cross_pill.setMinimumHeight(26)
+        pills_row.addWidget(self.cross_pill)
+        pills_row.addStretch(1)
+        hero_left.addLayout(pills_row)
+        hero_top.addLayout(hero_left, 1)
+
+        spark_col = QVBoxLayout()
+        spark_col.setSpacing(2)
+        self.sparkline = SparklineWidget()
+        spark_col.addWidget(self.sparkline)
+        self.trend_lbl = QLabel("")
+        self.trend_lbl.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.trend_lbl.setStyleSheet("font-size:11px;font-weight:600;background:transparent;")
+        spark_col.addWidget(self.trend_lbl)
+        self.spark_container = QWidget()
+        self.spark_container.setStyleSheet("background:transparent;")
+        self.spark_container.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.spark_container.setLayout(spark_col)
+        hero_top.addWidget(self.spark_container)
+
+        hero_lay.addLayout(hero_top)
+
+        # Silah DPS / Zırh Özet şeridi
+        self.gear_summary_lbl = QLabel("")
+        self.gear_summary_lbl.setWordWrap(True)
+        self.gear_summary_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.gear_summary_lbl.setStyleSheet(
+            "background:#121620;border:1px solid #262E40;border-radius:5px;padding:6px 8px;color:#CFD6E6;font-size:11px;"
+        )
+        self.gear_summary_lbl.hide()
+        hero_lay.addWidget(self.gear_summary_lbl)
+
+        # Aksiyon Butonları (b/o kopyala + trade aç)
+        hero_btns = QHBoxLayout()
+        hero_btns.setSpacing(6)
+        self.copy_bo_btn = QPushButton("~b/o Kopyala")
+        self.copy_bo_btn.setFixedHeight(28)
+        self.copy_bo_btn.clicked.connect(self._copy_bo_note)
+        hero_btns.addWidget(self.copy_bo_btn)
+
+        self.open_trade_hero_btn = QPushButton("Trade Sitesinde Aç ↗")
+        self.open_trade_hero_btn.setFixedHeight(28)
+        self.open_trade_hero_btn.clicked.connect(self._emit_open_trade_url)
+        hero_btns.addWidget(self.open_trade_hero_btn)
+        hero_btns.addStretch(1)
+        hero_lay.addLayout(hero_btns)
+
+        price_lay.addWidget(self.hero_card)
+
+        # Tanımsız Unique Adayları Kartı
+        self.unid_card = QFrame()
+        self.unid_card.setObjectName("SurfaceCard")
+        self.unid_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        unid_lay = QVBoxLayout(self.unid_card)
+        unid_lay.setContentsMargins(10, 8, 10, 8)
+        unid_lay.setSpacing(4)
+        unid_hdr = QLabel("Bu Tabandan Çıkabilecek Unique Eşyalar")
+        unid_hdr.setStyleSheet("color:#E57A35;font-weight:700;background:transparent;")
+        unid_lay.addWidget(unid_hdr)
+        self.unid_table = QTableWidget(0, 3)
+        self.unid_table.setHorizontalHeaderLabels(["Unique Adı", "Exalted", "Divine"])
+        self.unid_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.unid_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.unid_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.unid_table.verticalHeader().setVisible(False)
+        self.unid_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.unid_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.unid_table.setFixedHeight(150)
+        unid_lay.addWidget(self.unid_table)
+        self.unid_card.hide()
+        price_lay.addWidget(self.unid_card)
+
+        # Filtre & Mod Paneli (Rare / Unique için)
+        self.filter_card = QFrame()
+        self.filter_card.setObjectName("SurfaceCard")
+        self.filter_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        flt_lay = QVBoxLayout(self.filter_card)
+        flt_lay.setContentsMargins(10, 8, 10, 8)
+        flt_lay.setSpacing(6)
+
+        chips_row = QHBoxLayout()
+        chips_row.setSpacing(5)
+        self.chip_base = QPushButton("Taban Eşya")
+        self.chip_base.setObjectName("ChipButton")
+        self.chip_base.setCheckable(True)
+        self.chip_base.setFixedHeight(24)
+        self.chip_base.toggled.connect(self._refresh_trade_url_preview)
+        chips_row.addWidget(self.chip_base)
+
+        self.chip_instant = QPushButton("Anında Alım")
+        self.chip_instant.setObjectName("ChipButton")
+        self.chip_instant.setCheckable(True)
+        self.chip_instant.setChecked(True)
+        self.chip_instant.setFixedHeight(24)
+        self.chip_instant.toggled.connect(self._refresh_trade_url_preview)
+        chips_row.addWidget(self.chip_instant)
+
+        self.chip_match_all = QPushButton("Tüm Modlar")
+        self.chip_match_all.setObjectName("ChipButton")
+        self.chip_match_all.setCheckable(True)
+        self.chip_match_all.setFixedHeight(24)
+        self.chip_match_all.toggled.connect(self._refresh_trade_url_preview)
+        chips_row.addWidget(self.chip_match_all)
+        chips_row.addStretch(1)
+        flt_lay.addLayout(chips_row)
+
+        self.mods_scroll = QScrollArea()
+        self.mods_scroll.setObjectName("ModsScroll")
+        self.mods_scroll.setWidgetResizable(True)
+        self.mods_scroll.setFixedHeight(155)
+        self.mods_scroll.setStyleSheet(
+            "QScrollArea#ModsScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
+        )
+        self.mods_scroll.viewport().setStyleSheet("background-color: #131722;")
+        self.mods_container = QWidget()
+        self.mods_container.setStyleSheet("background:transparent;")
+        self.mods_layout = QVBoxLayout(self.mods_container)
+        self.mods_layout.setContentsMargins(0, 0, 0, 0)
+        self.mods_layout.setSpacing(3)
+        self.mods_scroll.setWidget(self.mods_container)
+        flt_lay.addWidget(self.mods_scroll)
+
+        search_row = QHBoxLayout()
+        search_row.setSpacing(6)
+        self.search_live_btn = QPushButton("Canlı Exalted İlanlarını Ara")
+        self.search_live_btn.setObjectName("GoldButton")
+        self.search_live_btn.setFixedHeight(30)
+        self.search_live_btn.setStyleSheet(
+            "QPushButton { background-color: #B98B2E; border: 1px solid #E6B84C; color: #0C0E14; font-weight: 700; border-radius: 6px; }"
+            "QPushButton:hover { background-color: #D4A43C; }"
+            "QPushButton:disabled { background-color: #4A3B1E; border-color: #5B4824; color: #8E846C; }"
+        )
+        self.search_live_btn.clicked.connect(self._on_search_clicked)
+        search_row.addWidget(self.search_live_btn, 1)
+
+        self.open_trade_flt_btn = QPushButton("Trade Sitesi ↗")
+        self.open_trade_flt_btn.setFixedHeight(30)
+        self.open_trade_flt_btn.clicked.connect(self._emit_open_trade_url)
+        search_row.addWidget(self.open_trade_flt_btn)
+        flt_lay.addLayout(search_row)
+
+        price_lay.addWidget(self.filter_card)
+
+        # Uyarı / Hata Bannerı
+        self.status_banner = QFrame()
+        self.status_banner.setObjectName("WarningBanner")
+        self.status_banner.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        sb_lay = QHBoxLayout(self.status_banner)
+        sb_lay.setContentsMargins(10, 6, 10, 6)
+        self.status_banner_lbl = QLabel("")
+        self.status_banner_lbl.setWordWrap(True)
+        self.status_banner_lbl.setStyleSheet("background:transparent;font-size:11px;")
+        sb_lay.addWidget(self.status_banner_lbl)
+        self.status_banner.hide()
+        price_lay.addWidget(self.status_banner)
+
+        # Canlı İlanlar Tablosu
+        self.listings_card = QFrame()
+        self.listings_card.setObjectName("SurfaceCard")
+        self.listings_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        lst_lay = QVBoxLayout(self.listings_card)
+        lst_lay.setContentsMargins(8, 6, 8, 8)
+        lst_lay.setSpacing(4)
+
+        self.listings_hdr_lbl = QLabel("Canlı İlanlar (Satıcıya tıklayarak sitede açın)")
+        self.listings_hdr_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;font-weight:600;background:transparent;")
+        lst_lay.addWidget(self.listings_hdr_lbl)
+
+        self.listings_table = QTableWidget(0, 5)
+        self.listings_table.setHorizontalHeaderLabels(["Exalted", "Orijinal", "Tip", "Süre", "Satıcı"])
+        self.listings_table.setAlternatingRowColors(True)
+        self.listings_table.verticalHeader().setVisible(False)
+        self.listings_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.listings_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.listings_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.listings_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.listings_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.listings_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.listings_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.listings_table.setFixedHeight(128)
+        self.listings_table.cellClicked.connect(self._on_listing_clicked)
+        lst_lay.addWidget(self.listings_table)
+        self.listings_card.hide()
+        price_lay.addWidget(self.listings_card)
+
+        self.price_page = price_page
+        self.root_lay.addWidget(price_page)
+
+        # --- SAYFA 1: Hızlı Arama ---
+        quick_page = QWidget()
+        quick_page.setStyleSheet("background:transparent;")
+        quick_page.setFixedHeight(360)
+        q_lay = QVBoxLayout(quick_page)
+        q_lay.setContentsMargins(0, 0, 0, 0)
+        q_lay.setSpacing(8)
+
+        q_info = QLabel("Rune, Soul Core, Orb veya Unique ismi yazarak anında Exalted fiyatına bakın:")
+        q_info.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
+        q_lay.addWidget(q_info)
+
+        self.quick_input = QLineEdit()
+        self.quick_input.setPlaceholderText("Örn: Adept Rune, Divine Orb, Soul Core, Ventor...")
+        self.quick_input.textChanged.connect(self.quick_search_query_changed.emit)
+        q_lay.addWidget(self.quick_input)
+
+        self.quick_table = QTableWidget(0, 4)
+        self.quick_table.setHorizontalHeaderLabels(["Eşya", "Kategori", "Exalted", "7g %"])
+        self.quick_table.setAlternatingRowColors(True)
+        self.quick_table.verticalHeader().setVisible(False)
+        self.quick_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.quick_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.quick_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.quick_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.quick_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.quick_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.quick_table.cellClicked.connect(self._on_quick_row_clicked)
+        q_lay.addWidget(self.quick_table, 1)
+
+        quick_page.hide()
+        self.quick_page = quick_page
+        self.root_lay.addWidget(quick_page)
+
+    def _resize_to_content(self) -> None:
+        self.setMinimumHeight(0)
+        self.setMaximumHeight(860)
+        self.hero_card.setMinimumHeight(0)
+        self.filter_card.setMinimumHeight(0)
+        for w in (
+            self.hero_card,
+            self.unid_card,
+            self.filter_card,
+            self.status_banner,
+            self.listings_card,
+            self.price_page,
+            self.quick_page,
+            self.root,
+            self,
+        ):
+            lay = w.layout()
+            if lay is not None:
+                lay.invalidate()
+                lay.activate()
+        outer = self.layout()
+        w_avail = self.width()
+        h_for_w = outer.heightForWidth(w_avail) if outer.hasHeightForWidth() else 0
+        target_h = max(outer.sizeHint().height(), outer.minimumSize().height(), h_for_w) + 6
+        self.resize(w_avail, max(190, min(840, target_h)))
+
+    def _switch_page(self, idx: int) -> None:
+        self.price_page.setVisible(idx == 0)
+        self.quick_page.setVisible(idx == 1)
+        self.tab_price_btn.setChecked(idx == 0)
+        self.tab_quick_btn.setChecked(idx == 1)
+        if idx == 1:
+            self.quick_input.setFocus()
+            self.quick_search_query_changed.emit(self.quick_input.text())
+        self._resize_to_content()
+
+    def open_quick_search(self) -> None:
+        self._switch_page(1)
+        self.show_near_cursor(None)
+
+    def set_context(self, ctx: PriceCheckContext, instant_buyout_default: bool = True) -> None:
+        self._ctx = ctx
+        self._current_listings.clear()
+        self.listings_table.setRowCount(0)
+        self.listings_card.hide()
+        self.status_banner.hide()
+        self.unid_card.hide()
+        self.search_live_btn.setEnabled(True)
+        self.search_live_btn.setText("Canlı Exalted İlanlarını Ara")
+        self._switch_page(0)
+
+        item = ctx.item
+        col = rarity_color(item.rarity)
+        self.rarity_stripe.setStyleSheet(f"background:{col};border-radius:2px;")
+        self.title_lbl.setText(item.name or item.base_type or "Eşya")
+        self.title_lbl.setStyleSheet(f"font-size:15px;font-weight:700;color:{col};background:transparent;")
+
+        meta_parts: list[str] = []
+        if item.base_type and item.base_type != (item.name or ""):
+            meta_parts.append(item.base_type)
+        elif item.item_class:
+            meta_parts.append(item.item_class)
+        if item.item_level is not None:
+            meta_parts.append(f"iLvl {item.item_level}")
+        if item.quality > 0:
+            meta_parts.append(f"Q+{item.quality}%")
+        if item.rune_sockets > 0:
+            meta_parts.append(f"{item.rune_sockets} Soket")
+        if item.corrupted:
+            meta_parts.append("Corrupted")
+        self.subtitle_lbl.setText(" · ".join(meta_parts) or item.rarity)
+        self.league_pill.setText(ctx.league)
+
+        # Silah veya zırh özet çubuğu
+        if item.weapon:
+            w = item.weapon
+            parts = [f"Toplam DPS: {w.total_dps:.1f}"]
+            if item.quality < 20:
+                parts.append(f"Q20: {w.total_dps_q20:.1f}")
+            if w.phys_dps > 0:
+                parts.append(f"pDPS: {w.phys_dps:.1f}")
+            if w.ele_dps > 0:
+                parts.append(f"eDPS: {w.ele_dps:.1f}")
+            if w.crit_chance > 0:
+                parts.append(f"Crit: {w.crit_chance:.2f}%")
+            parts.append(f"APS: {w.aps:.2f}")
+            self.gear_summary_lbl.setText("  |  ".join(parts))
+            self.gear_summary_lbl.show()
+        elif item.armour:
+            a = item.armour
+            parts = []
+            if a.armour > 0:
+                parts.append(f"Armour: {int(a.armour)}")
+            if a.evasion > 0:
+                parts.append(f"Evasion: {int(a.evasion)}")
+            if a.energy_shield > 0:
+                parts.append(f"Energy Shield: {int(a.energy_shield)}")
+            if a.block_chance > 0:
+                parts.append(f"Block: {a.block_chance:.0f}%")
+            if a.spirit > 0:
+                parts.append(f"Spirit: {int(a.spirit)}")
+            if parts:
+                self.gear_summary_lbl.setText("  |  ".join(parts))
+                self.gear_summary_lbl.show()
+            else:
+                self.gear_summary_lbl.hide()
+        else:
+            self.gear_summary_lbl.hide()
+
+        # Hero değerleri
+        self.stack_pill.hide()
+        if ctx.mode == "economy" and ctx.economy_quote:
+            q = ctx.economy_quote
+            self.hero_caption_lbl.setText(f"poe.ninja Piyasa Fiyatı · {CATEGORY_LABELS_TR.get(q.category, q.category)}")
+            self.hero_value_lbl.setText(format_exalted_full(q.exalted_value))
+            if item.stack_size > 1:
+                tot = q.exalted_value * item.stack_size
+                self.stack_pill.setText(f"{item.stack_size}x Toplam = {format_exalted(tot)}")
+                self.stack_pill.show()
+                self._last_bo_text = format_b_o(tot, ctx.rates)
+            else:
+                self._last_bo_text = format_b_o(q.exalted_value, ctx.rates)
+            self.cross_pill.setText(f"≈ {format_divine(q.divine_value)}  ·  ≈ {q.chaos_value:.1f} Chaos")
+            self._set_sparkline(q.sparkline, q.change_7d)
+            self.spark_container.show()
+            self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+            self.copy_bo_btn.show()
+            self.filter_card.hide()
+        elif ctx.mode == "unidentified_unique":
+            self.hero_caption_lbl.setText("Tanımsız Unique (Unidentified)")
+            cands = ctx.unidentified_candidates
+            if cands:
+                lo = min(c.exalted_value for c in cands)
+                hi = max(c.exalted_value for c in cands)
+                if abs(hi - lo) < 0.01:
+                    self.hero_value_lbl.setText(format_exalted_full(hi))
+                else:
+                    self.hero_value_lbl.setText(f"{format_exalted(lo)} – {format_exalted(hi)}")
+                self.unid_table.setRowCount(len(cands))
+                for r, c in enumerate(cands):
+                    self.unid_table.setItem(r, 0, QTableWidgetItem(c.name))
+                    ex_item = QTableWidgetItem(format_exalted(c.exalted_value))
+                    ex_item.setForeground(QColor("#F3CA63"))
+                    self.unid_table.setItem(r, 1, ex_item)
+                    self.unid_table.setItem(r, 2, QTableWidgetItem(format_divine(c.divine_value)))
+                self.unid_card.show()
+            else:
+                self.hero_value_lbl.setText("Fiyat Bulunamadı")
+            self.cross_pill.setText(f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex")
+            self.spark_container.hide()
+            self.copy_bo_btn.hide()
+            self.filter_card.hide()
+        elif ctx.mode == "unique":
+            q = ctx.economy_quote
+            if q:
+                self.hero_caption_lbl.setText("poe.ninja Unique Ortalaması (Herhangi bir roll)")
+                self.hero_value_lbl.setText(format_exalted_full(q.exalted_value))
+                self.cross_pill.setText(
+                    f"≈ {format_divine(q.divine_value)} · {q.listing_count or '?'} ilan"
+                )
+                self._set_sparkline(q.sparkline, q.change_7d)
+                self.spark_container.show()
+                self._last_bo_text = format_b_o(q.exalted_value, ctx.rates)
+                self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+                self.copy_bo_btn.show()
+            else:
+                self.hero_caption_lbl.setText("Unique Roll Kontrolü")
+                self.hero_value_lbl.setText("Canlı Ara ile Sorgulayın")
+                self.cross_pill.setText(f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex")
+                self.spark_container.hide()
+                self.copy_bo_btn.hide()
+            self.filter_card.show()
+            self._populate_filters(ctx.filter_rows, use_base=True, instant_only=instant_buyout_default)
+        else:
+            # Rare / Magic / Normal / Cut Gem
+            self.hero_caption_lbl.setText("Canlı Trade2 Sorgulaması (Exalted Bazlı)")
+            self.hero_value_lbl.setText("Mod Seçip Arayın")
+            self.cross_pill.setText(
+                f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex  ·  1 Chaos = {ctx.rates.exalted_per_chaos:.1f} Ex"
+            )
+            self.spark_container.hide()
+            self.copy_bo_btn.hide()
+            self.filter_card.show()
+            self._populate_filters(
+                ctx.filter_rows,
+                use_base=(item.rarity == "Normal"),
+                instant_only=instant_buyout_default,
+            )
+
+        self._resize_to_content()
+
+    def set_economy_quote_preview(self, quote_obj: EconomyQuote, rates: CurrencyRates) -> None:
+        """Hızlı arama veya Piyasa Gezgininden seçilen eşyayı overlay'de gösterir."""
+        from ..models import ParsedItem
+
+        fake_item = ParsedItem(
+            raw_text=quote_obj.name,
+            item_class=quote_obj.category,
+            rarity="Unique" if quote_obj.category.startswith("Unique") else "Currency",
+            name=quote_obj.name,
+            base_type=quote_obj.base_type,
+            corrupted=quote_obj.corrupted,
+        )
+        ctx = PriceCheckContext(
+            item=fake_item,
+            league=rates.league,
+            rates=rates,
+            economy_quote=quote_obj,
+            trade_url=f"https://www.pathofexile.com/trade2/search/poe2/{rates.league}",
+            mode="economy",
+        )
+        self.set_context(ctx)
+
+    def _set_sparkline(self, points: list[float | None], change_pct: float | None) -> None:
+        self.sparkline.set_data(points, change_pct)
+        if change_pct is None:
+            self.trend_lbl.setText("")
+        else:
+            sign = "+" if change_pct > 0 else ""
+            col = "#3DDC84" if change_pct >= 0 else "#F46060"
+            self.trend_lbl.setText(f"{sign}{change_pct:.1f}% (7g)")
+            self.trend_lbl.setStyleSheet(f"color:{col};font-size:11px;font-weight:700;background:transparent;")
+
+    def _populate_filters(
+        self,
+        rows: list[TradeFilterRow],
+        use_base: bool,
+        instant_only: bool,
+    ) -> None:
+        while self.mods_layout.count():
+            child = self.mods_layout.takeAt(0)
+            if child.widget() is not None:
+                child.widget().deleteLater()
+        self._filter_widgets.clear()
+
+        self.chip_base.blockSignals(True)
+        self.chip_instant.blockSignals(True)
+        self.chip_match_all.blockSignals(True)
+        self.chip_base.setChecked(use_base)
+        self.chip_instant.setChecked(instant_only)
+        self.chip_match_all.setChecked(False)
+        self.chip_base.blockSignals(False)
+        self.chip_instant.blockSignals(False)
+        self.chip_match_all.blockSignals(False)
+
+        for row in rows:
+            fw = _FilterRowWidget(row, self.mods_container)
+            fw.changed.connect(self._refresh_trade_url_preview)
+            self.mods_layout.addWidget(fw)
+            self._filter_widgets.append(fw)
+        self.mods_layout.addStretch(1)
+
+    def _refresh_trade_url_preview(self) -> None:
+        if self._ctx and self.url_builder is not None:
+            rows = [fw.row for fw in self._filter_widgets]
+            self._ctx.trade_url = self.url_builder(
+                self._ctx,
+                rows,
+                self.chip_base.isChecked(),
+                self.chip_match_all.isChecked(),
+                self.chip_instant.isChecked(),
+            )
+
+    def _on_search_clicked(self) -> None:
+        if not self._ctx:
+            return
+        self.search_live_btn.setEnabled(False)
+        self.search_live_btn.setText("Aranıyor...")
+        self.status_banner.hide()
+        rows = [fw.row for fw in self._filter_widgets]
+        self.trade_search_requested.emit(
+            self._ctx,
+            rows,
+            self.chip_base.isChecked(),
+            self.chip_match_all.isChecked(),
+            self.chip_instant.isChecked(),
+        )
+
+    def set_trade_result(self, result: TradeSearchResult) -> None:
+        self.search_live_btn.setEnabled(True)
+        self.search_live_btn.setText("Canlı Exalted İlanlarını Ara")
+        if self._ctx:
+            self._ctx.trade_url = result.trade_url
+
+        if result.error:
+            self.status_banner.setObjectName("ErrorBanner")
+            self.status_banner.style().unpolish(self.status_banner)
+            self.status_banner.style().polish(self.status_banner)
+            self.status_banner_lbl.setText(result.error)
+            self.status_banner.show()
+            self.listings_card.hide()
+            self._resize_to_content()
+            return
+
+        if result.warning:
+            self.status_banner.setObjectName("WarningBanner")
+            self.status_banner.style().unpolish(self.status_banner)
+            self.status_banner.style().polish(self.status_banner)
+            self.status_banner_lbl.setText(result.warning)
+            self.status_banner.show()
+        else:
+            self.status_banner.hide()
+
+        self._current_listings = list(result.listings)
+        if result.median_exalted is not None:
+            self.hero_caption_lbl.setText(
+                f"Canlı Trade2 Sonucu ({result.total} ilan · {result.unique_seller_count} tekil satıcı)"
+            )
+            self.hero_value_lbl.setText(f"~{format_exalted_full(result.median_exalted)}")
+            min_txt = format_exalted(result.min_exalted)
+            max_txt = format_exalted(result.max_exalted)
+            div_txt = (
+                format_divine(result.median_exalted / self._ctx.rates.exalted_per_divine)
+                if (self._ctx and self._ctx.rates.exalted_per_divine > 0)
+                else "—"
+            )
+            self.cross_pill.setText(f"Min: {min_txt}  ·  Medyan: ≈ {div_txt}  ·  Max: {max_txt}")
+            self._last_bo_text = format_b_o(result.suggested_exalted or result.median_exalted)
+            self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+            self.copy_bo_btn.show()
+
+        self.listings_table.setRowCount(len(result.listings))
+        for r, lst in enumerate(result.listings):
+            ex_item = QTableWidgetItem(format_exalted(lst.exalted_value))
+            ex_item.setForeground(QColor("#F3CA63"))
+            self.listings_table.setItem(r, 0, ex_item)
+
+            orig_amt = int(lst.original_amount) if lst.original_amount == int(lst.original_amount) else lst.original_amount
+            self.listings_table.setItem(r, 1, QTableWidgetItem(f"{orig_amt} {lst.original_currency}"))
+
+            tip_txt = "Anında" if lst.sale_type == "securable" else "Fısıltı"
+            tip_item = QTableWidgetItem(tip_txt)
+            tip_item.setForeground(QColor("#3DDC84" if lst.sale_type == "securable" else "#AEB7CC"))
+            self.listings_table.setItem(r, 2, tip_item)
+
+            self.listings_table.setItem(r, 3, QTableWidgetItem(lst.age_text))
+            self.listings_table.setItem(r, 4, QTableWidgetItem(lst.seller))
+
+        if result.listings:
+            self.listings_card.show()
+        else:
+            self.listings_card.hide()
+        self._resize_to_content()
+
+    def set_quick_results(self, quotes: list[EconomyQuote]) -> None:
+        self._quick_results = list(quotes[:25])
+        self.quick_table.setRowCount(len(self._quick_results))
+        for r, q in enumerate(self._quick_results):
+            self.quick_table.setItem(r, 0, QTableWidgetItem(q.name))
+            self.quick_table.setItem(r, 1, QTableWidgetItem(CATEGORY_LABELS_TR.get(q.category, q.category)))
+            ex_item = QTableWidgetItem(format_exalted(q.exalted_value))
+            ex_item.setForeground(QColor("#F3CA63"))
+            self.quick_table.setItem(r, 2, ex_item)
+            chg_txt = "—" if q.change_7d is None else f"{'+' if q.change_7d > 0 else ''}{q.change_7d:.1f}%"
+            chg_item = QTableWidgetItem(chg_txt)
+            if q.change_7d is not None:
+                chg_item.setForeground(QColor("#3DDC84" if q.change_7d >= 0 else "#F46060"))
+            self.quick_table.setItem(r, 3, chg_item)
+
+    def _on_quick_row_clicked(self, row: int, _col: int) -> None:
+        if 0 <= row < len(self._quick_results):
+            self.quick_item_selected.emit(self._quick_results[row])
+
+    def _on_listing_clicked(self, row: int, _col: int) -> None:
+        if 0 <= row < len(self._current_listings):
+            url = self._current_listings[row].seller_url
+            if url:
+                self.open_trade_url_requested.emit(url)
+
+    def _copy_bo_note(self) -> None:
+        QApplication.clipboard().setText(self._last_bo_text)
+        self.copy_bo_btn.setText("Kopyalandı ✓")
+        QTimer.singleShot(1400, lambda: self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})"))
+
+    def _emit_open_trade_url(self) -> None:
+        if self._ctx and self._ctx.trade_url:
+            self.open_trade_url_requested.emit(self._ctx.trade_url)
+
+    def _handle_close(self) -> None:
+        self.hide()
+        self.closed_requested.emit()
+
+    def show_near_cursor(self, cursor_pos: tuple[int, int] | None) -> None:
+        self._resize_to_content()
+        screen = QGuiApplication.primaryScreen()
+        if cursor_pos is not None:
+            pt = QPoint(cursor_pos[0] + 18, cursor_pos[1] - 30)
+            target_screen = QGuiApplication.screenAt(QPoint(cursor_pos[0], cursor_pos[1]))
+            if target_screen:
+                screen = target_screen
+        else:
+            geom = screen.availableGeometry() if screen else None
+            pt = QPoint(
+                (geom.center().x() - self.width() // 2) if geom else 200,
+                (geom.center().y() - self.height() // 2) if geom else 120,
+            )
+
+        if screen:
+            avail = screen.availableGeometry()
+            x = max(avail.left() + 8, min(pt.x(), avail.right() - self.width() - 8))
+            y = max(avail.top() + 8, min(pt.y(), avail.bottom() - self.height() - 8))
+            self.move(x, y)
+
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._resize_to_content()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape:
+            self._handle_close()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and event.position().y() <= 56:
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_offset is not None and (event.buttons() & Qt.MouseButton.LeftButton):
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._drag_offset = None
+        super().mouseReleaseEvent(event)

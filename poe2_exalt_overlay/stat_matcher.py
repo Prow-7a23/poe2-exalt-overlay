@@ -1,0 +1,724 @@
+"""PoE 2 mod eşleştirme ve resmi Trade2 sorgu üreticisi."""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import sys
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from .config import get_cache_dir
+from .models import ItemMod, ModOrigin, ParsedItem, TradeFilterRow
+
+CATEGORIES: dict[str, str] = {
+    "Gloves": "armour.gloves",
+    "Boots": "armour.boots",
+    "Helmets": "armour.helmet",
+    "Body Armours": "armour.chest",
+    "Shields": "armour.shield",
+    "Foci": "armour.focus",
+    "Bucklers": "armour.buckler",
+    "Quivers": "armour.quiver",
+    "Rings": "accessory.ring",
+    "Amulets": "accessory.amulet",
+    "Belts": "accessory.belt",
+    "Jewels": "jewel",
+    "Bows": "weapon.bow",
+    "Crossbows": "weapon.crossbow",
+    "Wands": "weapon.wand",
+    "Sceptres": "weapon.sceptre",
+    "Staves": "weapon.staff",
+    "Quarterstaves": "weapon.warstaff",
+    "Claws": "weapon.claw",
+    "Daggers": "weapon.dagger",
+    "One Hand Swords": "weapon.onesword",
+    "One Hand Axes": "weapon.oneaxe",
+    "One Hand Maces": "weapon.onemace",
+    "Spears": "weapon.spear",
+    "Flails": "weapon.flail",
+    "Two Hand Swords": "weapon.twosword",
+    "Two Hand Axes": "weapon.twoaxe",
+    "Two Hand Maces": "weapon.twomace",
+    "Talismans": "weapon.talisman",
+    "Life Flasks": "flask.life",
+    "Mana Flasks": "flask.mana",
+    "Charms": "flask.charm",
+}
+
+WEAPON_CLASSES = {
+    "Bows", "Crossbows", "Wands", "Sceptres", "Staves", "Quarterstaves",
+    "Claws", "Daggers", "One Hand Swords", "One Hand Axes", "One Hand Maces",
+    "Spears", "Flails", "Two Hand Swords", "Two Hand Axes", "Two Hand Maces",
+    "Talismans",
+}
+
+ATTACK_WEAPON_CLASSES = WEAPON_CLASSES - {"Wands", "Sceptres", "Staves"}
+ARMOUR_CLASSES = {"Gloves", "Boots", "Helmets", "Body Armours", "Shields", "Foci", "Bucklers"}
+
+_NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
+
+_LOW_VALUE_PATTERNS = (
+    "light radius",
+    "thorns",
+    "stun threshold",
+    "stun recovery",
+    "attribute requirements",
+    "reduced attribute",
+    "life on kill",
+    "mana on kill",
+)
+
+_KEY_MOD_HINTS_BY_SLOT: dict[str, tuple[str, ...]] = {
+    "armour.boots": ("movement speed", "maximum life", "energy shield", "resistance"),
+    "armour.gloves": ("attack speed", "level of all", "critical", "maximum life", "adds ", "resistance"),
+    "armour.helmet": ("level of all", "spirit", "critical", "rarity of items", "maximum life", "resistance"),
+    "armour.chest": ("spirit", "maximum life", "resistance", "additional physical damage reduction"),
+    "armour.shield": ("chance to block", "level of all", "maximum life", "resistance"),
+    "armour.focus": ("level of all", "spell damage", "cast speed", "critical", "energy shield", "resistance"),
+    "armour.quiver": ("level of all projectile", "attack speed", "bow skills", "damage with bow", "adds ", "critical", "projectile speed"),
+    "accessory.amulet": ("level of all", "spirit", "maximum life", "maximum energy shield", "rarity", "attributes", "resistance"),
+    "accessory.ring": ("adds ", "rarity", "maximum life", "maximum mana", "resistance", "cast speed", "attack speed", "attributes"),
+    "accessory.belt": ("charm", "maximum life", "resistance", "flask"),
+    "weapon": ("level of all", "additional arrow", "spell damage", "cast speed", "extra ", "spirit", "critical damage"),
+}
+
+_LOCAL_WEAPON_MODS = (
+    "increased physical damage",
+    "adds # to # physical damage",
+    "adds # to # fire damage",
+    "adds # to # cold damage",
+    "adds # to # lightning damage",
+    "adds # to # chaos damage",
+    "increased attack speed",
+    "to critical hit chance",
+    "to critical strike chance",
+)
+
+_LOCAL_ARMOUR_MODS = (
+    "increased armour",
+    "increased evasion",
+    "increased energy shield",
+    "to armour",
+    "to evasion rating",
+    "to maximum energy shield",
+    "increased armour and evasion",
+    "increased armour and energy shield",
+    "increased evasion and energy shield",
+    "increased armour, evasion and energy shield",
+    "to chance to block",
+)
+
+
+def _bundled_stats_path() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidate = Path(meipass) / "poe2_exalt_overlay" / "data" / "core_stats.json"
+        if candidate.exists():
+            return candidate
+    return Path(__file__).resolve().parent / "data" / "core_stats.json"
+
+
+def normalize_mod_template(text: str) -> str:
+    """Rakamları '#' ile değiştirerek mod şablonunu üretir."""
+    t = _NUM_RE.sub("#", text.strip())
+    t = re.sub(r"\s+", " ", t)
+    return t
+
+
+def _lookup_variants(template: str) -> list[str]:
+    base = template.strip().lower()
+    variants = [base]
+    if base.startswith("+#"):
+        variants.append(base[1:])
+    elif base.startswith("#"):
+        variants.append("+" + base)
+    return variants
+
+
+def category_for(item_class: str) -> str | None:
+    return CATEGORIES.get(item_class)
+
+
+def default_match_count(enabled_stat_count: int) -> int:
+    if enabled_stat_count <= 2:
+        return enabled_stat_count
+    if enabled_stat_count == 3:
+        return 2
+    return max(2, enabled_stat_count - 1)
+
+
+def _round_min_val(val: float, ratio: float) -> float:
+    if val <= 0:
+        return val
+    scaled = val * ratio
+    if val >= 10:
+        return float(int(scaled))
+    if val <= 5 and float(int(val)) == val:
+        return float(max(1, int(scaled)))
+    return round(scaled, 1)
+
+
+class StatMatcher:
+    """PoE 2 mod satırlarını Trade2 stat ID'lerine eşler ve sorgu JSON'u oluşturur."""
+
+    def __init__(self, cache_dir: Path | None = None) -> None:
+        self.cache_dir = cache_dir or get_cache_dir()
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        # template_lower -> list of entry dicts {ids, scope, negate, value, ref}
+        self._index: dict[str, list[dict[str, Any]]] = {}
+        self._load_bundled_catalog()
+
+    def _register_entry(
+        self,
+        matcher_str: str,
+        ids: dict[str, str],
+        scope: str = "any",
+        negate: bool = False,
+        fixed_value: float | None = None,
+        ref: str = "",
+    ) -> None:
+        for key in _lookup_variants(matcher_str):
+            bucket = self._index.setdefault(key, [])
+            bucket.append({
+                "ids": ids,
+                "scope": scope,
+                "negate": negate,
+                "fixed_value": fixed_value,
+                "ref": ref or matcher_str,
+            })
+
+    def _load_bundled_catalog(self) -> None:
+        path = _bundled_stats_path()
+        if not path.exists():
+            return
+        try:
+            entries = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        for entry in entries:
+            ids = entry.get("ids") or {}
+            scope = entry.get("scope") or "any"
+            ref = entry.get("ref") or ""
+            for m in entry.get("matchers") or []:
+                m_str = m.get("string")
+                if m_str:
+                    self._register_entry(
+                        m_str,
+                        ids=ids,
+                        scope=scope,
+                        negate=bool(m.get("negate", False)),
+                        fixed_value=float(m["value"]) if m.get("value") is not None else None,
+                        ref=ref,
+                    )
+
+    def refresh_from_trade2_api(self, http_client: httpx.Client | None = None) -> bool:
+        """Mümkünse /api/trade2/data/stats verisini çekip 24 saat önbellekler."""
+        cache_file = self.cache_dir / "trade2_stats.json"
+        now = time.time()
+        payload: dict[str, Any] | None = None
+
+        if cache_file.exists():
+            try:
+                wrapper = json.loads(cache_file.read_text(encoding="utf-8"))
+                if (now - float(wrapper.get("fetched_at", 0))) < 86400 and isinstance(wrapper.get("payload"), dict):
+                    payload = wrapper["payload"]
+            except Exception:
+                payload = None
+
+        if payload is None and http_client is not None:
+            try:
+                resp = http_client.get("https://www.pathofexile.com/api/trade2/data/stats", timeout=8.0)
+                if resp.status_code == 200:
+                    payload = resp.json()
+                    cache_file.write_text(
+                        json.dumps({"fetched_at": now, "payload": payload}),
+                        encoding="utf-8",
+                    )
+            except Exception:
+                pass
+
+        if not payload or not isinstance(payload.get("result"), list):
+            return False
+
+        for group in payload["result"]:
+            g_id = str(group.get("id") or "explicit")
+            for st in group.get("entries") or []:
+                text = st.get("text")
+                sid = st.get("id")
+                if not text or not sid:
+                    continue
+                tmpl = normalize_mod_template(text)
+                self._register_entry(tmpl, ids={g_id: sid}, scope="any", ref=text)
+        return True
+
+    def match_mod(self, mod: ItemMod, item_class: str) -> tuple[str | None, bool, float | None]:
+        """Mod satırını uygun Trade2 stat_id ile eşleştirir -> (stat_id, invert, fixed_value)."""
+        tmpl = normalize_mod_template(mod.clean_text)
+        candidates: list[dict[str, Any]] = []
+        for key in _lookup_variants(tmpl):
+            candidates.extend(self._index.get(key, []))
+
+        if not candidates:
+            return None, False, None
+
+        is_weapon = item_class in WEAPON_CLASSES
+        is_armour = item_class in ARMOUR_CLASSES
+        origin_key = mod.origin.value
+
+        def _score(cand: dict[str, Any]) -> tuple[int, int]:
+            scope = cand.get("scope", "any")
+            ids = cand.get("ids", {})
+            scope_score = 0
+            if is_weapon:
+                if scope in ("weapon", "local"):
+                    scope_score = 3
+                elif scope == "any":
+                    scope_score = 2
+                elif scope == "global":
+                    scope_score = 1
+            elif is_armour:
+                if scope in ("armour", "local"):
+                    scope_score = 3
+                elif scope == "any":
+                    scope_score = 2
+                elif scope == "global":
+                    scope_score = 1
+            else:
+                if scope in ("global", "any"):
+                    scope_score = 3
+                else:
+                    scope_score = 0
+
+            origin_score = 2 if origin_key in ids else (1 if "explicit" in ids else 0)
+            return (scope_score, origin_score)
+
+        best = max(candidates, key=_score)
+        ids = best["ids"]
+        stat_id = ids.get(origin_key) or ids.get("explicit") or next(iter(ids.values()), None)
+        return stat_id, bool(best.get("negate")), best.get("fixed_value")
+
+    def build_filter_rows(
+        self,
+        item: ParsedItem,
+        min_roll_ratio: float = 0.85,
+    ) -> list[TradeFilterRow]:
+        """Eşya için etkileşimli Trade2 filtre satırlarını oluşturur."""
+        rows: list[TradeFilterRow] = []
+        category = category_for(item.item_class)
+        is_unique = item.rarity == "Unique" and bool(item.name) and not item.unidentified
+        is_normal = item.rarity == "Normal"
+        is_gem = item.rarity == "Gem" or "Gem" in item.item_class
+
+        # 1. Silah DPS / Saldırı filtreleri
+        if item.weapon:
+            w = item.weapon
+            if w.total_dps_q20 > 0 and item.item_class in ATTACK_WEAPON_CLASSES:
+                if w.phys_dps > 0 and w.ele_dps > 0:
+                    rows.append(
+                        TradeFilterRow(
+                            label=f"Toplam DPS (Q20): {w.total_dps_q20:.1f}" + (f" (Ham: {w.total_dps:.1f})" if item.quality < 20 else ""),
+                            filter_kind="dps",
+                            value=w.total_dps_q20,
+                            min_val=_round_min_val(w.total_dps_q20, 0.90),
+                            enabled=not is_unique,
+                            origin_tag="DPS",
+                            is_key_mod=True,
+                        )
+                    )
+                elif w.phys_dps >= w.ele_dps and w.phys_dps > 0:
+                    rows.append(
+                        TradeFilterRow(
+                            label=f"Fiziksel DPS (Q20): {w.pdps_q20:.1f}",
+                            filter_kind="pdps",
+                            value=w.pdps_q20,
+                            min_val=_round_min_val(w.pdps_q20, 0.90),
+                            enabled=not is_unique,
+                            origin_tag="pDPS",
+                            is_key_mod=True,
+                        )
+                    )
+                elif w.ele_dps > 0:
+                    rows.append(
+                        TradeFilterRow(
+                            label=f"Elemental DPS: {w.ele_dps:.1f}",
+                            filter_kind="edps",
+                            value=w.ele_dps,
+                            min_val=_round_min_val(w.ele_dps, 0.90),
+                            enabled=not is_unique,
+                            origin_tag="eDPS",
+                            is_key_mod=True,
+                        )
+                    )
+                if w.crit_chance >= 7.5:
+                    rows.append(
+                        TradeFilterRow(
+                            label=f"Kritik Şansı: {w.crit_chance:.2f}%",
+                            filter_kind="crit",
+                            value=w.crit_chance,
+                            min_val=round(w.crit_chance * 0.92, 1),
+                            enabled=False,
+                            origin_tag="CRIT",
+                        )
+                    )
+
+        # 2. Zırh / Savunma filtreleri
+        if item.armour and not is_unique and not is_normal:
+            a = item.armour
+            if a.armour > 0:
+                rows.append(
+                    TradeFilterRow(
+                        label=f"Armour: {int(a.armour)}",
+                        filter_kind="ar",
+                        value=a.armour,
+                        min_val=_round_min_val(a.armour, 0.85),
+                        enabled=a.armour >= 350,
+                        origin_tag="DEF",
+                    )
+                )
+            if a.evasion > 0:
+                rows.append(
+                    TradeFilterRow(
+                        label=f"Evasion Rating: {int(a.evasion)}",
+                        filter_kind="ev",
+                        value=a.evasion,
+                        min_val=_round_min_val(a.evasion, 0.85),
+                        enabled=a.evasion >= 350,
+                        origin_tag="DEF",
+                    )
+                )
+            if a.energy_shield > 0:
+                rows.append(
+                    TradeFilterRow(
+                        label=f"Energy Shield: {int(a.energy_shield)}",
+                        filter_kind="es",
+                        value=a.energy_shield,
+                        min_val=_round_min_val(a.energy_shield, 0.85),
+                        enabled=a.energy_shield >= 120,
+                        origin_tag="DEF",
+                    )
+                )
+            if a.spirit > 0:
+                rows.append(
+                    TradeFilterRow(
+                        label=f"Spirit: {int(a.spirit)}",
+                        filter_kind="spirit",
+                        value=a.spirit,
+                        min_val=float(int(a.spirit)),
+                        enabled=True,
+                        origin_tag="SPR",
+                        is_key_mod=True,
+                    )
+                )
+
+        # 3. Eşya modları
+        key_hints = _KEY_MOD_HINTS_BY_SLOT.get(category or "", ())
+        if item.item_class in WEAPON_CLASSES:
+            key_hints = key_hints + _KEY_MOD_HINTS_BY_SLOT["weapon"]
+
+        ele_res_count = sum(
+            1 for m in item.mods
+            if re.search(r"to (Fire|Cold|Lightning) Resistance|to all Elemental Resistances", m.clean_text, re.I)
+        )
+
+        for mod in item.mods:
+            stat_id, invert, fixed_val = self.match_mod(mod, item.item_class)
+            tmpl_lower = normalize_mod_template(mod.clean_text).lower().lstrip("+")
+            is_low = any(pat in tmpl_lower for pat in _LOW_VALUE_PATTERNS)
+
+            is_in_dps = (
+                item.weapon is not None
+                and item.item_class in ATTACK_WEAPON_CLASSES
+                and any(pat in tmpl_lower for pat in _LOCAL_WEAPON_MODS)
+            )
+            is_in_def = (
+                item.armour is not None
+                and any(pat in tmpl_lower for pat in _LOCAL_ARMOUR_MODS)
+            )
+
+            val: float | None = None
+            if fixed_val is not None:
+                val = fixed_val
+            elif len(mod.values) == 1:
+                val = mod.values[0]
+            elif len(mod.values) >= 2:
+                val = round(sum(mod.values) / len(mod.values), 1)
+
+            min_val: float | None = None
+            if val is not None:
+                if is_unique:
+                    min_val = val
+                elif fixed_val is not None:
+                    min_val = fixed_val
+                else:
+                    min_val = _round_min_val(val, min_roll_ratio)
+
+            is_key = (not is_low) and (not is_in_dps) and (not is_in_def) and any(
+                hint in tmpl_lower for hint in key_hints
+            )
+            if mod.origin == ModOrigin.RUNE:
+                is_key = False
+
+            # Tagler
+            origin_map = {
+                ModOrigin.EXPLICIT: "EXP",
+                ModOrigin.IMPLICIT: "IMP",
+                ModOrigin.RUNE: "RUNE",
+                ModOrigin.ENCHANT: "ENC",
+                ModOrigin.FRACTURED: "FRAC",
+                ModOrigin.DESECRATED: "DES",
+                ModOrigin.CRAFTED: "CRFT",
+            }
+            origin_tag = origin_map.get(mod.origin, "EXP")
+            tier_tag = ""
+            if mod.affix_type and mod.tier:
+                letter = mod.affix_type[0].upper()
+                tier_tag = f"{letter} T{mod.tier}"
+            elif mod.tier:
+                tier_tag = f"T{mod.tier}"
+
+            note = ""
+            if is_in_dps:
+                note = "DPS içinde"
+            elif is_in_def:
+                note = "Savunma içinde"
+            elif mod.origin == ModOrigin.RUNE:
+                note = "Rune soketi"
+            elif stat_id is None:
+                note = "Trade ID eşleşmedi"
+
+            # Varsayılan aktiflik: Unique'lerde rollar kapalı (isteğe bağlı), Rarelarda key modlar açık
+            # Eğer 2+ elemental direnç varsa bireyseller yerine pseudo toplam direnci açacağız
+            is_single_ele_res = bool(
+                re.search(r"to (Fire|Cold|Lightning) Resistance", mod.clean_text, re.I)
+            )
+            enabled = (
+                not is_unique
+                and not is_normal
+                and stat_id is not None
+                and not is_in_dps
+                and not is_in_def
+                and mod.origin != ModOrigin.RUNE
+                and is_key
+                and not (ele_res_count >= 2 and is_single_ele_res)
+            )
+
+            rows.append(
+                TradeFilterRow(
+                    label=mod.clean_text,
+                    stat_id=stat_id,
+                    value=val,
+                    min_val=min_val,
+                    invert=invert,
+                    enabled=enabled,
+                    origin_tag=origin_tag,
+                    tier_tag=tier_tag,
+                    note=note,
+                    is_key_mod=is_key,
+                    is_low_value=is_low,
+                )
+            )
+
+        # 4. Pseudo toplam satırları (Life ve Elemental Resistance)
+        if not is_unique and not is_normal:
+            total_life = item.pseudo_totals.get("total_life", 0.0)
+            if total_life > 0:
+                rows.append(
+                    TradeFilterRow(
+                        label=f"+{int(total_life)} Toplam Maksimum Life (Pseudo)",
+                        stat_id="pseudo.pseudo_total_life",
+                        value=total_life,
+                        min_val=_round_min_val(total_life, min_roll_ratio),
+                        enabled=False,
+                        origin_tag="PSD",
+                        note="Tüm Life toplamı",
+                    )
+                )
+            total_ele = item.pseudo_totals.get("total_ele_res", 0.0)
+            if total_ele > 0 and ele_res_count >= 2:
+                rows.append(
+                    TradeFilterRow(
+                        label=f"+{int(total_ele)}% Toplam Elemental Direnç (Pseudo)",
+                        stat_id="pseudo.pseudo_total_elemental_resistance",
+                        value=total_ele,
+                        min_val=_round_min_val(total_ele, min_roll_ratio),
+                        enabled=True,
+                        origin_tag="PSD",
+                        is_key_mod=True,
+                        note="Ateş+Buz+Yıldırım toplamı",
+                    )
+                )
+
+        # 5. Meta filtreler (iLvl, Soket, Gem Level, Corrupted)
+        if item.item_level is not None and not is_unique:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Item Level: {item.item_level}",
+                    filter_kind="ilvl",
+                    value=float(item.item_level),
+                    min_val=float(item.item_level),
+                    enabled=is_normal or item.item_level >= 81,
+                    origin_tag="META",
+                )
+            )
+        if item.rune_sockets > 0:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Rune Soketleri: {item.rune_sockets}",
+                    filter_kind="sockets",
+                    value=float(item.rune_sockets),
+                    min_val=float(item.rune_sockets),
+                    enabled=item.corrupted,
+                    origin_tag="SOCK",
+                )
+            )
+        if is_gem and item.gem_level is not None:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Gem Seviyesi: {item.gem_level}",
+                    filter_kind="gem_level",
+                    value=float(item.gem_level),
+                    min_val=float(item.gem_level),
+                    enabled=True,
+                    origin_tag="GEM",
+                )
+            )
+        if item.quality > 0 and is_gem:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Quality: +{item.quality}%",
+                    filter_kind="quality",
+                    value=float(item.quality),
+                    min_val=float(item.quality),
+                    enabled=item.quality >= 15,
+                    origin_tag="QUAL",
+                )
+            )
+        if not is_gem and item.rarity != "Currency":
+            rows.append(
+                TradeFilterRow(
+                    label="Corrupted (Bozulmuş)" if item.corrupted else "Corrupted Değil",
+                    filter_kind="corrupted",
+                    value=1.0 if item.corrupted else 0.0,
+                    enabled=not is_normal or item.corrupted,
+                    origin_tag="CORR",
+                )
+            )
+
+        return rows
+
+    def build_trade_query(
+        self,
+        item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        use_base_type: bool = False,
+        match_all: bool = False,
+        instant_only: bool = True,
+    ) -> dict[str, Any]:
+        """GGG /api/trade2/search/poe2/{league} JSON sorgu gövdesini üretir."""
+        is_unique = item.rarity == "Unique" and bool(item.name) and not item.unidentified
+        is_gem = item.rarity == "Gem" or "Gem" in item.item_class
+        category = category_for(item.item_class)
+
+        stat_filters: list[dict[str, Any]] = []
+        type_filters: dict[str, Any] = {}
+        equipment_filters: dict[str, Any] = {}
+        misc_filters: dict[str, Any] = {}
+
+        if not is_gem and item.rarity != "Currency":
+            if is_unique:
+                type_filters["rarity"] = {"option": "unique"}
+            elif item.rarity == "Normal":
+                type_filters["rarity"] = {"option": "normal"}
+            else:
+                type_filters["rarity"] = {"option": "nonunique"}
+
+        by_base = is_unique or use_base_type or not category or is_gem or item.rarity == "Currency"
+        if not by_base and category:
+            type_filters["category"] = {"option": category}
+
+        for row in filter_rows:
+            if not row.enabled:
+                continue
+            if row.filter_kind:
+                if row.filter_kind == "corrupted":
+                    misc_filters["corrupted"] = {"option": "true" if item.corrupted else "false"}
+                    continue
+                rng: dict[str, float] = {}
+                if row.min_val is not None:
+                    rng["min"] = row.min_val
+                if row.max_val is not None:
+                    rng["max"] = row.max_val
+                if not rng:
+                    continue
+                if row.filter_kind == "ilvl":
+                    type_filters["ilvl"] = rng
+                elif row.filter_kind == "quality":
+                    type_filters["quality"] = rng
+                elif row.filter_kind == "gem_level":
+                    misc_filters["gem_level"] = rng
+                elif row.filter_kind == "sockets":
+                    equipment_filters["rune_sockets"] = rng
+                else:
+                    equipment_filters[row.filter_kind] = rng
+            elif row.stat_id:
+                lo = (-row.max_val if row.max_val is not None else None) if row.invert else row.min_val
+                hi = (-row.min_val if row.min_val is not None else None) if row.invert else row.max_val
+                val_obj: dict[str, float] = {}
+                if lo is not None:
+                    val_obj["min"] = lo
+                if hi is not None:
+                    val_obj["max"] = hi
+                entry: dict[str, Any] = {"id": row.stat_id}
+                if val_obj:
+                    entry["value"] = val_obj
+                stat_filters.append(entry)
+
+        if match_all or len(stat_filters) <= 2:
+            stats_block = [{"type": "and", "filters": stat_filters}]
+        else:
+            stats_block = [{
+                "type": "count",
+                "filters": stat_filters,
+                "value": {"min": default_match_count(len(stat_filters))},
+            }]
+
+        query_obj: dict[str, Any] = {
+            "status": {"option": "securable" if instant_only else "available"},
+            "stats": stats_block,
+            "filters": {
+                "type_filters": {"filters": type_filters},
+            },
+        }
+        if is_unique:
+            query_obj["name"] = item.name
+        if by_base and item.base_type:
+            query_obj["type"] = item.base_type
+        if equipment_filters:
+            query_obj["filters"]["equipment_filters"] = {"filters": equipment_filters}
+        if misc_filters:
+            query_obj["filters"]["misc_filters"] = {"filters": misc_filters}
+
+        return {
+            "query": query_obj,
+            "sort": {"price": "asc"},
+        }
+
+
+def build_trade_site_url(league: str, query_payload: dict[str, Any]) -> str:
+    """Süresi dolmayan resmi Trade2 tarayıcı arama bağlantısını (?q=...) döndürür."""
+    q_json = json.dumps(query_payload, separators=(",", ":"), ensure_ascii=False)
+    return f"https://www.pathofexile.com/trade2/search/poe2/{quote(league)}?q={quote(q_json)}"
+
+
+def build_seller_trade_url(league: str, query_payload: dict[str, Any], seller: str) -> str:
+    """Belirli bir satıcının ilanını en üste getiren Trade2 linkini üretir."""
+    cloned = copy.deepcopy(query_payload)
+    filters = cloned.setdefault("query", {}).setdefault("filters", {})
+    filters["trade_filters"] = {"filters": {"account": {"input": seller}}}
+    return build_trade_site_url(league, cloned)
