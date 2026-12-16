@@ -126,11 +126,44 @@ Randomises the numeric values of the random modifiers on an item
 Right click this item then left click an item to apply it.
 """
 
+SAMPLE_LEVELING_SWORD = """Item Class: Two Hand Swords
+Rarity: Rare
+Eagle Skewer
+Flourished Longsword
+--------
+Physical Damage: 85-113 (augmented)
+Elemental Damage: 15-26 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.42 (augmented)
+--------
+Requirements:
+Level: 33
+Str: 39
+Dex: 29
+--------
+Sockets: S S
+--------
+Item Level: 35
+--------
+16% increased Physical Damage (rune)
+Leeches 5% of Physical Damage as Life (rune)
+--------
+Grants Skill: Parry (implicit)
+--------
+22% increased Physical Damage (fractured)
++28 to Accuracy Rating (fractured)
+51% increased Physical Damage
+Adds 15 to 26 Fire Damage
+18% increased Attack Speed
+Gain 26 Life per enemy killed
+Leeches 5.03% of Physical Damage as Mana (desecrated)
+"""
+
 SAMPLES: dict[str, tuple[str, str]] = {
     "Rare Yay (Q14 + Tiers)": ("rare_bow", SAMPLE_RARE_BOW),
     "Rare Zırh (Rune + Life/Res)": ("rare_armour", SAMPLE_RARE_BODY_ARMOUR),
     "Unique Silah (Runeseeker's Call)": ("unique_weapon", SAMPLE_UNIQUE_WEAPON),
     "Tanımsız Unique (Expert Hexer's Robe)": ("unid_unique", SAMPLE_UNIDENTIFIED_UNIQUE),
     "Adept Rune (x5)": ("adept_rune", SAMPLE_ADEPT_RUNE),
-    "Divine Orb (x3)": ("divine_orb", SAMPLE_DIVINE_ORB),
+    "Rare Kılıç (Lv 33 · 170 DPS)": ("leveling_sword", SAMPLE_LEVELING_SWORD),
 }

@@ -20,7 +20,9 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSlider,
+    QSpinBox,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -33,11 +35,17 @@ from ..economy_client import ALL_EXCHANGE_CATEGORIES, ALL_STASH_CATEGORIES, CATE
 from ..models import (
     CurrencyRates,
     EconomyQuote,
+    ParsedItem,
     ShopItemAudit,
     ShopScanResult,
     SoldShopEvent,
+    TradeFilterRow,
+    UpgradeCandidate,
+    UpgradeSearchOptions,
+    UpgradeSearchResult,
 )
 from ..samples import SAMPLES
+from ..upgrade_finder import SLOT_ORDER, summarize_equipped_item
 from .theme import create_exalt_icon, format_b_o, format_divine, format_exalted
 
 
@@ -50,6 +58,66 @@ _VERDICT_COLORS: dict[str, str] = {
     "stale": "#E6B84C",
     "pending": "#8E97AD",
 }
+
+_UPGRADE_VERDICT_COLORS: dict[str, str] = {
+    "big_upgrade": "#3DDC84",
+    "upgrade": "#7CE8A6",
+    "sidegrade": "#F3CA63",
+    "uncertain": "#9DA7BE",
+}
+
+
+class _UpgradeFilterRowWidget(QWidget):
+    """Yükseltme araması için kompakt mod/istatistik filtre satırı."""
+
+    def __init__(self, row: TradeFilterRow, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.row = row
+        self.setMinimumHeight(24)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(4, 1, 4, 1)
+        lay.setSpacing(6)
+
+        self.checkbox = QCheckBox()
+        self.checkbox.setChecked(row.enabled)
+        self.checkbox.setEnabled(bool(row.stat_id or row.filter_kind))
+        self.checkbox.toggled.connect(self._on_changed)
+        lay.addWidget(self.checkbox)
+
+        tag_lbl = QLabel(row.tier_tag or row.origin_tag)
+        tag_lbl.setFixedWidth(44)
+        tag_lbl.setFixedHeight(18)
+        tag_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tag_lbl.setStyleSheet(
+            "background:#242B3D;border:1px solid #39445F;border-radius:3px;color:#F3CA63;font-size:10px;font-weight:700;"
+            if row.is_key_mod
+            else "background:#1D2230;border:1px solid #2F384E;border-radius:3px;color:#9DA7BE;font-size:10px;font-weight:600;"
+        )
+        lay.addWidget(tag_lbl)
+
+        text_lbl = QLabel(row.label)
+        text_lbl.setToolTip(row.label)
+        text_lbl.setStyleSheet("color:#D4DAE8;background:transparent;font-size:11px;")
+        lay.addWidget(text_lbl, 1)
+
+        self.min_spin: QDoubleSpinBox | None = None
+        if row.value is not None and row.filter_kind != "corrupted":
+            spin = QDoubleSpinBox()
+            spin.setRange(-99999.0, 99999.0)
+            spin.setDecimals(1 if abs(row.value) < 100 and row.value != int(row.value) else 0)
+            spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
+            spin.setFixedWidth(64)
+            spin.setFixedHeight(20)
+            spin.setPrefix("≥")
+            spin.setValue(row.min_val if row.min_val is not None else row.value)
+            spin.valueChanged.connect(self._on_changed)
+            lay.addWidget(spin)
+            self.min_spin = spin
+
+    def _on_changed(self) -> None:
+        self.row.enabled = self.checkbox.isChecked()
+        if self.min_spin is not None:
+            self.row.min_val = float(self.min_spin.value())
 
 
 class DashboardWindow(QMainWindow):
@@ -69,6 +137,13 @@ class DashboardWindow(QMainWindow):
     shop_open_overlay_requested = Signal(object)
     shop_open_site_requested = Signal(str)
 
+    upgrade_paste_gear_requested = Signal()
+    upgrade_load_sample_requested = Signal()
+    upgrade_remove_gear_requested = Signal(str)
+    upgrade_gear_selected = Signal(str, float, str)  # slot, min_gain_pct, primary_metric
+    upgrade_search_requested = Signal(object, list, object)  # ParsedItem, rows, UpgradeSearchOptions
+    upgrade_open_trade_requested = Signal(object, list, object)
+
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.config = config
@@ -78,9 +153,15 @@ class DashboardWindow(QMainWindow):
         self._filtered_shop_items: list[ShopItemAudit] = []
         self._shop_batch_running: bool = False
 
+        self._equipped_gear: dict[str, ParsedItem] = {}
+        self._selected_gear_slot: str = ""
+        self._upgrade_current_item: ParsedItem | None = None
+        self._upgrade_filter_widgets: list[_UpgradeFilterRowWidget] = []
+        self._upgrade_candidates: list[UpgradeCandidate] = []
+
         self.setWindowTitle("PoE2 Exalt Overlay — Kontrol Paneli")
         self.setWindowIcon(create_exalt_icon())
-        self.resize(1020, 700)
+        self.resize(1060, 725)
 
         self._build_ui()
         self.load_config_into_ui(config)
@@ -319,7 +400,240 @@ class DashboardWindow(QMainWindow):
 
         self.tabs.addTab(shop_tab, "Dükkanım (Satış Takibi)")
 
-        # --- Sekme 3: Test & Pano Sorgula ---
+        # --- Sekme 3: Yükseltme Bul (Ekipmanım) ---
+        upgrade_tab = QWidget()
+        up_main = QHBoxLayout(upgrade_tab)
+        up_main.setContentsMargins(10, 10, 10, 10)
+        up_main.setSpacing(10)
+
+        # Sol Panel: Giydiğim Eşyalarım
+        left_card = QFrame()
+        left_card.setObjectName("SurfaceCard")
+        left_card.setFixedWidth(244)
+        left_lay = QVBoxLayout(left_card)
+        left_lay.setContentsMargins(10, 10, 10, 10)
+        left_lay.setSpacing(8)
+
+        left_hdr = QLabel("Giydiğim Eşyalarım")
+        left_hdr.setStyleSheet("color:#F3CA63;font-size:13px;font-weight:700;background:transparent;")
+        left_lay.addWidget(left_hdr)
+
+        left_hint = QLabel("Oyunda eşyanın üzerinde Ctrl+C yapın ve 'Panodan Ekle'ye basın:")
+        left_hint.setWordWrap(True)
+        left_hint.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
+        left_lay.addWidget(left_hint)
+
+        self.gear_list_table = QTableWidget(0, 2)
+        self.gear_list_table.setHorizontalHeaderLabels(["Slot", "Eşya & Özet"])
+        self.gear_list_table.setAlternatingRowColors(True)
+        self.gear_list_table.verticalHeader().setVisible(False)
+        self.gear_list_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.gear_list_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.gear_list_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.gear_list_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.gear_list_table.verticalHeader().setDefaultSectionSize(42)
+        self.gear_list_table.cellClicked.connect(self._on_gear_table_clicked)
+        left_lay.addWidget(self.gear_list_table, 1)
+
+        self.upg_paste_btn = QPushButton("Panodan Ekle (Ctrl+C)")
+        self.upg_paste_btn.setObjectName("GoldButton")
+        self.upg_paste_btn.clicked.connect(self.upgrade_paste_gear_requested.emit)
+        left_lay.addWidget(self.upg_paste_btn)
+
+        left_sub_btns = QHBoxLayout()
+        left_sub_btns.setSpacing(6)
+        self.upg_sample_btn = QPushButton("Örnek Kılıç")
+        self.upg_sample_btn.setToolTip("Lv 33 Two Hand Sword örneğini yükler")
+        self.upg_sample_btn.clicked.connect(self.upgrade_load_sample_requested.emit)
+        left_sub_btns.addWidget(self.upg_sample_btn, 1)
+
+        self.upg_remove_btn = QPushButton("Sil")
+        self.upg_remove_btn.clicked.connect(self._on_remove_gear_clicked)
+        left_sub_btns.addWidget(self.upg_remove_btn)
+        left_lay.addLayout(left_sub_btns)
+
+        up_main.addWidget(left_card)
+
+        # Sağ Panel: Bütçe & Kriter + Sonuçlar
+        right_col = QVBoxLayout()
+        right_col.setSpacing(8)
+
+        crit_card = QFrame()
+        crit_card.setObjectName("GoldCard")
+        crit_lay = QVBoxLayout(crit_card)
+        crit_lay.setContentsMargins(10, 9, 10, 9)
+        crit_lay.setSpacing(7)
+
+        row1 = QHBoxLayout()
+        row1.setSpacing(8)
+        b_lbl = QLabel("Maks. Bütçe:")
+        b_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row1.addWidget(b_lbl)
+
+        self.upg_budget_spin = QDoubleSpinBox()
+        self.upg_budget_spin.setRange(0.0, 100000.0)
+        self.upg_budget_spin.setDecimals(1)
+        self.upg_budget_spin.setValue(20.0)
+        self.upg_budget_spin.setFixedWidth(76)
+        row1.addWidget(self.upg_budget_spin)
+
+        self.upg_currency_combo = QComboBox()
+        self.upg_currency_combo.addItem("Exalted (Eşdeğer)", "exalted_eq")
+        self.upg_currency_combo.addItem("Sadece Exalted", "exalted")
+        self.upg_currency_combo.addItem("Divine", "divine")
+        self.upg_currency_combo.addItem("Chaos", "chaos")
+        row1.addWidget(self.upg_currency_combo)
+
+        lvl_lbl = QLabel("Maks. Lv:")
+        lvl_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row1.addWidget(lvl_lbl)
+
+        self.upg_max_lvl_spin = QSpinBox()
+        self.upg_max_lvl_spin.setRange(0, 100)
+        self.upg_max_lvl_spin.setSpecialValueText("Sınırsız")
+        self.upg_max_lvl_spin.setFixedWidth(78)
+        self.upg_max_lvl_spin.setToolTip("Karakter seviyenizi yazarsanız yalnızca giyebileceğiniz eşyaları getirir (0 = sınırsız)")
+        self.upg_max_lvl_spin.valueChanged.connect(self._sync_upg_lvl_to_settings)
+        row1.addWidget(self.upg_max_lvl_spin)
+
+        g_lbl = QLabel("Min Gelişim:")
+        g_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row1.addWidget(g_lbl)
+
+        self.upg_gain_combo = QComboBox()
+        self.upg_gain_combo.addItem("+10%", 10.0)
+        self.upg_gain_combo.addItem("+20%", 20.0)
+        self.upg_gain_combo.addItem("+35%", 35.0)
+        self.upg_gain_combo.addItem("+0% (≥ Mevcut)", 0.0)
+        self.upg_gain_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
+        row1.addWidget(self.upg_gain_combo)
+        row1.addStretch(1)
+        crit_lay.addLayout(row1)
+
+        row2 = QHBoxLayout()
+        row2.setSpacing(8)
+        m_lbl = QLabel("Öncelik:")
+        m_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row2.addWidget(m_lbl)
+
+        self.upg_metric_combo = QComboBox()
+        self.upg_metric_combo.addItem("Otomatik", "auto")
+        self.upg_metric_combo.addItem("Toplam DPS", "dps")
+        self.upg_metric_combo.addItem("Fiziksel DPS", "pdps")
+        self.upg_metric_combo.addItem("Elemental DPS", "edps")
+        self.upg_metric_combo.addItem("Savunma", "defence")
+        self.upg_metric_combo.addItem("Can & Direnç", "life_res")
+        self.upg_metric_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
+        row2.addWidget(self.upg_metric_combo)
+
+        s_lbl = QLabel("Sırala:")
+        s_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row2.addWidget(s_lbl)
+
+        self.upg_sort_combo = QComboBox()
+        self.upg_sort_combo.addItem("Bütçedeki En Güçlü", "best_in_budget")
+        self.upg_sort_combo.addItem("En Ucuz Yükseltme", "cheapest_upgrade")
+        row2.addWidget(self.upg_sort_combo)
+
+        self.upg_instant_chk = QCheckBox("Anında Alım")
+        self.upg_instant_chk.setChecked(True)
+        row2.addWidget(self.upg_instant_chk)
+
+        self.upg_uniques_chk = QCheckBox("Unique Dahil")
+        self.upg_uniques_chk.setChecked(True)
+        row2.addWidget(self.upg_uniques_chk)
+
+        self.upg_same_base_chk = QCheckBox("Aynı Taban")
+        row2.addWidget(self.upg_same_base_chk)
+        row2.addStretch(1)
+        crit_lay.addLayout(row2)
+
+        row3 = QHBoxLayout()
+        row3.setSpacing(8)
+        self.upg_item_summary_lbl = QLabel("Soldan bir ekipman seçin veya oyunda eşyanın üzerinde Ctrl+C yapıp ekleyin.")
+        self.upg_item_summary_lbl.setStyleSheet("color:#F5E8C4;font-size:12px;font-weight:600;background:transparent;")
+        row3.addWidget(self.upg_item_summary_lbl, 1)
+
+        self.upg_search_btn = QPushButton("Daha İyisini Ara")
+        self.upg_search_btn.setObjectName("GoldButton")
+        self.upg_search_btn.clicked.connect(self._on_upgrade_search_clicked)
+        row3.addWidget(self.upg_search_btn)
+
+        self.upg_open_site_btn = QPushButton("Trade Sitesinde Aç ↗")
+        self.upg_open_site_btn.clicked.connect(self._on_upgrade_open_site_clicked)
+        row3.addWidget(self.upg_open_site_btn)
+        crit_lay.addLayout(row3)
+
+        right_col.addWidget(crit_card)
+
+        self.upg_status_banner = QFrame()
+        self.upg_status_banner.setObjectName("WarningBanner")
+        usb_lay = QHBoxLayout(self.upg_status_banner)
+        usb_lay.setContentsMargins(10, 5, 10, 5)
+        self.upg_status_lbl = QLabel(
+            "İpucu: Oyunda kılıcınızın veya herhangi bir ekipmanınızın üzerinde Ctrl+C basıp 'Panodan Ekle'ye tıklayın "
+            "(ya da Ctrl+D ile açılan pencerede 'Daha İyisini Bul' butonuna basın)."
+        )
+        self.upg_status_lbl.setWordWrap(True)
+        self.upg_status_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
+        usb_lay.addWidget(self.upg_status_lbl)
+        right_col.addWidget(self.upg_status_banner)
+
+        # Seçili kriter filtreleri (tweak edilebilir)
+        self.upg_filters_scroll = QScrollArea()
+        self.upg_filters_scroll.setObjectName("UpgradeFiltersScroll")
+        self.upg_filters_scroll.setWidgetResizable(True)
+        self.upg_filters_scroll.setFixedHeight(88)
+        self.upg_filters_scroll.setStyleSheet(
+            "QScrollArea#UpgradeFiltersScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
+        )
+        self.upg_filters_scroll.viewport().setStyleSheet("background-color: #131722;")
+        self.upg_filters_container = QWidget()
+        self.upg_filters_container.setStyleSheet("background:transparent;")
+        self.upg_filters_layout = QVBoxLayout(self.upg_filters_container)
+        self.upg_filters_layout.setContentsMargins(2, 2, 2, 2)
+        self.upg_filters_layout.setSpacing(2)
+        self.upg_filters_scroll.setWidget(self.upg_filters_container)
+        right_col.addWidget(self.upg_filters_scroll)
+
+        # Bulunan Yükseltmeler Tablosu
+        self.upg_results_table = QTableWidget(0, 7)
+        self.upg_results_table.setHorizontalHeaderLabels([
+            "Fiyat", "Gelişim", "Aday Eşya", "Ana Değer", "Artılar / Eksiler", "Lv", "Satıcı"
+        ])
+        self.upg_results_table.setAlternatingRowColors(True)
+        self.upg_results_table.verticalHeader().setVisible(False)
+        self.upg_results_table.verticalHeader().setDefaultSectionSize(40)
+        self.upg_results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.upg_results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        for col in (0, 1, 3, 5, 6):
+            self.upg_results_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self.upg_results_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        self.upg_results_table.setColumnWidth(2, 165)
+        self.upg_results_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.upg_results_table.cellClicked.connect(self._on_upgrade_row_clicked)
+        self.upg_results_table.cellDoubleClicked.connect(self._on_upgrade_row_double_clicked)
+        right_col.addWidget(self.upg_results_table, 1)
+
+        # Alt Kıyaslama Çubuğu
+        diff_card = QFrame()
+        diff_card.setObjectName("SurfaceCard")
+        diff_lay = QHBoxLayout(diff_card)
+        diff_lay.setContentsMargins(10, 6, 10, 6)
+        diff_lay.setSpacing(8)
+        self.upg_diff_lbl = QLabel("Kıyaslama: Tablodan bir aday eşyaya tıklayarak tüm stat farklarını görün; çift tıkla Trade2'de açın.")
+        self.upg_diff_lbl.setWordWrap(True)
+        self.upg_diff_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;background:transparent;")
+        diff_lay.addWidget(self.upg_diff_lbl, 1)
+        self.upg_open_listing_btn = QPushButton("Seçili İlanı Sitede Aç ↗")
+        self.upg_open_listing_btn.clicked.connect(self._open_selected_upgrade_listing)
+        diff_lay.addWidget(self.upg_open_listing_btn)
+        right_col.addWidget(diff_card)
+
+        up_main.addLayout(right_col, 1)
+        self.tabs.addTab(upgrade_tab, "Yükseltme Bul (Ekipmanım)")
+
+        # --- Sekme 4: Test & Pano Sorgula ---
         test_tab = QWidget()
         t_lay = QVBoxLayout(test_tab)
         t_lay.setContentsMargins(10, 10, 10, 10)
@@ -356,7 +670,7 @@ class DashboardWindow(QMainWindow):
 
         self.tabs.addTab(test_tab, "Test && Pano Sorgula")
 
-        # --- Sekme 4: Geçmiş ---
+        # --- Sekme 5: Geçmiş ---
         hist_tab = QWidget()
         h_lay = QVBoxLayout(hist_tab)
         h_lay.setContentsMargins(10, 10, 10, 10)
@@ -376,7 +690,7 @@ class DashboardWindow(QMainWindow):
 
         self.tabs.addTab(hist_tab, "Geçmiş")
 
-        # --- Sekme 5: Ayarlar ---
+        # --- Sekme 6: Ayarlar ---
         settings_tab = QWidget()
         s_lay = QVBoxLayout(settings_tab)
         s_lay.setContentsMargins(14, 12, 14, 12)
@@ -427,6 +741,12 @@ class DashboardWindow(QMainWindow):
         self.roll_ratio_spin.setDecimals(0)
         form.addRow("Otomatik Min Mod Oranı:", self.roll_ratio_spin)
 
+        self.char_level_spin = QSpinBox()
+        self.char_level_spin.setRange(0, 100)
+        self.char_level_spin.setSpecialValueText("Sınırsız (0)")
+        self.char_level_spin.valueChanged.connect(self._sync_settings_lvl_to_upg)
+        form.addRow("Karakter Seviyesi (Maks. Lv):", self.char_level_spin)
+
         self.account_name_edit = QLineEdit()
         self.account_name_edit.setPlaceholderText("Örn: OyuncuAdi#1234 — Dükkanım (Satış Takibi) için")
         self.account_name_edit.textChanged.connect(self._sync_settings_to_shop_account)
@@ -468,8 +788,26 @@ class DashboardWindow(QMainWindow):
             self.shop_account_edit.setText(text)
             self.shop_account_edit.blockSignals(False)
 
+    def _sync_upg_lvl_to_settings(self, val: int) -> None:
+        if self.char_level_spin.value() != val:
+            self.char_level_spin.blockSignals(True)
+            self.char_level_spin.setValue(val)
+            self.char_level_spin.blockSignals(False)
+
+    def _sync_settings_lvl_to_upg(self, val: int) -> None:
+        if self.upg_max_lvl_spin.value() != val:
+            self.upg_max_lvl_spin.blockSignals(True)
+            self.upg_max_lvl_spin.setValue(val)
+            self.upg_max_lvl_spin.blockSignals(False)
+
     def open_shop_tab(self) -> None:
         self.tabs.setCurrentIndex(1)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def open_upgrade_tab(self) -> None:
+        self.tabs.setCurrentIndex(2)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -775,6 +1113,211 @@ class DashboardWindow(QMainWindow):
         if audit and audit.trade_url:
             self.open_trade_url_requested.emit(audit.trade_url)
 
+    # --- Yükseltme Bul (Ekipmanım) Yardımcıları ---
+
+    def set_upgrade_status(self, message: str, kind: str = "warning") -> None:
+        if not message:
+            self.upg_status_banner.hide()
+            return
+        obj = "ErrorBanner" if kind == "error" else "WarningBanner"
+        self.upg_status_banner.setObjectName(obj)
+        self.upg_status_banner.style().unpolish(self.upg_status_banner)
+        self.upg_status_banner.style().polish(self.upg_status_banner)
+        color = "#F48B8B" if kind == "error" else "#F3CA63"
+        self.upg_status_lbl.setStyleSheet(f"color:{color};background:transparent;font-size:11px;")
+        self.upg_status_lbl.setText(message)
+        self.upg_status_banner.show()
+
+    def set_upgrade_busy(self, busy: bool, status_msg: str = "") -> None:
+        self.upg_search_btn.setEnabled(not busy)
+        self.upg_search_btn.setText("Aranıyor..." if busy else "Daha İyisini Ara")
+        if status_msg:
+            self.set_upgrade_status(status_msg, kind="warning")
+
+    def current_upgrade_options(self) -> UpgradeSearchOptions:
+        max_lvl = int(self.upg_max_lvl_spin.value())
+        return UpgradeSearchOptions(
+            max_budget=float(self.upg_budget_spin.value()),
+            budget_currency=str(self.upg_currency_combo.currentData() or "exalted_eq"),  # type: ignore[arg-type]
+            max_level=max_lvl if max_lvl > 0 else None,
+            min_gain_pct=float(self.upg_gain_combo.currentData() if self.upg_gain_combo.currentData() is not None else 10.0),
+            primary_metric=str(self.upg_metric_combo.currentData() or "auto"),  # type: ignore[arg-type]
+            sort_mode=str(self.upg_sort_combo.currentData() or "best_in_budget"),  # type: ignore[arg-type]
+            instant_only=self.upg_instant_chk.isChecked(),
+            include_uniques=self.upg_uniques_chk.isChecked(),
+            same_base_only=self.upg_same_base_chk.isChecked(),
+        )
+
+    def set_equipped_gear(self, gear_map: dict[str, ParsedItem], selected_slot: str = "") -> None:
+        self._equipped_gear = dict(gear_map)
+        ordered = [s for s in SLOT_ORDER if s in gear_map] + [k for k in gear_map if k not in SLOT_ORDER]
+        self.gear_list_table.setRowCount(len(ordered))
+        row_to_select = -1
+        for r, slot in enumerate(ordered):
+            it = gear_map[slot]
+            s_item = QTableWidgetItem(slot)
+            s_item.setForeground(QColor("#F3CA63"))
+            self.gear_list_table.setItem(r, 0, s_item)
+
+            sum_txt = f"{it.name or it.base_type}\n{summarize_equipped_item(it)}"
+            self.gear_list_table.setItem(r, 1, QTableWidgetItem(sum_txt))
+            if selected_slot and slot == selected_slot:
+                row_to_select = r
+
+        if row_to_select < 0 and ordered:
+            row_to_select = 0
+        if row_to_select >= 0:
+            self.gear_list_table.selectRow(row_to_select)
+            self._selected_gear_slot = ordered[row_to_select]
+        else:
+            self._selected_gear_slot = ""
+            self._upgrade_current_item = None
+            self.upg_item_summary_lbl.setText("Soldan bir ekipman seçin veya oyunda eşyanın üzerinde Ctrl+C yapıp ekleyin.")
+            self._clear_upgrade_filters()
+
+    def set_upgrade_item_context(self, item: ParsedItem, filter_rows: list[TradeFilterRow]) -> None:
+        self._upgrade_current_item = item
+        sum_str = summarize_equipped_item(item)
+        self.upg_item_summary_lbl.setText(f"Seçili: {item.display_title} · {sum_str}")
+        self._clear_upgrade_filters()
+        for row in filter_rows:
+            fw = _UpgradeFilterRowWidget(row, self.upg_filters_container)
+            self.upg_filters_layout.addWidget(fw)
+            self._upgrade_filter_widgets.append(fw)
+        self.upg_filters_layout.addStretch(1)
+
+    def _clear_upgrade_filters(self) -> None:
+        while self.upg_filters_layout.count():
+            child = self.upg_filters_layout.takeAt(0)
+            if child.widget() is not None:
+                child.widget().deleteLater()
+        self._upgrade_filter_widgets.clear()
+
+    def set_upgrade_result(self, result: UpgradeSearchResult) -> None:
+        self.set_upgrade_busy(False)
+        self._upgrade_candidates = list(result.candidates)
+        if result.error:
+            self.set_upgrade_status(result.error, kind="error")
+        elif result.warning:
+            self.set_upgrade_status(result.warning, kind="warning")
+        elif not result.candidates:
+            self.set_upgrade_status(
+                "Bu bütçe ve filtrelerle daha iyi ilan bulunamadı. Bütçeyi artırmayı, 'Min Gelişim'i düşürmeyi veya 'Anında Alım' kutusunu kapatmayı deneyin.",
+                kind="warning",
+            )
+        else:
+            better_cnt = sum(1 for c in result.candidates if c.verdict in ("big_upgrade", "upgrade"))
+            self.set_upgrade_status(
+                f"Toplam {result.total} ilan içinden ilk {len(result.candidates)} aday incelendi ({better_cnt} net yükseltme).",
+                kind="warning",
+            )
+
+        self.upg_results_table.setRowCount(len(result.candidates))
+        for r, cand in enumerate(result.candidates):
+            lst = cand.listing
+            amt = int(lst.original_amount) if lst.original_amount == int(lst.original_amount) else lst.original_amount
+            p_txt = format_exalted(lst.exalted_value) if lst.original_currency == "exalted" else f"{amt} {lst.original_currency}\n({format_exalted(lst.exalted_value)})"
+            p_item = QTableWidgetItem(p_txt)
+            p_item.setForeground(QColor("#F3CA63"))
+            self.upg_results_table.setItem(r, 0, p_item)
+
+            if cand.primary_gain_pct is not None:
+                sign = "+" if cand.primary_gain_pct > 0 else ""
+                gain_txt = f"{sign}{cand.primary_gain_pct:.0f}% {cand.verdict_label}"
+            else:
+                gain_txt = cand.verdict_label
+            g_item = QTableWidgetItem(gain_txt)
+            g_item.setForeground(QColor(_UPGRADE_VERDICT_COLORS.get(cand.verdict, "#9DA7BE")))
+            self.upg_results_table.setItem(r, 1, g_item)
+
+            it_title = cand.item.display_title
+            self.upg_results_table.setItem(r, 2, QTableWidgetItem(it_title))
+
+            val_txt = f"{cand.candidate_primary:.1f}" if cand.candidate_primary != int(cand.candidate_primary) else f"{int(cand.candidate_primary)}"
+            cur_txt = f"{cand.current_primary:.1f}" if cand.current_primary != int(cand.current_primary) else f"{int(cand.current_primary)}"
+            self.upg_results_table.setItem(r, 3, QTableWidgetItem(f"{cand.primary_label}: {val_txt}\n(eski {cur_txt})"))
+
+            parts: list[str] = []
+            if cand.pros:
+                parts.append("✓ " + ", ".join(cand.pros[:3]))
+            if cand.cons:
+                parts.append("✗ " + ", ".join(cand.cons[:2]))
+            diff_summary = "  |  ".join(parts) or "—"
+            self.upg_results_table.setItem(r, 4, QTableWidgetItem(diff_summary))
+
+            lv_txt = f"Lv{cand.item.req_level}" if cand.item.req_level else (f"iLv{lst.item_level}" if lst.item_level else "—")
+            self.upg_results_table.setItem(r, 5, QTableWidgetItem(lv_txt))
+
+            s_item = QTableWidgetItem(f"{lst.seller} ({lst.age_text})")
+            self.upg_results_table.setItem(r, 6, s_item)
+
+        if result.candidates:
+            self.upg_results_table.selectRow(0)
+            self._on_upgrade_row_clicked(0, 0)
+        else:
+            self.upg_diff_lbl.setText("Seçili bütçe/kriterde aday bulunamadı.")
+
+    def _on_gear_table_clicked(self, row: int, _col: int) -> None:
+        item_cell = self.gear_list_table.item(row, 0)
+        if not item_cell:
+            return
+        slot = item_cell.text()
+        self._selected_gear_slot = slot
+        self._emit_upgrade_criteria_refresh()
+
+    def _emit_upgrade_criteria_refresh(self, _idx: int = 0) -> None:
+        if not self._selected_gear_slot:
+            return
+        min_gain = float(self.upg_gain_combo.currentData() if self.upg_gain_combo.currentData() is not None else 10.0)
+        metric = str(self.upg_metric_combo.currentData() or "auto")
+        self.upgrade_gear_selected.emit(self._selected_gear_slot, min_gain, metric)
+
+    def _on_remove_gear_clicked(self) -> None:
+        if self._selected_gear_slot:
+            self.upgrade_remove_gear_requested.emit(self._selected_gear_slot)
+
+    def _on_upgrade_search_clicked(self) -> None:
+        if not self._upgrade_current_item:
+            self.set_upgrade_status("Önce soldan bir ekipman seçin veya panodan ekleyin.", kind="warning")
+            return
+        rows = [fw.row for fw in self._upgrade_filter_widgets]
+        opts = self.current_upgrade_options()
+        self.set_upgrade_busy(True, "Trade2'de bütçenize uygun daha iyi eşyalar aranıyor...")
+        self.upgrade_search_requested.emit(self._upgrade_current_item, rows, opts)
+
+    def _on_upgrade_open_site_clicked(self) -> None:
+        if not self._upgrade_current_item:
+            return
+        rows = [fw.row for fw in self._upgrade_filter_widgets]
+        opts = self.current_upgrade_options()
+        self.upgrade_open_trade_requested.emit(self._upgrade_current_item, rows, opts)
+
+    def _on_upgrade_row_clicked(self, row: int, _col: int) -> None:
+        if not (0 <= row < len(self._upgrade_candidates)):
+            return
+        cand = self._upgrade_candidates[row]
+        segs: list[str] = []
+        for d in cand.deltas[:6]:
+            sign = "+" if d.delta > 0 else ""
+            d_str = f"{sign}{d.delta:.1f}" if d.delta != int(d.delta) else f"{sign}{int(d.delta)}"
+            c0 = f"{d.current_val:.1f}" if d.current_val != int(d.current_val) else f"{int(d.current_val)}"
+            c1 = f"{d.candidate_val:.1f}" if d.candidate_val != int(d.candidate_val) else f"{int(d.candidate_val)}"
+            segs.append(f"{d.label}: {c0}→{c1}{d.unit} ({d_str}{d.unit})")
+        tip = "Anında Alım" if cand.listing.sale_type == "securable" else "Fısıltı"
+        self.upg_diff_lbl.setText(f"[{tip}] {cand.item.display_title}:  " + ("  |  ".join(segs) or cand.verdict_label))
+
+    def _on_upgrade_row_double_clicked(self, row: int, _col: int) -> None:
+        if 0 <= row < len(self._upgrade_candidates):
+            url = self._upgrade_candidates[row].listing.seller_url
+            if url:
+                self.open_trade_url_requested.emit(url)
+
+    def _open_selected_upgrade_listing(self) -> None:
+        row = self.upg_results_table.currentRow()
+        if row < 0 and self._upgrade_candidates:
+            row = 0
+        self._on_upgrade_row_double_clicked(row, 0)
+
     def load_config_into_ui(self, cfg: AppConfig) -> None:
         self.config = cfg
         self.hk_check_edit.setText(cfg.hotkey_price_check)
@@ -783,6 +1326,12 @@ class DashboardWindow(QMainWindow):
         self.opacity_slider.setValue(int(round(cfg.overlay_opacity * 100)))
         self.instant_only_chk.setChecked(cfg.instant_buyout_only)
         self.roll_ratio_spin.setValue(round(cfg.min_roll_ratio * 100))
+        self.char_level_spin.setValue(cfg.character_level)
+        self.upg_max_lvl_spin.setValue(cfg.character_level)
+        self.upg_budget_spin.setValue(cfg.upgrade_budget)
+        cur_idx = self.upg_currency_combo.findData(cfg.upgrade_budget_currency)
+        if cur_idx >= 0:
+            self.upg_currency_combo.setCurrentIndex(cur_idx)
         self.account_name_edit.setText(cfg.account_name)
         self.shop_account_edit.setText(cfg.account_name)
         self.poesessid_edit.setText(cfg.poesessid)
@@ -840,6 +1389,9 @@ class DashboardWindow(QMainWindow):
             "overlay_opacity": self.opacity_slider.value() / 100.0,
             "instant_buyout_only": self.instant_only_chk.isChecked(),
             "min_roll_ratio": self.roll_ratio_spin.value() / 100.0,
+            "character_level": int(self.char_level_spin.value()),
+            "upgrade_budget": float(self.upg_budget_spin.value()),
+            "upgrade_budget_currency": str(self.upg_currency_combo.currentData() or "exalted_eq"),
             "account_name": self.account_name_edit.text().strip(),
             "poesessid": self.poesessid_edit.text().strip(),
             "show_dashboard_on_start": self.show_start_chk.isChecked(),

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from poe2_exalt_overlay.config import AppConfig
 from poe2_exalt_overlay.economy_client import EconomyClient
-from poe2_exalt_overlay.item_parser import parse_item_text
+from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
 from poe2_exalt_overlay.models import (
     CurrencyRates,
     EconomyQuote,
@@ -18,12 +18,15 @@ from poe2_exalt_overlay.models import (
     SoldShopEvent,
     TradeListing,
     TradeSearchResult,
+    UpgradeSearchResult,
 )
-from poe2_exalt_overlay.samples import SAMPLE_ADEPT_RUNE, SAMPLE_RARE_BOW
+from poe2_exalt_overlay.samples import SAMPLE_ADEPT_RUNE, SAMPLE_LEVELING_SWORD, SAMPLE_RARE_BODY_ARMOUR, SAMPLE_RARE_BOW
 from poe2_exalt_overlay.stat_matcher import StatMatcher, build_trade_site_url
+from poe2_exalt_overlay.trade_client import Trade2Client
 from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
 from poe2_exalt_overlay.ui.overlay_window import OverlayWindow
 from poe2_exalt_overlay.ui.theme import DARK_QSS
+from poe2_exalt_overlay.upgrade_finder import UpgradeFinder
 
 ARTIFACT_DIR = Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/ca523889-718d-48fe-929e-f06a9b1f1e25"
@@ -116,6 +119,7 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     app.processEvents()
     assert overlay.title_lbl.text() == "Vortex Song"
     assert overlay.listings_table.rowCount() == 3
+    assert overlay.find_upgrade_btn.isVisible()
     assert not overlay.my_price_banner.isVisible()
 
     out_dir = ARTIFACT_DIR if ARTIFACT_DIR.exists() else tmp_path
@@ -164,6 +168,7 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     overlay.show()
     app.processEvents()
     app.processEvents()
+    assert not overlay.find_upgrade_btn.isVisible()
     assert "6.34 Exalted" in overlay.hero_value_lbl.text()
     assert "5x Toplam" in overlay.stack_pill.text()
     overlay.grab().save(str(out_dir / "overlay_rune_preview.png"))
@@ -332,4 +337,137 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     assert dash.shop_table.rowCount() == 6
     assert dash.sold_table.rowCount() == 2
     dash.grab().save(str(out_dir / "shop_tab_preview.png"))
+
+    # 5. Yükseltme Bul (Ekipmanım) Sekmesi Önizlemesi
+    sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+    armour = parse_item_text(SAMPLE_RARE_BODY_ARMOUR)
+    ring = parse_item_text(
+        "Item Class: Rings\nRarity: Rare\nGale Band\nSapphire Ring\n--------\n"
+        "Requirements:\nLevel: 30\n--------\nItem Level: 34\n"
+        "+48 to maximum Life\n+26% to Fire Resistance\n+24% to Cold Resistance\n"
+    )
+    dash.set_equipped_gear(
+        {"Silah (Ana El)": sword, "Zırh": armour, "Yüzük 1": ring},
+        selected_slot="Silah (Ana El)",
+    )
+    dash.upg_max_lvl_spin.setValue(40)
+    dash.upg_budget_spin.setValue(25.0)
+
+    dummy_econ = EconomyClient(cache_dir=tmp_path)
+    dummy_trade = Trade2Client()
+    try:
+        finder = UpgradeFinder(cfg, dummy_econ, matcher, dummy_trade)
+        upg_rows = finder.build_upgrade_filter_rows(sword, min_gain_pct=10.0)
+        dash.set_upgrade_item_context(sword, upg_rows)
+
+        mock_listings = [
+            TradeListing(
+                listing_id="u1",
+                seller="BladeMasterTR",
+                indexed="",
+                age_text="9dk",
+                original_amount=15,
+                original_currency="exalted",
+                exalted_value=15.0,
+                divine_value=0.077,
+                sale_type="securable",
+                item_name="Viper Edge (Broad Greatsword)",
+                item_level=42,
+                seller_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast",
+                parsed_item=parse_trade_api_item({
+                    "name": "Viper Edge",
+                    "typeLine": "Broad Greatsword",
+                    "baseType": "Broad Greatsword",
+                    "frameType": 2,
+                    "ilvl": 42,
+                    "properties": [
+                        {"name": "Two Handed Sword"},
+                        {"name": "Physical Damage", "values": [["152-206", 1]]},
+                        {"name": "Elemental Damage", "values": [["24-38", 4]]},
+                        {"name": "Critical Hit Chance", "values": [["6.10%", 1]]},
+                        {"name": "Attacks per Second", "values": [["1.28", 1]]},
+                    ],
+                    "requirements": [{"name": "Level", "values": [["38", 0]]}],
+                    "explicitMods": ["118% increased Physical Damage", "+55 to maximum Life", "+22% to Fire Resistance"],
+                }),
+            ),
+            TradeListing(
+                listing_id="u2",
+                seller="ForgeMerchant",
+                indexed="",
+                age_text="22dk",
+                original_amount=8,
+                original_currency="exalted",
+                exalted_value=8.0,
+                divine_value=0.041,
+                sale_type="securable",
+                item_name="Storm Cleaver (Flourished Longsword)",
+                item_level=39,
+                seller_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast",
+                parsed_item=parse_trade_api_item({
+                    "name": "Storm Cleaver",
+                    "typeLine": "Flourished Longsword",
+                    "baseType": "Flourished Longsword",
+                    "frameType": 2,
+                    "ilvl": 39,
+                    "properties": [
+                        {"name": "Two Handed Sword"},
+                        {"name": "Physical Damage", "values": [["130-175", 1]]},
+                        {"name": "Critical Hit Chance", "values": [["5.50%", 1]]},
+                        {"name": "Attacks per Second", "values": [["1.46", 1]]},
+                    ],
+                    "requirements": [{"name": "Level", "values": [["35", 0]]}],
+                    "explicitMods": ["94% increased Physical Damage", "+34 to maximum Life"],
+                }),
+            ),
+            TradeListing(
+                listing_id="u3",
+                seller="AtlasLeveler",
+                indexed="",
+                age_text="1sa",
+                original_amount=4,
+                original_currency="exalted",
+                exalted_value=4.0,
+                divine_value=0.02,
+                sale_type="whisper",
+                item_name="Blight Blade (Flourished Longsword)",
+                item_level=36,
+                seller_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast",
+                parsed_item=parse_trade_api_item({
+                    "name": "Blight Blade",
+                    "typeLine": "Flourished Longsword",
+                    "baseType": "Flourished Longsword",
+                    "frameType": 2,
+                    "ilvl": 36,
+                    "properties": [
+                        {"name": "Two Handed Sword"},
+                        {"name": "Physical Damage", "values": [["120-162", 1]]},
+                        {"name": "Critical Hit Chance", "values": [["5.00%", 1]]},
+                        {"name": "Attacks per Second", "values": [["1.40", 1]]},
+                    ],
+                    "requirements": [{"name": "Level", "values": [["33", 0]]}],
+                    "explicitMods": ["79% increased Physical Damage"],
+                }),
+            ),
+        ]
+        cands = [finder.compare_candidate(sword, lst, primary_metric="auto") for lst in mock_listings]
+    finally:
+        dummy_econ.close()
+        dummy_trade.close()
+
+    upg_res = UpgradeSearchResult(
+        current_item=sword,
+        league=active,
+        query_id="UPGDEMO",
+        total=27,
+        trade_url=build_trade_site_url(active, {"query": {"status": {"option": "securable"}}}),
+        candidates=cands,
+    )
+    dash.set_upgrade_result(upg_res)
+    dash.open_upgrade_tab()
+    app.processEvents()
+    app.processEvents()
+    assert dash.gear_list_table.rowCount() == 3
+    assert dash.upg_results_table.rowCount() == 3
+    dash.grab().save(str(out_dir / "upgrade_tab_preview.png"))
     dash.close()

@@ -14,7 +14,11 @@ Silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Essence, Omen 
   - **Tanımsız (Unidentified) Unique'ler**: Aynı taban eşyaya sahip olası tüm Unique'leri ve Exalted fiyat aralıklarını listeler.
 - **Oyun İçi Overlay & Kontrol Paneli**:
   - **Windowed Fullscreen** modunda oyun üstünde açılan, sürüklenebilir, yarı saydam, koyu obsidian + Exalted Altın temalı arayüz.
-  - Sistem tepsisi (Tray) simgesinden erişilen Kontrol Paneli: **Piyasa Gezgini**, **Dükkanım (Satış Takibi)**, **Test & Pano Sorgula**, **Geçmiş** ve **Ayarlar**.
+  - Sistem tepsisi (Tray) simgesinden erişilen Kontrol Paneli: **Piyasa Gezgini**, **Dükkanım (Satış Takibi)**, **Yükseltme Bul (Ekipmanım)**, **Test & Pano Sorgula**, **Geçmiş** ve **Ayarlar**.
+- **Yükseltme Bul (Ekipmanım — Bütçeye & Seviyeye Göre Geliştirme) (`v1.2.0`)**:
+  - **Kullandığın Eşyaları Kaydet**: Oyun içinde kılıç, zırh, yüzük veya herhangi bir ekipmanın üzerinde `Ctrl+C` yapıp **Panodan Ekle** butonuna basarak ya da `Ctrl+D` fiyat penceresindeki **"Daha İyisini Bul"** butonuyla slot bazlı (`Silah`, `Zırh`, `Kask`, `Yüzük 1/2` vb.) ekipman profilini oluşturun.
+  - **Bütçe & Karakter Seviyesi Sınırı**: Maksimum harcamak istediğiniz tutarı (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını (kullanamayacağınız yüksek seviye silahları gizler) ve istediğiniz minimum artışı (`+10%`, `+20%`, `+35%`) seçin.
+  - **Artı / Eksi Kıyaslama Tablosu**: Trade2'deki canlı adayları `+58% Büyük Yükseltme`, `+28% Yükseltme` gibi skorlarla sıralar; DPS, Armour/Evasion/ES, Maks. Can ve Elemental Direnç değişimlerini satır satır karşılaştırır ve tek tıkla satıcının Trade2 sayfasını açar.
 - **Dükkanım (Merchant Shop) Satış Takibi & Kendi Fiyatını Kıyaslama (`v1.1.0`)**:
   - **Oyun İçi Anlık Kıyaslama (`Ctrl+D`)**: Oyun içindeki Merchant Shop veya Public Stash sekmenizde satışa koyduğunuz bir eşyanın üzerinde `Ctrl+D` yaptığınızda, eşyanın `Note: ~price / ~b/o` fiyatını okur ve piyasa medyanına göre **Çok Düşük / Düşük / İdeal / Biraz Pahalı / Çok Pahalı** şeridini önerilen Exalted fiyatıyla birlikte anında gösterir.
   - **Toplu Dükkan Denetimi**: **Dükkanım (Satış Takibi)** sekmesine PoE hesap adınızı (`OyuncuAdi#1234`) girerek tüm aktif ilanlarınızı sekme bazında (`thx`, `6` vb.) çekebilir; Unique/Rune/Currency/Tablet fiyatlarını anında `poe.ninja` üzerinden, Rare eşyaları ise hız limitine saygılı şekilde Trade2 üzerinden kendi ilanınızı hariç tutarak kıyaslayabilirsiniz.

@@ -264,6 +264,7 @@ def _parse_price_note(line: str) -> tuple[float, str, str] | None:
 
 _SKIP_BLOCK_PREFIXES = (
     "Requirements:",
+    "Requires:",
     "Note:",
     "Place into ",
     "Right click ",
@@ -568,8 +569,24 @@ def parse_item_text(raw_text: str) -> ParsedItem:
         else:
             header_lines.append(line)
 
-    # Durum bayraklarını ve satış fiyatı notunu önceden tara
+    # Durum bayraklarını, gereksinimleri ve satış fiyatı notunu önceden tara
     for block in blocks[1:]:
+        if block and block[0].startswith(("Requirements:", "Requires:")):
+            for line in block:
+                m_lvl = re.search(r"\bLevel:?\s*(\d+)", line, re.IGNORECASE)
+                if m_lvl:
+                    item.req_level = int(m_lvl.group(1))
+                m_str = re.search(r"(?:\bStr(?:ength)?:\s*(\d+)|(\d+)\s+Str\b)", line, re.IGNORECASE)
+                if m_str:
+                    item.req_str = int(m_str.group(1) or m_str.group(2))
+                m_dex = re.search(r"(?:\bDex(?:terity)?:\s*(\d+)|(\d+)\s+Dex\b)", line, re.IGNORECASE)
+                if m_dex:
+                    item.req_dex = int(m_dex.group(1) or m_dex.group(2))
+                m_int = re.search(r"(?:\bInt(?:elligence)?:\s*(\d+)|(\d+)\s+Int\b)", line, re.IGNORECASE)
+                if m_int:
+                    item.req_int = int(m_int.group(1) or m_int.group(2))
+            continue
+
         for line in block:
             if line == "Corrupted":
                 item.corrupted = True
@@ -936,6 +953,24 @@ def parse_trade_api_item(
             item.listed_currency = normalize_currency_alias(str(p_obj.get("currency") or "exalted"))
             item.listed_note_type = "price" if p_obj.get("type") == "~price" else "b/o"
 
+    # Gereksinimler (Requirements)
+    for req in item_obj.get("requirements") or []:
+        if not isinstance(req, dict):
+            continue
+        rname = clean_trade_markup(req.get("name") or "").rstrip(":").strip().lower()
+        rvals = req.get("values") or []
+        if not rvals or not isinstance(rvals[0], (list, tuple)) or rvals[0][0] is None:
+            continue
+        val_num = int(round(_first_float(clean_trade_markup(str(rvals[0][0])))))
+        if rname in ("level", "lvl"):
+            item.req_level = val_num
+        elif rname in ("str", "strength"):
+            item.req_str = val_num
+        elif rname in ("dex", "dexterity"):
+            item.req_dex = val_num
+        elif rname in ("int", "intelligence"):
+            item.req_int = val_num
+
     # Özellikler (Properties)
     phys_avg = 0.0
     fire_avg = 0.0
@@ -1151,6 +1186,20 @@ def parse_trade_api_item(
     if prop_lines:
         synth.append("--------")
         synth.extend(prop_lines)
+    if any(v is not None for v in (item.req_level, item.req_str, item.req_dex, item.req_int)):
+        synth.append("--------")
+        synth.append("Requirements:")
+        if item.req_level is not None:
+            synth.append(f"Level: {item.req_level}")
+        if item.req_str is not None:
+            synth.append(f"Str: {item.req_str}")
+        if item.req_dex is not None:
+            synth.append(f"Dex: {item.req_dex}")
+        if item.req_int is not None:
+            synth.append(f"Int: {item.req_int}")
+    if item.rune_sockets > 0:
+        synth.append("--------")
+        synth.append(f"Sockets: {' '.join(['S'] * item.rune_sockets)}")
     if item.item_level is not None:
         synth.append("--------")
         synth.append(f"Item Level: {item.item_level}")

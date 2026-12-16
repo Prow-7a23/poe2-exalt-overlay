@@ -13,19 +13,25 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from ..config import AppConfig
 from ..economy_client import EconomyClient
+from ..item_parser import parse_item_text
 from ..models import (
     CurrencyRates,
     EconomyQuote,
+    ParsedItem,
     PriceCheckContext,
     ShopItemAudit,
     ShopScanResult,
     TradeFilterRow,
     TradeSearchResult,
+    UpgradeSearchOptions,
+    UpgradeSearchResult,
 )
 from ..pricer import PriceChecker
+from ..samples import SAMPLE_LEVELING_SWORD
 from ..shop_tracker import ShopTracker
 from ..stat_matcher import StatMatcher, build_trade_site_url
 from ..trade_client import Trade2Client, build_account_shop_query
+from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder
 from ..win_hook import (
     IS_WINDOWS,
     Win32HotkeyFilter,
@@ -145,6 +151,8 @@ class PoE2OverlayController(QObject):
         self.trade = Trade2Client(poesessid=self.config.poesessid)
         self.pricer = PriceChecker(self.config, self.economy, self.matcher, self.trade)
         self.shop_tracker = ShopTracker(self.config, self.economy, self.matcher, self.trade)
+        self.gear_store = EquippedGearStore()
+        self.upgrade_finder = UpgradeFinder(self.config, self.economy, self.matcher, self.trade)
 
         self.overlay = OverlayWindow()
         self.overlay.url_builder = self.pricer.build_trade_url
@@ -161,6 +169,7 @@ class PoE2OverlayController(QObject):
 
         self._wire_signals()
         self._setup_tray()
+        self._load_equipped_gear_into_ui()
 
         self.hotkey_filter = Win32HotkeyFilter(self._on_win32_hotkey)
         self.app.installNativeEventFilter(self.hotkey_filter)
@@ -172,6 +181,7 @@ class PoE2OverlayController(QObject):
         self.overlay.open_trade_url_requested.connect(self._open_url)
         self.overlay.quick_search_query_changed.connect(self._update_quick_search)
         self.overlay.quick_item_selected.connect(self._open_quote_in_overlay)
+        self.overlay.find_upgrade_requested.connect(self._send_overlay_item_to_upgrade)
         self.overlay.closed_requested.connect(self._restore_game_focus)
 
         self.dashboard.refresh_requested.connect(lambda all_cats: self.refresh_economy(force=True, include_all=all_cats))
@@ -188,6 +198,13 @@ class PoE2OverlayController(QObject):
         self.dashboard.shop_open_overlay_requested.connect(self._open_shop_item_in_overlay)
         self.dashboard.shop_open_site_requested.connect(self._open_shop_in_browser)
 
+        self.dashboard.upgrade_paste_gear_requested.connect(self._paste_gear_from_clipboard)
+        self.dashboard.upgrade_load_sample_requested.connect(self._load_sample_gear)
+        self.dashboard.upgrade_remove_gear_requested.connect(self._remove_equipped_gear)
+        self.dashboard.upgrade_gear_selected.connect(self._select_equipped_gear)
+        self.dashboard.upgrade_search_requested.connect(self._run_upgrade_search)
+        self.dashboard.upgrade_open_trade_requested.connect(self._open_upgrade_in_browser)
+
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(create_exalt_icon(), self.app)
         self.tray.setToolTip("PoE2 Exalt Overlay")
@@ -198,6 +215,9 @@ class PoE2OverlayController(QObject):
 
         act_shop = menu.addAction("Dükkanımı Kontrol Et")
         act_shop.triggered.connect(self.dashboard.open_shop_tab)
+
+        act_upgrade = menu.addAction("Yükseltme Bul (Ekipmanım)")
+        act_upgrade.triggered.connect(self.dashboard.open_upgrade_tab)
 
         act_clip = menu.addAction("Panodaki Eşyayı Sorgula")
         act_clip.triggered.connect(self._check_current_clipboard)
@@ -423,6 +443,116 @@ class PoE2OverlayController(QObject):
             url = f"https://www.pathofexile.com/trade2/search/poe2/{league}"
         self._open_url(url)
 
+    def _load_equipped_gear_into_ui(self, selected_slot: str = "") -> None:
+        gear = self.gear_store.load_all()
+        ordered = [s for s in SLOT_ORDER if s in gear] + [k for k in gear if k not in SLOT_ORDER]
+        target_slot = selected_slot if selected_slot in gear else (ordered[0] if ordered else "")
+        self.dashboard.set_equipped_gear(gear, selected_slot=target_slot)
+        if target_slot:
+            opts = self.dashboard.current_upgrade_options()
+            self._select_equipped_gear(target_slot, opts.min_gain_pct, opts.primary_metric)
+
+    def _select_equipped_gear(self, slot: str, min_gain_pct: float, primary_metric: str) -> None:
+        gear = self.gear_store.load_all()
+        item = gear.get(slot)
+        if not item:
+            return
+        rows = self.upgrade_finder.build_upgrade_filter_rows(
+            item,
+            min_gain_pct=min_gain_pct,
+            primary_metric=primary_metric,
+        )
+        self.dashboard.set_upgrade_item_context(item, rows)
+
+    def _send_overlay_item_to_upgrade(self, item: ParsedItem) -> None:
+        slot = self.gear_store.save_item(item)
+        self._load_equipped_gear_into_ui(selected_slot=slot)
+        self.overlay.hide()
+        self.dashboard.open_upgrade_tab()
+        self.show_dashboard()
+        self.dashboard.set_upgrade_status(
+            f"'{item.display_title}' → '{slot}' slotuna kaydedildi. Bütçe seçip 'Daha İyisini Ara' butonuna basın.",
+            kind="warning",
+        )
+
+    def _paste_gear_from_clipboard(self) -> None:
+        txt = self.app.clipboard().text().strip()
+        if not txt or "Item Class:" not in txt:
+            self.dashboard.set_upgrade_status(
+                "Panoda PoE 2 eşya metni yok. Oyun içinde giydiğiniz eşyanın üzerinde Ctrl+C yapıp tekrar deneyin.",
+                kind="warning",
+            )
+            return
+        item = parse_item_text(txt)
+        slot = self.gear_store.save_item(item)
+        self._load_equipped_gear_into_ui(selected_slot=slot)
+        self.dashboard.set_upgrade_status(f"'{item.display_title}' → '{slot}' slotuna eklendi.", kind="warning")
+
+    def _load_sample_gear(self) -> None:
+        sample_item = parse_item_text(SAMPLE_LEVELING_SWORD)
+        slot = self.gear_store.save_item(sample_item)
+        self._load_equipped_gear_into_ui(selected_slot=slot)
+        self.dashboard.set_upgrade_status(
+            "Örnek kılıç (Eagle Skewer · 170 DPS · Lv 33) yüklendi. Bütçe belirleyip 'Daha İyisini Ara'ya basın.",
+            kind="warning",
+        )
+
+    def _remove_equipped_gear(self, slot: str) -> None:
+        self.gear_store.remove_slot(slot)
+        self._load_equipped_gear_into_ui()
+
+    def _run_upgrade_search(
+        self,
+        item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> None:
+        changed = False
+        new_lvl = max(0, min(100, int(options.max_level or 0)))
+        if new_lvl != self.config.character_level:
+            self.config.character_level = new_lvl
+            self.dashboard.char_level_spin.setValue(new_lvl)
+            changed = True
+        new_budget = max(0.0, float(options.max_budget))
+        if new_budget != float(self.config.upgrade_budget):
+            self.config.upgrade_budget = new_budget
+            changed = True
+        if str(options.budget_currency) != str(self.config.upgrade_budget_currency):
+            self.config.upgrade_budget_currency = str(options.budget_currency)
+            changed = True
+        if changed:
+            self.config.save()
+
+        league_override = self._shop_league
+        cached_rates = self._shop_rates
+
+        def _task() -> UpgradeSearchResult:
+            league = league_override or self.economy.resolve_league(self.config.league)
+            self.economy.ensure_loaded(league, include_all_categories=False, force_refresh=False)
+            rates = cached_rates or self.economy.get_rates(league)
+            return self.upgrade_finder.search_upgrades(item, filter_rows, options, league=league, rates=rates)
+
+        def _done(res: UpgradeSearchResult) -> None:
+            if res.league:
+                self._shop_league = res.league
+            self.dashboard.set_upgrade_result(res)
+
+        def _err(msg: str) -> None:
+            self.dashboard.set_upgrade_busy(False)
+            self.dashboard.set_upgrade_status(f"Yükseltme arama hatası: {msg}", kind="error")
+
+        self._spawn(_task, _done, _err)
+
+    def _open_upgrade_in_browser(
+        self,
+        item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        payload = self.upgrade_finder.build_upgrade_query(item, filter_rows, options)
+        self._open_url(build_trade_site_url(league, payload))
+
     def _hotkey_vk(self, hotkey_id: int) -> int | None:
         hk_map = {
             self.HK_PRICE_CHECK: self.config.hotkey_price_check,
@@ -538,11 +668,17 @@ class PoE2OverlayController(QObject):
         self.config.overlay_opacity = float(payload.get("overlay_opacity", 0.94))
         self.config.instant_buyout_only = bool(payload.get("instant_buyout_only", True))
         self.config.min_roll_ratio = float(payload.get("min_roll_ratio", 0.85))
+        self.config.character_level = max(0, min(100, int(payload.get("character_level", self.config.character_level))))
+        self.config.upgrade_budget = max(0.0, float(payload.get("upgrade_budget", self.config.upgrade_budget)))
+        cur = str(payload.get("upgrade_budget_currency", self.config.upgrade_budget_currency))
+        self.config.upgrade_budget_currency = cur if cur in ("exalted_eq", "exalted", "divine", "chaos") else "exalted_eq"
         self.config.account_name = str(payload.get("account_name", ""))
         self.config.poesessid = str(payload.get("poesessid", ""))
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
         self.config.save()
 
+        self.dashboard.upg_max_lvl_spin.setValue(self.config.character_level)
+        self.dashboard.shop_account_edit.setText(self.config.account_name)
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.trade.set_poesessid(self.config.poesessid)
         self._register_hotkeys()

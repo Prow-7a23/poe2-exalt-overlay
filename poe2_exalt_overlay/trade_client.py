@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 import httpx
 
-from .item_parser import normalize_currency_alias
+from .item_parser import normalize_currency_alias, parse_trade_api_item
 from .models import CurrencyRates, TradeListing, TradeSearchResult
 from .stat_matcher import build_seller_trade_url, build_trade_site_url
 
@@ -157,7 +157,7 @@ class Trade2Client:
         self.http = http_client or httpx.Client(
             timeout=12.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.1 (desktop-price-checker)",
+                "User-Agent": "PoE2-Exalt-Overlay/1.2 (desktop-price-checker)",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },
@@ -250,43 +250,58 @@ class Trade2Client:
                 warning="Bu filtrelerle eşleşen ilan bulunamadı. Bazı modların işaretini kaldırıp tekrar deneyin.",
             )
 
-        try:
-            self.limiter.check("fetch")
-        except RateLimitWaitError as exc:
-            return TradeSearchResult(
-                query_id=query_id,
-                total=total,
-                trade_url=direct_url,
-                error=str(exc),
-            )
+        raw_entries: list[dict[str, Any]] = []
+        chunk_warn: str | None = None
+        for start in range(0, len(result_ids), 10):
+            chunk = result_ids[start : start + 10]
+            try:
+                self.limiter.check("fetch")
+            except RateLimitWaitError as exc:
+                if raw_entries:
+                    chunk_warn = f"Hız limiti koruması nedeniyle ilk {len(raw_entries)} ilan incelendi."
+                    break
+                return TradeSearchResult(
+                    query_id=query_id,
+                    total=total,
+                    trade_url=direct_url,
+                    error=str(exc),
+                )
 
-        fetch_url = f"https://www.pathofexile.com/api/trade2/fetch/{','.join(result_ids)}?query={quote(query_id)}&realm=poe2"
-        try:
-            fresp = self.http.get(fetch_url, headers=self._request_headers())
-            self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
-        except Exception as exc:
-            return TradeSearchResult(
-                query_id=query_id,
-                total=total,
-                trade_url=direct_url,
-                error=f"İlan detayları çekilirken hata oluştu: {exc}",
-            )
+            fetch_url = f"https://www.pathofexile.com/api/trade2/fetch/{','.join(chunk)}?query={quote(query_id)}&realm=poe2"
+            try:
+                fresp = self.http.get(fetch_url, headers=self._request_headers())
+                self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+            except Exception as exc:
+                if raw_entries:
+                    chunk_warn = f"Kısmi ilan verisi alındı ({len(raw_entries)} ilan): {exc}"
+                    break
+                return TradeSearchResult(
+                    query_id=query_id,
+                    total=total,
+                    trade_url=direct_url,
+                    error=f"İlan detayları çekilirken hata oluştu: {exc}",
+                )
 
-        if fresp.status_code != 200:
-            return TradeSearchResult(
-                query_id=query_id,
-                total=total,
-                trade_url=direct_url,
-                error=f"İlan detayları alınamadı (HTTP {fresp.status_code}).",
-            )
+            if fresp.status_code != 200:
+                if raw_entries:
+                    chunk_warn = f"Kısmi ilan verisi alındı (HTTP {fresp.status_code})."
+                    break
+                return TradeSearchResult(
+                    query_id=query_id,
+                    total=total,
+                    trade_url=direct_url,
+                    error=f"İlan detayları alınamadı (HTTP {fresp.status_code}).",
+                )
+
+            fetch_data = fresp.json()
+            for entry in fetch_data.get("result") or []:
+                if isinstance(entry, dict):
+                    raw_entries.append(entry)
 
         listings: list[TradeListing] = []
         exclude_norm = exclude_account.strip().lower()
         self_filtered = 0
-        fetch_data = fresp.json()
-        for entry in fetch_data.get("result") or []:
-            if not isinstance(entry, dict):
-                continue
+        for entry in raw_entries:
             listing_obj = entry.get("listing") or {}
             price_obj = listing_obj.get("price") or {}
             amount = float(price_obj.get("amount") or 0.0)
@@ -314,6 +329,7 @@ class Trade2Client:
             item_name = str(item_obj.get("name") or item_obj.get("typeLine") or "")
             if item_obj.get("name") and item_obj.get("typeLine"):
                 item_name = f"{item_obj['name']} ({item_obj['typeLine']})"
+            parsed = parse_trade_api_item(item_obj, listing_obj) if item_obj else None
 
             listings.append(
                 TradeListing(
@@ -331,6 +347,7 @@ class Trade2Client:
                     item_level=int(item_obj["ilvl"]) if item_obj.get("ilvl") is not None else None,
                     corrupted=bool(item_obj.get("corrupted", False)),
                     seller_url=build_seller_trade_url(league, query_payload, seller),
+                    parsed_item=parsed,
                 )
             )
 
@@ -345,10 +362,10 @@ class Trade2Client:
                 seen_sellers.add(s_key)
                 unique_seller_prices.append(lst.exalted_value)
 
-        warning: str | None = None
+        warning: str | None = chunk_warn
         if not listings and self_filtered > 0:
             warning = "Benzer tek ilan size ait görünüyor — mod filtrelerini gevşeterek tekrar kontrol edin."
-        elif 0 < total < 5:
+        elif not warning and 0 < total < 5:
             warning = f"Az sonuç bulundu ({total} ilan). Filtreleri gevşetmeniz önerilir."
 
         min_ex = unique_seller_prices[0] if unique_seller_prices else None

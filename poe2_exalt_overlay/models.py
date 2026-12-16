@@ -77,6 +77,10 @@ class ParsedItem:
     listed_price: float | None = None
     listed_currency: str = ""
     listed_note_type: str = ""
+    req_level: int | None = None
+    req_str: int | None = None
+    req_dex: int | None = None
+    req_int: int | None = None
 
     @property
     def display_title(self) -> str:
@@ -145,6 +149,7 @@ class TradeListing:
     item_level: int | None = None
     corrupted: bool = False
     seller_url: str = ""
+    parsed_item: ParsedItem | None = None
 
 
 @dataclass
@@ -226,3 +231,53 @@ class ShopScanResult:
     shop_trade_url: str = ""
     error: str | None = None
     warning: str | None = None
+
+
+@dataclass
+class UpgradeSearchOptions:
+    max_budget: float = 20.0
+    budget_currency: Literal["exalted_eq", "exalted", "divine", "chaos"] = "exalted_eq"
+    max_level: int | None = None
+    min_gain_pct: float = 10.0
+    primary_metric: Literal["auto", "dps", "pdps", "edps", "defence", "life_res"] = "auto"
+    sort_mode: Literal["best_in_budget", "cheapest_upgrade"] = "best_in_budget"
+    instant_only: bool = True
+    include_uniques: bool = True
+    same_base_only: bool = False
+
+
+@dataclass
+class UpgradeStatDelta:
+    label: str
+    current_val: float
+    candidate_val: float
+    delta: float
+    unit: str = ""
+
+
+@dataclass
+class UpgradeCandidate:
+    listing: TradeListing
+    item: ParsedItem
+    primary_label: str
+    current_primary: float
+    candidate_primary: float
+    primary_gain_pct: float | None
+    score: float
+    deltas: list[UpgradeStatDelta] = field(default_factory=list)
+    pros: list[str] = field(default_factory=list)
+    cons: list[str] = field(default_factory=list)
+    verdict: Literal["big_upgrade", "upgrade", "sidegrade", "uncertain"] = "upgrade"
+    verdict_label: str = "Yükseltme"
+
+
+@dataclass
+class UpgradeSearchResult:
+    current_item: ParsedItem
+    league: str
+    query_id: str
+    total: int
+    trade_url: str
+    candidates: list[UpgradeCandidate] = field(default_factory=list)
+    warning: str | None = None
+    error: str | None = None

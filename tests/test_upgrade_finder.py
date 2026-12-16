@@ -1,0 +1,296 @@
+"""Yükseltme Bul (Upgrade Finder) ve gereksinim ayrıştırıcı testleri."""
+
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+import json
+
+import httpx
+
+from poe2_exalt_overlay.config import AppConfig
+from poe2_exalt_overlay.economy_client import EconomyClient
+from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
+from poe2_exalt_overlay.models import CurrencyRates, UpgradeSearchOptions
+from poe2_exalt_overlay.samples import SAMPLE_LEVELING_SWORD, SAMPLE_RARE_BODY_ARMOUR
+from poe2_exalt_overlay.stat_matcher import StatMatcher, build_seller_trade_url
+from poe2_exalt_overlay.trade_client import Trade2Client
+from poe2_exalt_overlay.upgrade_finder import EquippedGearStore, UpgradeFinder
+
+
+def _rates() -> CurrencyRates:
+    return CurrencyRates(
+        league="Standard",
+        exalted_per_divine=200.0,
+        exalted_per_chaos=6.0,
+        currency_to_exalted={"exalted": 1.0, "divine": 200.0, "chaos": 6.0},
+    )
+
+
+def test_parse_leveling_sword_requirements_and_dps() -> None:
+    item = parse_item_text(SAMPLE_LEVELING_SWORD)
+    assert item.display_title == "Eagle Skewer (Flourished Longsword)"
+    assert item.req_level == 33
+    assert item.req_str == 39
+    assert item.req_dex == 29
+    assert item.req_int is None
+    assert item.rune_sockets == 2
+    assert item.weapon is not None
+    assert item.weapon.phys_dps == 140.6
+    assert item.weapon.ele_dps == 29.1
+    assert item.weapon.total_dps == 169.7
+
+    mod_texts = [m.clean_text for m in item.mods]
+    assert not any(t.startswith(("Level:", "Str:", "Dex:", "Int:")) for t in mod_texts)
+
+
+def test_parse_trade_api_item_extracts_requirements() -> None:
+    item_obj = {
+        "name": "Tempest Claymore",
+        "typeLine": "Broad Greatsword",
+        "baseType": "Broad Greatsword",
+        "frameType": 2,
+        "ilvl": 42,
+        "properties": [
+            {"name": "Two Handed Sword"},
+            {"name": "Physical Damage", "values": [["140-185", 1]]},
+            {"name": "Elemental Damage", "values": [["20-40", 4]]},
+            {"name": "Critical Hit Chance", "values": [["5.80%", 1]]},
+            {"name": "Attacks per Second", "values": [["1.40", 1]]},
+        ],
+        "requirements": [
+            {"name": "Level", "values": [["38", 0]]},
+            {"name": "Str", "values": [["44", 0]]},
+            {"name": "Dex", "values": [["32", 0]]},
+            {"name": "Int", "values": [["18", 0]]},
+        ],
+        "explicitMods": ["98% increased Physical Damage", "+42 to maximum Life"],
+    }
+    parsed = parse_trade_api_item(item_obj)
+    assert parsed.req_level == 38
+    assert parsed.req_str == 44
+    assert parsed.req_dex == 32
+    assert parsed.req_int == 18
+    assert parsed.weapon is not None
+    assert parsed.weapon.total_dps > 250.0
+    assert "Requirements:" in parsed.raw_text
+    assert "Level: 38" in parsed.raw_text
+
+
+def test_upgrade_filter_rows_and_query_building(tmp_path: Path) -> None:
+    cfg = AppConfig(account_name="TestUser#1234")
+    matcher = StatMatcher(cache_dir=tmp_path)
+    econ = EconomyClient(cache_dir=tmp_path)
+    trade = Trade2Client()
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+
+    try:
+        sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+        rows = finder.build_upgrade_filter_rows(sword, min_gain_pct=10.0, primary_metric="auto")
+        dps_rows = [r for r in rows if r.filter_kind == "dps" and r.enabled]
+        assert len(dps_rows) == 1
+        assert dps_rows[0].min_val is not None and dps_rows[0].min_val >= 186.6
+        # Yerel silah modları DPS ile kapsandığı için kilitli olmamalı
+        assert not any(r.enabled and r.filter_kind == "" and "Physical Damage" in r.label for r in rows)
+
+        opts_best = UpgradeSearchOptions(
+            max_budget=25.0,
+            budget_currency="exalted_eq",
+            max_level=40,
+            min_gain_pct=10.0,
+            sort_mode="best_in_budget",
+            include_uniques=True,
+        )
+        q1 = finder.build_upgrade_query(sword, rows, opts_best)
+        tf = q1["query"]["filters"]["type_filters"]["filters"]
+        assert tf["category"] == {"option": "weapon.twosword"}
+        assert "rarity" not in tf
+        assert q1["query"]["filters"]["equipment_filters"]["filters"]["dps"]["min"] >= 186.6
+        assert q1["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 25.0}
+        assert q1["query"]["filters"]["req_filters"]["filters"]["lvl"] == {"max": 40}
+        assert q1["sort"] == {"price": "desc"}
+
+        # build_seller_trade_url mevcut price bütçesini ezmemeli
+        seller_url = build_seller_trade_url("Standard", q1, "FastSeller#999")
+        qs = parse_qs(urlparse(seller_url).query)
+        embedded_q = json.loads(unquote(qs["q"][0]))
+        tf_trade = embedded_q["query"]["filters"]["trade_filters"]["filters"]
+        assert tf_trade["price"] == {"max": 25.0}
+        assert tf_trade["account"] == {"input": "FastSeller#999"}
+
+        # Divine + Unique hariç + en ucuz sıralama
+        opts_cheap = UpgradeSearchOptions(
+            max_budget=2.5,
+            budget_currency="divine",
+            max_level=None,
+            min_gain_pct=20.0,
+            sort_mode="cheapest_upgrade",
+            include_uniques=False,
+        )
+        q2 = finder.build_upgrade_query(sword, rows, opts_cheap)
+        assert q2["query"]["filters"]["type_filters"]["filters"]["rarity"] == {"option": "nonunique"}
+        assert q2["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 2.5, "option": "divine"}
+        assert "req_filters" not in q2["query"]["filters"]
+        assert q2["sort"] == {"price": "asc"}
+
+        # Zırh filtresi: dominant Energy Shield + Can/Direnç pseudo koruması açık olmalı
+        armour = parse_item_text(SAMPLE_RARE_BODY_ARMOUR)
+        armour_rows = finder.build_upgrade_filter_rows(armour, min_gain_pct=10.0, primary_metric="auto")
+        assert any(r.filter_kind == "es" and r.enabled and (r.min_val or 0) >= 420 for r in armour_rows)
+        assert any(r.stat_id == "pseudo.pseudo_total_life" and r.enabled for r in armour_rows)
+        assert any(r.stat_id == "pseudo.pseudo_total_elemental_resistance" and r.enabled for r in armour_rows)
+    finally:
+        econ.close()
+        trade.close()
+
+
+def test_upgrade_search_mocks_ranking_and_self_exclusion(tmp_path: Path) -> None:
+    fetch_payload = {
+        "result": [
+            {
+                "id": "u_self",
+                "listing": {
+                    "indexed": "2026-12-15T18:00:00Z",
+                    "price": {"amount": 10, "currency": "exalted"},
+                    "account": {"name": "TestUser#1234"},
+                    "fee": 1200,
+                },
+                "item": {
+                    "name": "My Own Sword",
+                    "typeLine": "Flourished Longsword",
+                    "baseType": "Flourished Longsword",
+                    "frameType": 2,
+                    "ilvl": 40,
+                    "properties": [
+                        {"name": "Two Handed Sword"},
+                        {"name": "Physical Damage", "values": [["160-200", 1]]},
+                        {"name": "Attacks per Second", "values": [["1.50", 1]]},
+                    ],
+                    "requirements": [{"name": "Level", "values": [["36", 0]]}],
+                    "explicitMods": [],
+                },
+            },
+            {
+                "id": "u_best",
+                "listing": {
+                    "indexed": "2026-12-15T17:45:00Z",
+                    "price": {"amount": 18, "currency": "exalted"},
+                    "account": {"name": "BladeVendor#777"},
+                    "fee": 2500,
+                },
+                "item": {
+                    "name": "Gale Edge",
+                    "typeLine": "Broad Greatsword",
+                    "baseType": "Broad Greatsword",
+                    "frameType": 2,
+                    "ilvl": 42,
+                    "properties": [
+                        {"name": "Two Handed Sword"},
+                        {"name": "Physical Damage", "values": [["135-185", 1]]},
+                        {"name": "Elemental Damage", "values": [["20-40", 4]]},
+                        {"name": "Critical Hit Chance", "values": [["6.00%", 1]]},
+                        {"name": "Attacks per Second", "values": [["1.4105", 1]]},
+                    ],
+                    "requirements": [{"name": "Level", "values": [["38", 0]]}],
+                    "explicitMods": [
+                        "112% increased Physical Damage",
+                        "+52 to maximum Life",
+                        "+24% to Fire Resistance",
+                    ],
+                },
+            },
+            {
+                "id": "u_budget",
+                "listing": {
+                    "indexed": "2026-12-15T17:30:00Z",
+                    "price": {"amount": 7, "currency": "exalted"},
+                    "account": {"name": "CheapCraft#111"},
+                    "fee": 1400,
+                },
+                "item": {
+                    "name": "Stone Fang",
+                    "typeLine": "Flourished Longsword",
+                    "baseType": "Flourished Longsword",
+                    "frameType": 2,
+                    "ilvl": 37,
+                    "properties": [
+                        {"name": "Two Handed Sword"},
+                        {"name": "Physical Damage", "values": [["118-168", 1]]},
+                        {"name": "Attacks per Second", "values": [["1.5035", 1]]},
+                    ],
+                    "requirements": [{"name": "Level", "values": [["35", 0]]}],
+                    "explicitMods": ["85% increased Physical Damage"],
+                },
+            },
+        ]
+    }
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and "/api/trade2/search/poe2/" in request.url.path:
+            return httpx.Response(200, json={"id": "UPGQ1", "total": 14, "result": ["u_self", "u_best", "u_budget"]})
+        if request.method == "GET" and "/api/trade2/fetch/" in request.url.path:
+            return httpx.Response(200, json=fetch_payload)
+        return httpx.Response(404)
+
+    cfg = AppConfig(account_name="TestUser#1234")
+    matcher = StatMatcher(cache_dir=tmp_path)
+    econ = EconomyClient(cache_dir=tmp_path)
+    trade = Trade2Client(http_client=httpx.Client(transport=httpx.MockTransport(_handler)))
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+
+    try:
+        sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+        rows = finder.build_upgrade_filter_rows(sword, min_gain_pct=10.0)
+
+        res_best = finder.search_upgrades(
+            sword,
+            rows,
+            UpgradeSearchOptions(max_budget=25.0, max_level=40, sort_mode="best_in_budget"),
+            league="Standard",
+            rates=_rates(),
+        )
+        assert res_best.error is None
+        assert res_best.total == 14
+        assert len(res_best.candidates) == 2  # u_self elenmeli
+        assert res_best.candidates[0].listing.listing_id == "u_best"
+        assert res_best.candidates[0].verdict == "big_upgrade"
+        assert (res_best.candidates[0].primary_gain_pct or 0.0) >= 50.0
+        assert any("Toplam DPS" in p for p in res_best.candidates[0].pros)
+
+        res_cheap = finder.search_upgrades(
+            sword,
+            rows,
+            UpgradeSearchOptions(max_budget=25.0, max_level=40, sort_mode="cheapest_upgrade"),
+            league="Standard",
+            rates=_rates(),
+        )
+        assert len(res_cheap.candidates) == 2
+        assert res_cheap.candidates[0].listing.listing_id == "u_budget"
+        assert res_cheap.candidates[0].listing.exalted_value == 7.0
+    finally:
+        econ.close()
+        trade.close()
+
+
+def test_equipped_gear_store_roundtrip_and_ring_slots(tmp_path: Path) -> None:
+    store = EquippedGearStore(path=tmp_path / "equipped_gear.json")
+    sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+    armour = parse_item_text(SAMPLE_RARE_BODY_ARMOUR)
+    ring1 = parse_item_text(
+        "Item Class: Rings\nRarity: Rare\nStorm Loop\nSapphire Ring\n--------\nItem Level: 40\n+25% to Cold Resistance\n"
+    )
+    ring2 = parse_item_text(
+        "Item Class: Rings\nRarity: Rare\nEmber Band\nRuby Ring\n--------\nItem Level: 42\n+30% to Fire Resistance\n"
+    )
+
+    assert store.save_item(sword) == "Silah (Ana El)"
+    assert store.save_item(armour) == "Zırh"
+    assert store.save_item(ring1) == "Yüzük 1"
+    assert store.save_item(ring2) == "Yüzük 2"
+
+    loaded = store.load_all()
+    assert list(loaded.keys()) == ["Silah (Ana El)", "Zırh", "Yüzük 1", "Yüzük 2"]
+    assert loaded["Silah (Ana El)"].display_title == "Eagle Skewer (Flourished Longsword)"
+
+    store.remove_slot("Zırh")
+    loaded2 = store.load_all()
+    assert "Zırh" not in loaded2
+    assert "Silah (Ana El)" in loaded2

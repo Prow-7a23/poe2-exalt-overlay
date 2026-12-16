@@ -131,6 +131,7 @@ class OverlayWindow(QWidget):
     open_trade_url_requested = Signal(str)
     quick_search_query_changed = Signal(str)
     quick_item_selected = Signal(object)
+    find_upgrade_requested = Signal(object)
     closed_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -318,6 +319,13 @@ class OverlayWindow(QWidget):
         self.open_trade_hero_btn.setFixedHeight(28)
         self.open_trade_hero_btn.clicked.connect(self._emit_open_trade_url)
         hero_btns.addWidget(self.open_trade_hero_btn)
+
+        self.find_upgrade_btn = QPushButton("Daha İyisini Bul")
+        self.find_upgrade_btn.setFixedHeight(28)
+        self.find_upgrade_btn.setToolTip("Bu eşyadan bütçenize göre daha iyisini Trade2'de ara")
+        self.find_upgrade_btn.clicked.connect(self._emit_find_upgrade)
+        self.find_upgrade_btn.hide()
+        hero_btns.addWidget(self.find_upgrade_btn)
         hero_btns.addStretch(1)
         hero_lay.addLayout(hero_btns)
 
@@ -773,6 +781,7 @@ class OverlayWindow(QWidget):
                 instant_only=instant_buyout_default,
             )
 
+        self.find_upgrade_btn.setVisible(ctx.mode in ("trade_rare", "unique"))
         initial_market = ctx.economy_quote.exalted_value if ctx.economy_quote else None
         self._update_my_price_banner(initial_market)
         self._resize_to_content()
@@ -965,6 +974,10 @@ class OverlayWindow(QWidget):
     def _emit_open_trade_url(self) -> None:
         if self._ctx and self._ctx.trade_url:
             self.open_trade_url_requested.emit(self._ctx.trade_url)
+
+    def _emit_find_upgrade(self) -> None:
+        if self._ctx and self._ctx.item:
+            self.find_upgrade_requested.emit(self._ctx.item)
 
     def _handle_close(self) -> None:
         self.hide()

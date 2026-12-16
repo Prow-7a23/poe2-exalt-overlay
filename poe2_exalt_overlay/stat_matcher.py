@@ -619,9 +619,15 @@ class StatMatcher:
         use_base_type: bool = False,
         match_all: bool = False,
         instant_only: bool = True,
+        max_price: float | None = None,
+        price_currency: str | None = None,
+        max_req_level: int | None = None,
+        sort_order: dict[str, str] | None = None,
+        include_uniques: bool = False,
+        upgrade_search: bool = False,
     ) -> dict[str, Any]:
         """GGG /api/trade2/search/poe2/{league} JSON sorgu gövdesini üretir."""
-        is_unique = item.rarity == "Unique" and bool(item.name) and not item.unidentified
+        is_unique = (not upgrade_search) and item.rarity == "Unique" and bool(item.name) and not item.unidentified
         is_gem = item.rarity == "Gem" or "Gem" in item.item_class
         category = category_for(item.item_class)
 
@@ -631,7 +637,10 @@ class StatMatcher:
         misc_filters: dict[str, Any] = {}
 
         if not is_gem and item.rarity != "Currency":
-            if is_unique:
+            if upgrade_search:
+                if not include_uniques:
+                    type_filters["rarity"] = {"option": "nonunique"}
+            elif is_unique:
                 type_filters["rarity"] = {"option": "unique"}
             elif item.rarity == "Normal":
                 type_filters["rarity"] = {"option": "normal"}
@@ -703,10 +712,21 @@ class StatMatcher:
             query_obj["filters"]["equipment_filters"] = {"filters": equipment_filters}
         if misc_filters:
             query_obj["filters"]["misc_filters"] = {"filters": misc_filters}
+        if max_req_level is not None and max_req_level > 0:
+            query_obj["filters"]["req_filters"] = {
+                "filters": {"lvl": {"max": int(max_req_level)}},
+            }
+        if max_price is not None and max_price > 0:
+            price_filter: dict[str, Any] = {"max": round(float(max_price), 2)}
+            if price_currency and price_currency != "exalted_eq":
+                price_filter["option"] = price_currency
+            query_obj["filters"]["trade_filters"] = {
+                "filters": {"price": price_filter},
+            }
 
         return {
             "query": query_obj,
-            "sort": {"price": "asc"},
+            "sort": dict(sort_order) if sort_order else {"price": "asc"},
         }
 
 
@@ -720,5 +740,6 @@ def build_seller_trade_url(league: str, query_payload: dict[str, Any], seller: s
     """Belirli bir satıcının ilanını en üste getiren Trade2 linkini üretir."""
     cloned = copy.deepcopy(query_payload)
     filters = cloned.setdefault("query", {}).setdefault("filters", {})
-    filters["trade_filters"] = {"filters": {"account": {"input": seller}}}
+    tf_filters = filters.setdefault("trade_filters", {}).setdefault("filters", {})
+    tf_filters["account"] = {"input": seller}
     return build_trade_site_url(league, cloned)

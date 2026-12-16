@@ -41,6 +41,9 @@ class AppConfig:
     min_roll_ratio: float = 0.85
     poesessid: str = ""
     account_name: str = ""
+    character_level: int = 0
+    upgrade_budget: float = 20.0
+    upgrade_budget_currency: str = "exalted_eq"
     show_dashboard_on_start: bool = True
     history: list[dict[str, Any]] = field(default_factory=list)
 
@@ -71,6 +74,16 @@ class AppConfig:
             elif k == "min_roll_ratio":
                 try:
                     val = max(0.5, min(1.0, float(val)))
+                except (TypeError, ValueError):
+                    val = default_val
+            elif k == "character_level":
+                try:
+                    val = max(0, min(100, int(val)))
+                except (TypeError, ValueError):
+                    val = default_val
+            elif k == "upgrade_budget":
+                try:
+                    val = max(0.0, float(val))
                 except (TypeError, ValueError):
                     val = default_val
             elif k == "history" and not isinstance(val, list):

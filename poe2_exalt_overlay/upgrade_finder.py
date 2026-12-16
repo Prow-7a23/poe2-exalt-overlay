@@ -1,0 +1,600 @@
+"""Giydiğiniz eşyalar için bütçeye ve seviye sınırına göre daha iyi yükseltme (upgrade) arama motoru."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .config import AppConfig, get_config_dir
+from .economy_client import EconomyClient
+from .item_parser import parse_item_text
+from .models import (
+    CurrencyRates,
+    ParsedItem,
+    TradeFilterRow,
+    TradeListing,
+    UpgradeCandidate,
+    UpgradeSearchOptions,
+    UpgradeSearchResult,
+    UpgradeStatDelta,
+)
+from .stat_matcher import (
+    ARMOUR_CLASSES,
+    ATTACK_WEAPON_CLASSES,
+    StatMatcher,
+    WEAPON_CLASSES,
+    build_trade_site_url,
+    normalize_mod_template,
+)
+from .trade_client import Trade2Client
+
+SLOT_ORDER: tuple[str, ...] = (
+    "Silah (Ana El)",
+    "İkinci El",
+    "Kask",
+    "Zırh",
+    "Eldiven",
+    "Çizme",
+    "Kolye",
+    "Kemer",
+    "Yüzük 1",
+    "Yüzük 2",
+    "Mücevher",
+    "Diğer Ekipman",
+)
+
+_CLASS_TO_SLOT: dict[str, str] = {
+    "Helmets": "Kask",
+    "Body Armours": "Zırh",
+    "Gloves": "Eldiven",
+    "Boots": "Çizme",
+    "Amulets": "Kolye",
+    "Belts": "Kemer",
+    "Shields": "İkinci El",
+    "Foci": "İkinci El",
+    "Bucklers": "İkinci El",
+    "Quivers": "İkinci El",
+    "Jewels": "Mücevher",
+}
+
+_OFFHAND_CLASSES = {"Shields", "Foci", "Bucklers", "Quivers"}
+_MOVEMENT_SPEED_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Movement\s+Speed", re.IGNORECASE)
+_SKILL_LEVEL_RE = re.compile(r"\+?(\d+)\s+to\s+Level\s+of\s+all.*Skills", re.IGNORECASE)
+_SPELL_DMG_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Spell\s+Damage", re.IGNORECASE)
+_CAST_SPD_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Cast\s+Speed", re.IGNORECASE)
+
+
+def infer_gear_slot(item: ParsedItem, existing_slots: dict[str, Any] | None = None) -> str:
+    """Eşyanın item_class değerinden ekipman slotunu belirler."""
+    cls = item.item_class
+    if cls in WEAPON_CLASSES:
+        return "Silah (Ana El)"
+    if cls == "Rings":
+        if existing_slots and "Yüzük 1" in existing_slots:
+            cur_r1 = existing_slots["Yüzük 1"]
+            r1_title = cur_r1.display_title if isinstance(cur_r1, ParsedItem) else str((cur_r1 or {}).get("title") or "")
+            if r1_title and r1_title != item.display_title:
+                cur_r2 = existing_slots.get("Yüzük 2")
+                r2_title = cur_r2.display_title if isinstance(cur_r2, ParsedItem) else str((cur_r2 or {}).get("title") or "")
+                if not r2_title or r2_title == item.display_title:
+                    return "Yüzük 2"
+        return "Yüzük 1"
+    return _CLASS_TO_SLOT.get(cls, "Diğer Ekipman")
+
+
+def summarize_equipped_item(item: ParsedItem) -> str:
+    """Sol slot listesinde gösterilecek kısa özet."""
+    parts: list[str] = []
+    if item.weapon and item.weapon.total_dps > 0:
+        parts.append(f"{item.weapon.total_dps:.0f} DPS")
+    elif item.armour:
+        a = item.armour
+        if a.energy_shield > 0:
+            parts.append(f"ES {int(a.energy_shield)}")
+        if a.armour > 0:
+            parts.append(f"AR {int(a.armour)}")
+        if a.evasion > 0:
+            parts.append(f"EV {int(a.evasion)}")
+        if a.spirit > 0:
+            parts.append(f"Spr {int(a.spirit)}")
+    life = item.pseudo_totals.get("total_life", 0.0)
+    res = item.pseudo_totals.get("total_ele_res", 0.0)
+    if life > 0:
+        parts.append(f"+{int(life)} Can")
+    if res > 0:
+        parts.append(f"%{int(res)} Dir")
+    if item.req_level:
+        parts.append(f"Lv{item.req_level}")
+    return " · ".join(parts[:3]) or item.rarity or item.item_class
+
+
+class EquippedGearStore:
+    """Kullanıcının kendi giydiği ekipman metinlerini yerel diskte saklar."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or (get_config_dir() / "equipped_gear.json")
+
+    def _read_raw(self) -> dict[str, dict[str, Any]]:
+        if not self.path.exists():
+            return {}
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _write_raw(self, payload: dict[str, dict[str, Any]]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def load_all(self) -> dict[str, ParsedItem]:
+        raw = self._read_raw()
+        out: dict[str, ParsedItem] = {}
+        ordered_keys = [s for s in SLOT_ORDER if s in raw] + [k for k in raw if k not in SLOT_ORDER]
+        for slot in ordered_keys:
+            rec = raw.get(slot)
+            if not isinstance(rec, dict) or not rec.get("raw_text"):
+                continue
+            try:
+                out[slot] = parse_item_text(str(rec["raw_text"]))
+            except Exception:
+                continue
+        return out
+
+    def save_item(self, item: ParsedItem, slot: str | None = None) -> str:
+        raw = self._read_raw()
+        target_slot = slot or infer_gear_slot(item, raw)
+        raw[target_slot] = {
+            "title": item.display_title,
+            "item_class": item.item_class,
+            "raw_text": item.raw_text,
+            "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+        self._write_raw(raw)
+        return target_slot
+
+    def remove_slot(self, slot: str) -> None:
+        raw = self._read_raw()
+        if slot in raw:
+            del raw[slot]
+            self._write_raw(raw)
+
+
+def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
+    """İki eşyayı sayısal olarak kıyaslamak için tüm temel metrikleri çıkarır."""
+    w = item.weapon
+    a = item.armour
+    armour = float(a.armour) if a else 0.0
+    evasion = float(a.evasion) if a else 0.0
+    es = float(a.energy_shield) if a else 0.0
+
+    move_spd = 0.0
+    skill_lv = 0.0
+    spell_dmg = 0.0
+    cast_spd = 0.0
+    for mod in item.mods:
+        txt = mod.clean_text
+        m_ms = _MOVEMENT_SPEED_RE.search(txt)
+        if m_ms:
+            move_spd += float(m_ms.group(1))
+        m_sk = _SKILL_LEVEL_RE.search(txt)
+        if m_sk:
+            skill_lv += float(m_sk.group(1))
+        m_sd = _SPELL_DMG_RE.search(txt)
+        if m_sd:
+            spell_dmg += float(m_sd.group(1))
+        m_cs = _CAST_SPD_RE.search(txt)
+        if m_cs:
+            cast_spd += float(m_cs.group(1))
+
+    return {
+        "dps": float(w.total_dps) if w else 0.0,
+        "pdps": float(w.phys_dps) if w else 0.0,
+        "edps": float(w.ele_dps) if w else 0.0,
+        "aps": float(w.aps) if w else 0.0,
+        "crit": float(w.crit_chance) if w else 0.0,
+        "armour": armour,
+        "evasion": evasion,
+        "energy_shield": es,
+        "total_def": round(armour + evasion + (es * 2.5), 1),
+        "block": float(a.block_chance) if a else 0.0,
+        "spirit": float(a.spirit) if a else 0.0,
+        "life": float(item.pseudo_totals.get("total_life", 0.0)),
+        "ele_res": float(item.pseudo_totals.get("total_ele_res", 0.0)),
+        "all_res": float(item.pseudo_totals.get("total_all_res", 0.0)),
+        "attributes": float(item.pseudo_totals.get("total_attributes", 0.0)),
+        "move_speed": round(move_spd, 1),
+        "skill_levels": round(skill_lv, 1),
+        "spell_damage": round(spell_dmg, 1),
+        "cast_speed": round(cast_spd, 1),
+        "sockets": float(item.rune_sockets),
+    }
+
+
+def _composite_power_score(m: dict[str, float]) -> float:
+    return round(
+        (m["skill_levels"] * 45.0)
+        + (m["spirit"] * 1.6)
+        + (m["spell_damage"] * 1.2)
+        + (m["cast_speed"] * 3.0)
+        + (m["move_speed"] * 2.5)
+        + (m["life"] * 0.8)
+        + (m["ele_res"] * 1.0)
+        + (m["attributes"] * 0.5)
+        + (m["dps"] * 0.6)
+        + (m["total_def"] * 0.15),
+        1,
+    )
+
+
+class UpgradeFinder:
+    """Kullanıcının mevcut ekipmanından daha iyisini bütçeye göre arayan motor."""
+
+    def __init__(
+        self,
+        config: AppConfig,
+        economy: EconomyClient,
+        matcher: StatMatcher,
+        trade: Trade2Client,
+    ) -> None:
+        self.config = config
+        self.economy = economy
+        self.matcher = matcher
+        self.trade = trade
+
+    def build_upgrade_filter_rows(
+        self,
+        item: ParsedItem,
+        min_gain_pct: float = 10.0,
+        primary_metric: str = "auto",
+    ) -> list[TradeFilterRow]:
+        """Mevcut eşyadan daha iyi sonuçlar getirecek Trade2 filtre satırlarını oluşturur."""
+        gain_mult = 1.0 + (max(0.0, float(min_gain_pct)) / 100.0)
+        is_attack_weapon = item.weapon is not None and item.item_class in ATTACK_WEAPON_CLASSES
+        is_armour = (item.armour is not None or item.item_class in ARMOUR_CLASSES or item.item_class in _OFFHAND_CLASSES) and not is_attack_weapon
+        rows: list[TradeFilterRow] = []
+
+        # 1. Saldırı Silahı (Kılıç, Yay, Mızrak, Balta vb.)
+        if item.weapon is not None and is_attack_weapon:
+            w = item.weapon
+            if primary_metric == "pdps" and w.phys_dps > 0:
+                rows.append(TradeFilterRow(
+                    label=f"Fiziksel DPS (Mevcut: {w.phys_dps:.1f})",
+                    filter_kind="pdps",
+                    value=w.phys_dps,
+                    min_val=round(w.phys_dps * gain_mult, 1),
+                    enabled=True,
+                    origin_tag="pDPS",
+                    is_key_mod=True,
+                ))
+            elif primary_metric == "edps" and w.ele_dps > 0:
+                rows.append(TradeFilterRow(
+                    label=f"Elemental DPS (Mevcut: {w.ele_dps:.1f})",
+                    filter_kind="edps",
+                    value=w.ele_dps,
+                    min_val=round(w.ele_dps * gain_mult, 1),
+                    enabled=True,
+                    origin_tag="eDPS",
+                    is_key_mod=True,
+                ))
+            elif w.total_dps > 0:
+                rows.append(TradeFilterRow(
+                    label=f"Toplam DPS (Mevcut: {w.total_dps:.1f})",
+                    filter_kind="dps",
+                    value=w.total_dps,
+                    min_val=round(w.total_dps * gain_mult, 1),
+                    enabled=True,
+                    origin_tag="DPS",
+                    is_key_mod=True,
+                ))
+            if w.crit_chance >= 7.0:
+                rows.append(TradeFilterRow(
+                    label=f"Kritik Şansı (Mevcut: {w.crit_chance:.2f}%)",
+                    filter_kind="crit",
+                    value=w.crit_chance,
+                    min_val=round(w.crit_chance * 0.95, 1),
+                    enabled=False,
+                    origin_tag="CRIT",
+                ))
+
+        # 2. Zırh / Savunma
+        if item.armour is not None and is_armour:
+            a = item.armour
+            def_mult = gain_mult if primary_metric in ("auto", "defence") else 0.90
+            best_def_val = max(a.armour, a.evasion, a.energy_shield * 2.0)
+            if a.armour > 0:
+                is_dom = (a.armour == best_def_val) and a.armour >= 30
+                rows.append(TradeFilterRow(
+                    label=f"Armour (Mevcut: {int(a.armour)})",
+                    filter_kind="ar",
+                    value=a.armour,
+                    min_val=float(int(round(a.armour * (def_mult if is_dom else 0.9)))),
+                    enabled=is_dom and primary_metric != "life_res",
+                    origin_tag="DEF",
+                    is_key_mod=is_dom,
+                ))
+            if a.evasion > 0:
+                is_dom = (a.evasion == best_def_val) and a.evasion >= 30
+                rows.append(TradeFilterRow(
+                    label=f"Evasion (Mevcut: {int(a.evasion)})",
+                    filter_kind="ev",
+                    value=a.evasion,
+                    min_val=float(int(round(a.evasion * (def_mult if is_dom else 0.9)))),
+                    enabled=is_dom and primary_metric != "life_res",
+                    origin_tag="DEF",
+                    is_key_mod=is_dom,
+                ))
+            if a.energy_shield > 0:
+                is_dom = ((a.energy_shield * 2.0) == best_def_val) and a.energy_shield >= 15
+                rows.append(TradeFilterRow(
+                    label=f"Energy Shield (Mevcut: {int(a.energy_shield)})",
+                    filter_kind="es",
+                    value=a.energy_shield,
+                    min_val=float(int(round(a.energy_shield * (def_mult if is_dom else 0.9)))),
+                    enabled=is_dom and primary_metric != "life_res",
+                    origin_tag="DEF",
+                    is_key_mod=is_dom,
+                ))
+            if a.spirit > 0:
+                rows.append(TradeFilterRow(
+                    label=f"Spirit (Mevcut: {int(a.spirit)})",
+                    filter_kind="spirit",
+                    value=a.spirit,
+                    min_val=float(int(a.spirit)),
+                    enabled=True,
+                    origin_tag="SPR",
+                    is_key_mod=True,
+                ))
+
+        # 3. Mod ve Pseudo korumaları (mevcut Life / Direnç / Hız / Skill seviyesini düşürmeden geliştir)
+        base_rows = self.matcher.build_filter_rows(item, min_roll_ratio=1.0)
+        for row in base_rows:
+            if row.filter_kind in ("dps", "pdps", "edps", "crit", "ar", "ev", "es", "spirit", "ilvl", "quality", "sockets", "corrupted"):
+                continue
+
+            if row.stat_id == "pseudo.pseudo_total_life":
+                life = row.value or 0.0
+                if life >= 25:
+                    mult = gain_mult if primary_metric == "life_res" else 0.85
+                    row.enabled = not is_attack_weapon
+                    row.min_val = float(int(round(life * mult)))
+                    rows.append(row)
+                continue
+
+            if row.stat_id == "pseudo.pseudo_total_elemental_resistance":
+                res = row.value or 0.0
+                if res >= 20:
+                    mult = gain_mult if primary_metric == "life_res" else 0.85
+                    row.enabled = not is_attack_weapon
+                    row.min_val = float(int(round(res * mult)))
+                    rows.append(row)
+                continue
+
+            # Saldırı silahında yerel modlar zaten DPS'e dahil, yükseltmede kilitlenmez
+            if is_attack_weapon:
+                row.enabled = False
+                rows.append(row)
+                continue
+
+            # Çizmelerde Hareket Hızı (Movement Speed) her zaman korunsun
+            tmpl_low = normalize_mod_template(row.label).lower()
+            if item.item_class == "Boots" and "movement speed" in tmpl_low and row.stat_id:
+                row.enabled = True
+                row.min_val = float(int(row.value or 10))
+                rows.append(row)
+                continue
+
+            # Takılar / Büyücü silahlarında önemli modları koru (direnç ve life pseudo ile kapsanıyorsa açma)
+            if not is_armour and row.is_key_mod and row.stat_id and not re.search(r"to (Fire|Cold|Lightning) Resistance|to maximum Life", row.label, re.I):
+                if row.value and ("skill" in tmpl_low or "spirit" in tmpl_low):
+                    row.enabled = True
+                    row.min_val = float(row.value)
+                elif row.enabled and row.value:
+                    row.min_val = float(int(round(row.value * 0.90))) if row.value >= 10 else float(row.value)
+            else:
+                row.enabled = False
+            rows.append(row)
+
+        # Tek elemental direnç varsa ve toplam direnç pseudo satırı oluşmadıysa ek koruma
+        if not is_attack_weapon and not any(r.stat_id == "pseudo.pseudo_total_elemental_resistance" for r in rows):
+            ele_res = item.pseudo_totals.get("total_ele_res", 0.0)
+            if ele_res >= 20:
+                mult = gain_mult if primary_metric == "life_res" else 0.85
+                rows.append(TradeFilterRow(
+                    label=f"+{int(ele_res)}% Toplam Elemental Direnç (Pseudo)",
+                    stat_id="pseudo.pseudo_total_elemental_resistance",
+                    value=ele_res,
+                    min_val=float(int(round(ele_res * mult))),
+                    enabled=True,
+                    origin_tag="PSD",
+                    is_key_mod=True,
+                    note="Direnç koruması",
+                ))
+
+        return rows
+
+    def build_upgrade_query(
+        self,
+        item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> dict[str, Any]:
+        price_cur = None if options.budget_currency == "exalted_eq" else options.budget_currency
+        sort_order = {"price": "desc"} if options.sort_mode == "best_in_budget" else {"price": "asc"}
+        return self.matcher.build_trade_query(
+            item=item,
+            filter_rows=filter_rows,
+            use_base_type=options.same_base_only,
+            match_all=False,
+            instant_only=options.instant_only,
+            max_price=options.max_budget if options.max_budget > 0 else None,
+            price_currency=price_cur,
+            max_req_level=options.max_level if (options.max_level and options.max_level > 0) else None,
+            sort_order=sort_order,
+            include_uniques=options.include_uniques,
+            upgrade_search=True,
+        )
+
+    def compare_candidate(
+        self,
+        current: ParsedItem,
+        listing: TradeListing,
+        primary_metric: str = "auto",
+    ) -> UpgradeCandidate:
+        """Aday eşyayı mevcut giyilen eşyayla stat bazında kıyaslar."""
+        cand = listing.parsed_item or ParsedItem(raw_text=listing.item_name, name=listing.item_name)
+        m_cur = extract_item_metrics(current)
+        m_cand = extract_item_metrics(cand)
+
+        is_atk = (current.item_class in ATTACK_WEAPON_CLASSES) or (m_cur["dps"] > 0 and m_cur["total_def"] <= 0)
+        if primary_metric in ("dps", "pdps", "edps"):
+            p_key = primary_metric
+            p_label = {"dps": "Toplam DPS", "pdps": "Fiziksel DPS", "edps": "Elemental DPS"}[p_key]
+            cur_p, cand_p = m_cur[p_key], m_cand[p_key]
+            p_unit = " DPS"
+        elif is_atk and primary_metric == "auto" and m_cur["dps"] > 0:
+            p_key, p_label, p_unit = "dps", "Toplam DPS", " DPS"
+            cur_p, cand_p = m_cur["dps"], m_cand["dps"]
+        elif (primary_metric == "defence" or (m_cur["total_def"] > 0 and primary_metric == "auto")):
+            if m_cur["energy_shield"] > 0 and m_cur["armour"] == 0 and m_cur["evasion"] == 0:
+                p_key, p_label, p_unit = "energy_shield", "Energy Shield", " ES"
+            elif m_cur["armour"] > 0 and m_cur["evasion"] == 0 and m_cur["energy_shield"] == 0:
+                p_key, p_label, p_unit = "armour", "Armour", " AR"
+            elif m_cur["evasion"] > 0 and m_cur["armour"] == 0 and m_cur["energy_shield"] == 0:
+                p_key, p_label, p_unit = "evasion", "Evasion", " EV"
+            else:
+                p_key, p_label, p_unit = "total_def", "Savunma Skoru", ""
+            cur_p, cand_p = m_cur[p_key], m_cand[p_key]
+        else:
+            p_label, p_unit = "Güç Skoru", ""
+            cur_p = _composite_power_score(m_cur)
+            cand_p = _composite_power_score(m_cand)
+
+        gain_pct: float | None = None
+        if cur_p > 0:
+            gain_pct = round(((cand_p - cur_p) / cur_p) * 100.0, 1)
+
+        # Tüm metrik farkları (Artı & Eksi)
+        tracked: tuple[tuple[str, str, str, int], ...] = (
+            ("dps", "Toplam DPS", "", 1),
+            ("pdps", "Fiziksel DPS", "", 1),
+            ("edps", "Elemental DPS", "", 1),
+            ("aps", "Saldırı Hızı", "", 2),
+            ("crit", "Kritik %", "%", 2),
+            ("armour", "Armour", "", 0),
+            ("evasion", "Evasion", "", 0),
+            ("energy_shield", "Energy Shield", "", 0),
+            ("spirit", "Spirit", "", 0),
+            ("life", "Maks. Can", "", 0),
+            ("ele_res", "Ele Direnç", "%", 0),
+            ("all_res", "Top. Direnç", "%", 0),
+            ("move_speed", "Hareket Hızı", "%", 0),
+            ("skill_levels", "Beceri Sv.", "", 0),
+            ("spell_damage", "Büyü Hasarı", "%", 0),
+            ("cast_speed", "Cast Hızı", "%", 0),
+            ("attributes", "Özellik", "", 0),
+        )
+
+        deltas: list[UpgradeStatDelta] = []
+        pros: list[str] = []
+        cons: list[str] = []
+        for key, lbl, unit, dec in tracked:
+            c0 = m_cur[key]
+            c1 = m_cand[key]
+            if c0 == 0 and c1 == 0:
+                continue
+            d = round(c1 - c0, dec if dec > 0 else 1)
+            deltas.append(UpgradeStatDelta(label=lbl, current_val=c0, candidate_val=c1, delta=d, unit=unit))
+            if abs(d) < (0.04 if dec == 2 else 0.5):
+                continue
+            val_str = f"{abs(d):.{dec}f}" if dec > 0 else f"{int(round(abs(d)))}"
+            if d > 0:
+                pros.append(f"+{val_str}{unit} {lbl}")
+            else:
+                cons.append(f"-{val_str}{unit} {lbl}")
+
+        life_res_penalty = 0.0
+        if m_cand["ele_res"] < m_cur["ele_res"]:
+            life_res_penalty += (m_cur["ele_res"] - m_cand["ele_res"]) * 0.25
+        if m_cand["life"] < m_cur["life"]:
+            life_res_penalty += (m_cur["life"] - m_cand["life"]) * 0.15
+
+        bonus_pts = max(0.0, (m_cand["life"] - m_cur["life"]) * 0.15) + max(0.0, (m_cand["ele_res"] - m_cur["ele_res"]) * 0.25) + max(0.0, (m_cand["skill_levels"] - m_cur["skill_levels"]) * 20.0)
+        score = round((gain_pct if gain_pct is not None else 0.0) + bonus_pts - life_res_penalty, 1)
+
+        eff_gain = gain_pct if gain_pct is not None else score
+        if eff_gain >= 25.0:
+            verdict, verdict_lbl = "big_upgrade", "Büyük Yükseltme"
+        elif eff_gain >= 5.0:
+            verdict, verdict_lbl = "upgrade", "Yükseltme"
+        elif eff_gain > -5.0:
+            verdict, verdict_lbl = "sidegrade", "Benzer / Alternatif"
+        else:
+            verdict, verdict_lbl = "uncertain", "Düşük / Farklı"
+
+        return UpgradeCandidate(
+            listing=listing,
+            item=cand,
+            primary_label=p_label,
+            current_primary=round(cur_p, 1),
+            candidate_primary=round(cand_p, 1),
+            primary_gain_pct=gain_pct,
+            score=score,
+            deltas=deltas,
+            pros=pros[:4],
+            cons=cons[:3],
+            verdict=verdict,  # type: ignore[arg-type]
+            verdict_label=verdict_lbl,
+        )
+
+    def search_upgrades(
+        self,
+        current_item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+        league: str,
+        rates: CurrencyRates,
+    ) -> UpgradeSearchResult:
+        """Trade2 üzerinden bütçe içindeki daha iyi adayları çeker ve kıyaslayıp sıralar."""
+        self.trade.set_poesessid(self.config.poesessid)
+        payload = self.build_upgrade_query(current_item, filter_rows, options)
+        res = self.trade.search_and_fetch(
+            league=league,
+            query_payload=payload,
+            rates=rates,
+            max_listings=20,
+            exclude_account=self.config.account_name,
+        )
+        if res.error:
+            return UpgradeSearchResult(
+                current_item=current_item,
+                league=league,
+                query_id=res.query_id,
+                total=res.total,
+                trade_url=res.trade_url,
+                error=res.error,
+            )
+
+        candidates = [
+            self.compare_candidate(current_item, lst, primary_metric=options.primary_metric)
+            for lst in res.listings
+        ]
+
+        if options.sort_mode == "cheapest_upgrade":
+            # En azından eşdeğer/daha iyi olanları ucuzdan pahalıya öne al
+            candidates.sort(key=lambda c: (0 if (c.primary_gain_pct or 0.0) >= 0 else 1, c.listing.exalted_value, -c.score))
+        else:
+            candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
+
+        return UpgradeSearchResult(
+            current_item=current_item,
+            league=league,
+            query_id=res.query_id,
+            total=res.total,
+            trade_url=res.trade_url,
+            candidates=candidates,
+            warning=res.warning,
+        )
