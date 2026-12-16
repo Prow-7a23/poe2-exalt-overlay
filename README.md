@@ -10,7 +10,7 @@ Silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Essence, Omen 
 
 - **Hibrit Fiyatlandırma Motoru**:
   - **Rune, Soul Core, Currency, Fragment, Essence, Omen, Unique**: `poe.ninja` PoE 2 Economy API üzerinden anlık Exalted Orb fiyatı, 7 günlük trend grafiği (sparkline) ve stack toplamı (`5x = ... Exalted`).
-  - **Rare / Magic Silah, Zırh ve Takılar**: Eşyanın tüm modlarını, tier bilgilerini (`P T2`, `S T1`), **Q20 projeksiyonlu DPS** (`pDPS`, `eDPS`, `Total DPS`) ve savunma değerlerini (`Armour`, `Evasion`, `Energy Shield`, `Spirit`) ayrıştırır. Önemli modları otomatik seçer ve resmi `/api/trade2` üzerinden canlı Exalted ilanlarını çeker.
+  - **Rare / Magic Silah, Zırh, Takı ve Waystone (`v1.3.1`)**: Eşyanın tüm modlarını, tier bilgilerini (`P T2`, `S T1`), **Q20 projeksiyonlu DPS** (`pDPS`, `eDPS`, `Total DPS`), savunma değerlerini (`Armour`, `Evasion`, `Energy Shield`, `Spirit`) ve **Waystone/Harita** özelliklerini (`TIER`, `Monster Level`, `Revives Available`, `Pack Size`, `Waystone Drop Chance`) ayrıştırır. Magic ekli Waystone'lar (`Waystone (Tier 1) of Drought` vb.) doğru Trade2 `map_filters` sorgusuyla aranır.
   - **Tanımsız (Unidentified) Unique'ler**: Aynı taban eşyaya sahip olası tüm Unique'leri ve Exalted fiyat aralıklarını listeler.
 - **Oyun İçi Overlay & Kontrol Paneli**:
   - **Windowed Fullscreen** modunda oyun üstünde açılan, sürüklenebilir, yarı saydam, koyu obsidian + Exalted Altın temalı arayüz.

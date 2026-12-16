@@ -81,6 +81,14 @@ class ParsedItem:
     req_str: int | None = None
     req_dex: int | None = None
     req_int: int | None = None
+    waystone_tier: int | None = None
+    monster_level: int | None = None
+    waystone_revives: int | None = None
+    waystone_pack_size: int | None = None
+    waystone_drop_chance: int | None = None
+    waystone_magic_monsters: int | None = None
+    waystone_rare_monsters: int | None = None
+    waystone_rarity: int | None = None
 
     @property
     def display_title(self) -> str:

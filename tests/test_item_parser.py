@@ -93,3 +93,72 @@ def test_parse_rune_and_currency_stack() -> None:
     assert div.name == "Divine Orb"
     assert div.stack_size == 3
     assert div.max_stack == 20
+
+
+def test_parse_magic_waystone_extracts_properties_and_base() -> None:
+    from poe2_exalt_overlay.item_parser import parse_trade_api_item
+    from poe2_exalt_overlay.samples import SAMPLE_MAGIC_WAYSTONE
+
+    ws = parse_item_text(SAMPLE_MAGIC_WAYSTONE)
+    assert ws.item_class == "Waystones"
+    assert ws.rarity == "Magic"
+    assert ws.name == "Waystone (Tier 1) of Drought"
+    assert ws.base_type == "Waystone (Tier 1)"
+    assert ws.item_level == 60
+    assert ws.waystone_tier == 1
+    assert ws.monster_level == 65
+    assert ws.waystone_revives == 5
+    assert ws.waystone_pack_size == 7
+    assert ws.waystone_drop_chance == 15
+    assert len(ws.mods) == 1
+    assert ws.mods[0].clean_text == "Players gain 21% reduced Flask Charges"
+    assert ws.mods[0].affix_type == "suffix"
+    assert ws.mods[0].tier == 1
+
+    ws_plain = parse_item_text(
+        """Item Class: Waystones
+Rarity: Magic
+Abundant Waystone (Tier 15) of Drought
+--------
+Monster Level: 79
+Revives Available: 3
+Pack Size: +18% (augmented)
+Waystone Drop Chance: +120% (augmented)
+Item Rarity: +45% (augmented)
+--------
+Item Level: 81
+--------
+Players gain 21% reduced Flask Charges
+--------
+Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.
+"""
+    )
+    assert ws_plain.waystone_tier == 15
+    assert ws_plain.base_type == "Waystone (Tier 15)"
+    assert ws_plain.name == "Abundant Waystone (Tier 15) of Drought"
+    assert ws_plain.waystone_rarity == 45
+    assert [m.clean_text for m in ws_plain.mods] == ["Players gain 21% reduced Flask Charges"]
+
+    api_ws = parse_trade_api_item(
+        {
+            "name": "",
+            "typeLine": "Waystone (Tier 1) of Drought",
+            "baseType": "Waystone (Tier 1)",
+            "rarity": "Magic",
+            "ilvl": 60,
+            "properties": [
+                {"name": "Monster Level", "values": [["65", 0]]},
+                {"name": "Revives Available", "values": [["5", 0]]},
+                {"name": "Pack Size", "values": [["+7%", 1]]},
+                {"name": "Waystone Drop Chance", "values": [["+15%", 1]]},
+            ],
+            "explicitMods": ["Players gain 21% reduced Flask Charges"],
+        }
+    )
+    assert api_ws.item_class == "Waystones"
+    assert api_ws.waystone_tier == 1
+    assert api_ws.monster_level == 65
+    assert api_ws.waystone_revives == 5
+    assert api_ws.waystone_pack_size == 7
+    assert api_ws.waystone_drop_chance == 15
+

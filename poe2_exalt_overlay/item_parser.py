@@ -273,7 +273,11 @@ _SKIP_BLOCK_PREFIXES = (
     "Can only be socketed",
     "Sockets into ",
     "Hold ",
+    "Can be used in a Map Device",
 )
+
+_WAYSTONE_TIER_RE = re.compile(r"\(Tier\s+(\d+)\)", re.IGNORECASE)
+_MAGIC_SUFFIX_RE = re.compile(r"\s+of\s+.+$")
 
 _CURRENCY_ITEM_CLASSES = {
     "Stackable Currency",
@@ -411,6 +415,7 @@ def _should_skip_block(lines: list[str]) -> bool:
         or "Place into an empty" in joined
         or "Right click this item" in joined
         or "Ctrl+Alt+Click" in joined
+        or "Can be used in a Map Device" in joined
     ):
         return True
     return False
@@ -445,9 +450,17 @@ def _is_property_line(line: str) -> bool:
         "Radius:",
         "Area Level:",
         "Waystone Tier:",
+        "Monster Level:",
+        "Revives Available:",
+        "Pack Size:",
         "Monster Pack Size:",
+        "Waystone Drop Chance:",
+        "Magic Monsters:",
+        "Rare Monsters:",
         "Item Rarity:",
         "Item Quantity:",
+        "Number of Uses:",
+        "Uses Remaining:",
     )
     return line.startswith(prefixes)
 
@@ -606,6 +619,24 @@ def parse_item_text(raw_text: str) -> ParsedItem:
         elif header_lines:
             item.base_type = header_lines[0]
             item.name = "" if item.unidentified else header_lines[0]
+        if "Waystone" in item.item_class or "waystone" in item.base_type.lower():
+            m_tier = _WAYSTONE_TIER_RE.search(item.base_type)
+            if m_tier:
+                item.waystone_tier = int(m_tier.group(1))
+    elif item.rarity == "Magic":
+        if header_lines:
+            raw_title = header_lines[0]
+            item.name = "" if item.unidentified else raw_title
+            if "Waystone" in item.item_class or "waystone" in raw_title.lower():
+                m_tier = _WAYSTONE_TIER_RE.search(raw_title)
+                if m_tier:
+                    tier = int(m_tier.group(1))
+                    item.waystone_tier = tier
+                    item.base_type = f"Waystone (Tier {tier})"
+                else:
+                    item.base_type = _MAGIC_SUFFIX_RE.sub("", raw_title).strip() or raw_title
+            else:
+                item.base_type = _MAGIC_SUFFIX_RE.sub("", raw_title).strip() or raw_title
     else:
         if header_lines:
             item.base_type = header_lines[0]
@@ -616,6 +647,10 @@ def parse_item_text(raw_text: str) -> ParsedItem:
                 or "Soul Core" in item.base_type
             ):
                 item.name = header_lines[0]
+            if "Waystone" in item.item_class or "waystone" in item.base_type.lower():
+                m_tier = _WAYSTONE_TIER_RE.search(item.base_type)
+                if m_tier:
+                    item.waystone_tier = int(m_tier.group(1))
 
     # 2. Özellikler ve mod blokları
     phys_avg = 0.0
@@ -709,6 +744,22 @@ def parse_item_text(raw_text: str) -> ParsedItem:
             elif line.startswith("Spirit:"):
                 spirit_val = _first_float(line)
                 has_armour_stats = True
+            elif line.startswith("Waystone Tier:"):
+                item.waystone_tier = int(round(_first_float(line)))
+            elif line.startswith("Monster Level:"):
+                item.monster_level = int(round(_first_float(line)))
+            elif line.startswith("Revives Available:"):
+                item.waystone_revives = int(round(_first_float(line)))
+            elif line.startswith(("Pack Size:", "Monster Pack Size:")):
+                item.waystone_pack_size = int(round(_first_float(line)))
+            elif line.startswith("Waystone Drop Chance:"):
+                item.waystone_drop_chance = int(round(_first_float(line)))
+            elif line.startswith("Magic Monsters:"):
+                item.waystone_magic_monsters = int(round(_first_float(line)))
+            elif line.startswith("Rare Monsters:"):
+                item.waystone_rare_monsters = int(round(_first_float(line)))
+            elif line.startswith("Item Rarity:"):
+                item.waystone_rarity = int(round(_first_float(line)))
             elif not _is_property_line(line):
                 non_prop_lines.append(line)
 
@@ -1082,6 +1133,29 @@ def parse_trade_api_item(
         elif nl == "spirit":
             spirit_val = _first_float(first_val)
             has_armour_stats = True
+        elif nl == "waystone tier":
+            item.waystone_tier = int(round(_first_float(first_val)))
+        elif nl == "monster level":
+            item.monster_level = int(round(_first_float(first_val)))
+        elif nl == "revives available":
+            item.waystone_revives = int(round(_first_float(first_val)))
+        elif nl in ("pack size", "monster pack size"):
+            item.waystone_pack_size = int(round(_first_float(first_val)))
+        elif nl == "waystone drop chance":
+            item.waystone_drop_chance = int(round(_first_float(first_val)))
+        elif nl == "magic monsters":
+            item.waystone_magic_monsters = int(round(_first_float(first_val)))
+        elif nl == "rare monsters":
+            item.waystone_rare_monsters = int(round(_first_float(first_val)))
+        elif nl == "item rarity":
+            item.waystone_rarity = int(round(_first_float(first_val)))
+
+    if item.waystone_tier is None and (
+        "Waystone" in item.item_class or "waystone" in item.base_type.lower()
+    ):
+        m_tier = _WAYSTONE_TIER_RE.search(item.base_type)
+        if m_tier:
+            item.waystone_tier = int(m_tier.group(1))
 
     extended = item_obj.get("extended") if isinstance(item_obj.get("extended"), dict) else {}
 

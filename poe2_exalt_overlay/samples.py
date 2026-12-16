@@ -159,6 +159,23 @@ Gain 26 Life per enemy killed
 Leeches 5.03% of Physical Damage as Mana (desecrated)
 """
 
+SAMPLE_MAGIC_WAYSTONE = """Item Class: Waystones
+Rarity: Magic
+Waystone (Tier 1) of Drought
+--------
+Monster Level: 65
+Revives Available: 5
+Pack Size: +7% (augmented)
+Waystone Drop Chance: +15% (augmented)
+--------
+Item Level: 60
+--------
+{ Suffix Modifier "of Drought" (Tier: 1) }
+Players gain 21% reduced Flask Charges
+--------
+Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.
+"""
+
 SAMPLES: dict[str, tuple[str, str]] = {
     "Rare Yay (Q14 + Tiers)": ("rare_bow", SAMPLE_RARE_BOW),
     "Rare Zırh (Rune + Life/Res)": ("rare_armour", SAMPLE_RARE_BODY_ARMOUR),
@@ -166,4 +183,5 @@ SAMPLES: dict[str, tuple[str, str]] = {
     "Tanımsız Unique (Expert Hexer's Robe)": ("unid_unique", SAMPLE_UNIDENTIFIED_UNIQUE),
     "Adept Rune (x5)": ("adept_rune", SAMPLE_ADEPT_RUNE),
     "Rare Kılıç (Lv 33 · 170 DPS)": ("leveling_sword", SAMPLE_LEVELING_SWORD),
+    "Magic Waystone (Tier 1)": ("magic_waystone", SAMPLE_MAGIC_WAYSTONE),
 }

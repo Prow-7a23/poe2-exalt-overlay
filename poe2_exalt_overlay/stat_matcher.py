@@ -46,9 +46,28 @@ CATEGORIES: dict[str, str] = {
     "Two Hand Axes": "weapon.twoaxe",
     "Two Hand Maces": "weapon.twomace",
     "Talismans": "weapon.talisman",
+    "Targes": "armour.shield",
+    "Tower Shields": "armour.shield",
+    "Crest Shields": "armour.shield",
     "Life Flasks": "flask.life",
     "Mana Flasks": "flask.mana",
+    "Flasks": "flask",
     "Charms": "flask.charm",
+    "Waystones": "map.waystone",
+    "Maps": "map",
+    "Precursor Tablets": "map.tablet",
+    "Tablets": "map.tablet",
+    "Tablet": "map.tablet",
+    "Map Fragments": "map.fragment",
+    "Pinnacle Keys": "map.fragment",
+    "Relics": "sanctum.relic",
+    "Sanctum Relics": "sanctum.relic",
+    "Skill Gems": "gem.activegem",
+    "Support Gems": "gem.supportgem",
+    "Spirit Gems": "gem.spiritgem",
+    "Uncut Skill Gems": "gem",
+    "Uncut Support Gems": "gem",
+    "Uncut Spirit Gems": "gem",
 }
 
 WEAPON_CLASSES = {
@@ -435,6 +454,87 @@ class StatMatcher:
                     )
                 )
 
+        # 2b. Waystone / Harita özellikleri
+        if item.waystone_tier is not None:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Waystone Tier: T{item.waystone_tier}",
+                    filter_kind="map_tier",
+                    value=float(item.waystone_tier),
+                    min_val=float(item.waystone_tier),
+                    max_val=float(item.waystone_tier),
+                    enabled=True,
+                    origin_tag="TIER",
+                    is_key_mod=True,
+                )
+            )
+        if item.waystone_drop_chance is not None and item.waystone_drop_chance > 0:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Waystone Drop Chance: +{item.waystone_drop_chance}%",
+                    filter_kind="map_bonus",
+                    value=float(item.waystone_drop_chance),
+                    min_val=float(item.waystone_drop_chance),
+                    enabled=False,
+                    origin_tag="MAP",
+                )
+            )
+        if item.waystone_pack_size is not None and item.waystone_pack_size > 0:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Pack Size: +{item.waystone_pack_size}%",
+                    filter_kind="map_packsize",
+                    value=float(item.waystone_pack_size),
+                    min_val=float(item.waystone_pack_size),
+                    enabled=False,
+                    origin_tag="MAP",
+                )
+            )
+        if item.waystone_revives is not None:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Revives Available: {item.waystone_revives}",
+                    filter_kind="map_revives",
+                    value=float(item.waystone_revives),
+                    min_val=float(item.waystone_revives),
+                    enabled=False,
+                    origin_tag="MAP",
+                )
+            )
+        if item.waystone_rarity is not None and item.waystone_rarity > 0:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Item Rarity: +{item.waystone_rarity}%",
+                    filter_kind="map_iir",
+                    value=float(item.waystone_rarity),
+                    min_val=float(item.waystone_rarity),
+                    enabled=False,
+                    origin_tag="MAP",
+                )
+            )
+        if item.waystone_magic_monsters is not None and item.waystone_magic_monsters > 0:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Magic Monsters: +{item.waystone_magic_monsters}%",
+                    filter_kind="map_magic_monsters",
+                    value=float(item.waystone_magic_monsters),
+                    min_val=float(item.waystone_magic_monsters),
+                    enabled=False,
+                    origin_tag="MAP",
+                )
+            )
+        if item.waystone_rare_monsters is not None and item.waystone_rare_monsters > 0:
+            rows.append(
+                TradeFilterRow(
+                    label=f"Rare Monsters: +{item.waystone_rare_monsters}%",
+                    filter_kind="map_rare_monsters",
+                    value=float(item.waystone_rare_monsters),
+                    min_val=float(item.waystone_rare_monsters),
+                    enabled=False,
+                    origin_tag="MAP",
+                )
+            )
+
         # 3. Eşya modları
         key_hints = _KEY_MOD_HINTS_BY_SLOT.get(category or "", ())
         if item.item_class in WEAPON_CLASSES:
@@ -587,7 +687,7 @@ class StatMatcher:
                 )
 
         # 5. Meta filtreler (iLvl, Soket, Gem Level, Corrupted)
-        if item.item_level is not None and not is_unique:
+        if item.item_level is not None and not is_unique and item.waystone_tier is None:
             rows.append(
                 TradeFilterRow(
                     label=f"Item Level: {item.item_level}",
@@ -637,7 +737,7 @@ class StatMatcher:
                     label="Corrupted (Bozulmuş)" if item.corrupted else "Corrupted Değil",
                     filter_kind="corrupted",
                     value=1.0 if item.corrupted else 0.0,
-                    enabled=not is_normal or item.corrupted,
+                    enabled=(not is_normal and item.waystone_tier is None) or item.corrupted,
                     origin_tag="CORR",
                 )
             )
@@ -667,6 +767,7 @@ class StatMatcher:
         type_filters: dict[str, Any] = {}
         equipment_filters: dict[str, Any] = {}
         misc_filters: dict[str, Any] = {}
+        map_filters: dict[str, Any] = {}
 
         if not is_gem and item.rarity != "Currency":
             if upgrade_search:
@@ -679,9 +780,28 @@ class StatMatcher:
             else:
                 type_filters["rarity"] = {"option": "nonunique"}
 
-        by_base = is_unique or use_base_type or not category or is_gem or item.rarity == "Currency"
+        safe_base_for_query = bool(item.base_type) and (
+            item.rarity != "Magic" or item.base_type.startswith("Waystone (Tier ")
+        )
+        by_base = (
+            is_unique
+            or use_base_type
+            or not category
+            or is_gem
+            or item.rarity == "Currency"
+        ) and safe_base_for_query
         if not by_base and category:
             type_filters["category"] = {"option": category}
+
+        map_filter_kinds = {
+            "map_tier",
+            "map_revives",
+            "map_packsize",
+            "map_bonus",
+            "map_iir",
+            "map_magic_monsters",
+            "map_rare_monsters",
+        }
 
         for row in filter_rows:
             if not row.enabled:
@@ -697,7 +817,14 @@ class StatMatcher:
                     rng["max"] = row.max_val
                 if not rng:
                     continue
-                if row.filter_kind == "ilvl":
+                if row.filter_kind in map_filter_kinds:
+                    map_rng: dict[str, int] = {}
+                    if "min" in rng:
+                        map_rng["min"] = int(round(rng["min"]))
+                    if "max" in rng:
+                        map_rng["max"] = int(round(rng["max"]))
+                    map_filters[row.filter_kind] = map_rng
+                elif row.filter_kind == "ilvl":
                     type_filters["ilvl"] = rng
                 elif row.filter_kind == "quality":
                     type_filters["quality"] = rng
@@ -738,12 +865,14 @@ class StatMatcher:
         }
         if is_unique:
             query_obj["name"] = item.name
-        if by_base and item.base_type:
+        if by_base and item.base_type and safe_base_for_query:
             query_obj["type"] = item.base_type
         if equipment_filters:
             query_obj["filters"]["equipment_filters"] = {"filters": equipment_filters}
         if misc_filters:
             query_obj["filters"]["misc_filters"] = {"filters": misc_filters}
+        if map_filters:
+            query_obj["filters"]["map_filters"] = {"filters": map_filters}
         if max_req_level is not None and max_req_level > 0:
             query_obj["filters"]["req_filters"] = {
                 "filters": {"lvl": {"max": int(max_req_level)}},

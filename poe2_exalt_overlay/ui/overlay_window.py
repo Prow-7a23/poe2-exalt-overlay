@@ -73,6 +73,18 @@ class _FilterRowWidget(QWidget):
             self.tag_lbl.setStyleSheet(
                 "background:#242E3D;border:1px solid #486B99;border-radius:3px;color:#7CC4FF;font-size:10px;font-weight:700;"
             )
+        elif row.origin_tag == "TIER":
+            self.tag_lbl.setStyleSheet(
+                "background:#2E2118;border:1px solid #9B6B2E;border-radius:3px;color:#F8C165;font-size:10px;font-weight:700;"
+            )
+        elif row.origin_tag == "MAP":
+            self.tag_lbl.setStyleSheet(
+                "background:#192B29;border:1px solid #356E66;border-radius:3px;color:#7CE0D2;font-size:10px;font-weight:700;"
+            )
+        elif row.origin_tag == "SKILL" or row.label.startswith("Grants Skill:"):
+            self.tag_lbl.setStyleSheet(
+                "background:#261D36;border:1px solid #6E4A9E;border-radius:3px;color:#D0B2FF;font-size:10px;font-weight:700;"
+            )
         elif row.origin_tag == "PSD":
             self.tag_lbl.setStyleSheet(
                 "background:#2E2514;border:1px solid #8A6B29;border-radius:3px;color:#F3CA63;font-size:10px;font-weight:700;"
@@ -106,12 +118,16 @@ class _FilterRowWidget(QWidget):
         self.min_spin: QDoubleSpinBox | None = None
         if row.value is not None and row.filter_kind != "corrupted":
             spin = QDoubleSpinBox()
-            spin.setRange(-99999.0, 99999.0)
+            if row.filter_kind == "map_tier":
+                spin.setRange(1.0, 20.0)
+                spin.setPrefix("T")
+            else:
+                spin.setRange(-99999.0, 99999.0)
+                spin.setPrefix("≥")
             spin.setDecimals(1 if abs(row.value) < 100 and row.value != int(row.value) else 0)
             spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
             spin.setFixedWidth(62)
             spin.setFixedHeight(22)
-            spin.setPrefix("≥")
             spin.setValue(row.min_val if row.min_val is not None else row.value)
             spin.valueChanged.connect(self._on_changed)
             layout.addWidget(spin)
@@ -120,7 +136,10 @@ class _FilterRowWidget(QWidget):
     def _on_changed(self) -> None:
         self.row.enabled = self.checkbox.isChecked()
         if self.min_spin is not None:
-            self.row.min_val = float(self.min_spin.value())
+            val = float(self.min_spin.value())
+            self.row.min_val = val
+            if self.row.filter_kind == "map_tier":
+                self.row.max_val = val
         self.changed.emit()
 
 
@@ -179,33 +198,21 @@ class OverlayWindow(QWidget):
 
         self.rarity_stripe = QFrame()
         self.rarity_stripe.setFixedWidth(4)
-        self.rarity_stripe.setFixedHeight(38)
+        self.rarity_stripe.setFixedHeight(44)
         self.rarity_stripe.setStyleSheet("background:#E6B84C;border-radius:2px;")
         hdr_lay.addWidget(self.rarity_stripe)
 
         title_col = QVBoxLayout()
         title_col.setContentsMargins(0, 0, 0, 0)
-        title_col.setSpacing(2)
+        title_col.setSpacing(4)
 
-        title_top = QHBoxLayout()
-        title_top.setContentsMargins(0, 0, 0, 0)
-        title_top.setSpacing(8)
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(8)
+
         self.title_lbl = QLabel("PoE2 Exalt Overlay")
         self.title_lbl.setStyleSheet("font-size:15px;font-weight:700;color:#F3CA63;background:transparent;")
-        title_top.addWidget(self.title_lbl)
-
-        self.league_pill = QLabel("Lig")
-        self.league_pill.setObjectName("GoldPill")
-        self.league_pill.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        title_top.addWidget(self.league_pill)
-        title_top.addStretch(1)
-        title_col.addLayout(title_top)
-
-        self.subtitle_lbl = QLabel("Eşya üzerinde Ctrl+D ile fiyat sorgulayın")
-        self.subtitle_lbl.setObjectName("MutedLabel")
-        self.subtitle_lbl.setStyleSheet("font-size:11px;color:#8E97AD;background:transparent;")
-        title_col.addWidget(self.subtitle_lbl)
-        hdr_lay.addLayout(title_col, 1)
+        top_row.addWidget(self.title_lbl, 1)
 
         self.tab_price_btn = QPushButton("Fiyat")
         self.tab_price_btn.setObjectName("ChipButton")
@@ -213,20 +220,37 @@ class OverlayWindow(QWidget):
         self.tab_price_btn.setChecked(True)
         self.tab_price_btn.setMinimumHeight(24)
         self.tab_price_btn.clicked.connect(lambda: self._switch_page(0))
-        hdr_lay.addWidget(self.tab_price_btn)
+        top_row.addWidget(self.tab_price_btn)
 
         self.tab_quick_btn = QPushButton("Hızlı Ara")
         self.tab_quick_btn.setObjectName("ChipButton")
         self.tab_quick_btn.setCheckable(True)
         self.tab_quick_btn.setMinimumHeight(24)
         self.tab_quick_btn.clicked.connect(lambda: self._switch_page(1))
-        hdr_lay.addWidget(self.tab_quick_btn)
+        top_row.addWidget(self.tab_quick_btn)
 
         self.close_btn = QPushButton("✕")
         self.close_btn.setObjectName("IconCloseBtn")
         self.close_btn.setToolTip("Kapat (Esc)")
         self.close_btn.clicked.connect(self._handle_close)
-        hdr_lay.addWidget(self.close_btn)
+        top_row.addWidget(self.close_btn)
+        title_col.addLayout(top_row)
+
+        sub_row = QHBoxLayout()
+        sub_row.setContentsMargins(0, 0, 0, 0)
+        sub_row.setSpacing(8)
+        self.subtitle_lbl = QLabel("Eşya üzerinde Ctrl+D ile fiyat sorgulayın")
+        self.subtitle_lbl.setObjectName("MutedLabel")
+        self.subtitle_lbl.setStyleSheet("font-size:11px;color:#8E97AD;background:transparent;")
+        sub_row.addWidget(self.subtitle_lbl)
+        sub_row.addStretch(1)
+
+        self.league_pill = QLabel("Lig")
+        self.league_pill.setObjectName("GoldPill")
+        self.league_pill.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        sub_row.addWidget(self.league_pill)
+        title_col.addLayout(sub_row)
+        hdr_lay.addLayout(title_col, 1)
 
         root_lay.addWidget(self.header_bar)
 
@@ -646,7 +670,9 @@ class OverlayWindow(QWidget):
         item = ctx.item
         col = rarity_color(item.rarity)
         self.rarity_stripe.setStyleSheet(f"background:{col};border-radius:2px;")
-        self.title_lbl.setText(item.name or item.base_type or "Eşya")
+        full_title = item.name or item.base_type or "Eşya"
+        self.title_lbl.setText(full_title)
+        self.title_lbl.setToolTip(full_title)
         self.title_lbl.setStyleSheet(f"font-size:15px;font-weight:700;color:{col};background:transparent;")
 
         meta_parts: list[str] = []
@@ -695,6 +721,25 @@ class OverlayWindow(QWidget):
                 parts.append(f"Spirit: {int(a.spirit)}")
             if parts:
                 self.gear_summary_lbl.setText("  |  ".join(parts))
+                self.gear_summary_lbl.show()
+            else:
+                self.gear_summary_lbl.hide()
+        elif item.waystone_tier is not None or "Waystone" in item.item_class or "Tablet" in item.item_class:
+            w_parts: list[str] = []
+            if item.waystone_tier is not None:
+                w_parts.append(f"Tier {item.waystone_tier}")
+            if item.monster_level is not None:
+                w_parts.append(f"Monster Lv {item.monster_level}")
+            if item.waystone_revives is not None:
+                w_parts.append(f"Can: {item.waystone_revives}")
+            if item.waystone_pack_size:
+                w_parts.append(f"Pack +{item.waystone_pack_size}%")
+            if item.waystone_drop_chance:
+                w_parts.append(f"Drop +{item.waystone_drop_chance}%")
+            if item.waystone_rarity:
+                w_parts.append(f"Rarity +{item.waystone_rarity}%")
+            if w_parts:
+                self.gear_summary_lbl.setText("Harita Özeti: " + "  •  ".join(w_parts))
                 self.gear_summary_lbl.show()
             else:
                 self.gear_summary_lbl.hide()
@@ -781,7 +826,25 @@ class OverlayWindow(QWidget):
                 instant_only=instant_buyout_default,
             )
 
-        self.find_upgrade_btn.setVisible(ctx.mode in ("trade_rare", "unique"))
+        non_gear_classes = {
+            "Waystones",
+            "Maps",
+            "Precursor Tablets",
+            "Tablets",
+            "Tablet",
+            "Map Fragments",
+            "Pinnacle Keys",
+            "Relics",
+            "Sanctum Relics",
+        }
+        is_equippable_gear = (
+            ctx.mode in ("trade_rare", "unique")
+            and item.waystone_tier is None
+            and item.item_class not in non_gear_classes
+            and item.rarity not in ("Gem", "Currency")
+            and "Gem" not in item.item_class
+        )
+        self.find_upgrade_btn.setVisible(is_equippable_gear)
         initial_market = ctx.economy_quote.exalted_value if ctx.economy_quote else None
         self._update_my_price_banner(initial_market)
         self._resize_to_content()
@@ -826,8 +889,11 @@ class OverlayWindow(QWidget):
     ) -> None:
         while self.mods_layout.count():
             child = self.mods_layout.takeAt(0)
-            if child.widget() is not None:
-                child.widget().deleteLater()
+            w = child.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         self._filter_widgets.clear()
 
         self.chip_base.blockSignals(True)

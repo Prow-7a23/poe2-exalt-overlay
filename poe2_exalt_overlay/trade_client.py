@@ -157,7 +157,7 @@ class Trade2Client:
         self.http = http_client or httpx.Client(
             timeout=12.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.3 (desktop-price-checker)",
+                "User-Agent": "PoE2-Exalt-Overlay/1.3.1 (desktop-price-checker)",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },
@@ -229,11 +229,24 @@ class Trade2Client:
                 error="GGG API hız sınırına (429) ulaşıldı. Birkaç saniye sonra tekrar deneyin.",
             )
         if resp.status_code >= 400:
+            detail = ""
+            try:
+                err_data = resp.json()
+                if isinstance(err_data, dict):
+                    err_obj = err_data.get("error")
+                    if isinstance(err_obj, dict):
+                        detail = str(err_obj.get("message") or "").strip()
+                    elif err_obj:
+                        detail = str(err_obj).strip()
+            except Exception:
+                detail = ""
+            msg = f"Trade2 arama hatası (HTTP {resp.status_code})"
+            msg = f"{msg}: {detail}" if detail else f"{msg}."
             return TradeSearchResult(
                 query_id="",
                 total=0,
                 trade_url=trade_url,
-                error=f"Trade2 arama hatası (HTTP {resp.status_code}).",
+                error=msg,
             )
 
         search_data = resp.json()

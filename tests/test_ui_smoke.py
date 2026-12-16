@@ -172,6 +172,65 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     assert "6.34 Exalted" in overlay.hero_value_lbl.text()
     assert "5x Toplam" in overlay.stack_pill.text()
     overlay.grab().save(str(out_dir / "overlay_rune_preview.png"))
+
+    # 2b. Magic Waystone Overlay
+    from poe2_exalt_overlay.samples import SAMPLE_MAGIC_WAYSTONE
+
+    waystone = parse_item_text(SAMPLE_MAGIC_WAYSTONE)
+    ctx_waystone = PriceCheckContext(
+        item=waystone,
+        league="Conquerors of Wraeclast",
+        rates=rates,
+        filter_rows=matcher.build_filter_rows(waystone),
+        trade_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast",
+        mode="trade_rare",
+    )
+    trade_res_ws = TradeSearchResult(
+        query_id="W123",
+        total=84,
+        trade_url=ctx_waystone.trade_url,
+        listings=[
+            TradeListing(
+                listing_id="w1",
+                seller="MapperA",
+                indexed="",
+                age_text="3dk",
+                original_amount=1,
+                original_currency="exalted",
+                exalted_value=1.0,
+                divine_value=0.005,
+                sale_type="instant",
+            ),
+            TradeListing(
+                listing_id="w2",
+                seller="MapperB",
+                indexed="",
+                age_text="8dk",
+                original_amount=2,
+                original_currency="exalted",
+                exalted_value=2.0,
+                divine_value=0.01,
+                sale_type="instant",
+            ),
+        ],
+        unique_seller_count=2,
+        min_exalted=1.0,
+        median_exalted=1.5,
+        max_exalted=2.0,
+        suggested_exalted=1.0,
+    )
+    overlay.set_context(ctx_waystone)
+    overlay.set_trade_result(trade_res_ws)
+    overlay.show()
+    app.processEvents()
+    app.processEvents()
+    assert overlay.title_lbl.text() == "Waystone (Tier 1) of Drought"
+    assert overlay.gear_summary_lbl.isVisible()
+    assert "Tier 1" in overlay.gear_summary_lbl.text()
+    assert "Monster Lv 65" in overlay.gear_summary_lbl.text()
+    assert not overlay.find_upgrade_btn.isVisible()
+    assert overlay.listings_table.rowCount() == 2
+    overlay.grab().save(str(out_dir / "overlay_waystone_preview.png"))
     overlay.close()
 
     # 3. Dashboard Window (canlı poe.ninja veya fallback verilerle)
