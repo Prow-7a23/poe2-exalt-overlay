@@ -1,0 +1,139 @@
+<div align="center">
+
+# PoE2 Exalt Overlay (Türkçe)
+
+**Path of Exile 2 (PoE 2) Exalted Orb Odaklı Oyun İçi Fiyat Sorgulama Overlay'i, Waystone & Trade2 Arama, Yükseltme Bulucu ve Dükkan Takip Aracı**
+
+[![Release](https://img.shields.io/github/v/release/akinba/poe2-exalt-overlay?color=E6B84C&label=Release)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/akinba/poe2-exalt-overlay/total?color=3DDC84&label=Downloads)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
+![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
+
+<br/>
+
+**[🇬🇧 English](README.md)** · **🇹🇷 Türkçe** · **[🇨🇳 简体中文](README.zh-CN.md)**
+
+<br/>
+
+### ⬇️ [Güncel Windows EXE İndir (`PoE2-Exalt-Overlay.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
+
+</div>
+
+---
+
+**PoE2 Exalt Overlay**, **Path of Exile 2** için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
+
+## ✨ Öne Çıkan Özellikler
+
+### 1. Oyun İçi Anlık Fiyat Sorgulama Overlay'i (`Ctrl + D`)
+- **Hibrit Fiyatlandırma Motoru**: Rune, Soul Core, Currency, Fragment, Essence, Omen ve Unique eşyaları `poe.ninja` PoE 2 Economy API üzerinden anlık çeker; Rare/Magic ekipman, beceri taşları (Gem) ve Waystone'ları ise resmi **`/api/trade2`** ilanları üzerinden canlı Exalted fiyatlarıyla sorgular.
+- **Detaylı Eşya & DPS Analizi**: **Q20 projeksiyonlu DPS** (`Total DPS`, `Q20`, `pDPS`, `eDPS`), Crit/APS, savunma değerleri (`Armour`, `Evasion`, `Energy Shield`, `Spirit`), Rune soketleri ve mod tier bilgilerini (`P T2`, `S T1`) otomatik çıkarır.
+- **`Grants Skill: Parry` ve Özel Modlar**: Silah/kalkan üzerindeki **`Grants Skill: Parry`** ve **210+ PoE 2 `skill.*` yeteneğini** (`SKILL` rozeti) ile `{ Fractured Prefix Modifier ... }` gibi çok kelimeli başlıkları eksiksiz tanır.
+- **Waystone (`Tier 1–16`) & Magic Eşya Desteği**: `Waystone (Tier 1) of Drought` gibi Magic ekli haritalarda `Monster Level`, `Revives Available`, `Pack Size` ve `Waystone Drop Chance` değerlerini **Harita Özeti** çubuğunda gösterir; Trade2 `map.waystone` kategorisi ve `map_filters` (`TIER` / `MAP` rozetleri + `T{n}` tam tier seçici) ile **HTTP 400** hatası olmadan arama yapar.
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/overlay_rare.png" alt="Rare Yay Fiyat Overlay Önizlemesi" width="400"/>
+      <br/>
+      <sub><b>Nadir Eşya Overlay'i:</b> Q20 DPS özeti, mod tier'ları (<code>P T1</code>/<code>P T2</code>) ve canlı Trade2 Exalted ilan tablosu.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/overlay_waystone.png" alt="Magic Waystone Overlay Önizlemesi" width="400"/>
+      <br/>
+      <sub><b>Magic Waystone Overlay'i:</b> Harita Özeti çubuğu, tam <code>T1</code> tier seçimi (<code>map_filters</code>) ve gizlenen ekipman yükseltme butonu.</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+### 2. Anlık Ekonomi Fiyatları & Stack Hesaplayıcı
+- **Tek Tuşla Ekonomi Özeti**: Rune, Soul Core, Currency, Fragment, Essence veya Unique üzerinde `Ctrl + D` yaptığınızda birim Exalted fiyatını, yığın toplamını (`5x Toplam = 31.7 Ex`), Divine/Chaos karşılığını ve 7 günlük trend grafiğini gösterir.
+- **Tanımsız (Unidentified) Unique'ler**: Aynı taban eşyaya sahip olası tüm Unique'leri ve Exalted fiyat aralıklarını tablo halinde listeler.
+
+<div align="center">
+  <img src="docs/images/overlay_rune.png" alt="Adept Rune Stack Overlay Önizlemesi" width="480"/>
+  <br/>
+  <sub><b>Ekonomi Overlay'i:</b> Canlı <code>poe.ninja</code> Exalted fiyatı, stack toplamı, 7 günlük trend ve tek tıkla <code>~b/o</code> notu kopyalama.</sub>
+</div>
+
+### 3. Yükseltme Bul — Bütçeye ve Seviyeye Göre Ekipman Geliştirme
+- **Slot Bazlı Ekipman Profili**: Oyun içinde kullandığınız silah, kalkan, zırh, kask, eldiven, bot veya takı üzerinde `Ctrl + C` yapıp **Panodan Ekle** butonuna basarak (ya da overlay içindeki **Daha İyisini Bul** butonuyla) profilinize kaydedin.
+- **Bütçe, Seviye & Beceri Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`) ve `Grants Skill: Parry` gibi zorunlu becerileri seçin.
+- **Artı / Eksi Kıyaslama Tablosu**: Trade2'deki adayları `+58% Büyük Yükseltme` gibi skorlarla sıralar; DPS, savunma, Maks. Can ve Elemental Direnç değişimlerini satır satır kıyaslayıp tek tıkla satıcı sayfasını açar.
+
+<div align="center">
+  <img src="docs/images/dashboard_upgrade.png" alt="Yükseltme Bul Sekmesi Önizlemesi" width="820"/>
+  <br/>
+  <sub><b>Yükseltme Bul Paneli:</b> Bütçe ve seviye sınırı belirleyin, <code>Grants Skill: Parry</code> gibi becerileri koruyun ve adayları artı/eksileriyle kıyaslayın.</sub>
+</div>
+
+### 4. Dükkanım (Merchant Shop) Satış Takibi & Kendi Fiyatını Kıyaslama
+- **Oyun İçi Anlık İlan Kıyaslama (`Ctrl + D`)**: Merchant Shop veya Public Stash sekmenizde satışa koyduğunuz eşyanın üzerinde `Ctrl + D` yaptığınızda `Note: ~price / ~b/o` fiyatınızı okur; piyasa medyanına göre **Çok Düşük / Düşük / İdeal / Biraz Pahalı / Çok Pahalı** şeridini önerilen Exalted fiyatıyla gösterir.
+- **Toplu Dükkan Denetimi**: Hesap adınızı (`OyuncuAdi#1234`) girerek tüm aktif ilanlarınızı sekme bazında tarayabilir; 48 saati aşan bayat ilanları ve çok hızlı satıldığı için *"ucuza koymuş olabileceğiniz"* eşyaları görebilirsiniz.
+
+<div align="center">
+  <img src="docs/images/dashboard_shop.png" alt="Dükkanım Satış Takibi Sekmesi" width="820"/>
+  <br/>
+  <sub><b>Dükkanım Kontrol Paneli:</b> Tüm satış sekmelerinizi tarayın, pahalı/ucuz/bayat ilanları ve son satış hızı uyarılarını inceleyin.</sub>
+  <br/><br/>
+  <img src="docs/images/overlay_shop_compare.png" alt="Kendi İlan Fiyatını Piyasa ile Kıyaslama" width="400"/>
+  <br/>
+  <sub><b>Anlık Fiyat Kıyaslama Şeridi:</b> Kendi ilan fiyatınız (<code>95.0 Ex</code>) ile piyasa medyanı (<code>195.8 Ex</code>) arasındaki fark anında vurgulanır.</sub>
+</div>
+
+### 5. Piyasa Gezgini & Kişiselleştirilebilir Arayüz
+- **Canlı Piyasa Gezgini**: Currency, Rune, Soul Core, Fragment ve Unique kategorilerinde arama yapın; Exalted/Divine/Chaos değerlerini ve 7 günlük değişimleri tek tabloda takip edin.
+- **Sürükle-Bırak Kolonlar & Düzeni Sıfırla**: Tüm tablo sütunları, panel bölücüleri (*splitter*) ve pencere boyutları sürükleyerek özelleştirilebilir, otomatik hatırlanır ve üstteki **Düzeni Sıfırla** butonuyla tek tıkla sıfırlanır.
+
+<div align="center">
+  <img src="docs/images/dashboard_market.png" alt="Piyasa Gezgini Sekmesi Önizlemesi" width="820"/>
+  <br/>
+  <sub><b>Piyasa Gezgini:</b> Canlı Divine/Chaos/Exalted kurları ve filtrelenebilir <code>poe.ninja</code> PoE 2 piyasa listesi.</sub>
+</div>
+
+---
+
+## 🚀 Windows Kurulum ve Hızlı Başlangıç
+
+> [!IMPORTANT]
+> Path of Exile 2 görüntü ayarını **Windowed Fullscreen (Kenarlıksız Tam Ekran)** veya **Windowed** yapın. Normal Fullscreen modunda hiçbir overlay penceresi oyunun üstünde görünmez.
+
+### Seçenek 1: Tek Dosya `.exe` İle Çalıştırma (Önerilen)
+1. [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) sayfasından güncel **`PoE2-Exalt-Overlay.exe`** dosyasını indirin.
+2. Dosyaya çift tıklayın; Kontrol Paneli ve sistem tepsisi (tray) simgesi Python kurulumu gerektirmeden açılır.
+3. Oyun içinde bir eşyanın üzerine gelip **`Ctrl + D`** tuşlarına basın.
+
+### Seçenek 2: Kaynak Koddan Çalıştırma veya Yerel `.exe` Üretme
+- **Gereksinimler**: Windows 10/11 ve [Python 3.11 veya 3.12+](https://www.python.org/downloads/) (*"Add Python to PATH"* işaretli olmalı).
+- **Tek Tıkla Başlat**: `setup_and_run.bat` dosyasına çift tıklayın; `.venv` ortamını kurar ve uygulamayı başlatır.
+- **Taşınabilir `.exe` Üret**: `build_exe.bat` dosyasına çift tıklayarak `dist\PoE2-Exalt-Overlay.exe` çıktısını alabilirsiniz.
+
+---
+
+## ⌨️ Kısayollar
+
+| Kısayol | İşlev |
+| :--- | :--- |
+| **`Ctrl + D`** | Oyun içinde farenin altındaki eşyayı kopyalar ve fiyat overlay'ini açar. (Oyun odakta değilse panodaki son metni sorgular.) |
+| **`Ctrl + Alt + D`** | Oluşturulan filtrelerle resmi `pathofexile.com/trade2` aramasını doğrudan tarayıcıda açar. |
+| **`Ctrl + Shift + D`** | Oyundan çıkmadan Rune, Unique veya Currency aramak için **Hızlı Ara** modunda overlay'i açar. |
+| **`Esc`** | Açık overlay penceresini kapatır ve odağı oyuna geri verir. |
+
+---
+
+## 🛡️ GGG Kuralları (ToS) ve Opsiyonel `POESESSID`
+
+- **Tam ToS Uyumu**: Her kısayol basışında yalnızca tek bir kopyalama eylemi (`Ctrl+Alt+C`, gerekirse `Ctrl+C`) gönderilir. Oyun belleği okunmaz, istemci dosyalarına dokunulmaz, otomatik tıklama veya makro yapılmaz.
+- **Akıllı Hız Limiti (Rate Limit) Koruması**: GGG `X-Rate-Limit-Ip` başlıklarını okur, güvenlik payı bırakır ve Trade2 HTTP hatalarının sunucu nedenini anlaşılır şekilde gösterir.
+- **Opsiyonel `POESESSID`**: Varsayılan olarak çerez gerekmeden çalışır. Eğer GGG/Cloudflare IP adresinizde canlı `/api/trade2` isteklerini (`HTTP 403`) engellerse **"Trade Sitesinde Aç ↗"** butonunu kullanabilir veya **Ayarlar** sekmesinden kendi `POESESSID` çerezinizi yerel olarak ekleyebilirsiniz (yalnızca kendi diskinizde saklanır, asla paylaşılmaz).
+
+## 🧪 Geliştirici Testleri
+
+```bash
+pytest -v
+```
+
+*(Linux/headless ortamda arayüz testleri için `QT_QPA_PLATFORM=offscreen pytest -v` kullanın.)*
