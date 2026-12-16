@@ -274,6 +274,7 @@ _SKIP_BLOCK_PREFIXES = (
     "Sockets into ",
     "Hold ",
     "Can be used in a Map Device",
+    "Take this item to the Well of Souls",
 )
 
 _WAYSTONE_TIER_RE = re.compile(r"\(Tier\s+(\d+)\)", re.IGNORECASE)
@@ -406,7 +407,7 @@ def _should_skip_block(lines: list[str]) -> bool:
     first = lines[0].strip()
     if first.startswith(_SKIP_BLOCK_PREFIXES):
         return True
-    if first in ("Corrupted", "Unidentified", "Mirrored"):
+    if first in ("Corrupted", "Unidentified", "Mirrored", "Sanctified"):
         return True
     # İpucu/açıklama blokları (örn. Skill/Rune/Currency açıklama metinleri)
     joined = " ".join(lines)
@@ -601,12 +602,26 @@ def parse_item_text(raw_text: str) -> ParsedItem:
             continue
 
         for line in block:
+            low = line.lower()
             if line == "Corrupted":
                 item.corrupted = True
             elif line == "Unidentified":
                 item.unidentified = True
             elif line == "Mirrored":
                 item.mirrored = True
+            elif line == "Sanctified":
+                item.sanctified = True
+            elif (
+                "well of souls" in low
+                or "reveal the desecrated" in low
+                or low in (
+                    "desecrated modifier",
+                    "unrevealed desecrated modifier",
+                    "desecrated prefix",
+                    "desecrated suffix",
+                )
+            ):
+                item.unrevealed_desecrated = True
             elif line.startswith("Note:"):
                 parsed_note = _parse_price_note(line)
                 if parsed_note:
@@ -818,6 +833,16 @@ def parse_item_text(raw_text: str) -> ParsedItem:
                 active_tier = int(m_hdr.group(3)) if m_hdr.group(3) else None
                 continue
 
+            low_line = line.strip().lower()
+            if (
+                "well of souls" in low_line
+                or "reveal the desecrated" in low_line
+                or "unrevealed desecrated" in low_line
+                or low_line in ("desecrated modifier", "desecrated prefix", "desecrated suffix")
+            ):
+                item.unrevealed_desecrated = True
+                continue
+
             # Sadece metin satırıysa ve başlık altında değilse (flavour text vb.) atla
             if (
                 item.rarity == "Unique"
@@ -829,6 +854,11 @@ def parse_item_text(raw_text: str) -> ParsedItem:
 
             stripped_tag_line, origin = _detect_origin(line, active_origin_hint or active_affix)
             clean_text, roll_min, roll_max = _strip_roll_ranges(stripped_tag_line)
+
+            if not any(ch.isalnum() for ch in clean_text):
+                if origin == ModOrigin.DESECRATED or active_origin_hint == "desecrated":
+                    item.unrevealed_desecrated = True
+                continue
 
             # Gereksiz açıklama veya flavour satırlarını filtrele
             if not _looks_like_mod(clean_text) and origin == ModOrigin.EXPLICIT:
@@ -1002,6 +1032,8 @@ def parse_trade_api_item(
         corrupted=bool(item_obj.get("corrupted", False)),
         unidentified=(item_obj.get("identified") is False),
         mirrored=bool(item_obj.get("duplicated", False)),
+        sanctified=bool(item_obj.get("sanctified", False)),
+        unrevealed_desecrated=bool(item_obj.get("desecrated") and not item_obj.get("desecratedMods")),
         stack_size=int(item_obj.get("stackSize") or 1),
         max_stack=int(item_obj.get("maxStackSize") or 1),
         rune_sockets=len(item_obj.get("sockets") or []),
@@ -1244,9 +1276,17 @@ def parse_trade_api_item(
                 continue
             if not txt:
                 continue
+            txt_low = txt.lower()
+            if "unrevealed" in txt_low or "well of souls" in txt_low or "reveal the desecrated" in txt_low:
+                item.unrevealed_desecrated = True
+                continue
             stripped, detected_origin = _detect_origin(txt, None)
             final_origin = detected_origin if detected_origin != ModOrigin.EXPLICIT else origin
             clean_text, r_min, r_max = _strip_roll_ranges(stripped)
+            if not any(ch.isalnum() for ch in clean_text):
+                if final_origin == ModOrigin.DESECRATED:
+                    item.unrevealed_desecrated = True
+                continue
             values = [float(v) for v in _SCALAR_VAL_RE.findall(clean_text)]
             item.mods.append(
                 ItemMod(

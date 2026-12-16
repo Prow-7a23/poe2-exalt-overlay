@@ -95,6 +95,16 @@
   <sub><b>市集浏览器：</b>实时崇高石/神圣石/混沌石汇率与可检索的 <code>poe.ninja</code> 全品类行情表。</sub>
 </div>
 
+### 6. 制作建议 (`Craft Önerisi`) — 分步通货、深渊与预兆规划
+- **一键分析装备潜力**：通过游戏内 `Ctrl + C` 粘贴（或直接点击 `Ctrl + D` 悬浮窗 / **Yükseltme Bul** 中的 **Craft Önerisi** 按钮），自动识别当前装备剩余前后缀空位、缺失品质（`%20`）、空余符文插槽以及**未揭示的亵渎词缀**（`Well of Souls`）与锁定状态（`Sanctified` / `Corrupted`）。
+- **实时崇高石成本与风险过滤**：自动将零成本与安全步骤（`Well of Souls` 揭示、磨刀石/护甲片、工匠石、高性价比符文、崇高石、深渊骨头）排在前面，同时结合 `poe.ninja` 实时报价列出高成本/高风险选项（`Perfect Essence`、`Chaos Orb`、`Omen of Abyssal Echoes`、`Omen of Light`、`Vaal Orb`）并对练级过渡装备发出防浪费提示。
+
+<div align="center">
+  <img src="docs/images/dashboard_craft.png" alt="制作建议界面预览" width="820"/>
+  <br/>
+  <sub><b>制作建议面板：</b>前后缀空位统计、品质与插槽缺口、灵魂之井检测、安全基础成本及实时通货/预兆推荐表。</sub>
+</div>
+
 ---
 
 ## 🚀 快速开始 (Windows 10 / 11)

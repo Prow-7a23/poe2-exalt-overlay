@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -38,8 +39,11 @@ from PySide6.QtWidgets import (
 from ..config import AppConfig
 from ..economy_client import ALL_EXCHANGE_CATEGORIES, ALL_STASH_CATEGORIES, CATEGORY_LABELS_TR
 from ..models import (
+    CraftPlanResult,
+    CraftRecommendation,
     CurrencyRates,
     EconomyQuote,
+    ModOrigin,
     ParsedItem,
     ShopItemAudit,
     ShopScanResult,
@@ -69,6 +73,18 @@ _UPGRADE_VERDICT_COLORS: dict[str, str] = {
     "upgrade": "#7CE8A6",
     "sidegrade": "#F3CA63",
     "uncertain": "#9DA7BE",
+}
+
+_CRAFT_RISK_COLORS: dict[str, str] = {
+    "safe": "#3DDC84",
+    "medium": "#F3CA63",
+    "high": "#F46060",
+}
+
+_CRAFT_BUDGET_COLORS: dict[str, str] = {
+    "budget": "#7CE8A6",
+    "mid": "#6EA8FE",
+    "endgame": "#D17CF2",
 }
 
 
@@ -146,6 +162,8 @@ class DashboardWindow(QMainWindow):
         "upg_h": [232, 796],
         "upg_v": [118, 360],
         "shop_v": [330, 128],
+        "craft_h": [295, 733],
+        "craft_v": [335, 165],
     }
     _DEFAULT_TABLE_WIDTHS: dict[str, list[int]] = {
         "market": [310, 140, 105, 95, 95, 78, 140],
@@ -153,6 +171,7 @@ class DashboardWindow(QMainWindow):
         "sold": [240, 78, 106, 66, 480],
         "gear_list": [76, 124],
         "upg_results": [62, 122, 150, 130, 174, 40, 108],
+        "craft_steps": [34, 100, 155, 42, 114, 96, 178],
         "history": [76, 380, 96, 136, 260],
     }
 
@@ -177,6 +196,14 @@ class DashboardWindow(QMainWindow):
     upgrade_gear_selected = Signal(str, float, str)  # slot, min_gain_pct, primary_metric
     upgrade_search_requested = Signal(object, list, object)  # ParsedItem, rows, UpgradeSearchOptions
     upgrade_open_trade_requested = Signal(object, list, object)
+    upgrade_send_to_craft_requested = Signal(object)  # ParsedItem
+
+    craft_paste_requested = Signal()
+    craft_load_sample_requested = Signal()
+    craft_gear_selected = Signal(str)  # slot name
+    craft_options_changed = Signal(object, str, str)  # ParsedItem, budget_mode, goal
+    craft_send_to_upgrade_requested = Signal(object)  # ParsedItem
+    craft_refresh_prices_requested = Signal()
 
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -192,6 +219,10 @@ class DashboardWindow(QMainWindow):
         self._upgrade_current_item: ParsedItem | None = None
         self._upgrade_filter_widgets: list[_UpgradeFilterRowWidget] = []
         self._upgrade_candidates: list[UpgradeCandidate] = []
+
+        self._craft_current_item: ParsedItem | None = None
+        self._craft_plan: CraftPlanResult | None = None
+        self._craft_visible_recs: list[CraftRecommendation] = []
 
         self._restoring_layout: bool = True
         self._managed_splitters: dict[str, QSplitter] = {}
@@ -657,6 +688,11 @@ class DashboardWindow(QMainWindow):
         self.upg_open_site_btn = QPushButton("Trade Sitesinde Aç ↗")
         self.upg_open_site_btn.clicked.connect(self._on_upgrade_open_site_clicked)
         row3.addWidget(self.upg_open_site_btn)
+
+        self.upg_to_craft_btn = QPushButton("Craft Önerisi ↗")
+        self.upg_to_craft_btn.setToolTip("Seçili ekipmanı Craft Önerisi sekmesinde analiz eder")
+        self.upg_to_craft_btn.clicked.connect(self._on_upgrade_to_craft_clicked)
+        row3.addWidget(self.upg_to_craft_btn)
         crit_lay.addLayout(row3)
 
         right_col.addWidget(crit_card)
@@ -735,7 +771,234 @@ class DashboardWindow(QMainWindow):
         up_main.addWidget(self.upg_h_splitter, 1)
         self.tabs.addTab(upgrade_tab, "Yükseltme Bul (Ekipmanım)")
 
-        # --- Sekme 4: Test & Pano Sorgula ---
+        # --- Sekme 4: Craft Önerisi ---
+        craft_tab = QWidget()
+        cr_main = QVBoxLayout(craft_tab)
+        cr_main.setContentsMargins(10, 10, 10, 10)
+        cr_main.setSpacing(8)
+
+        cr_ctrl = QFrame()
+        cr_ctrl.setObjectName("GoldCard")
+        cr_ctrl_lay = QVBoxLayout(cr_ctrl)
+        cr_ctrl_lay.setContentsMargins(10, 8, 10, 8)
+        cr_ctrl_lay.setSpacing(6)
+
+        cr_r1 = QHBoxLayout()
+        cr_r1.setSpacing(8)
+        self.craft_paste_btn = QPushButton("Panodan Eşya Yapıştır (Ctrl+C)")
+        self.craft_paste_btn.setObjectName("GoldButton")
+        self.craft_paste_btn.clicked.connect(self.craft_paste_requested.emit)
+        cr_r1.addWidget(self.craft_paste_btn)
+
+        self.craft_gear_combo = QComboBox()
+        self.craft_gear_combo.addItem("Kayıtlı Ekipmandan Seç...", "")
+        self.craft_gear_combo.setMinimumWidth(220)
+        self.craft_gear_combo.currentIndexChanged.connect(self._on_craft_gear_combo_changed)
+        cr_r1.addWidget(self.craft_gear_combo, 1)
+
+        self.craft_sample_btn = QPushButton("Örnek Silah (Desecrated)")
+        self.craft_sample_btn.setToolTip("Lv 48 Flourished Longsword (açılmamış Desecrated mod) örneğini yükler")
+        self.craft_sample_btn.clicked.connect(self.craft_load_sample_requested.emit)
+        cr_r1.addWidget(self.craft_sample_btn)
+
+        self.craft_to_upgrade_btn = QPushButton("Yükseltme Bul'da Kıyasla ↗")
+        self.craft_to_upgrade_btn.setToolTip("Bu eşya için piyasada daha güçlü hazır ilanlar olup olmadığını arar")
+        self.craft_to_upgrade_btn.clicked.connect(self._on_craft_to_upgrade_clicked)
+        cr_r1.addWidget(self.craft_to_upgrade_btn)
+        cr_ctrl_lay.addLayout(cr_r1)
+
+        cr_r2 = QHBoxLayout()
+        cr_r2.setSpacing(8)
+        cg_lbl = QLabel("Hedef:")
+        cg_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        cr_r2.addWidget(cg_lbl)
+
+        self.craft_goal_combo = QComboBox()
+        self.craft_goal_combo.addItem("Otomatik", "auto")
+        self.craft_goal_combo.addItem("Fiziksel DPS", "phys_dps")
+        self.craft_goal_combo.addItem("Elemental DPS", "ele_dps")
+        self.craft_goal_combo.addItem("Büyü / Caster", "caster")
+        self.craft_goal_combo.addItem("Savunma", "defence")
+        self.craft_goal_combo.addItem("Can & Direnç", "life_res")
+        self.craft_goal_combo.currentIndexChanged.connect(self._emit_craft_options_changed)
+        cr_r2.addWidget(self.craft_goal_combo)
+
+        cb_lbl = QLabel("Bütçe:")
+        cb_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        cr_r2.addWidget(cb_lbl)
+
+        self.craft_budget_combo = QComboBox()
+        self.craft_budget_combo.addItem("Otomatik", "auto")
+        self.craft_budget_combo.addItem("Ekonomik (Leveling)", "budget")
+        self.craft_budget_combo.addItem("Orta Bütçe", "mid")
+        self.craft_budget_combo.addItem("Endgame (Sınırsız)", "endgame")
+        self.craft_budget_combo.currentIndexChanged.connect(self._emit_craft_options_changed)
+        cr_r2.addWidget(self.craft_budget_combo)
+
+        self.craft_show_expensive_chk = QCheckBox("Pahalı / Riskli Seçenekleri Göster")
+        self.craft_show_expensive_chk.setChecked(True)
+        self.craft_show_expensive_chk.setToolTip("Kapatırsanız yalnızca düşük maliyetli güvenli adımlar listelenir")
+        self.craft_show_expensive_chk.toggled.connect(lambda _chk: self._render_craft_table())
+        cr_r2.addWidget(self.craft_show_expensive_chk)
+        cr_r2.addStretch(1)
+
+        self.craft_refresh_btn = QPushButton("Fiyatları Yenile")
+        self.craft_refresh_btn.clicked.connect(self.craft_refresh_prices_requested.emit)
+        cr_r2.addWidget(self.craft_refresh_btn)
+        cr_ctrl_lay.addLayout(cr_r2)
+
+        cr_main.addWidget(cr_ctrl)
+
+        # Sol Özet & Sağ Adımlar (Yatay Splitter ile Boyutlandırılabilir)
+        cr_left = QFrame()
+        cr_left.setObjectName("SurfaceCard")
+        cr_left.setMinimumWidth(230)
+        cr_left_lay = QVBoxLayout(cr_left)
+        cr_left_lay.setContentsMargins(10, 10, 10, 10)
+        cr_left_lay.setSpacing(8)
+
+        self.craft_item_title_lbl = QLabel("Eşya Seçilmedi")
+        self.craft_item_title_lbl.setWordWrap(True)
+        self.craft_item_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.craft_item_title_lbl.setStyleSheet("color:#F3CA63;font-size:14px;font-weight:700;background:transparent;")
+        cr_left_lay.addWidget(self.craft_item_title_lbl)
+
+        self.craft_item_meta_lbl = QLabel("Oyunda eşya üzerinde Ctrl+C yapıp 'Panodan Eşya Yapıştır' butonuna tıklayın.")
+        self.craft_item_meta_lbl.setWordWrap(True)
+        self.craft_item_meta_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.craft_item_meta_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
+        cr_left_lay.addWidget(self.craft_item_meta_lbl)
+
+        cr_kpi_grid = QGridLayout()
+        cr_kpi_grid.setSpacing(6)
+        k1, self.craft_kpi_slots = self._make_kpi_card("Mod Yuvaları", "—", "#7CE8A6")
+        k2, self.craft_kpi_quality = self._make_kpi_card("Kalite", "—", "#6EA8FE")
+        k3, self.craft_kpi_sockets = self._make_kpi_card("Rune Soket", "—", "#F3CA63")
+        k4, self.craft_kpi_desecrated = self._make_kpi_card("Abyss / Durum", "—", "#D17CF2")
+        cr_kpi_grid.addWidget(k1, 0, 0)
+        cr_kpi_grid.addWidget(k2, 0, 1)
+        cr_kpi_grid.addWidget(k3, 1, 0)
+        cr_kpi_grid.addWidget(k4, 1, 1)
+        cr_left_lay.addLayout(cr_kpi_grid)
+
+        self.craft_verdict_card = QFrame()
+        self.craft_verdict_card.setObjectName("GoldCard")
+        cv_lay = QVBoxLayout(self.craft_verdict_card)
+        cv_lay.setContentsMargins(10, 8, 10, 8)
+        cv_lay.setSpacing(4)
+        cv_cap = QLabel("Önerilen Yol")
+        cv_cap.setStyleSheet("color:#9DA7BE;font-size:10px;font-weight:600;background:transparent;")
+        cv_lay.addWidget(cv_cap)
+        self.craft_verdict_lbl = QLabel("—")
+        self.craft_verdict_lbl.setWordWrap(True)
+        self.craft_verdict_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.craft_verdict_lbl.setStyleSheet("color:#F5E8C4;font-size:12px;font-weight:700;background:transparent;")
+        cv_lay.addWidget(self.craft_verdict_lbl)
+        self.craft_safe_cost_lbl = QLabel("Güvenli Temel Maliyet: —")
+        self.craft_safe_cost_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
+        cv_lay.addWidget(self.craft_safe_cost_lbl)
+        cr_left_lay.addWidget(self.craft_verdict_card)
+
+        mods_hdr = QLabel("Eşya Statları & Mod Analizi")
+        mods_hdr.setStyleSheet("color:#CFD6E6;font-size:11px;font-weight:700;background:transparent;")
+        cr_left_lay.addWidget(mods_hdr)
+
+        craft_mods_scroll = QScrollArea()
+        craft_mods_scroll.setObjectName("CraftModsScroll")
+        craft_mods_scroll.setWidgetResizable(True)
+        craft_mods_scroll.setStyleSheet(
+            "QScrollArea#CraftModsScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
+        )
+        craft_mods_scroll.viewport().setStyleSheet("background-color: #131722;")
+        self.craft_mods_lbl = QLabel("Henüz eşya seçilmedi.")
+        self.craft_mods_lbl.setWordWrap(True)
+        self.craft_mods_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.craft_mods_lbl.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.craft_mods_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;padding:6px;background:transparent;")
+        craft_mods_scroll.setWidget(self.craft_mods_lbl)
+        cr_left_lay.addWidget(craft_mods_scroll, 1)
+
+        cr_right = QWidget()
+        cr_right.setMinimumWidth(400)
+        cr_right_lay = QVBoxLayout(cr_right)
+        cr_right_lay.setContentsMargins(0, 0, 0, 0)
+        cr_right_lay.setSpacing(8)
+
+        self.craft_warning_banner = QFrame()
+        self.craft_warning_banner.setObjectName("WarningBanner")
+        cwb_lay = QHBoxLayout(self.craft_warning_banner)
+        cwb_lay.setContentsMargins(10, 6, 10, 6)
+        self.craft_warning_lbl = QLabel(
+            "İpucu: Oyunda Ctrl+C yapıp 'Panodan Eşya Yapıştır'a basın veya üstten kayıtlı bir ekipman / örnek seçin."
+        )
+        self.craft_warning_lbl.setWordWrap(True)
+        self.craft_warning_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.craft_warning_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
+        cwb_lay.addWidget(self.craft_warning_lbl)
+        cr_right_lay.addWidget(self.craft_warning_banner)
+
+        self.craft_table = QTableWidget(0, 7)
+        self.craft_table.setHorizontalHeaderLabels([
+            "#", "Aşama", "Currency / Öğe", "Adet", "Canlı Fiyat", "Risk", "Özet & Neden?"
+        ])
+        self.craft_table.setAlternatingRowColors(True)
+        self.craft_table.setWordWrap(True)
+        self.craft_table.verticalHeader().setVisible(False)
+        self.craft_table.verticalHeader().setDefaultSectionSize(44)
+        self.craft_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.craft_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._configure_resizable_table("craft_steps", self.craft_table)
+        self.craft_table.setMinimumHeight(140)
+        self.craft_table.cellClicked.connect(self._on_craft_row_clicked)
+        self.craft_table.cellDoubleClicked.connect(self._on_craft_row_double_clicked)
+
+        craft_detail_card = QFrame()
+        craft_detail_card.setObjectName("SurfaceCard")
+        craft_detail_card.setMinimumHeight(105)
+        cdc_lay = QVBoxLayout(craft_detail_card)
+        cdc_lay.setContentsMargins(10, 8, 10, 8)
+        cdc_lay.setSpacing(5)
+
+        cdc_hdr = QHBoxLayout()
+        cdc_hdr.setSpacing(8)
+        self.craft_detail_title_lbl = QLabel("Seçili Adım Detayı")
+        self.craft_detail_title_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
+        cdc_hdr.addWidget(self.craft_detail_title_lbl, 1)
+
+        self.craft_lookup_market_btn = QPushButton("Piyasa Gezgininde Gör ↗")
+        self.craft_lookup_market_btn.clicked.connect(self._on_craft_lookup_market_clicked)
+        cdc_hdr.addWidget(self.craft_lookup_market_btn)
+        cdc_lay.addLayout(cdc_hdr)
+
+        self.craft_detail_body_lbl = QLabel("Tablodan bir craft adımına tıklayarak tam açıklamasını, sinerjisini ve uyarılarını görün.")
+        self.craft_detail_body_lbl.setWordWrap(True)
+        self.craft_detail_body_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.craft_detail_body_lbl.setStyleSheet("color:#D4DAE8;font-size:11px;background:transparent;")
+        cdc_lay.addWidget(self.craft_detail_body_lbl)
+
+        self.craft_detail_warn_lbl = QLabel("")
+        self.craft_detail_warn_lbl.setWordWrap(True)
+        self.craft_detail_warn_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.craft_detail_warn_lbl.setStyleSheet("color:#F48B8B;font-size:11px;font-weight:600;background:transparent;")
+        self.craft_detail_warn_lbl.hide()
+        cdc_lay.addWidget(self.craft_detail_warn_lbl)
+        cdc_lay.addStretch(1)
+
+        self.craft_v_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.craft_v_splitter.addWidget(self.craft_table)
+        self.craft_v_splitter.addWidget(craft_detail_card)
+        self._register_splitter("craft_v", self.craft_v_splitter)
+        cr_right_lay.addWidget(self.craft_v_splitter, 1)
+
+        self.craft_h_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.craft_h_splitter.addWidget(cr_left)
+        self.craft_h_splitter.addWidget(cr_right)
+        self._register_splitter("craft_h", self.craft_h_splitter)
+        cr_main.addWidget(self.craft_h_splitter, 1)
+
+        self.tabs.addTab(craft_tab, "Craft Önerisi")
+
+        # --- Sekme 5: Test & Pano Sorgula ---
         test_tab = QWidget()
         t_lay = QVBoxLayout(test_tab)
         t_lay.setContentsMargins(10, 10, 10, 10)
@@ -915,6 +1178,22 @@ class DashboardWindow(QMainWindow):
 
     def open_upgrade_tab(self) -> None:
         self.tabs.setCurrentIndex(2)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def open_craft_tab(self) -> None:
+        self.tabs.setCurrentIndex(3)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def open_market_search_for(self, query: str) -> None:
+        self.tabs.setCurrentIndex(0)
+        if not self.all_cats_chk.isChecked():
+            self.all_cats_chk.setChecked(True)
+        self.cat_combo.setCurrentIndex(0)
+        self.market_search.setText(query)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -1311,6 +1590,19 @@ class DashboardWindow(QMainWindow):
             self.upg_name_combo.setEditText("")
             self._clear_upgrade_filters()
 
+        if hasattr(self, "craft_gear_combo"):
+            prev_slot = str(self.craft_gear_combo.currentData() or "")
+            self.craft_gear_combo.blockSignals(True)
+            self.craft_gear_combo.clear()
+            self.craft_gear_combo.addItem("Kayıtlı Ekipmandan Seç...", "")
+            for slot in ordered:
+                it = gear_map[slot]
+                self.craft_gear_combo.addItem(f"{slot}: {it.display_title}", slot)
+            idx = self.craft_gear_combo.findData(prev_slot)
+            if idx >= 0:
+                self.craft_gear_combo.setCurrentIndex(idx)
+            self.craft_gear_combo.blockSignals(False)
+
     def set_upgrade_item_context(
         self,
         item: ParsedItem,
@@ -1489,6 +1781,240 @@ class DashboardWindow(QMainWindow):
         if row < 0 and self._upgrade_candidates:
             row = 0
         self._on_upgrade_row_double_clicked(row, 0)
+
+    def _on_upgrade_to_craft_clicked(self) -> None:
+        if not self._upgrade_current_item:
+            self.set_upgrade_status("Önce soldan bir ekipman seçin veya panodan ekleyin.", kind="warning")
+            return
+        self.upgrade_send_to_craft_requested.emit(self._upgrade_current_item)
+
+    # --- Craft Önerisi Yardımcıları ---
+
+    def set_craft_status(self, message: str, kind: str = "warning") -> None:
+        if not message:
+            self.craft_warning_banner.hide()
+            return
+        obj = "ErrorBanner" if kind == "error" else "WarningBanner"
+        self.craft_warning_banner.setObjectName(obj)
+        self.craft_warning_banner.style().unpolish(self.craft_warning_banner)
+        self.craft_warning_banner.style().polish(self.craft_warning_banner)
+        color = "#F48B8B" if kind == "error" else "#F3CA63"
+        self.craft_warning_lbl.setStyleSheet(f"color:{color};background:transparent;font-size:11px;")
+        self.craft_warning_lbl.setText(message)
+        self.craft_warning_banner.show()
+
+    def current_craft_options(self) -> tuple[str, str]:
+        budget = str(self.craft_budget_combo.currentData() or "auto")
+        goal = str(self.craft_goal_combo.currentData() or "auto")
+        return budget, goal
+
+    def _on_craft_gear_combo_changed(self, _idx: int = 0) -> None:
+        slot = str(self.craft_gear_combo.currentData() or "")
+        if slot:
+            self.craft_gear_selected.emit(slot)
+
+    def _emit_craft_options_changed(self, _idx: int = 0) -> None:
+        if self._craft_current_item is None:
+            return
+        budget, goal = self.current_craft_options()
+        self.craft_options_changed.emit(self._craft_current_item, budget, goal)
+
+    def _on_craft_to_upgrade_clicked(self) -> None:
+        if self._craft_current_item is None:
+            self.set_craft_status("Önce bir eşya yapıştırın veya seçin.", kind="warning")
+            return
+        self.craft_send_to_upgrade_requested.emit(self._craft_current_item)
+
+    def set_craft_plan(self, plan: CraftPlanResult) -> None:
+        self._craft_plan = plan
+        self._craft_current_item = plan.analysis.item
+        an = plan.analysis
+        it = an.item
+
+        self.craft_item_title_lbl.setText(it.display_title)
+        meta_parts = [it.rarity or "—", it.item_class or "Eşya"]
+        if it.req_level:
+            meta_parts.append(f"Req Lv {it.req_level}")
+        if it.item_level:
+            meta_parts.append(f"iLv {it.item_level}")
+        if plan.league:
+            meta_parts.append(plan.league)
+        self.craft_item_meta_lbl.setText(" · ".join(meta_parts))
+
+        if an.max_affixes > 0:
+            approx = "" if an.affix_counts_exact else "~"
+            slots_txt = f"{approx}{an.occupied_affixes}/{an.max_affixes}  ({an.open_affixes} boş)"
+        else:
+            slots_txt = it.rarity or "—"
+        self.craft_kpi_slots.setText(slots_txt)
+        self.craft_kpi_slots.setStyleSheet(
+            f"color:{'#7CE8A6' if an.open_affixes > 0 else '#F3CA63'};font-size:15px;font-weight:700;background:transparent;"
+        )
+
+        q_txt = f"%{an.current_quality} / %{an.max_quality}" if an.max_quality > 0 else "Yok"
+        self.craft_kpi_quality.setText(q_txt)
+        s_txt = f"{an.current_sockets}/{an.max_sockets} (Rün:{an.filled_rune_mods})" if an.max_sockets > 0 else "Yok"
+        self.craft_kpi_sockets.setText(s_txt)
+
+        if an.is_locked:
+            st_txt = "Kilitli"
+            st_col = "#F46060"
+        elif an.unrevealed_desecrated:
+            st_txt = "Well Açılımı"
+            st_col = "#6FE7D8"
+        elif an.has_desecrated:
+            st_txt = "Desecrated ✓"
+            st_col = "#D17CF2"
+        elif an.has_fractured:
+            st_txt = "Fractured ✓"
+            st_col = "#F3CA63"
+        else:
+            st_txt = "Hazır"
+            st_col = "#3DDC84"
+        self.craft_kpi_desecrated.setText(st_txt)
+        self.craft_kpi_desecrated.setStyleSheet(f"color:{st_col};font-size:14px;font-weight:700;background:transparent;")
+
+        self.craft_verdict_lbl.setText(plan.verdict_headline or "—")
+        if plan.safe_total_ex > 0:
+            self.craft_safe_cost_lbl.setText(f"Güvenli Temel Maliyet: {format_exalted(plan.safe_total_ex)}")
+        elif an.is_locked:
+            self.craft_safe_cost_lbl.setText("Değişiklik yapılamaz")
+        else:
+            self.craft_safe_cost_lbl.setText("Ücretsiz / Düşük maliyetli")
+
+        # Mod ve öne çıkan stat özeti (RichText)
+        html_lines: list[str] = []
+        for hl in an.highlights:
+            html_lines.append(f"<div style='color:#F3CA63;margin-bottom:3px;'>• {html.escape(hl)}</div>")
+        if an.max_affixes > 0:
+            side_note = (
+                f"Affix dağılımı: <b>{an.prefix_count} Prefix · {an.suffix_count} Suffix</b>"
+                + (f" (+{an.unknown_side_count} belirsiz)" if an.unknown_side_count else "")
+                + (" (Ctrl+Alt+C)" if an.affix_counts_exact else " (tahmini — Ctrl+Alt+C ile kesinleştirilebilir)")
+            )
+            html_lines.append(f"<div style='color:#9DA7BE;margin-bottom:6px;'>{side_note}</div>")
+        origin_badges = {
+            ModOrigin.IMPLICIT: ("IMP", "#6FE7D8"),
+            ModOrigin.FRACTURED: ("FRAC", "#F3CA63"),
+            ModOrigin.DESECRATED: ("DESEC", "#70E69A"),
+            ModOrigin.CRAFTED: ("CRAFT", "#7DAFFF"),
+            ModOrigin.RUNE: ("RUNE", "#D17CF2"),
+            ModOrigin.ENCHANT: ("ENCH", "#E59A35"),
+            ModOrigin.EXPLICIT: ("EXP", "#B5BED4"),
+        }
+        for mod in it.mods:
+            tag, col = origin_badges.get(mod.origin, ("EXP", "#B5BED4"))
+            tier_txt = f" T{mod.tier}" if mod.tier else ""
+            html_lines.append(
+                f"<div style='margin-bottom:2px;'><span style='color:{col};font-weight:700;'>[{tag}{tier_txt}]</span> "
+                f"<span style='color:#DCE2F0;'>{html.escape(mod.clean_text)}</span></div>"
+            )
+        if an.unrevealed_desecrated:
+            html_lines.append(
+                "<div style='margin-top:4px;color:#70E69A;font-weight:700;'>[DESEC] Açılmamış Desecrated Modifier (Well of Souls bekliyor)</div>"
+            )
+        self.craft_mods_lbl.setText("".join(html_lines) or "Mod bilgisi bulunamadı.")
+
+        if plan.warnings:
+            self.set_craft_status("  |  ".join(plan.warnings), kind="error" if an.is_locked else "warning")
+        else:
+            self.craft_warning_banner.hide()
+
+        self._render_craft_table()
+
+    def _render_craft_table(self) -> None:
+        plan = self._craft_plan
+        if plan is None:
+            self._craft_visible_recs = []
+            self.craft_table.setRowCount(0)
+            return
+
+        show_expensive = self.craft_show_expensive_chk.isChecked()
+        filtered = [
+            r
+            for r in plan.recommendations
+            if show_expensive or (r.risk != "high" and r.budget_tier != "endgame" and (r.unit_price_ex is None or r.unit_price_ex <= 50.0))
+        ]
+        self._craft_visible_recs = filtered
+        self.craft_table.setRowCount(len(filtered))
+
+        for row_idx, rec in enumerate(filtered):
+            num_item = QTableWidgetItem(str(rec.step_order))
+            num_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.craft_table.setItem(row_idx, 0, num_item)
+
+            phase_item = QTableWidgetItem(rec.phase_label)
+            phase_item.setForeground(QColor(_CRAFT_BUDGET_COLORS.get(rec.budget_tier, "#CFD6E6")))
+            self.craft_table.setItem(row_idx, 1, phase_item)
+
+            cur_item = QTableWidgetItem(rec.currency_name)
+            cur_item.setForeground(QColor("#F3CA63"))
+            self.craft_table.setItem(row_idx, 2, cur_item)
+
+            qty_item = QTableWidgetItem(f"{rec.quantity}x")
+            qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.craft_table.setItem(row_idx, 3, qty_item)
+
+            if rec.unit_price_ex == 0.0 and rec.currency_name == "Well of Souls":
+                cost_txt = "Ücretsiz"
+            elif rec.total_cost_ex is not None:
+                if rec.quantity > 1 and rec.unit_price_ex is not None:
+                    cost_txt = f"{format_exalted(rec.total_cost_ex)} ({rec.unit_price_ex:.1f} ea)"
+                else:
+                    cost_txt = format_exalted(rec.total_cost_ex)
+            else:
+                cost_txt = "—"
+            cost_item = QTableWidgetItem(cost_txt)
+            cost_item.setForeground(QColor("#3DDC84" if cost_txt == "Ücretsiz" else "#F3CA63"))
+            self.craft_table.setItem(row_idx, 4, cost_item)
+
+            risk_item = QTableWidgetItem(f"{rec.risk_label} · {rec.budget_label}")
+            risk_item.setForeground(QColor(_CRAFT_RISK_COLORS.get(rec.risk, "#CFD6E6")))
+            self.craft_table.setItem(row_idx, 5, risk_item)
+
+            summary = rec.action_title or rec.why
+            if rec.warning:
+                summary += f"  ⚠ {rec.warning}"
+            sum_item = QTableWidgetItem(summary)
+            sum_item.setToolTip(rec.why + (f"\nUyarı: {rec.warning}" if rec.warning else ""))
+            self.craft_table.setItem(row_idx, 6, sum_item)
+
+        if filtered:
+            self.craft_table.selectRow(0)
+            self._on_craft_row_clicked(0, 0)
+        else:
+            self.craft_detail_title_lbl.setText("Uygun Adım Bulunamadı")
+            self.craft_detail_body_lbl.setText(
+                "Eşya kilitli olabilir veya 'Pahalı / Riskli Seçenekleri Göster' filtresi tüm adımları gizledi."
+            )
+            self.craft_detail_warn_lbl.hide()
+
+    def _on_craft_row_clicked(self, row: int, _col: int) -> None:
+        if not (0 <= row < len(self._craft_visible_recs)):
+            return
+        rec = self._craft_visible_recs[row]
+        self.craft_detail_title_lbl.setText(f"#{rec.step_order} · {rec.currency_name} ({rec.quantity}x) — {rec.action_title}")
+        body = rec.why
+        if rec.synergy_with:
+            body += f"\nSinerji / İpucu: {rec.synergy_with}"
+        self.craft_detail_body_lbl.setText(body)
+        if rec.warning:
+            self.craft_detail_warn_lbl.setText(f"Uyarı: {rec.warning}")
+            self.craft_detail_warn_lbl.show()
+        else:
+            self.craft_detail_warn_lbl.hide()
+
+    def _on_craft_row_double_clicked(self, row: int, _col: int) -> None:
+        if 0 <= row < len(self._craft_visible_recs):
+            rec = self._craft_visible_recs[row]
+            if rec.currency_name and rec.currency_name != "Well of Souls":
+                self.open_market_search_for(rec.currency_name)
+
+    def _on_craft_lookup_market_clicked(self) -> None:
+        row = self.craft_table.currentRow()
+        if row < 0 and self._craft_visible_recs:
+            row = 0
+        self._on_craft_row_double_clicked(row, 0)
 
     def load_config_into_ui(self, cfg: AppConfig) -> None:
         self.config = cfg

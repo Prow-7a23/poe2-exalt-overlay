@@ -25,13 +25,13 @@ CORE_EXCHANGE_CATEGORIES: tuple[str, ...] = (
     "Ritual",
     "Breach",
     "Delirium",
+    "Abyss",
 )
 
 ALL_EXCHANGE_CATEGORIES: tuple[str, ...] = CORE_EXCHANGE_CATEGORIES + (
     "Expedition",
     "UncutGems",
     "LineageSupportGems",
-    "Abyss",
     "Idols",
     "Verisium",
     "Forgemarks",

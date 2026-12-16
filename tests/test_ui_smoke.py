@@ -7,6 +7,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QHeaderView
 
 from poe2_exalt_overlay.config import AppConfig
+from poe2_exalt_overlay.craft_advisor import CraftAdvisor
 from poe2_exalt_overlay.economy_client import EconomyClient
 from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
 from poe2_exalt_overlay.models import (
@@ -20,7 +21,13 @@ from poe2_exalt_overlay.models import (
     TradeSearchResult,
     UpgradeSearchResult,
 )
-from poe2_exalt_overlay.samples import SAMPLE_ADEPT_RUNE, SAMPLE_LEVELING_SWORD, SAMPLE_RARE_BODY_ARMOUR, SAMPLE_RARE_BOW
+from poe2_exalt_overlay.samples import (
+    SAMPLE_ADEPT_RUNE,
+    SAMPLE_DESECRATED_SWORD,
+    SAMPLE_LEVELING_SWORD,
+    SAMPLE_RARE_BODY_ARMOUR,
+    SAMPLE_RARE_BOW,
+)
 from poe2_exalt_overlay.stat_matcher import StatMatcher, build_trade_site_url
 from poe2_exalt_overlay.trade_client import Trade2Client
 from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
@@ -120,6 +127,7 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     assert overlay.title_lbl.text() == "Vortex Song"
     assert overlay.listings_table.rowCount() == 3
     assert overlay.find_upgrade_btn.isVisible()
+    assert overlay.craft_advice_btn.isVisible()
     assert not overlay.my_price_banner.isVisible()
 
     out_dir = ARTIFACT_DIR if ARTIFACT_DIR.exists() else tmp_path
@@ -169,6 +177,7 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     app.processEvents()
     app.processEvents()
     assert not overlay.find_upgrade_btn.isVisible()
+    assert not overlay.craft_advice_btn.isVisible()
     assert "6.34 Exalted" in overlay.hero_value_lbl.text()
     assert "5x Toplam" in overlay.stack_pill.text()
     overlay.grab().save(str(out_dir / "overlay_rune_preview.png"))
@@ -552,6 +561,51 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     app.processEvents()
     assert parry_fw.row.enabled
     dash.grab().save(str(out_dir / "upgrade_tab_preview.png"))
+
+    # 6. Craft Önerisi Sekmesi Önizlemesi (Foe Razor Desecrated Sword)
+    craft_quotes = [
+        EconomyQuote(name=n, base_type=n, category=c, exalted_value=v, divine_value=round(v / 220.5, 4), chaos_value=round(v / 7.2, 4))
+        for n, c, v in [
+            ("Blacksmith's Whetstone", "Currency", 1.38),
+            ("Artificer's Orb", "Currency", 1.29),
+            ("Greater Iron Rune", "Runes", 8.75),
+            ("Perfect Iron Rune", "Runes", 178.3),
+            ("Exalted Orb", "Currency", 1.0),
+            ("Greater Exalted Orb", "Currency", 12.73),
+            ("Perfect Exalted Orb", "Currency", 273.4),
+            ("Omen of Greater Exaltation", "Ritual", 7.93),
+            ("Omen of Sinistral Exaltation", "Ritual", 6.87),
+            ("Omen of Abyssal Echoes", "Ritual", 566.7),
+            ("Omen of Light", "Ritual", 1940.4),
+            ("Perfect Essence of Haste", "Essences", 4.82),
+            ("Chaos Orb", "Currency", 7.21),
+            ("Omen of Whittling", "Ritual", 507.2),
+            ("Vaal Orb", "Currency", 1.92),
+        ]
+    ]
+    desec_sword = parse_item_text(SAMPLE_DESECRATED_SWORD)
+    craft_plan = CraftAdvisor().build_craft_plan(
+        desec_sword,
+        league=active,
+        quotes=craft_quotes,
+        rates=rates,
+    )
+    dash.set_craft_plan(craft_plan)
+    dash.open_craft_tab()
+    app.processEvents()
+    app.processEvents()
+    assert dash.craft_table.rowCount() >= 5
+    full_rows = dash.craft_table.rowCount()
+    dash.craft_show_expensive_chk.setChecked(False)
+    app.processEvents()
+    filtered_rows = dash.craft_table.rowCount()
+    assert 1 <= filtered_rows < full_rows
+    dash.craft_show_expensive_chk.setChecked(True)
+    app.processEvents()
+    assert dash.craft_table.rowCount() == full_rows
+    dash._on_craft_row_clicked(0, 0)
+    assert "Well of Souls" in dash.craft_detail_body_lbl.text()
+    dash.grab().save(str(out_dir / "craft_tab_preview.png"))
     dash.close()
 
 
@@ -571,6 +625,7 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
         dash.sold_table,
         dash.gear_list_table,
         dash.upg_results_table,
+        dash.craft_table,
         dash.hist_table,
     ]
     for tbl in managed_tables:

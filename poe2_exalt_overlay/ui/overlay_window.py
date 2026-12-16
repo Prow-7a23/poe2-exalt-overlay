@@ -151,6 +151,7 @@ class OverlayWindow(QWidget):
     quick_search_query_changed = Signal(str)
     quick_item_selected = Signal(object)
     find_upgrade_requested = Signal(object)
+    craft_advice_requested = Signal(object)
     closed_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -331,16 +332,17 @@ class OverlayWindow(QWidget):
         self.gear_summary_lbl.hide()
         hero_lay.addWidget(self.gear_summary_lbl)
 
-        # Aksiyon Butonları (b/o kopyala + trade aç)
+        # Aksiyon Butonları (b/o kopyala + trade aç + upgrade + craft)
         hero_btns = QHBoxLayout()
-        hero_btns.setSpacing(6)
+        hero_btns.setSpacing(5)
         self.copy_bo_btn = QPushButton("~b/o Kopyala")
         self.copy_bo_btn.setFixedHeight(28)
         self.copy_bo_btn.clicked.connect(self._copy_bo_note)
         hero_btns.addWidget(self.copy_bo_btn)
 
-        self.open_trade_hero_btn = QPushButton("Trade Sitesinde Aç ↗")
+        self.open_trade_hero_btn = QPushButton("Trade ↗")
         self.open_trade_hero_btn.setFixedHeight(28)
+        self.open_trade_hero_btn.setToolTip("Trade2'de ilanları tarayıcıda aç")
         self.open_trade_hero_btn.clicked.connect(self._emit_open_trade_url)
         hero_btns.addWidget(self.open_trade_hero_btn)
 
@@ -350,6 +352,13 @@ class OverlayWindow(QWidget):
         self.find_upgrade_btn.clicked.connect(self._emit_find_upgrade)
         self.find_upgrade_btn.hide()
         hero_btns.addWidget(self.find_upgrade_btn)
+
+        self.craft_advice_btn = QPushButton("Craft Önerisi")
+        self.craft_advice_btn.setFixedHeight(28)
+        self.craft_advice_btn.setToolTip("Bu eşyaya hangi currency / omen / rune uygulanacağını analiz et")
+        self.craft_advice_btn.clicked.connect(self._emit_craft_advice)
+        self.craft_advice_btn.hide()
+        hero_btns.addWidget(self.craft_advice_btn)
         hero_btns.addStretch(1)
         hero_lay.addLayout(hero_btns)
 
@@ -650,7 +659,7 @@ class OverlayWindow(QWidget):
             )
             self.hero_value_lbl.setText(f"~{format_exalted_full(market_exalted)}")
             self._last_bo_text = format_b_o(market_exalted, self._ctx.rates)
-            self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+            self.copy_bo_btn.setText(self._compact_bo_btn_text())
             self.copy_bo_btn.show()
         self._update_my_price_banner(market_exalted)
         self._resize_to_content()
@@ -762,7 +771,7 @@ class OverlayWindow(QWidget):
             self.cross_pill.setText(f"≈ {format_divine(q.divine_value)}  ·  ≈ {q.chaos_value:.1f} Chaos")
             self._set_sparkline(q.sparkline, q.change_7d)
             self.spark_container.show()
-            self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+            self.copy_bo_btn.setText(self._compact_bo_btn_text())
             self.copy_bo_btn.show()
             self.filter_card.hide()
         elif ctx.mode == "unidentified_unique":
@@ -800,7 +809,7 @@ class OverlayWindow(QWidget):
                 self._set_sparkline(q.sparkline, q.change_7d)
                 self.spark_container.show()
                 self._last_bo_text = format_b_o(q.exalted_value, ctx.rates)
-                self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+                self.copy_bo_btn.setText(self._compact_bo_btn_text())
                 self.copy_bo_btn.show()
             else:
                 self.hero_caption_lbl.setText("Unique Roll Kontrolü")
@@ -845,6 +854,15 @@ class OverlayWindow(QWidget):
             and "Gem" not in item.item_class
         )
         self.find_upgrade_btn.setVisible(is_equippable_gear)
+        is_craftable_item = (
+            is_equippable_gear
+            or (
+                ctx.mode == "trade_rare"
+                and item.rarity not in ("Currency", "Gem")
+                and "Gem" not in item.item_class
+            )
+        )
+        self.craft_advice_btn.setVisible(is_craftable_item)
         initial_market = ctx.economy_quote.exalted_value if ctx.economy_quote else None
         self._update_my_price_banner(initial_market)
         self._resize_to_content()
@@ -979,7 +997,7 @@ class OverlayWindow(QWidget):
             )
             self.cross_pill.setText(f"Min: {min_txt}  ·  Medyan: ≈ {div_txt}  ·  Max: {max_txt}")
             self._last_bo_text = format_b_o(result.suggested_exalted or result.median_exalted)
-            self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+            self.copy_bo_btn.setText(self._compact_bo_btn_text())
             self.copy_bo_btn.show()
 
         self.listings_table.setRowCount(len(result.listings))
@@ -1032,10 +1050,21 @@ class OverlayWindow(QWidget):
             if url:
                 self.open_trade_url_requested.emit(url)
 
+    def _compact_bo_btn_text(self) -> str:
+        short = (
+            self._last_bo_text
+            .replace("~b/o ", "~")
+            .replace(" exalted", " ex")
+            .replace(" divine", " div")
+            .replace(" chaos", " c")
+        )
+        self.copy_bo_btn.setToolTip(f"Panoya kopyala: {self._last_bo_text}")
+        return f"Kopyala ({short})"
+
     def _copy_bo_note(self) -> None:
         QApplication.clipboard().setText(self._last_bo_text)
         self.copy_bo_btn.setText("Kopyalandı ✓")
-        QTimer.singleShot(1400, lambda: self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})"))
+        QTimer.singleShot(1400, lambda: self.copy_bo_btn.setText(self._compact_bo_btn_text()))
 
     def _emit_open_trade_url(self) -> None:
         if self._ctx and self._ctx.trade_url:
@@ -1044,6 +1073,10 @@ class OverlayWindow(QWidget):
     def _emit_find_upgrade(self) -> None:
         if self._ctx and self._ctx.item:
             self.find_upgrade_requested.emit(self._ctx.item)
+
+    def _emit_craft_advice(self) -> None:
+        if self._ctx and self._ctx.item:
+            self.craft_advice_requested.emit(self._ctx.item)
 
     def _handle_close(self) -> None:
         self.hide()

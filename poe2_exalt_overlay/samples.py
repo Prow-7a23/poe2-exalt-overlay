@@ -176,6 +176,30 @@ Players gain 21% reduced Flask Charges
 Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.
 """
 
+SAMPLE_DESECRATED_SWORD = """Item Class: Two Hand Swords
+Rarity: Rare
+Foe Razor
+Flourished Longsword
+--------
+Physical Damage: 109-162
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.20
+--------
+Requirements:
+Level: 48
+Str: 39
+Dex: 29
+--------
+Item Level: 50
+--------
+Grants Skill: Parry (implicit)
+--------
+49% increased Physical Damage
++2 to Level of all Melee Skills
+Adds 28 to 49 Physical Damage
+Take this item to the Well of Souls to reveal the Desecrated Modifier
+"""
+
 SAMPLES: dict[str, tuple[str, str]] = {
     "Rare Yay (Q14 + Tiers)": ("rare_bow", SAMPLE_RARE_BOW),
     "Rare Zırh (Rune + Life/Res)": ("rare_armour", SAMPLE_RARE_BODY_ARMOUR),
@@ -183,5 +207,6 @@ SAMPLES: dict[str, tuple[str, str]] = {
     "Tanımsız Unique (Expert Hexer's Robe)": ("unid_unique", SAMPLE_UNIDENTIFIED_UNIQUE),
     "Adept Rune (x5)": ("adept_rune", SAMPLE_ADEPT_RUNE),
     "Rare Kılıç (Lv 33 · 170 DPS)": ("leveling_sword", SAMPLE_LEVELING_SWORD),
+    "Rare Kılıç (Desecrated · Lv 48)": ("desecrated_sword", SAMPLE_DESECRATED_SWORD),
     "Magic Waystone (Tier 1)": ("magic_waystone", SAMPLE_MAGIC_WAYSTONE),
 }

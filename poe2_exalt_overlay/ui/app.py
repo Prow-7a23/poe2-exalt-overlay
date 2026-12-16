@@ -12,9 +12,11 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from ..config import AppConfig
+from ..craft_advisor import CraftAdvisor
 from ..economy_client import EconomyClient
 from ..item_parser import parse_item_text
 from ..models import (
+    CraftPlanResult,
     CurrencyRates,
     EconomyQuote,
     ParsedItem,
@@ -27,7 +29,7 @@ from ..models import (
     UpgradeSearchResult,
 )
 from ..pricer import PriceChecker
-from ..samples import SAMPLE_LEVELING_SWORD
+from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..shop_tracker import ShopTracker
 from ..stat_matcher import StatMatcher, build_trade_site_url
 from ..trade_client import Trade2Client, build_account_shop_query
@@ -153,6 +155,7 @@ class PoE2OverlayController(QObject):
         self.shop_tracker = ShopTracker(self.config, self.economy, self.matcher, self.trade)
         self.gear_store = EquippedGearStore()
         self.upgrade_finder = UpgradeFinder(self.config, self.economy, self.matcher, self.trade)
+        self.craft_advisor = CraftAdvisor(self.economy)
 
         self.overlay = OverlayWindow()
         self.overlay.url_builder = self.pricer.build_trade_url
@@ -167,6 +170,7 @@ class PoE2OverlayController(QObject):
         self._batch_cancel = threading.Event()
         self._shop_league: str = ""
         self._shop_rates: CurrencyRates | None = None
+        self._current_craft_item: ParsedItem | None = None
 
         self._wire_signals()
         self._setup_tray()
@@ -183,6 +187,7 @@ class PoE2OverlayController(QObject):
         self.overlay.quick_search_query_changed.connect(self._update_quick_search)
         self.overlay.quick_item_selected.connect(self._open_quote_in_overlay)
         self.overlay.find_upgrade_requested.connect(self._send_overlay_item_to_upgrade)
+        self.overlay.craft_advice_requested.connect(self._send_item_to_craft)
         self.overlay.closed_requested.connect(self._restore_game_focus)
 
         self.dashboard.refresh_requested.connect(lambda all_cats: self.refresh_economy(force=True, include_all=all_cats))
@@ -206,6 +211,14 @@ class PoE2OverlayController(QObject):
         self.dashboard.upgrade_gear_selected.connect(self._select_equipped_gear)
         self.dashboard.upgrade_search_requested.connect(self._run_upgrade_search)
         self.dashboard.upgrade_open_trade_requested.connect(self._open_upgrade_in_browser)
+        self.dashboard.upgrade_send_to_craft_requested.connect(self._send_item_to_craft)
+
+        self.dashboard.craft_paste_requested.connect(self._paste_item_to_craft)
+        self.dashboard.craft_load_sample_requested.connect(self._load_sample_craft_item)
+        self.dashboard.craft_gear_selected.connect(self._select_equipped_gear_for_craft)
+        self.dashboard.craft_options_changed.connect(self._recompute_craft_plan)
+        self.dashboard.craft_send_to_upgrade_requested.connect(self._send_overlay_item_to_upgrade)
+        self.dashboard.craft_refresh_prices_requested.connect(self._refresh_craft_prices)
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(create_exalt_icon(), self.app)
@@ -220,6 +233,9 @@ class PoE2OverlayController(QObject):
 
         act_upgrade = menu.addAction("Yükseltme Bul (Ekipmanım)")
         act_upgrade.triggered.connect(self.dashboard.open_upgrade_tab)
+
+        act_craft = menu.addAction("Craft Önerisi (Silah / Zırh)")
+        act_craft.triggered.connect(self.dashboard.open_craft_tab)
 
         act_clip = menu.addAction("Panodaki Eşyayı Sorgula")
         act_clip.triggered.connect(self._check_current_clipboard)
@@ -315,6 +331,9 @@ class PoE2OverlayController(QObject):
                     f"Uyarı: {', '.join(self._failed_hotkeys)} kısayolu kaydedilemedi (başka uygulama kullanıyor olabilir)."
                 )
             self.dashboard.set_market_rows(quotes)
+            if self._current_craft_item is not None:
+                budget, goal = self.dashboard.current_craft_options()
+                self._recompute_craft_plan(self._current_craft_item, budget, goal)
 
         self._spawn(_task, _done)
 
@@ -555,6 +574,87 @@ class PoE2OverlayController(QObject):
         league = self._shop_league or self.economy.resolve_league(self.config.league)
         payload = self.upgrade_finder.build_upgrade_query(item, filter_rows, options)
         self._open_url(build_trade_site_url(league, payload))
+
+    def _send_item_to_craft(self, item: ParsedItem) -> None:
+        self.overlay.hide()
+        self._current_craft_item = item
+        self.dashboard.open_craft_tab()
+        self.show_dashboard()
+        budget, goal = self.dashboard.current_craft_options()
+        self._recompute_craft_plan(item, budget, goal)
+
+    def _paste_item_to_craft(self) -> None:
+        txt = self.app.clipboard().text().strip()
+        if not txt or "Item Class:" not in txt:
+            self.dashboard.set_craft_status(
+                "Panoda PoE 2 eşya metni yok. Oyun içinde eşyanın üzerinde Ctrl+C yapıp tekrar deneyin.",
+                kind="warning",
+            )
+            return
+        try:
+            item = parse_item_text(txt)
+        except Exception as exc:
+            self.dashboard.set_craft_status(f"Eşya metni okunamadı: {exc}", kind="error")
+            return
+        self._send_item_to_craft(item)
+
+    def _load_sample_craft_item(self) -> None:
+        item = parse_item_text(SAMPLE_DESECRATED_SWORD)
+        self._send_item_to_craft(item)
+
+    def _select_equipped_gear_for_craft(self, slot: str) -> None:
+        gear = self.gear_store.load_all()
+        item = gear.get(slot)
+        if item:
+            self._send_item_to_craft(item)
+
+    def _recompute_craft_plan(
+        self,
+        item: ParsedItem,
+        budget_mode: str,
+        goal: str,
+        force_refresh: bool = False,
+    ) -> None:
+        self._current_craft_item = item
+        league_hint = self._shop_league
+
+        def _task() -> CraftPlanResult:
+            league = league_hint or self.economy.resolve_league(self.config.league)
+            quotes = None
+            rates = self._shop_rates
+            try:
+                self.economy.ensure_loaded(league, include_all_categories=True, force_refresh=force_refresh)
+                quotes = self.economy.get_all_quotes(league, include_all=True)
+                rates = self.economy.get_rates(league)
+            except Exception:
+                pass
+            return self.craft_advisor.build_craft_plan(
+                item,
+                league=league,
+                budget_mode=budget_mode,
+                goal=goal,
+                quotes=quotes if quotes is not None else [],
+                rates=rates,
+            )
+
+        def _done(plan: CraftPlanResult) -> None:
+            if plan.league:
+                self._shop_league = plan.league
+            if plan.rates and plan.rates.exalted_per_divine > 0:
+                self._shop_rates = plan.rates
+            self.dashboard.set_craft_plan(plan)
+
+        def _err(msg: str) -> None:
+            self.dashboard.set_craft_status(f"Craft analizi hatası: {msg}", kind="error")
+
+        self._spawn(_task, _done, _err)
+
+    def _refresh_craft_prices(self) -> None:
+        if self._current_craft_item is not None:
+            budget, goal = self.dashboard.current_craft_options()
+            self._recompute_craft_plan(self._current_craft_item, budget, goal, force_refresh=True)
+        else:
+            self.refresh_economy(force=True, include_all=True)
 
     def _hotkey_vk(self, hotkey_id: int) -> int | None:
         hk_map = {

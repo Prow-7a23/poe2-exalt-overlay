@@ -94,6 +94,16 @@
   <sub><b>Piyasa Gezgini:</b> Canlı Divine/Chaos/Exalted kurları ve filtrelenebilir <code>poe.ninja</code> PoE 2 piyasa listesi.</sub>
 </div>
 
+### 6. Craft Önerisi — Adım Adım Currency, Abyss & Omen Rehberi
+- **Otomatik Slot & Mod Analizi**: Oyun içinde `Ctrl + C` ile kopyaladığınız (veya `Ctrl + D` overlay / **Yükseltme Bul** üzerinden gönderdiğiniz) silah, zırh, takı veya Waystone'un açık Prefix/Suffix mod yuvalarını, eksik Quality (`%20`), boş Rune soketi ve **açılmamış Desecrated Mod** (`Well of Souls`) durumunu analiz eder (`Sanctified` / `Corrupted` kilitlerini tanır).
+- **Canlı Exalted Maliyeti & Risk Filtresi**: Önce ücretsiz/güvenli adımları (`Well of Souls`, `Whetstone` / `Scrap`, `Artificer's Orb`, en fiyat/performans Rünler, `Exalted Orb`, `Abyssal Bone`), ardından riskli veya pahalı endgame seçeneklerini (`Perfect Essence`, `Chaos Orb`, `Omen of Abyssal Echoes`, `Omen of Light`, `Vaal Orb`) canlı `poe.ninja` fiyatlarıyla sıralar ve seviye atlama (leveling) eşyalarında gereksiz masrafa karşı uyarır.
+
+<div align="center">
+  <img src="docs/images/dashboard_craft.png" alt="Craft Önerisi Sekmesi Önizlemesi" width="820"/>
+  <br/>
+  <sub><b>Craft Önerisi Paneli:</b> Açık Prefix/Suffix sayısı, Quality/Soket eksiği, Well of Souls algılama, güvenli temel maliyet ve canlı currency önerileri.</sub>
+</div>
+
 ---
 
 ## 🚀 Windows Kurulum ve Hızlı Başlangıç

@@ -103,6 +103,16 @@
   <sub><b>Market Explorer:</b> Live Exalted/Divine/Chaos exchange rates and searchable <code>poe.ninja</code> PoE 2 categories.</sub>
 </div>
 
+#### 6. Craft Advisor (`Craft Önerisi`) — Step-by-Step Currency & Abyss Planner
+- **One-Click Gear Analysis**: Paste any weapon, armour, shield, ring, amulet, jewel, or Waystone (`Ctrl + C`) directly into **Craft Önerisi** (or click **Craft Önerisi** inside the `Ctrl + D` overlay / **Yükseltme Bul**) to inspect open Prefix/Suffix affix slots, missing Quality (`%20`), empty Rune sockets, and **unrevealed Desecrated Modifiers** (`Well of Souls`).
+- **Live Exalted Costs & Risk Filter**: Orders safe foundational steps (`Well of Souls`, `Blacksmith's Whetstone` / `Armourer's Scrap`, `Artificer's Orb`, best-value Runes, `Exalted Orb`, `Abyssal Bones`) ahead of risky/endgame options (`Perfect Essence`, `Chaos Orb`, `Omen of Abyssal Echoes`, `Omen of Light`, `Omen of Whittling`, `Vaal Orb`) with live `poe.ninja` prices and automatic leveling cost warnings.
+
+<div align="center">
+  <img src="docs/images/dashboard_craft.png" alt="Craft Advisor Tab Preview" width="820"/>
+  <br/>
+  <sub><b>Craft Advisor:</b> Prefix/Suffix slot count, Quality/Socket deficit, Well of Souls detection, safe total cost, and live currency/omen recommendations.</sub>
+</div>
+
 ---
 
 ### 🚀 Quick Start (Windows 10 / 11)
@@ -227,6 +237,16 @@ pytest -v
   <img src="docs/images/dashboard_market.png" alt="Piyasa Gezgini Sekmesi Önizlemesi" width="820"/>
   <br/>
   <sub><b>Piyasa Gezgini:</b> Canlı Divine/Chaos/Exalted kurları ve filtrelenebilir <code>poe.ninja</code> PoE 2 piyasa listesi.</sub>
+</div>
+
+#### 6. Craft Önerisi — Adım Adım Currency, Abyss & Omen Rehberi
+- **Otomatik Slot & Mod Analizi**: Oyun içinde `Ctrl + C` ile kopyaladığınız (veya `Ctrl + D` overlay / **Yükseltme Bul** üzerinden gönderdiğiniz) silah, zırh, takı veya Waystone'un açık Prefix/Suffix mod yuvalarını, eksik Quality (`%20`), boş Rune soketi ve **açılmamış Desecrated Mod** (`Well of Souls`) durumunu analiz eder (`Sanctified` / `Corrupted` kilitlerini tanır).
+- **Canlı Exalted Maliyeti & Risk Filtresi**: Önce ücretsiz/güvenli adımları (`Well of Souls`, `Whetstone` / `Scrap`, `Artificer's Orb`, en fiyat/performans Rünler, `Exalted Orb`, `Abyssal Bone`), ardından riskli veya pahalı endgame seçeneklerini (`Perfect Essence`, `Chaos Orb`, `Omen of Abyssal Echoes`, `Omen of Light`, `Vaal Orb`) canlı `poe.ninja` fiyatlarıyla sıralar ve seviye atlama (leveling) eşyalarında gereksiz masrafa karşı uyarır.
+
+<div align="center">
+  <img src="docs/images/dashboard_craft.png" alt="Craft Önerisi Sekmesi Önizlemesi" width="820"/>
+  <br/>
+  <sub><b>Craft Önerisi Paneli:</b> Açık Prefix/Suffix sayısı, Quality/Soket eksiği, Well of Souls algılama, güvenli temel maliyet ve canlı currency önerileri.</sub>
 </div>
 
 ---
@@ -354,6 +374,16 @@ pytest -v
   <img src="docs/images/dashboard_market.png" alt="PoE 2 市集浏览器界面" width="820"/>
   <br/>
   <sub><b>市集浏览器：</b>实时崇高石/神圣石/混沌石汇率与可检索的 <code>poe.ninja</code> 全品类行情表。</sub>
+</div>
+
+#### 6. 制作建议 (`Craft Önerisi`) — 分步通货、深渊与预兆规划
+- **一键分析装备潜力**：通过游戏内 `Ctrl + C` 粘贴（或直接点击 `Ctrl + D` 悬浮窗 / **Yükseltme Bul** 中的 **Craft Önerisi** 按钮），自动识别当前装备剩余前后缀空位、缺失品质（`%20`）、空余符文插槽以及**未揭示的亵渎词缀**（`Well of Souls`）与锁定状态（`Sanctified` / `Corrupted`）。
+- **实时崇高石成本与风险过滤**：自动将零成本与安全步骤（`Well of Souls` 揭示、磨刀石/护甲片、工匠石、高性价比符文、崇高石、深渊骨头）排在前面，同时结合 `poe.ninja` 实时报价列出高成本/高风险选项（`Perfect Essence`、`Chaos Orb`、`Omen of Abyssal Echoes`、`Omen of Light`、`Vaal Orb`）并对练级过渡装备发出防浪费提示。
+
+<div align="center">
+  <img src="docs/images/dashboard_craft.png" alt="制作建议界面预览" width="820"/>
+  <br/>
+  <sub><b>制作建议面板：</b>前后缀空位统计、品质与插槽缺口、灵魂之井检测、安全基础成本及实时通货/预兆推荐表。</sub>
 </div>
 
 ---

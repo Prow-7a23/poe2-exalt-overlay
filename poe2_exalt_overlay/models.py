@@ -66,6 +66,8 @@ class ParsedItem:
     corrupted: bool = False
     unidentified: bool = False
     mirrored: bool = False
+    sanctified: bool = False
+    unrevealed_desecrated: bool = False
     stack_size: int = 1
     max_stack: int = 1
     gem_level: int | None = None
@@ -290,3 +292,67 @@ class UpgradeSearchResult:
     candidates: list[UpgradeCandidate] = field(default_factory=list)
     warning: str | None = None
     error: str | None = None
+
+
+@dataclass
+class CraftItemAnalysis:
+    item: ParsedItem
+    item_category: str  # martial_weapon, caster_weapon, armour, shield, jewellery, quiver, jewel, waystone, flask, other
+    can_modify_affixes: bool
+    can_quality_socket: bool
+    is_locked: bool
+    lock_reason: str = ""
+    max_affixes: int = 0
+    occupied_affixes: int = 0
+    open_affixes: int = 0
+    prefix_count: int = 0
+    suffix_count: int = 0
+    unknown_side_count: int = 0
+    affix_counts_exact: bool = False
+    max_quality: int = 0
+    current_quality: int = 0
+    missing_quality: int = 0
+    max_sockets: int = 0
+    current_sockets: int = 0
+    missing_sockets: int = 0
+    filled_rune_mods: int = 0
+    has_desecrated: bool = False
+    unrevealed_desecrated: bool = False
+    has_fractured: bool = False
+    has_crafted: bool = False
+    item_tier_hint: Literal["leveling", "mid", "endgame"] = "mid"
+    damage_profile: str = "unknown"  # physical, elemental, caster, defence, utility, unknown
+    highlights: list[str] = field(default_factory=list)
+
+
+@dataclass
+class CraftRecommendation:
+    step_order: int
+    phase: Literal["immediate", "expand", "abyss", "target", "reroll", "finish"]
+    phase_label: str
+    currency_name: str
+    quantity: int = 1
+    unit_price_ex: float | None = None
+    total_cost_ex: float | None = None
+    risk: Literal["safe", "medium", "high"] = "safe"
+    risk_label: str = "Güvenli"
+    budget_tier: Literal["budget", "mid", "endgame"] = "budget"
+    budget_label: str = "Ekonomik"
+    category_tag: str = ""
+    action_title: str = ""
+    why: str = ""
+    warning: str = ""
+    synergy_with: str = ""
+
+
+@dataclass
+class CraftPlanResult:
+    analysis: CraftItemAnalysis
+    budget_mode: Literal["auto", "budget", "mid", "endgame"] = "auto"
+    goal: Literal["auto", "phys_dps", "ele_dps", "caster", "defence", "life_res"] = "auto"
+    league: str = ""
+    rates: CurrencyRates = field(default_factory=lambda: CurrencyRates(league=""))
+    verdict_headline: str = ""
+    safe_total_ex: float = 0.0
+    warnings: list[str] = field(default_factory=list)
+    recommendations: list[CraftRecommendation] = field(default_factory=list)
