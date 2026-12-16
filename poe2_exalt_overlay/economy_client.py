@@ -11,6 +11,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import get_cache_dir
+from .i18n import category_label
 from .models import CurrencyRates, EconomyQuote, ParsedItem
 
 POE_NINJA_BASE = "https://poe.ninja/poe2/api/economy"
@@ -78,6 +79,10 @@ CATEGORY_LABELS_TR: dict[str, str] = {
     "UniqueTablets": "Unique Tablet'ler",
     "PrecursorTablets": "Precursor Tablet'ler",
 }
+
+
+def get_category_label(category: str, lang: str | None = None) -> str:
+    return category_label(category, lang=lang)
 
 _TRADE_CURRENCY_ALIASES: dict[str, list[str]] = {
     "exalted": ["exalted", "exalt", "exa", "exalted-orb"],

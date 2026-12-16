@@ -11,6 +11,7 @@ from typing import Any
 
 from .config import AppConfig, get_config_dir
 from .economy_client import EconomyClient
+from .i18n import t, upgrade_verdict_label
 from .item_parser import parse_item_text
 from .models import (
     CurrencyRates,
@@ -263,7 +264,7 @@ class UpgradeFinder:
             w = item.weapon
             if primary_metric == "pdps" and w.phys_dps > 0:
                 rows.append(TradeFilterRow(
-                    label=f"Fiziksel DPS (Mevcut: {w.phys_dps:.1f})",
+                    label=t("upg.flt.pdps", val=w.phys_dps),
                     filter_kind="pdps",
                     value=w.phys_dps,
                     min_val=round(w.phys_dps * gain_mult, 1),
@@ -273,7 +274,7 @@ class UpgradeFinder:
                 ))
             elif primary_metric == "edps" and w.ele_dps > 0:
                 rows.append(TradeFilterRow(
-                    label=f"Elemental DPS (Mevcut: {w.ele_dps:.1f})",
+                    label=t("upg.flt.edps", val=w.ele_dps),
                     filter_kind="edps",
                     value=w.ele_dps,
                     min_val=round(w.ele_dps * gain_mult, 1),
@@ -283,7 +284,7 @@ class UpgradeFinder:
                 ))
             elif w.total_dps > 0:
                 rows.append(TradeFilterRow(
-                    label=f"Toplam DPS (Mevcut: {w.total_dps:.1f})",
+                    label=t("upg.flt.dps", val=w.total_dps),
                     filter_kind="dps",
                     value=w.total_dps,
                     min_val=round(w.total_dps * gain_mult, 1),
@@ -293,7 +294,7 @@ class UpgradeFinder:
                 ))
             if w.crit_chance >= 7.0:
                 rows.append(TradeFilterRow(
-                    label=f"Kritik Şansı (Mevcut: {w.crit_chance:.2f}%)",
+                    label=t("upg.flt.crit", val=w.crit_chance),
                     filter_kind="crit",
                     value=w.crit_chance,
                     min_val=round(w.crit_chance * 0.95, 1),
@@ -309,7 +310,7 @@ class UpgradeFinder:
             if a.armour > 0:
                 is_dom = (a.armour == best_def_val) and a.armour >= 30
                 rows.append(TradeFilterRow(
-                    label=f"Armour (Mevcut: {int(a.armour)})",
+                    label=t("upg.flt.ar", val=int(a.armour)),
                     filter_kind="ar",
                     value=a.armour,
                     min_val=float(int(round(a.armour * (def_mult if is_dom else 0.9)))),
@@ -320,7 +321,7 @@ class UpgradeFinder:
             if a.evasion > 0:
                 is_dom = (a.evasion == best_def_val) and a.evasion >= 30
                 rows.append(TradeFilterRow(
-                    label=f"Evasion (Mevcut: {int(a.evasion)})",
+                    label=t("upg.flt.ev", val=int(a.evasion)),
                     filter_kind="ev",
                     value=a.evasion,
                     min_val=float(int(round(a.evasion * (def_mult if is_dom else 0.9)))),
@@ -331,7 +332,7 @@ class UpgradeFinder:
             if a.energy_shield > 0:
                 is_dom = ((a.energy_shield * 2.0) == best_def_val) and a.energy_shield >= 15
                 rows.append(TradeFilterRow(
-                    label=f"Energy Shield (Mevcut: {int(a.energy_shield)})",
+                    label=t("upg.flt.es", val=int(a.energy_shield)),
                     filter_kind="es",
                     value=a.energy_shield,
                     min_val=float(int(round(a.energy_shield * (def_mult if is_dom else 0.9)))),
@@ -341,7 +342,7 @@ class UpgradeFinder:
                 ))
             if a.spirit > 0:
                 rows.append(TradeFilterRow(
-                    label=f"Spirit (Mevcut: {int(a.spirit)})",
+                    label=t("upg.flt.spirit", val=int(a.spirit)),
                     filter_kind="spirit",
                     value=a.spirit,
                     min_val=float(int(a.spirit)),
@@ -412,14 +413,14 @@ class UpgradeFinder:
             if ele_res >= 20:
                 mult = gain_mult if primary_metric == "life_res" else 0.85
                 rows.append(TradeFilterRow(
-                    label=f"+{int(ele_res)}% Toplam Elemental Direnç (Pseudo)",
+                    label=t("stat.pseudo.ele_label", val=int(ele_res)),
                     stat_id="pseudo.pseudo_total_elemental_resistance",
                     value=ele_res,
                     min_val=float(int(round(ele_res * mult))),
                     enabled=True,
                     origin_tag="PSD",
                     is_key_mod=True,
-                    note="Direnç koruması",
+                    note=t("upg.flt.ele_res_note"),
                 ))
 
         def _row_priority(r: TradeFilterRow) -> int:
@@ -473,11 +474,11 @@ class UpgradeFinder:
         is_atk = (current.item_class in ATTACK_WEAPON_CLASSES) or (m_cur["dps"] > 0 and m_cur["total_def"] <= 0)
         if primary_metric in ("dps", "pdps", "edps"):
             p_key = primary_metric
-            p_label = {"dps": "Toplam DPS", "pdps": "Fiziksel DPS", "edps": "Elemental DPS"}[p_key]
+            p_label = t(f"upg.metric.{p_key}")
             cur_p, cand_p = m_cur[p_key], m_cand[p_key]
             p_unit = " DPS"
         elif is_atk and primary_metric == "auto" and m_cur["dps"] > 0:
-            p_key, p_label, p_unit = "dps", "Toplam DPS", " DPS"
+            p_key, p_label, p_unit = "dps", t("upg.metric.dps"), " DPS"
             cur_p, cand_p = m_cur["dps"], m_cand["dps"]
         elif (primary_metric == "defence" or (m_cur["total_def"] > 0 and primary_metric == "auto")):
             if m_cur["energy_shield"] > 0 and m_cur["armour"] == 0 and m_cur["evasion"] == 0:
@@ -487,10 +488,10 @@ class UpgradeFinder:
             elif m_cur["evasion"] > 0 and m_cur["armour"] == 0 and m_cur["energy_shield"] == 0:
                 p_key, p_label, p_unit = "evasion", "Evasion", " EV"
             else:
-                p_key, p_label, p_unit = "total_def", "Savunma Skoru", ""
+                p_key, p_label, p_unit = "total_def", t("upg.metric.total_def"), ""
             cur_p, cand_p = m_cur[p_key], m_cand[p_key]
         else:
-            p_label, p_unit = "Güç Skoru", ""
+            p_label, p_unit = t("upg.metric.power_score"), ""
             cur_p = _composite_power_score(m_cur)
             cand_p = _composite_power_score(m_cand)
 
@@ -500,23 +501,23 @@ class UpgradeFinder:
 
         # Tüm metrik farkları (Artı & Eksi)
         tracked: tuple[tuple[str, str, str, int], ...] = (
-            ("dps", "Toplam DPS", "", 1),
-            ("pdps", "Fiziksel DPS", "", 1),
-            ("edps", "Elemental DPS", "", 1),
-            ("aps", "Saldırı Hızı", "", 2),
-            ("crit", "Kritik %", "%", 2),
+            ("dps", t("upg.metric.dps"), "", 1),
+            ("pdps", t("upg.metric.pdps"), "", 1),
+            ("edps", t("upg.metric.edps"), "", 1),
+            ("aps", t("upg.stat.aps"), "", 2),
+            ("crit", t("upg.stat.crit"), "%", 2),
             ("armour", "Armour", "", 0),
             ("evasion", "Evasion", "", 0),
             ("energy_shield", "Energy Shield", "", 0),
             ("spirit", "Spirit", "", 0),
-            ("life", "Maks. Can", "", 0),
-            ("ele_res", "Ele Direnç", "%", 0),
-            ("all_res", "Top. Direnç", "%", 0),
-            ("move_speed", "Hareket Hızı", "%", 0),
-            ("skill_levels", "Beceri Sv.", "", 0),
-            ("spell_damage", "Büyü Hasarı", "%", 0),
-            ("cast_speed", "Cast Hızı", "%", 0),
-            ("attributes", "Özellik", "", 0),
+            ("life", t("upg.stat.life"), "", 0),
+            ("ele_res", t("upg.stat.ele_res"), "%", 0),
+            ("all_res", t("upg.stat.all_res"), "%", 0),
+            ("move_speed", t("upg.stat.move_speed"), "%", 0),
+            ("skill_levels", t("upg.stat.skill_levels"), "", 0),
+            ("spell_damage", t("upg.stat.spell_damage"), "%", 0),
+            ("cast_speed", t("upg.stat.cast_speed"), "%", 0),
+            ("attributes", t("upg.stat.attributes"), "", 0),
         )
 
         deltas: list[UpgradeStatDelta] = []
@@ -548,13 +549,14 @@ class UpgradeFinder:
 
         eff_gain = gain_pct if gain_pct is not None else score
         if eff_gain >= 25.0:
-            verdict, verdict_lbl = "big_upgrade", "Büyük Yükseltme"
+            verdict = "big_upgrade"
         elif eff_gain >= 5.0:
-            verdict, verdict_lbl = "upgrade", "Yükseltme"
+            verdict = "upgrade"
         elif eff_gain > -5.0:
-            verdict, verdict_lbl = "sidegrade", "Benzer / Alternatif"
+            verdict = "sidegrade"
         else:
-            verdict, verdict_lbl = "uncertain", "Düşük / Farklı"
+            verdict = "uncertain"
+        verdict_lbl = upgrade_verdict_label(verdict)
 
         return UpgradeCandidate(
             listing=listing,

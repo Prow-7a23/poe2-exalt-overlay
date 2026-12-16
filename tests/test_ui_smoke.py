@@ -830,3 +830,128 @@ def test_dashboard_overlay_mode_and_ingame_dock(tmp_path: Path) -> None:
     dock.close()
 
 
+def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.i18n import set_language
+
+    app = _get_app()
+    matcher = StatMatcher(cache_dir=tmp_path)
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_divine=195.8,
+        exalted_per_chaos=6.35,
+        currency_to_exalted={"exalted": 1.0, "divine": 195.8, "chaos": 6.35},
+    )
+    rune_quote = EconomyQuote(
+        name="Adept Rune",
+        base_type="Adept Rune",
+        category="Runes",
+        exalted_value=6.34,
+        divine_value=0.0324,
+        chaos_value=1.0,
+        change_7d=48.2,
+        sparkline=[3.9, 4.1, 4.4, 4.8, 5.2, 5.9, 6.34],
+    )
+    bow = parse_item_text(SAMPLE_RARE_BOW)
+    sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+    desec = parse_item_text(SAMPLE_DESECRATED_SWORD)
+    ctx_bow = PriceCheckContext(
+        item=bow,
+        league="Conquerors of Wraeclast",
+        rates=rates,
+        filter_rows=matcher.build_filter_rows(bow),
+        trade_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast",
+        mode="trade_rare",
+    )
+
+    out_dir = ARTIFACT_DIR if ARTIFACT_DIR.exists() else tmp_path
+    cfg = AppConfig(language="tr", account_name="Akin#1234")
+    set_language("tr")
+    dash = DashboardWindow(cfg)
+    overlay = OverlayWindow()
+    dock = IngameDockWidget(hotkey_label="F9")
+
+    try:
+        dash.set_leagues([{"id": "Conquerors of Wraeclast", "name": "Conquerors of Wraeclast"}], "Conquerors of Wraeclast")
+        dash.set_rates_header(rates)
+        dash.set_market_rows([rune_quote])
+        dash.set_equipped_gear({"Silah (Ana El)": sword}, selected_slot="Silah (Ana El)")
+        dash.set_upgrade_item_context(sword, [])
+        plan = CraftAdvisor().build_craft_plan(desec, league="Conquerors of Wraeclast", quotes=[rune_quote], rates=rates)
+        dash.set_craft_plan(plan)
+        overlay.set_context(ctx_bow)
+
+        emitted_langs: list[str] = []
+        dash.language_changed.connect(emitted_langs.append)
+
+        # Verify initial Turkish
+        assert dash.tabs.tabText(0) == "Piyasa Gezgini"
+        assert dash.tabs.tabText(6) == "Ayarlar"
+        assert dock.btn_market.text() == "Piyasa"
+        assert overlay.tab_price_btn.text() == "Fiyat"
+
+        # Switch live to English
+        en_idx = dash.lang_combo.findData("en")
+        assert en_idx >= 0
+        dash.lang_combo.setCurrentIndex(en_idx)
+        overlay.retranslate_ui()
+        dock.retranslate_ui()
+        app.processEvents()
+        app.processEvents()
+
+        assert emitted_langs[-1] == "en"
+        assert dash.tabs.tabText(0) == "Market Explorer"
+        assert dash.tabs.tabText(6) == "Settings"
+        assert dash.gear_list_table.item(0, 0).text() == "Weapon (Main)"
+        assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
+        assert dock.btn_market.text() == "Market"
+        assert dock.btn_shop.text() == "Shop"
+        assert overlay.tab_price_btn.text() == "Price"
+        assert overlay.tab_quick_btn.text() == "Quick Search"
+
+        dash.tabs.setCurrentIndex(6)
+        dash.show()
+        dock.show()
+        dock.position_default()
+        app.processEvents()
+        app.processEvents()
+        dash.grab().save(str(out_dir / "dashboard_en_preview.png"))
+        dock.grab().save(str(out_dir / "ingame_dock_en_preview.png"))
+
+        # Switch live to Simplified Chinese
+        zh_idx = dash.lang_combo.findData("zh")
+        assert zh_idx >= 0
+        dash.lang_combo.setCurrentIndex(zh_idx)
+        overlay.retranslate_ui()
+        dock.retranslate_ui()
+        app.processEvents()
+        app.processEvents()
+
+        assert emitted_langs[-1] == "zh"
+        assert dash.tabs.tabText(0) == "市集浏览"
+        assert dash.tabs.tabText(6) == "设置"
+        assert dash.gear_list_table.item(0, 0).text() == "主手武器"
+        assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
+        assert dock.btn_market.text() == "市集"
+        assert dock.btn_craft.text() == "制作"
+        assert overlay.tab_price_btn.text() == "查价"
+        assert overlay.tab_quick_btn.text() == "快速搜索"
+
+        dash.grab().save(str(out_dir / "dashboard_zh_preview.png"))
+        dock.grab().save(str(out_dir / "ingame_dock_zh_preview.png"))
+
+        # Switch back live to Turkish
+        tr_idx = dash.lang_combo.findData("tr")
+        dash.lang_combo.setCurrentIndex(tr_idx)
+        overlay.retranslate_ui()
+        dock.retranslate_ui()
+        app.processEvents()
+        assert dash.tabs.tabText(0) == "Piyasa Gezgini"
+        assert dash.tabs.tabText(6) == "Ayarlar"
+        assert dock.btn_market.text() == "Piyasa"
+        assert overlay.tab_price_btn.text() == "Fiyat"
+    finally:
+        dash.close()
+        overlay.close()
+        dock.close()
+        set_language("tr")
+

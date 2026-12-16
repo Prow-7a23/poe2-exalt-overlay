@@ -14,6 +14,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import get_cache_dir
+from .i18n import t
 from .models import ItemMod, ModOrigin, ParsedItem, TradeFilterRow
 
 CATEGORIES: dict[str, str] = {
@@ -481,7 +482,7 @@ class StatMatcher:
                 if w.phys_dps > 0 and w.ele_dps > 0:
                     rows.append(
                         TradeFilterRow(
-                            label=f"Toplam DPS (Q20): {w.total_dps_q20:.1f}" + (f" (Ham: {w.total_dps:.1f})" if item.quality < 20 else ""),
+                            label=t("stat.dps_q20", val=w.total_dps_q20) + (t("stat.raw_dps", val=w.total_dps) if item.quality < 20 else ""),
                             filter_kind="dps",
                             value=w.total_dps_q20,
                             min_val=_round_min_val(w.total_dps_q20, 0.90),
@@ -493,7 +494,7 @@ class StatMatcher:
                 elif w.phys_dps >= w.ele_dps and w.phys_dps > 0:
                     rows.append(
                         TradeFilterRow(
-                            label=f"Fiziksel DPS (Q20): {w.pdps_q20:.1f}",
+                            label=t("stat.pdps_q20", val=w.pdps_q20),
                             filter_kind="pdps",
                             value=w.pdps_q20,
                             min_val=_round_min_val(w.pdps_q20, 0.90),
@@ -505,7 +506,7 @@ class StatMatcher:
                 elif w.ele_dps > 0:
                     rows.append(
                         TradeFilterRow(
-                            label=f"Elemental DPS: {w.ele_dps:.1f}",
+                            label=t("stat.edps", val=w.ele_dps),
                             filter_kind="edps",
                             value=w.ele_dps,
                             min_val=_round_min_val(w.ele_dps, 0.90),
@@ -517,7 +518,7 @@ class StatMatcher:
                 if w.crit_chance >= 7.5:
                     rows.append(
                         TradeFilterRow(
-                            label=f"Kritik Şansı: {w.crit_chance:.2f}%",
+                            label=t("stat.crit", val=w.crit_chance),
                             filter_kind="crit",
                             value=w.crit_chance,
                             min_val=round(w.crit_chance * 0.92, 1),
@@ -739,20 +740,20 @@ class StatMatcher:
 
             note = ""
             if is_in_dps:
-                note = "DPS içinde"
+                note = t("stat.note.in_dps")
             elif is_in_def:
-                note = "Savunma içinde"
+                note = t("stat.note.in_defence")
             elif mod.origin == ModOrigin.RUNE and not is_granted_skill:
-                note = "Rune soketi"
+                note = t("stat.note.rune_socket")
             elif is_intrinsic_skill:
                 if mod_low == "grants skill: parry" and item.item_class == "Two Hand Swords":
-                    note = "Parry tabanları (Flourished / Balanced Longsword)"
+                    note = t("stat.note.parry_swords")
                 elif mod_low == "grants skill: parry" and item.item_class == "Targes":
-                    note = "Targe kalkan tabanları"
+                    note = t("stat.note.parry_targes")
                 else:
-                    note = "Taban/kategori becerisi"
+                    note = t("stat.note.intrinsic_skill")
             elif stat_id is None:
-                note = "Trade ID eşleşmedi"
+                note = t("stat.note.unmatched")
 
             # Varsayılan aktiflik: Unique'lerde rollar kapalı (isteğe bağlı), Rarelarda key modlar açık
             # Eğer 2+ elemental direnç varsa bireyseller yerine pseudo toplam direnci açacağız
@@ -798,27 +799,27 @@ class StatMatcher:
             if total_life > 0:
                 rows.append(
                     TradeFilterRow(
-                        label=f"+{int(total_life)} Toplam Maksimum Life (Pseudo)",
+                        label=t("stat.pseudo.life_label", val=int(total_life)),
                         stat_id="pseudo.pseudo_total_life",
                         value=total_life,
                         min_val=_round_min_val(total_life, min_roll_ratio),
                         enabled=False,
                         origin_tag="PSD",
-                        note="Tüm Life toplamı",
+                        note=t("stat.pseudo.life_note"),
                     )
                 )
             total_ele = item.pseudo_totals.get("total_ele_res", 0.0)
             if total_ele > 0 and ele_res_count >= 2:
                 rows.append(
                     TradeFilterRow(
-                        label=f"+{int(total_ele)}% Toplam Elemental Direnç (Pseudo)",
+                        label=t("stat.pseudo.ele_label", val=int(total_ele)),
                         stat_id="pseudo.pseudo_total_elemental_resistance",
                         value=total_ele,
                         min_val=_round_min_val(total_ele, min_roll_ratio),
                         enabled=True,
                         origin_tag="PSD",
                         is_key_mod=True,
-                        note="Ateş+Buz+Yıldırım toplamı",
+                        note=t("stat.pseudo.ele_note"),
                     )
                 )
 
@@ -837,7 +838,7 @@ class StatMatcher:
         if item.rune_sockets > 0:
             rows.append(
                 TradeFilterRow(
-                    label=f"Rune Soketleri: {item.rune_sockets}",
+                    label=t("stat.sockets_label", val=item.rune_sockets),
                     filter_kind="sockets",
                     value=float(item.rune_sockets),
                     min_val=float(item.rune_sockets),
@@ -848,7 +849,7 @@ class StatMatcher:
         if is_gem and item.gem_level is not None:
             rows.append(
                 TradeFilterRow(
-                    label=f"Gem Seviyesi: {item.gem_level}",
+                    label=t("stat.gem_level_label", val=item.gem_level),
                     filter_kind="gem_level",
                     value=float(item.gem_level),
                     min_val=float(item.gem_level),
@@ -870,7 +871,7 @@ class StatMatcher:
         if not is_gem and item.rarity != "Currency":
             rows.append(
                 TradeFilterRow(
-                    label="Corrupted (Bozulmuş)" if item.corrupted else "Corrupted Değil",
+                    label=t("stat.corrupted_yes") if item.corrupted else t("stat.corrupted_no"),
                     filter_kind="corrupted",
                     value=1.0 if item.corrupted else 0.0,
                     enabled=(not is_normal and item.waystone_tier is None) or item.corrupted,

@@ -31,7 +31,7 @@
 ## 🇬🇧 English Documentation
 
 > [!NOTE]
-> **Client & UI Language Note:** All item names, explicit/implicit mods, granted skills, runes, currency, and Waystones copied from the **English Path of Exile 2 client** are parsed and queried natively against `poe.ninja` and the official `/api/trade2` API. Desktop UI labels and buttons are currently in Turkish, with clear numeric Exalted/Divine/Chaos readouts and standard English PoE stat lines.
+> **Multi-Language UI & Client Support (`v1.6.0+`):** The entire desktop application (Dashboard, Ctrl+D Overlay, In-Game Floating Mini Bar, Tray menu, Craft Advisor, Shop Tracker, and Upgrade Finder) supports **Turkish (`Türkçe`, default)**, **English**, and **Simplified Chinese (`简体中文`)**, switchable live at any time from **Settings → `Dil / Language / 语言`**. All item names, explicit/implicit mods, granted skills, runes, currency, and Waystones copied from the **English Path of Exile 2 client** are parsed and queried natively against `poe.ninja` and `/api/trade2`.
 
 ### ✨ Key Features
 
@@ -177,6 +177,9 @@ pytest -v
 ## 🇹🇷 Türkçe Dokümantasyon
 
 > 💡 Türkçe tam sayfa görünümü için [README.tr.md](README.tr.md) dosyasını da açabilirsiniz.
+
+> [!NOTE]
+> **Çoklu Dil Desteği (`v1.6.0+`):** Uygulamanın tüm arayüzü, analiz motorları ve bildirimleri **Türkçe (varsayılan)**, **English** ve **简体中文 (Basitleştirilmiş Çince)** dillerini destekler; **Ayarlar → `Dil / Language / 语言`** menüsünden oyunu kapatmadan anlık değiştirebilirsiniz.
 
 **PoE2 Exalt Overlay**, **Path of Exile 2** oyuncuları için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
 
@@ -326,7 +329,7 @@ pytest -v
 > 💡 如需独立完整中文页面，请访问 [README.zh-CN.md](README.zh-CN.md)。
 
 > [!NOTE]
-> **界面语言说明：** 当前桌面客户端的按钮与标签界面为土耳其语，但**英语版《流放之路 2》(Path of Exile 2) 客户端**复制出来的物品名称、词缀、技能、引路石 (Waystone) 等文本均会被原生准确解析，并直接与 `poe.ninja` 与官方 `/api/trade2` 接口实时对接（数值与崇高石/神圣石/混沌石换算清晰直观）。
+> **多语言界面与客户端支持 (`v1.6.0+`)：** 整个桌面端界面（主控面板、Ctrl+D 悬浮窗、游戏内悬浮快捷条、系统托盘菜单以及商店/提升/制作引擎）现已原生支持 **简体中文**、**English** 与 **Türkçe（土耳其语，默认）**，可随时在 **设置 → `Dil / Language / 语言`** 中实时切换。从**英语版《流放之路 2》(Path of Exile 2) 客户端**复制的物品名称、词缀、技能、符文与引路石均会被原生精准解析并对接 `poe.ninja` 与官方 `/api/trade2` 接口。
 
 ### ✨ 核心功能
 

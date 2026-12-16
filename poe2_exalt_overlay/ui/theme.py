@@ -119,7 +119,7 @@ DARK_QSS = """
 QWidget {
     background-color: #0E1016;
     color: #E7EAF2;
-    font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif;
+    font-family: "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", "Noto Sans", "DejaVu Sans", sans-serif;
     font-size: 12px;
 }
 

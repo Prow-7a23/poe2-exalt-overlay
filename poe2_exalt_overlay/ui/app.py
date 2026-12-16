@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 from ..config import AppConfig
 from ..craft_advisor import CraftAdvisor
 from ..economy_client import EconomyClient
+from ..i18n import set_language, slot_label, t
 from ..item_parser import parse_item_text
 from ..models import (
     CraftPlanResult,
@@ -103,10 +104,12 @@ class _ShopBatchWorker(QRunnable):
         total = min(len(self.audits), 12)
         for idx, audit in enumerate(self.audits[:12], start=1):
             if self.cancel_event.is_set():
-                self.signals.finished.emit(f"Sıralı kıyaslama durduruldu ({done_cnt}/{total} tamamlandı).")
+                self.signals.finished.emit(t("app.shop.batch_stopped", done=done_cnt, total=total))
                 return
 
-            self.signals.progress.emit(f"[{idx}/{total}] '{audit.item.display_title}' Trade2'de kıyaslanıyor...")
+            self.signals.progress.emit(
+                t("app.shop.batch_progress", idx=idx, total=total, title=audit.item.display_title)
+            )
             updated = self.tracker.audit_item_live(audit, self.league, self.rates, account_name=self.account_name)
             note_low = (updated.note or "").lower()
 
@@ -115,12 +118,12 @@ class _ShopBatchWorker(QRunnable):
                 self.signals.finished.emit(updated.note)
                 return
 
-            if ("hız limiti" in note_low or "429" in note_low) and not self.cancel_event.is_set():
+            if any(tok in note_low for tok in ("429", "hız limiti", "rate limit", "限流")) and not self.cancel_event.is_set():
                 for sec_left in range(12, 0, -1):
                     if self.cancel_event.is_set():
-                        self.signals.finished.emit(f"Sıralı kıyaslama durduruldu ({done_cnt}/{total} tamamlandı).")
+                        self.signals.finished.emit(t("app.shop.batch_stopped", done=done_cnt, total=total))
                         return
-                    self.signals.progress.emit(f"GGG API hız limiti koruması: {sec_left} sn bekleniyor...")
+                    self.signals.progress.emit(t("app.shop.batch_wait", sec=sec_left))
                     time.sleep(1.0)
                 updated = self.tracker.audit_item_live(audit, self.league, self.rates, account_name=self.account_name)
 
@@ -133,9 +136,9 @@ class _ShopBatchWorker(QRunnable):
                     break
                 time.sleep(0.2)
 
-        msg = f"Tamamlandı: {done_cnt}/{total} eşya canlı Trade2 ile kıyaslandı."
+        msg = t("app.shop.batch_done", done=done_cnt, total=total)
         if len(self.audits) > total:
-            msg += f" (Kalan {len(self.audits) - total} eşya için tekrar 'Rare'ları Kıyasla'ya basabilirsiniz.)"
+            msg += t("app.shop.batch_done_more", rem=len(self.audits) - total)
         self.signals.finished.emit(msg)
 
 
@@ -155,6 +158,7 @@ class PoE2OverlayController(QObject):
         self.app.setWindowIcon(create_exalt_icon())
 
         self.config = config or AppConfig.load()
+        set_language(self.config.language)
         self.economy = EconomyClient()
         self.matcher = StatMatcher()
         self.trade = Trade2Client(poesessid=self.config.poesessid)
@@ -213,6 +217,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.layout_changed.connect(self._save_ui_layout)
         self.dashboard.overlay_mode_toggled.connect(self._on_dashboard_overlay_mode_toggled)
         self.dashboard.hidden_to_game_requested.connect(self._on_dashboard_hidden_to_game)
+        self.dashboard.language_changed.connect(self._on_language_changed)
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
         self.dock.toggle_dashboard_requested.connect(self.toggle_dashboard_overlay)
@@ -242,45 +247,79 @@ class PoE2OverlayController(QObject):
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(create_exalt_icon(), self.app)
-        self.tray.setToolTip("PoE2 Exalt Overlay")
+        self.tray.setToolTip(t("app.tray.tooltip"))
 
         menu = QMenu()
         self._act_toggle_dash = menu.addAction(
-            f"Kontrol Panelini Aç / Gizle ({self.config.hotkey_toggle_dashboard})"
+            t("app.tray.toggle_dash", hotkey=self.config.hotkey_toggle_dashboard)
         )
         self._act_toggle_dash.triggered.connect(self.toggle_dashboard_overlay)
 
-        act_shop = menu.addAction("Dükkanımı Kontrol Et")
-        act_shop.triggered.connect(lambda: self.show_dashboard(tab_index=1))
+        self._act_shop = menu.addAction(t("app.tray.shop"))
+        self._act_shop.triggered.connect(lambda: self.show_dashboard(tab_index=1))
 
-        act_upgrade = menu.addAction("Yükseltme Bul (Ekipmanım)")
-        act_upgrade.triggered.connect(lambda: self.show_dashboard(tab_index=2))
+        self._act_upgrade = menu.addAction(t("app.tray.upgrade"))
+        self._act_upgrade.triggered.connect(lambda: self.show_dashboard(tab_index=2))
 
-        act_craft = menu.addAction("Craft Önerisi (Silah / Zırh)")
-        act_craft.triggered.connect(lambda: self.show_dashboard(tab_index=3))
+        self._act_craft = menu.addAction(t("app.tray.craft"))
+        self._act_craft.triggered.connect(lambda: self.show_dashboard(tab_index=3))
 
-        self._act_ingame_dock = menu.addAction("Oyun İçi Hızlı Çubuk (Mini Bar)")
+        self._act_ingame_dock = menu.addAction(t("app.tray.dock"))
         self._act_ingame_dock.setCheckable(True)
         self._act_ingame_dock.setChecked(self.config.show_ingame_dock)
         self._act_ingame_dock.toggled.connect(self._toggle_ingame_dock)
 
-        act_clip = menu.addAction("Panodaki Eşyayı Sorgula")
-        act_clip.triggered.connect(self._check_current_clipboard)
+        self._act_clip = menu.addAction(t("app.tray.clip"))
+        self._act_clip.triggered.connect(self._check_current_clipboard)
 
-        act_quick = menu.addAction("Hızlı Arama (Rune / Unique)")
-        act_quick.triggered.connect(self.overlay.open_quick_search)
+        self._act_quick = menu.addAction(t("app.tray.quick"))
+        self._act_quick.triggered.connect(self.overlay.open_quick_search)
 
-        act_refresh = menu.addAction("Piyasa Verilerini Yenile")
-        act_refresh.triggered.connect(lambda: self.refresh_economy(force=True, include_all=False))
+        self._act_refresh = menu.addAction(t("app.tray.refresh"))
+        self._act_refresh.triggered.connect(lambda: self.refresh_economy(force=True, include_all=False))
 
         menu.addSeparator()
-        act_quit = menu.addAction("Çıkış")
-        act_quit.triggered.connect(self.app.quit)
+        self._act_quit = menu.addAction(t("app.tray.quit"))
+        self._act_quit.triggered.connect(self.app.quit)
 
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray.show()
+
+    def _retranslate_tray(self) -> None:
+        if not hasattr(self, "tray"):
+            return
+        self.tray.setToolTip(t("app.tray.tooltip"))
+        self._act_toggle_dash.setText(
+            t("app.tray.toggle_dash", hotkey=self.config.hotkey_toggle_dashboard)
+        )
+        self._act_shop.setText(t("app.tray.shop"))
+        self._act_upgrade.setText(t("app.tray.upgrade"))
+        self._act_craft.setText(t("app.tray.craft"))
+        self._act_ingame_dock.setText(t("app.tray.dock"))
+        self._act_clip.setText(t("app.tray.clip"))
+        self._act_quick.setText(t("app.tray.quick"))
+        self._act_refresh.setText(t("app.tray.refresh"))
+        self._act_quit.setText(t("app.tray.quit"))
+
+    def _on_language_changed(self, lang: str) -> None:
+        normalized = set_language(lang)
+        self.config.language = normalized
+        self.config.save()
+        self.overlay.retranslate_ui()
+        self.dock.retranslate_ui()
+        self._retranslate_tray()
+        if self._current_craft_item is not None:
+            budget, goal = self.dashboard.current_craft_options()
+            self._recompute_craft_plan(self._current_craft_item, budget, goal, force_refresh=False)
+        if self.dashboard._selected_gear_slot:
+            opts = self.dashboard.current_upgrade_options()
+            self._select_equipped_gear(
+                self.dashboard._selected_gear_slot,
+                opts.min_gain_pct,
+                opts.primary_metric,
+            )
 
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason in (
@@ -299,15 +338,13 @@ class PoE2OverlayController(QObject):
         self.dock.set_hotkey_label(self.config.hotkey_toggle_dashboard)
         if hasattr(self, "_act_toggle_dash"):
             self._act_toggle_dash.setText(
-                f"Kontrol Panelini Aç / Gizle ({self.config.hotkey_toggle_dashboard})"
+                t("app.tray.toggle_dash", hotkey=self.config.hotkey_toggle_dashboard)
             )
         hwnd = int(self._hotkey_sink.winId()) if IS_WINDOWS else None
         results = self.hotkey_filter.register_all(bindings, hwnd=hwnd)
         self._failed_hotkeys = [bindings[hid] for hid, ok in results.items() if not ok]
         if IS_WINDOWS and self._failed_hotkeys:
-            warn_msg = (
-                f"Kısayol çakışması: {', '.join(self._failed_hotkeys)} başka bir uygulama tarafından kullanılıyor olabilir."
-            )
+            warn_msg = t("app.warn.hotkey_conflict", keys=", ".join(self._failed_hotkeys))
             self.dashboard.ticker_lbl.setText(warn_msg)
             if QSystemTrayIcon.isSystemTrayAvailable():
                 self.tray.showMessage("PoE2 Exalt Overlay", warn_msg, QSystemTrayIcon.MessageIcon.Warning, 5000)
@@ -460,7 +497,7 @@ class PoE2OverlayController(QObject):
             self.dashboard.set_rates_header(rates)
             if IS_WINDOWS and self._failed_hotkeys:
                 self.dashboard.ticker_lbl.setText(
-                    f"Uyarı: {', '.join(self._failed_hotkeys)} kısayolu kaydedilemedi (başka uygulama kullanıyor olabilir)."
+                    t("app.warn.hotkey_failed", keys=", ".join(self._failed_hotkeys))
                 )
             self.dashboard.set_market_rows(quotes)
             if self._current_craft_item is not None:
@@ -495,7 +532,7 @@ class PoE2OverlayController(QObject):
             self.config.account_name = cleaned
             self.config.save()
 
-        self.dashboard.set_shop_scan_busy(True, "Trade2 API'den dükkan ilanlarınız çekiliyor...")
+        self.dashboard.set_shop_scan_busy(True, t("app.shop.scanning"))
 
         def _task() -> ShopScanResult:
             return self.shop_tracker.scan_shop(cleaned)
@@ -507,7 +544,7 @@ class PoE2OverlayController(QObject):
 
         def _err(msg: str) -> None:
             self.dashboard.set_shop_scan_busy(False)
-            self.dashboard.set_shop_status(f"Dükkan tarama hatası: {msg}", kind="error")
+            self.dashboard.set_shop_status(t("app.shop.scan_err", err=msg), kind="error")
 
         self._spawn(_task, _done, _err)
 
@@ -523,15 +560,23 @@ class PoE2OverlayController(QObject):
             self.dashboard.update_shop_audit_row(updated)
             if updated.market_exalted:
                 self.dashboard.set_shop_status(
-                    f"'{updated.item.display_title}' → Piyasa: {format_exalted(updated.market_exalted)} ({updated.verdict_label})",
+                    t(
+                        "app.shop.audit_res",
+                        title=updated.item.display_title,
+                        price=format_exalted(updated.market_exalted),
+                        verdict=updated.verdict_label,
+                    ),
                     kind="warning",
                 )
             elif updated.note:
-                kind = "error" if "403" in updated.note or "hız limiti" in updated.note.lower() else "warning"
-                self.dashboard.set_shop_status(updated.note, kind=kind)
+                note_low = updated.note.lower()
+                is_err = "403" in updated.note or any(
+                    tok in note_low for tok in ("429", "hız limiti", "rate limit", "限流")
+                )
+                self.dashboard.set_shop_status(updated.note, kind="error" if is_err else "warning")
 
         def _err(msg: str) -> None:
-            self.dashboard.set_shop_status(f"Kıyaslama hatası: {msg}", kind="error")
+            self.dashboard.set_shop_status(t("app.shop.audit_err", err=msg), kind="error")
 
         self._spawn(_task, _done, _err)
 
@@ -543,7 +588,7 @@ class PoE2OverlayController(QObject):
         rates = self._shop_rates or self.economy.get_rates(league)
         acct = self.config.account_name
 
-        self.dashboard.set_shop_batch_busy(True, "Sıralı Rare piyasa kıyaslaması başlatılıyor...")
+        self.dashboard.set_shop_batch_busy(True, t("app.shop.batch_start"))
         worker = _ShopBatchWorker(
             tracker=self.shop_tracker,
             audits=audits,
@@ -573,7 +618,7 @@ class PoE2OverlayController(QObject):
 
     def _stop_batch_shop_audit(self) -> None:
         self._batch_cancel.set()
-        self.dashboard.set_shop_status("Durduruluyor...", kind="warning")
+        self.dashboard.set_shop_status(t("app.shop.batch_stopping"), kind="warning")
 
     def _open_shop_item_in_overlay(self, audit: ShopItemAudit) -> None:
         def _task() -> PriceCheckContext:
@@ -625,31 +670,28 @@ class PoE2OverlayController(QObject):
         self.dashboard.open_upgrade_tab()
         self.show_dashboard()
         self.dashboard.set_upgrade_status(
-            f"'{item.display_title}' → '{slot}' slotuna kaydedildi. Bütçe seçip 'Daha İyisini Ara' butonuna basın.",
+            t("app.upg.saved_slot", title=item.display_title, slot=slot_label(slot)),
             kind="warning",
         )
 
     def _paste_gear_from_clipboard(self) -> None:
         txt = self.app.clipboard().text().strip()
         if not txt or "Item Class:" not in txt:
-            self.dashboard.set_upgrade_status(
-                "Panoda PoE 2 eşya metni yok. Oyun içinde giydiğiniz eşyanın üzerinde Ctrl+C yapıp tekrar deneyin.",
-                kind="warning",
-            )
+            self.dashboard.set_upgrade_status(t("app.upg.no_clip"), kind="warning")
             return
         item = parse_item_text(txt)
         slot = self.gear_store.save_item(item)
         self._load_equipped_gear_into_ui(selected_slot=slot)
-        self.dashboard.set_upgrade_status(f"'{item.display_title}' → '{slot}' slotuna eklendi.", kind="warning")
+        self.dashboard.set_upgrade_status(
+            t("app.upg.added_slot", title=item.display_title, slot=slot_label(slot)),
+            kind="warning",
+        )
 
     def _load_sample_gear(self) -> None:
         sample_item = parse_item_text(SAMPLE_LEVELING_SWORD)
         slot = self.gear_store.save_item(sample_item)
         self._load_equipped_gear_into_ui(selected_slot=slot)
-        self.dashboard.set_upgrade_status(
-            "Örnek kılıç (Eagle Skewer · 170 DPS · Lv 33) yüklendi. Bütçe belirleyip 'Daha İyisini Ara'ya basın.",
-            kind="warning",
-        )
+        self.dashboard.set_upgrade_status(t("app.upg.sample_loaded"), kind="warning")
 
     def _remove_equipped_gear(self, slot: str) -> None:
         self.gear_store.remove_slot(slot)
@@ -693,7 +735,7 @@ class PoE2OverlayController(QObject):
 
         def _err(msg: str) -> None:
             self.dashboard.set_upgrade_busy(False)
-            self.dashboard.set_upgrade_status(f"Yükseltme arama hatası: {msg}", kind="error")
+            self.dashboard.set_upgrade_status(t("app.upg.search_err", err=msg), kind="error")
 
         self._spawn(_task, _done, _err)
 
@@ -718,15 +760,12 @@ class PoE2OverlayController(QObject):
     def _paste_item_to_craft(self) -> None:
         txt = self.app.clipboard().text().strip()
         if not txt or "Item Class:" not in txt:
-            self.dashboard.set_craft_status(
-                "Panoda PoE 2 eşya metni yok. Oyun içinde eşyanın üzerinde Ctrl+C yapıp tekrar deneyin.",
-                kind="warning",
-            )
+            self.dashboard.set_craft_status(t("app.craft.no_clip"), kind="warning")
             return
         try:
             item = parse_item_text(txt)
         except Exception as exc:
-            self.dashboard.set_craft_status(f"Eşya metni okunamadı: {exc}", kind="error")
+            self.dashboard.set_craft_status(t("app.craft.parse_err", err=exc), kind="error")
             return
         self._send_item_to_craft(item)
 
@@ -777,7 +816,7 @@ class PoE2OverlayController(QObject):
             self.dashboard.set_craft_plan(plan)
 
         def _err(msg: str) -> None:
-            self.dashboard.set_craft_status(f"Craft analizi hatası: {msg}", kind="error")
+            self.dashboard.set_craft_status(t("app.craft.plan_err", err=msg), kind="error")
 
         self._spawn(_task, _done, _err)
 
@@ -813,10 +852,7 @@ class PoE2OverlayController(QObject):
         self._game_hwnd_to_restore = game_hwnd
         clip_text = self.app.clipboard().text()
         if not clip_text or "Item Class:" not in clip_text:
-            msg = (
-                "Eşya okunamadı — PoE 2 içinde bir eşyanın üzerinde Ctrl+D'ye basın "
-                "(oyun Yönetici olarak çalışıyorsa uygulamayı da Yönetici çalıştırın)."
-            )
+            msg = t("app.err.copy_item")
             if self.dashboard.isVisible():
                 self.dashboard.ticker_lbl.setText(msg)
             if QSystemTrayIcon.isSystemTrayAvailable():
@@ -854,7 +890,7 @@ class PoE2OverlayController(QObject):
                 hi = max(c.exalted_value for c in ctx.unidentified_candidates)
                 price_str = f"{format_exalted(lo)}–{format_exalted(hi)}"
             else:
-                price_str = "Trade2 Filtresi"
+                price_str = t("app.price.trade_filter")
 
             self.config.add_history({
                 "time": datetime.now().strftime("%H:%M"),
@@ -901,6 +937,9 @@ class PoE2OverlayController(QObject):
         self._spawn(_task, _done, _err)
 
     def _apply_settings(self, payload: dict[str, Any]) -> None:
+        prev_lang = self.config.language
+        if "language" in payload:
+            self.config.language = set_language(str(payload.get("language", self.config.language)))
         self.config.league = str(payload.get("league", "auto"))
         self.config.hotkey_price_check = str(payload.get("hotkey_price_check", "Ctrl+D"))
         self.config.hotkey_open_trade = str(payload.get("hotkey_open_trade", "Ctrl+Alt+D"))
@@ -940,6 +979,23 @@ class PoE2OverlayController(QObject):
             self._act_ingame_dock.blockSignals(False)
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.trade.set_poesessid(self.config.poesessid)
+        if prev_lang != self.config.language:
+            idx = self.dashboard.lang_combo.findData(self.config.language)
+            if idx >= 0 and self.dashboard.lang_combo.currentIndex() != idx:
+                self.dashboard.lang_combo.blockSignals(True)
+                self.dashboard.lang_combo.setCurrentIndex(idx)
+                self.dashboard.lang_combo.blockSignals(False)
+            self.dashboard.retranslate_ui()
+            self.overlay.retranslate_ui()
+            self.dock.retranslate_ui()
+            self._retranslate_tray()
+            if self.dashboard._selected_gear_slot:
+                opts = self.dashboard.current_upgrade_options()
+                self._select_equipped_gear(
+                    self.dashboard._selected_gear_slot,
+                    opts.min_gain_pct,
+                    opts.primary_metric,
+                )
         self._register_hotkeys()
         self._sync_dock_visibility()
         self.refresh_economy(force=False, include_all=False)

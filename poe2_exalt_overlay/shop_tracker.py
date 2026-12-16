@@ -9,6 +9,7 @@ from typing import Any
 
 from .config import AppConfig, get_config_dir
 from .economy_client import EconomyClient
+from .i18n import format_duration_short, shop_verdict_label, t
 from .item_parser import normalize_currency_alias, parse_trade_api_item
 from .models import (
     CurrencyRates,
@@ -35,46 +36,37 @@ def evaluate_pricing_verdict(
     stale = age_hours is not None and age_hours >= 48.0
     if market_exalted is None or market_exalted <= 0 or listed_exalted <= 0:
         if stale:
-            return "stale", "Bayat İlan (>48sa)", None, None, True
-        return "pending", "Kıyasla", None, None, False
+            return "stale", shop_verdict_label("stale"), None, None, True
+        return "pending", shop_verdict_label("pending"), None, None, False
 
     diff_pct = round(((listed_exalted - market_exalted) / market_exalted) * 100.0, 1)
     suggested = float(int(round(market_exalted))) if market_exalted >= 10 else round(market_exalted, 1)
 
     if diff_pct <= -35.0:
-        return "very_low", "Çok Düşük!", diff_pct, suggested, stale
+        return "very_low", shop_verdict_label("very_low"), diff_pct, suggested, stale
     if diff_pct <= -15.0:
-        return "low", "Düşük", diff_pct, suggested, stale
+        return "low", shop_verdict_label("low"), diff_pct, suggested, stale
     if diff_pct <= 15.0:
-        return "fair", "İdeal", diff_pct, suggested, stale
+        return "fair", shop_verdict_label("fair"), diff_pct, suggested, stale
     if diff_pct <= 40.0:
-        return "high", "Biraz Pahalı", diff_pct, suggested, stale
-    return "very_high", "Çok Pahalı", diff_pct, suggested, stale
+        return "high", shop_verdict_label("high"), diff_pct, suggested, stale
+    return "very_high", shop_verdict_label("very_high"), diff_pct, suggested, stale
 
 
 def _format_duration_hours(hours: float | None) -> str:
-    if hours is None or hours < 0:
-        return "?"
-    mins = hours * 60.0
-    if mins < 1.0:
-        return "<1dk"
-    if mins < 60.0:
-        return f"{int(round(mins))}dk"
-    if hours < 24.0:
-        return f"{hours:.1f}sa"
-    return f"{hours / 24.0:.1f}g"
+    return format_duration_short(hours)
 
 
 def _sell_speed_hint(duration_hours: float | None) -> str:
     if duration_hours is None:
-        return "Listeden kalktı (satılmış olabilir)"
+        return t("shop.speed.unknown")
     if duration_hours < 0.25:
-        return "Çok hızlı gitti! Ucuza koymuş olabilirsin"
+        return t("shop.speed.very_fast")
     if duration_hours < 2.0:
-        return "Hızlı satıldı — iyi talep"
+        return t("shop.speed.fast")
     if duration_hours < 24.0:
-        return "Normal sürede satıldı"
-    return "Uzun sürede satıldı / kaldırıldı"
+        return t("shop.speed.normal")
+    return t("shop.speed.slow")
 
 
 class ShopTracker:
@@ -152,8 +144,8 @@ class ShopTracker:
                 dur_h = parse_age_hours(first_seen)
                 new_sold.append({
                     "listing_id": lid,
-                    "title": str(old_rec.get("title") or "Bilinmeyen Eşya"),
-                    "tab_name": str(old_rec.get("tab_name") or "Dükkan"),
+                    "title": str(old_rec.get("title") or t("shop.unknown_item")),
+                    "tab_name": str(old_rec.get("tab_name") or t("shop.default_tab")),
                     "listed_exalted": float(old_rec.get("listed_exalted") or 0.0),
                     "listed_raw": str(old_rec.get("listed_raw") or ""),
                     "first_seen": first_seen,
@@ -222,12 +214,12 @@ class ShopTracker:
         if item.unidentified and item.rarity == "Unique":
             cands = self.economy.lookup_unidentified_unique(league, item.base_type)
             if len(cands) == 1:
-                return cands[0].exalted_value, "poe.ninja", f"Tanımsız taban: {cands[0].name}"
+                return cands[0].exalted_value, "poe.ninja", t("shop.note.unid_single", name=cands[0].name)
             if len(cands) > 1:
                 vals = sorted(c.exalted_value for c in cands if c.exalted_value > 0)
                 if vals:
                     mid = round(vals[len(vals) // 2], 1)
-                    return mid, "poe.ninja", f"{len(cands)} Unique adayı ({vals[0]:.1f}–{vals[-1]:.1f} Ex)"
+                    return mid, "poe.ninja", t("shop.note.unid_multi", count=len(cands), lo=vals[0], hi=vals[-1])
             return None, "pending", ""
 
         is_lookup_eligible = (
@@ -251,7 +243,7 @@ class ShopTracker:
 
         quote_obj = self.economy.lookup_item(league, item)
         if quote_obj and quote_obj.exalted_value > 0:
-            note = "Unique ortalaması (roll farklı olabilir)" if item.rarity == "Unique" else ""
+            note = t("shop.note.unique_avg") if item.rarity == "Unique" else ""
             return round(quote_obj.exalted_value, 2), "poe.ninja", note
         return None, "pending", ""
 
@@ -272,7 +264,7 @@ class ShopTracker:
                 account_name="",
                 league=league,
                 shop_trade_url=shop_url,
-                error="Lütfen PoE hesap adınızı girin (ör. OyuncuAdi#1234).",
+                error=t("trade.enter_account"),
             )
 
         self.trade.set_poesessid(self.config.poesessid)
@@ -302,7 +294,7 @@ class ShopTracker:
             listed_ex = convert_to_exalted(amount, currency, rates) if amount > 0 else 0.0
 
             stash = listing_obj.get("stash") or {}
-            tab_name = str(stash.get("name") or "Dükkan")
+            tab_name = str(stash.get("name") or t("shop.default_tab"))
             if tab_name not in tabs_seen:
                 tabs_seen.append(tab_name)
 
@@ -422,8 +414,8 @@ class ShopTracker:
             audit.diff_pct = diff_pct
             audit.suggested_exalted = suggested
             audit.stale = is_stale
-            audit.note = res.warning or f"{res.unique_seller_count} farklı satıcı medyanı"
+            audit.note = res.warning or t("shop.note.sellers_median", count=res.unique_seller_count)
         else:
             audit.market_source = "none"
-            audit.note = res.warning or "Benzer ilan bulunamadı"
+            audit.note = res.warning or t("shop.note.no_similar")
         return audit

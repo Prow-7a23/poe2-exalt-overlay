@@ -7,6 +7,7 @@ import re
 from typing import Iterable
 
 from .economy_client import EconomyClient, _norm_key
+from .i18n import craft_budget_label, craft_risk_label, t
 from .models import (
     CraftItemAnalysis,
     CraftPlanResult,
@@ -379,20 +380,20 @@ class CraftAdvisor:
 
         if item.mirrored:
             is_locked = True
-            lock_reason = "Kopyalanmış (Mirrored) eşyalar hiçbir currency ile değiştirilemez."
+            lock_reason = t("craft.lock.mirrored")
         elif item.corrupted:
             is_locked = True
-            lock_reason = "Bozulmuş (Corrupted) eşyalara kalite, soket, Rün veya orb uygulanamaz."
+            lock_reason = t("craft.lock.corrupted")
         elif item.sanctified:
             is_locked = True
-            lock_reason = "Sanctified (Omen of Sanctification) eşyalar kalıcı olarak mühürlenmiştir; daha fazla craft yapılamaz."
+            lock_reason = t("craft.lock.sanctified")
         elif item.unidentified:
             can_modify_affixes = False
             can_quality_socket = False
-            lock_reason = "Eşya tanımsız (Unidentified); önce Scroll of Wisdom ile açılmalıdır."
+            lock_reason = t("craft.lock.unid")
         elif item.rarity in ("Currency", "Gem") or cat == "other":
             is_locked = True
-            lock_reason = "Bu eşya türü ekipman craft'ı için uygun değildir."
+            lock_reason = t("craft.lock.other")
         else:
             can_quality_socket = True
             can_modify_affixes = item.rarity in ("Normal", "Magic", "Rare")
@@ -429,10 +430,12 @@ class CraftAdvisor:
             w = item.weapon
             if missing_q > 0 and w.pdps_q20 > w.phys_dps:
                 highlights.append(
-                    f"Mevcut DPS: {w.total_dps:.1f} (pDPS {w.phys_dps:.1f}) · %20 Quality ile → {w.total_dps_q20:.1f} DPS (pDPS {w.pdps_q20:.1f})"
+                    t("craft.hl.dps_q20", dps=w.total_dps, pdps=w.phys_dps, dps20=w.total_dps_q20, pdps20=w.pdps_q20)
                 )
             else:
-                highlights.append(f"DPS: {w.total_dps:.1f} (pDPS {w.phys_dps:.1f} · eDPS {w.ele_dps:.1f} · APS {w.aps:.2f})")
+                highlights.append(
+                    t("craft.hl.dps", dps=w.total_dps, pdps=w.phys_dps, edps=w.ele_dps, aps=w.aps)
+                )
         elif item.armour:
             arm_parts = []
             if item.armour.armour > 0:
@@ -444,21 +447,21 @@ class CraftAdvisor:
             if item.armour.spirit > 0:
                 arm_parts.append(f"Spirit {int(item.armour.spirit)}")
             if arm_parts:
-                highlights.append("Savunma: " + " · ".join(arm_parts))
+                highlights.append(t("craft.hl.defence", parts=" · ".join(arm_parts)))
 
         if item.unrevealed_desecrated:
-            highlights.append("Açılmamış Desecrated mod mevcut — Act 2 Well of Souls'ta 3 seçenekten biri seçilecek.")
+            highlights.append(t("craft.hl.unrevealed_desec"))
         elif has_desecrated:
-            highlights.append("Açılmış Desecrated mod mevcut (eşyada en fazla 1 Desecrated mod bulunabilir).")
+            highlights.append(t("craft.hl.has_desec"))
         if has_fractured:
-            highlights.append("Fractured (kilitli) mod içeriyor — orblarla bozulmaz.")
+            highlights.append(t("craft.hl.fractured"))
         if has_crafted:
-            highlights.append("Crafted (Essence) mod mevcut — ikinci Essence eklenemez (önce kaldırılması gerekir).")
+            highlights.append(t("craft.hl.crafted"))
 
         for m in item.mods:
             low = m.clean_text.lower()
             if "level of all" in low or "grants skill:" in low:
-                highlights.append(f"Öne çıkan stat: {m.clean_text}")
+                highlights.append(t("craft.hl.featured_stat", text=m.clean_text))
 
         return CraftItemAnalysis(
             item=item,
@@ -547,8 +550,6 @@ class CraftAdvisor:
     ) -> CraftRecommendation:
         unit_p = 0.0 if _norm_key(currency_name) == "well of souls" else self._lookup_price(currency_name, price_map)
         total_p = round(unit_p * quantity, 2) if unit_p is not None else None
-        risk_labels = {"safe": "Güvenli", "medium": "Orta Risk", "high": "Yüksek Risk"}
-        budget_labels = {"budget": "Ekonomik", "mid": "Orta Bütçe", "endgame": "Endgame"}
         return CraftRecommendation(
             step_order=step_order,
             phase=phase,  # type: ignore[arg-type]
@@ -558,9 +559,9 @@ class CraftAdvisor:
             unit_price_ex=unit_p,
             total_cost_ex=total_p,
             risk=risk,  # type: ignore[arg-type]
-            risk_label=risk_labels.get(risk, risk),
+            risk_label=craft_risk_label(risk),
             budget_tier=budget_tier,  # type: ignore[arg-type]
-            budget_label=budget_labels.get(budget_tier, budget_tier),
+            budget_label=craft_budget_label(budget_tier),
             category_tag=category_tag,
             action_title=action_title,
             why=why,
@@ -572,23 +573,23 @@ class CraftAdvisor:
         cat = analysis.item_category
         cls = (analysis.item.item_class or "").strip()
         if cat == "martial_weapon":
-            return "Blacksmith's Whetstone", "Silah kalitesini %20'ye çıkararak çarpımsal taban Fiziksel Hasar artışı sağlar."
+            return "Blacksmith's Whetstone", t("craft.qual.martial")
         if cat == "caster_weapon":
-            return "Arcanist's Etcher", "Asa/Sceptre/Staff kalitesini %20'ye çıkarır (büyü ve baz istatistik verimi artar)."
+            return "Arcanist's Etcher", t("craft.qual.caster")
         if cat in ("armour", "shield"):
-            return "Armourer's Scrap", "Zırh/Kalkan kalitesini %20'ye çıkararak Armour/Evasion/ES tabanını güçlendirir."
+            return "Armourer's Scrap", t("craft.qual.armour")
         if cat == "flask":
-            return "Glassblower's Bauble", "Flask kalitesini %20'ye çıkararak dolum miktarını/süresini artırır."
+            return "Glassblower's Bauble", t("craft.qual.flask")
         if cls in ("Rings", "Amulets"):
             cat_map = {
-                "phys_dps": ("Reaver Catalyst", "Yüzük/Kolye üzerinde Attack modlarını %20'ye kadar güçlendirir."),
-                "ele_dps": ("Xoph's Catalyst", "Elemental/Fire hasar ve direnç modlarını %20'ye kadar güçlendirir (veya Tul's / Esh's)."),
-                "caster": ("Sibilant Catalyst", "Caster/Büyü modlarını %20'ye kadar güçlendirir."),
-                "defence": ("Carapace Catalyst", "Savunma modlarını %20'ye kadar güçlendirir."),
-                "life_res": ("Flesh Catalyst", "Can (Life) modlarını %20'ye kadar güçlendirir (veya dirençler için Elemental/Adaptive Catalyst)."),
+                "phys_dps": ("Reaver Catalyst", t("craft.qual.cat_phys")),
+                "ele_dps": ("Xoph's Catalyst", t("craft.qual.cat_ele")),
+                "caster": ("Sibilant Catalyst", t("craft.qual.cat_caster")),
+                "defence": ("Carapace Catalyst", t("craft.qual.cat_def")),
+                "life_res": ("Flesh Catalyst", t("craft.qual.cat_life")),
             }
-            return cat_map.get(effective_goal, ("Flesh Catalyst", "Takı kalitesini %20'ye çıkarır."))
-        return "Armourer's Scrap", "Kaliteyi %20'ye çıkarır."
+            return cat_map.get(effective_goal, ("Flesh Catalyst", t("craft.qual.cat_default")))
+        return "Armourer's Scrap", t("craft.qual.fallback")
 
     def _pick_runes_for_item(
         self,
@@ -604,23 +605,22 @@ class CraftAdvisor:
                     (
                         "Greater Storm Rune",
                         "budget",
-                        "Silaha Düz Elemental Hasar Rünü Tak",
-                        "Silah yuvalarına düz Lightning/Fire/Cold hasarı ekler (alternatif: Greater Desert Rune veya Greater Glacial Rune).",
-                        "Soul Core of Quipolatl (Attack Speed)",
+                        t("craft.rune.ele_title"),
+                        t("craft.rune.ele_why"),
+                        t("craft.rune.ele_syn"),
                     ),
                     (
                         "Soul Core of Quipolatl",
                         "endgame",
-                        "Endgame Saldırı Hızı Soul Core'u",
-                        "Yuva başına ek Attack Speed kazandırır; yalnızca yüksek iLv silahlarda fiyatına değer.",
+                        t("craft.rune.aspd_title"),
+                        t("craft.rune.aspd_why"),
                         "",
                     ),
                 ]
             iron_price = self._lookup_price("Iron Rune", price_map)
             g_iron_price = self._lookup_price("Greater Iron Rune", price_map)
-            # 1.0 ekonomisinde Greater Iron Rune (+%18 Phys) sıkça normal Iron Rune'dan (+%16) ucuz/daha kârlı olabiliyor
             prefer_name = "Greater Iron Rune"
-            alt_note = "Normal Iron Rune (+%16 Phys) veya daha ucuzsa Lesser Iron Rune de takılabilir; hayatta kalma için Greater Body Rune (%7 Life Leech) veya Mind Rune (Mana Leech) seçilebilir."
+            alt_note = t("craft.rune.phys_alt")
             if iron_price and g_iron_price and iron_price < g_iron_price * 0.85:
                 prefer_name = "Iron Rune"
             tier_budget = "budget" if (g_iron_price is None or g_iron_price <= 20.0) else "mid"
@@ -628,16 +628,16 @@ class CraftAdvisor:
                 (
                     prefer_name,
                     tier_budget,
-                    "Yuvalara % Fiziksel Hasar Rünü Tak (Soket başına +%18 Phys)",
-                    "Her sokete +18% increased Physical Damage verir. 2 sokette toplam +%36 yerel Fiziksel Hasar ile silah pDPS'ini doğrudan sıçratır.",
+                    t("craft.rune.phys_title"),
+                    t("craft.rune.phys_why"),
                     alt_note,
                 ),
                 (
                     "Perfect Iron Rune",
                     "endgame",
-                    "Endgame Soket Yükseltmesi (Soket başına +%20 Phys)",
-                    "Yuva başına +%20 Physical Damage + Bonded Fully Broken Armour etkisi verir; yüksek maliyetli olduğundan yalnızca Lv 79+ üst düzey silahlarda önerilir.",
-                    "Alternatif endgame: Soul Core of Quipolatl / Azcapa",
+                    t("craft.rune.perf_phys_title"),
+                    t("craft.rune.perf_phys_why"),
+                    t("craft.rune.perf_phys_syn"),
                 ),
             ]
         if cat == "caster_weapon":
@@ -645,9 +645,9 @@ class CraftAdvisor:
                 (
                     "Greater Iron Rune",
                     "budget",
-                    "Asa/Staff Yuvasına +%50 Spell Damage Rünü",
-                    "PoE 2 1.0'da Greater Iron Rune Wand/Staff yuvasına +%50 increased Spell Damage verir (bütçe dostu güçlü yükseltme).",
-                    "Perfect Iron Rune (+%60 Spell Damage) veya Storm/Desert/Glacial Rune (+%14 Extra Ele)",
+                    t("craft.rune.caster_title"),
+                    t("craft.rune.caster_why"),
+                    t("craft.rune.caster_syn"),
                 ),
             ]
         if cat in ("armour", "shield"):
@@ -655,9 +655,9 @@ class CraftAdvisor:
                 (
                     "Iron Rune",
                     "budget",
-                    "Zırh/Kalkana Savunma veya Direnç Rünü Tak",
-                    "Savunma için Iron Rune (+%16 Armour/Evasion/ES), Can için Body Rune, eksik elemental dirençler için Desert/Glacial/Storm Rune (+%18 Direnç) takın.",
-                    "Chaos direnci eksiği için: Soul Core of Tacati",
+                    t("craft.rune.def_title"),
+                    t("craft.rune.def_why"),
+                    t("craft.rune.def_syn"),
                 ),
             ]
         return []
@@ -672,20 +672,20 @@ class CraftAdvisor:
         elif cat == "jewellery":
             family = "Collarbone"
         elif cat == "jewel":
-            return "Preserved Cranium", "Nadir Jewel'lara Well of Souls ile açılabilir Desecrated mod ekler."
+            return "Preserved Cranium", t("craft.bone.jewel")
         elif cat == "waystone":
-            return "Preserved Vertebrae", "Nadir Waystone'a 6. Desecrated harita modu ekler."
+            return "Preserved Vertebrae", t("craft.bone.waystone")
         else:
             return "", ""
 
         if 0 < eff_lvl <= 64:
             return (
                 f"Preserved {family}",
-                f"iLv {eff_lvl} <= 64 olduğu için hem Gnawed {family} hem her seviyede çalışan Preserved {family} uygundur (canlı piyasada Preserved daha ucuz olabilir).",
+                t("craft.bone.low_lvl", lvl=eff_lvl, family=family),
             )
         return (
             f"Preserved {family}",
-            f"Eşyaya gizli bir Desecrated mod ekler; Act 2 Well of Souls'ta 3 seçenekten en iyisini seçersiniz. iLv 81+ kusursuz tabanlar için Ancient {family} (min Lv 40 mod) mevcuttur.",
+            t("craft.bone.high_lvl", family=family),
         )
 
     def _pick_perfect_essence(self, analysis: CraftItemAnalysis, effective_goal: str) -> list[tuple[str, str, str]]:
@@ -697,38 +697,38 @@ class CraftAdvisor:
             if "attack speed" not in low_mods:
                 out.append((
                     "Perfect Essence of Haste",
-                    "Garanti Attack Speed Ekle (Rastgele 1 Modu Silip Değiştirir)",
-                    "Nadir silaha garanti yüksek Attack Speed verir; ancak mevcut 1 modu rastgele sildiği için mevcut iyi prefix'leri riske atabilir.",
+                    t("craft.ess.haste_title"),
+                    t("craft.ess.haste_why"),
                 ))
             if effective_goal == "phys_dps" and "level of all" not in low_mods:
                 out.append((
                     "Perfect Essence of Battle",
-                    "Garanti +Attack/+Melee Skill Seviyesi Ekle",
-                    "Silahta skill seviyesi yoksa garanti yüksek tier skill seviyesi ekler (silahınızda zaten +2 Melee Skills varsa uygulamayın!).",
+                    t("craft.ess.battle_title"),
+                    t("craft.ess.battle_why"),
                 ))
             if effective_goal == "phys_dps" and "adds " not in low_mods:
                 out.append((
                     "Perfect Essence of Abrasion",
-                    "Garanti Düz Fiziksel Hasar Ekle (1 Modu Değiştirir)",
-                    "Yüksek tier Adds Physical Damage verir, fakat rastgele 1 modu sildiği için yüksek bütçede Omen of Crystallisation olmadan risklidir.",
+                    t("craft.ess.abra_title"),
+                    t("craft.ess.abra_why"),
                 ))
         elif cat == "caster_weapon":
             out.append((
                 "Perfect Essence of Sorcery",
-                "Garanti Büyü / Mana Modu Ekle (1 Mod Değiştirir)",
-                "Asa/Staff üzerinde belirli bir mod grubunu zorlamak için kullanılır (1 rastgele mod siler).",
+                t("craft.ess.sorc_title"),
+                t("craft.ess.sorc_why"),
             ))
         elif cat in ("armour", "shield"):
             out.append((
                 "Perfect Essence of Enhancement",
-                "Garanti Savunma Modu Ekle (1 Mod Değiştirir)",
-                "Zırh üzerinde hedefli savunma modu ekler; mevcut rastgele 1 modu sildiğini unutmayın.",
+                t("craft.ess.enh_title"),
+                t("craft.ess.enh_why"),
             ))
         elif cat == "jewellery":
             out.append((
                 "Perfect Essence of the Mind",
-                "Garanti Kaynak/Direnç Modu Ekle (1 Mod Değiştirir)",
-                "Takıya hedefli mod ekler; önceki bir Crafted mod varsa ikinci Essence kullanılamaz.",
+                t("craft.ess.mind_title"),
+                t("craft.ess.mind_why"),
             ))
         return out
 
@@ -746,7 +746,6 @@ class CraftAdvisor:
 
         eff_budget = analysis.item_tier_hint if budget_mode == "auto" else budget_mode
         if budget_mode == "auto":
-            # item_tier_hint: leveling/mid/endgame -> budget/mid/endgame
             eff_budget = {"leveling": "budget", "mid": "mid", "endgame": "endgame"}.get(analysis.item_tier_hint, "mid")
 
         if goal == "auto":
@@ -772,7 +771,7 @@ class CraftAdvisor:
                 goal=eff_goal,  # type: ignore[arg-type]
                 league=resolved_league,
                 rates=resolved_rates,
-                verdict_headline="Craft yapılamaz — eşya kilitli.",
+                verdict_headline=t("craft.verdict.locked"),
                 safe_total_ex=0.0,
                 warnings=warnings,
                 recommendations=[],
@@ -785,15 +784,15 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=1,
                     phase="immediate",
-                    phase_label="İlk Adım",
+                    phase_label=t("craft.phase.first"),
                     currency_name="Scroll of Wisdom",
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Temel",
-                    action_title="Eşyayı Tanımla (Scroll of Wisdom)",
-                    why="Tanımsız eşyaların gerçek modları görülmeden hiçbir currency uygulanamaz.",
+                    category_tag=t("craft.tag.base"),
+                    action_title=t("craft.unid.title"),
+                    why=t("craft.unid.why"),
                 )
             )
             return CraftPlanResult(
@@ -802,7 +801,7 @@ class CraftAdvisor:
                 goal=eff_goal,  # type: ignore[arg-type]
                 league=resolved_league,
                 rates=resolved_rates,
-                verdict_headline="Önce Scroll of Wisdom ile eşyayı açın.",
+                verdict_headline=t("craft.verdict.unid"),
                 safe_total_ex=recs[0].total_cost_ex or 0.0,
                 warnings=warnings,
                 recommendations=recs,
@@ -812,54 +811,52 @@ class CraftAdvisor:
         eff_lvl = _effective_item_level(item)
         if analysis.item_tier_hint == "leveling":
             lvl_txt = f"Lv {item.req_level or eff_lvl} / iLv {eff_lvl}"
-            warnings.append(
-                f"Bu eşya seviye atlama (Leveling: {lvl_txt}) bandında. Omen of Light, Omen of Abyssal Echoes veya Perfect Exalted Orb gibi 50+ Ex değerindeki pahalı currency'leri harcamayın; güvenli/ucuz adımlarla güçlendirip 'Yükseltme Bul' ile hazır ilanları kıyaslayın."
-            )
+            warnings.append(t("craft.warn.leveling", lvl_txt=lvl_txt))
 
         # --- ADIM A: Açılmamış Desecrated Mod varsa EN ÖNCE Well of Souls ---
         if analysis.unrevealed_desecrated:
             goal_mods_hint = {
-                "phys_dps": "% Fiziksel Hasar, Düz Fiziksel Hasar, Attack Speed, Crit veya Amanamu/Ulaman hasar modları",
-                "ele_dps": "Düz Elemental Hasar, Attack Speed, Elemental Penetration veya Crit modları",
-                "caster": "Spell Damage, Cast Speed, +Skill Seviyesi veya Extra Elemental Damage",
-                "defence": "Maximum Life, %/# Savunma veya eksik Elemental/Chaos Direnci",
-                "life_res": "Maximum Life, Dirençler veya ana stat",
-            }.get(eff_goal, "build'inize en uygun DPS/hayatta kalma modu")
+                "phys_dps": t("craft.goal.phys_dps"),
+                "ele_dps": t("craft.goal.ele_dps"),
+                "caster": t("craft.goal.caster"),
+                "defence": t("craft.goal.defence"),
+                "life_res": t("craft.goal.life_res"),
+            }.get(eff_goal, t("craft.goal.default"))
             recs.append(
                 self._make_rec(
                     step_order=step,
                     phase="immediate",
-                    phase_label="1. Öncelik (Ücretsiz)",
+                    phase_label=t("craft.phase.priority1"),
                     currency_name="Well of Souls",
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Abyss",
-                    action_title="Act 2 Well of Souls'ta Gizli Desecrated Modu Aç",
-                    why=f"Üzerinde zaten açılmamış bir Desecrated mod var — yeni kemik (Jawbone/Rib) harcamana gerek yok. Act 2 (The Mastodon Badlands → Well of Souls) sunağına koyup çıkacak 3 moddan en iyisini seç ({goal_mods_hint}).",
-                    synergy_with="Exalted Orb'ları Well of Souls seçiminden SONRA bas; seçtiğin mod Prefix/Suffix durumunu netleştirir.",
+                    category_tag=t("craft.tag.abyss"),
+                    action_title=t("craft.well.title"),
+                    why=t("craft.well.why", goal_hint=goal_mods_hint),
+                    synergy_with=t("craft.well.syn"),
                 )
             )
             step += 1
 
             echo_price = self._lookup_price("Omen of Abyssal Echoes", price_map)
-            echo_warn = "Yüksek fiyatlı Ritual/Abyss Omen'i: yalnızca Endgame/çok değerli tabanlarda kullanın!"
+            echo_warn = t("craft.echo.warn_default")
             if echo_price and echo_price >= 50:
-                echo_warn = f"Canlı piyasa fiyatı ~{echo_price:.0f} Ex! Seviye atlama / orta düzey bir tabanda asla önerilmez."
+                echo_warn = t("craft.echo.warn_price", price=echo_price)
             recs.append(
                 self._make_rec(
                     step_order=step,
                     phase="abyss",
-                    phase_label="Abyss Yedeği (Opsiyonel)",
+                    phase_label=t("craft.phase.abyss_opt"),
                     currency_name="Omen of Abyssal Echoes",
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="endgame",
-                    category_tag="Abyss Omen",
-                    action_title="Well of Souls Seçeneklerini 1 Kez Yenile (3 → 6 Seçenek)",
-                    why="Çantada aktifken Well of Souls'ta gelen 3 seçenek kötü çıkarsa tamamını 1 kez yeniden çektirir.",
+                    category_tag=t("craft.tag.abyss_omen"),
+                    action_title=t("craft.echo.title"),
+                    why=t("craft.echo.why"),
                     warning=echo_warn,
                 )
             )
@@ -870,22 +867,24 @@ class CraftAdvisor:
             q_curr, q_why = self._pick_quality_currency(analysis, eff_goal)
             qty = analysis.missing_quality if (item.item_class or "") in ("Rings", "Amulets") else math.ceil(analysis.missing_quality / 4.0)
             if item.weapon and analysis.item_category == "martial_weapon":
-                q_why = (
-                    f"{q_why} Mevcut Fiziksel DPS: {item.weapon.phys_dps:.1f} → %20 Quality sonrası: {item.weapon.pdps_q20:.1f} pDPS "
-                    f"(Toplam {item.weapon.total_dps_q20:.1f} DPS)."
+                q_why = q_why + t(
+                    "craft.qual.wpn_dps",
+                    pdps=item.weapon.phys_dps,
+                    pdps20=item.weapon.pdps_q20,
+                    dps20=item.weapon.total_dps_q20,
                 )
             recs.append(
                 self._make_rec(
                     step_order=step,
                     phase="immediate",
-                    phase_label="Garanti Güçlendirme",
+                    phase_label=t("craft.phase.guaranteed"),
                     currency_name=q_curr,
                     price_map=price_map,
                     quantity=qty,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Kalite",
-                    action_title=f"Kaliteyi %{analysis.current_quality} → %{analysis.max_quality} Yap ({qty}x {q_curr})",
+                    category_tag=t("craft.tag.quality"),
+                    action_title=t("craft.qual.title", cur=analysis.current_quality, maxq=analysis.max_quality, qty=qty, curr=q_curr),
                     why=q_why,
                 )
             )
@@ -896,15 +895,15 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="immediate",
-                    phase_label="Garanti Güçlendirme",
+                    phase_label=t("craft.phase.guaranteed"),
                     currency_name="Artificer's Orb",
                     price_map=price_map,
                     quantity=analysis.missing_sockets,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Soket",
-                    action_title=f"Eksik {analysis.missing_sockets} Rune Soketini Aç ({analysis.current_sockets}/{analysis.max_sockets})",
-                    why=f"Bu eşya {analysis.max_sockets} Rune/Soul Core yuvası taşıyabilir. Soket açmak tamamen risksizdir ve üzerine yeni Rune/Soul Core takılarak değiştirilebilir.",
+                    category_tag=t("craft.tag.socket"),
+                    action_title=t("craft.sock.title", missing=analysis.missing_sockets, cur=analysis.current_sockets, maxs=analysis.max_sockets),
+                    why=t("craft.sock.why", maxs=analysis.max_sockets),
                 )
             )
             step += 1
@@ -917,16 +916,16 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="immediate",
-                        phase_label="Garanti Güçlendirme" if r_tier != "endgame" else "Endgame Soketi",
+                        phase_label=t("craft.phase.endgame_sock") if r_tier == "endgame" else t("craft.phase.guaranteed"),
                         currency_name=r_name,
                         price_map=price_map,
                         quantity=rune_qty,
                         risk="safe",
                         budget_tier=r_tier,
-                        category_tag="Rune / Core",
+                        category_tag=t("craft.tag.rune_core"),
                         action_title=f"{rune_qty}x {r_name} — {r_title}",
                         why=r_why,
-                        warning="Yüksek maliyetli Endgame soketi — pahalı bir eşya değilse alt tier Rune tercih edin." if r_tier == "endgame" else "",
+                        warning=t("craft.rune.endgame_warn") if r_tier == "endgame" else "",
                         synergy_with=r_syn,
                     )
                 )
@@ -934,23 +933,21 @@ class CraftAdvisor:
 
         # --- ADIM C: Unique Eşyalar ---
         if item.rarity == "Unique":
-            if not analysis.highlights:
-                pass
             if eff_budget == "endgame":
                 recs.append(
                     self._make_rec(
                         step_order=step,
                         phase="reroll",
-                        phase_label="Stat Roll Yenileme",
+                        phase_label=t("craft.phase.reroll_roll"),
                         currency_name="Divine Orb",
                         price_map=price_map,
                         quantity=1,
                         risk="medium",
                         budget_tier="endgame",
-                        category_tag="Currency",
-                        action_title="Unique Roll Aralıklarını Yeniden Çek (Divine Orb)",
-                        why="Mevcut modların sayısal değerlerini (roll) aralık içinde yeniden zarlar. Yalnızca eşya taban değeri Divine Orb fiyatının katlarıysa kullanın.",
-                        warning="Düşük roll gelebilir ve eşya değerinden pahalı olabilir!",
+                        category_tag=t("craft.tag.currency"),
+                        action_title=t("craft.divine.title"),
+                        why=t("craft.divine.why"),
+                        warning=t("craft.divine.warn"),
                     )
                 )
                 step += 1
@@ -959,16 +956,16 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="finish",
-                        phase_label="En Son Adım (Riskli)",
+                        phase_label=t("craft.phase.final_risky"),
                         currency_name="Vaal Orb",
                         price_map=price_map,
                         quantity=1,
                         risk="high",
                         budget_tier="budget",
-                        category_tag="Corrupt",
-                        action_title="Son Corrupt Denemesi (Vaal Orb)",
-                        why="Ekstra soket veya Corrupted implicit çıkarabilir — AMA Unique üzerindeki roll'ları da bozabilir. Daima kalite ve soketlerden SONRA basın.",
-                        warning="Eşyayı Corrupted yapar ve geri döndürülemez!",
+                        category_tag=t("craft.tag.corrupt"),
+                        action_title=t("craft.vaal.title_unique"),
+                        why=t("craft.vaal.why_unique"),
+                        warning=t("craft.vaal.warn_unique"),
                     )
                 )
                 step += 1
@@ -984,7 +981,7 @@ class CraftAdvisor:
                 goal=eff_goal,  # type: ignore[arg-type]
                 league=resolved_league,
                 rates=resolved_rates,
-                verdict_headline="Unique eşya: Exalted/Essence/Bone basılamaz — Kalite, Soket/Rune ve son aşamada Vaal Orb.",
+                verdict_headline=t("craft.verdict.unique"),
                 safe_total_ex=round(safe_total, 2),
                 warnings=warnings,
                 recommendations=recs,
@@ -996,15 +993,15 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="expand",
-                    phase_label="Nadirliğe Çevir",
+                    phase_label=t("craft.phase.to_rare"),
                     currency_name="Orb of Alchemy",
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Currency",
-                    action_title="Doğrudan 4 Modlu Rare Yap (Orb of Alchemy)",
-                    why="Beyaz tabanı tek tıkla 4 rastgele modlu Sarı (Rare) eşyaya çevirir; yeni başlayan ve hızlı leveling craft'ı için en pratik yoldur.",
+                    category_tag=t("craft.tag.currency"),
+                    action_title=t("craft.alch.title"),
+                    why=t("craft.alch.why"),
                 )
             )
             step += 1
@@ -1012,16 +1009,16 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="expand",
-                    phase_label="Alternatif Başlangıç",
+                    phase_label=t("craft.phase.alt_start"),
                     currency_name="Orb of Transmutation",
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Currency",
-                    action_title="Magic Başlangıç (Transmutation → Augmentation → Regal / Greater Essence)",
-                    why="Hedefli craft için önce Transmutation + Augmentation ile 1 iyi prefix/suffix arayın; beğenirseniz Regal Orb veya hedefli Greater Essence ile Rare yapın.",
-                    synergy_with="PoE 2 kuralı: Bir eşyada yalnızca 1 Crafted (Essence) mod olabilir. Sonradan Perfect Essence kullanacaksanız Essence yerine Regal Orb basın.",
+                    category_tag=t("craft.tag.currency"),
+                    action_title=t("craft.trans.title"),
+                    why=t("craft.trans.why"),
+                    synergy_with=t("craft.trans.syn"),
                 )
             )
             step += 1
@@ -1034,15 +1031,15 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="expand",
-                        phase_label="2. Mavi Modu Ekle",
+                        phase_label=t("craft.phase.add_magic2"),
                         currency_name=aug_curr,
                         price_map=price_map,
                         quantity=1,
                         risk="safe",
                         budget_tier="budget",
-                        category_tag="Currency",
-                        action_title=f"Boş Magic Slota Mod Ekle ({aug_curr})",
-                        why="Magic eşyadaki 2. boş affix yuvasını doldurur." + (" Greater Orb of Augmentation en az Mod Lv 44 garanti eder." if "Greater" in aug_curr else ""),
+                        category_tag=t("craft.tag.currency"),
+                        action_title=t("craft.aug.title", curr=aug_curr),
+                        why=t("craft.aug.why") + (t("craft.aug.why_greater") if "Greater" in aug_curr else ""),
                     )
                 )
                 step += 1
@@ -1052,16 +1049,16 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="expand",
-                    phase_label="Rare'a Yükselt",
+                    phase_label=t("craft.phase.up_rare"),
                     currency_name=regal_curr,
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Currency",
-                    action_title=f"Magic Eşyayı Rare Yap ({regal_curr})",
-                    why="Mevcut mavi modları koruyup 1 rastgele mod ekleyerek Sarı (Rare) eşyaya yükseltir. Ardından Exalted Orb ve Abyssal Bone kullanılabilir.",
-                    synergy_with="İpucu: İleride Perfect Essence basmayacaksanız Greater Essence ile garantili bir mod (örn. Greater Essence of Abrasion) basarak da Rare yapabilirsiniz (eşyada en fazla 1 Essence mod bulunur).",
+                    category_tag=t("craft.tag.currency"),
+                    action_title=t("craft.regal.title", curr=regal_curr),
+                    why=t("craft.regal.why"),
+                    synergy_with=t("craft.regal.syn"),
                 )
             )
             step += 1
@@ -1070,16 +1067,16 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="reroll",
-                    phase_label="Mevcut Modlar Kötüyse",
+                    phase_label=t("craft.phase.reroll_bad"),
                     currency_name="Orb of Alchemy",
                     price_map=price_map,
                     quantity=1,
                     risk="high",
                     budget_tier="budget",
-                    category_tag="Currency",
-                    action_title="Mavi Modları Sıfırlayıp 4 Modlu Rare Yap (Orb of Alchemy)",
-                    why="Mevcut Magic modları zayıfsa tümünü sıfırlayıp tabana yeni 4 modlu Rare şansı verir.",
-                    warning="Mevcut mavi modların tamamını silip yenilerini üretir!",
+                    category_tag=t("craft.tag.currency"),
+                    action_title=t("craft.alch_magic.title"),
+                    why=t("craft.alch_magic.why"),
+                    warning=t("craft.alch_magic.warn"),
                 )
             )
             step += 1
@@ -1091,61 +1088,60 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="expand",
-                    phase_label="Boş Yuvaları Doldur",
+                    phase_label=t("craft.phase.fill_slots"),
                     currency_name="Exalted Orb",
                     price_map=price_map,
                     quantity=open_cnt,
                     risk="safe",
                     budget_tier="budget",
-                    category_tag="Currency",
-                    action_title=f"Boş {open_cnt} Slota Rastgele Yeni Mod Ekle ({open_cnt}x Exalted Orb)",
+                    category_tag=t("craft.tag.currency"),
+                    action_title=t("craft.exalt.title", open=open_cnt),
                     why=(
-                        f"Mevcut {analysis.occupied_affixes}/{analysis.max_affixes} slot dolu, {open_cnt} boş yuva var. Exalted Orb mevcut güçlü modlarınıza DOKUNMADAN yeni rastgele modlar ekler."
-                        + (" Önce Well of Souls'ta Desecrated modu açıp sonra basın!" if analysis.unrevealed_desecrated else "")
+                        t("craft.exalt.why", occ=analysis.occupied_affixes, maxa=analysis.max_affixes, open=open_cnt)
+                        + (t("craft.exalt.why_well") if analysis.unrevealed_desecrated else "")
                     ),
-                    synergy_with=f"Mevcut dağılım: {analysis.prefix_count} Prefix · {analysis.suffix_count} Suffix"
-                    + (f" (+{analysis.unknown_side_count} açılmamış/belirsiz)" if analysis.unknown_side_count else ""),
+                    synergy_with=t("craft.exalt.syn", pre=analysis.prefix_count, suf=analysis.suffix_count)
+                    + (t("craft.exalt.syn_unk", unk=analysis.unknown_side_count) if analysis.unknown_side_count else ""),
                 )
             )
             step += 1
 
             g_qty = min(open_cnt, 2)
-            g_note = "En az Mod Lv 35 garanti eder; %Phys/Attack Speed gibi modlarda çöp Tier-8 gelmesini engeller."
+            g_note = t("craft.g_exalt.why")
             if 0 < eff_lvl < 35:
-                g_note += f" (Not: iLv {eff_lvl} < 35 olduğu için mevcut üst sınır iLv ile sınırlıdır; normal Exalted Orb daha ekonomiktir.)"
+                g_note += t("craft.g_exalt.why_low", lvl=eff_lvl)
             recs.append(
                 self._make_rec(
                     step_order=step,
                     phase="expand",
-                    phase_label="Orta Bütçe Exalt",
+                    phase_label=t("craft.phase.mid_exalt"),
                     currency_name="Greater Exalted Orb",
                     price_map=price_map,
                     quantity=g_qty,
                     risk="safe",
                     budget_tier="mid",
-                    category_tag="Tiered Orb",
-                    action_title=f"Daha Yüksek Tier Mod Şansı ({g_qty}x Greater Exalted Orb)",
+                    category_tag=t("craft.tag.tiered_orb"),
+                    action_title=t("craft.g_exalt.title", qty=g_qty),
                     why=g_note,
-                    synergy_with="2 boş slot varsa 'Omen of Greater Exaltation' ile tek orb'dan 2 mod alabilirsiniz.",
+                    synergy_with=t("craft.g_exalt.syn"),
                 )
             )
             step += 1
 
-            p_warn = "Yüksek fiyatlı (~200+ Ex) endgame orb'u — yalnızca iLv 78+ çok güçlü tabanlarda mantıklıdır."
             recs.append(
                 self._make_rec(
                     step_order=step,
                     phase="expand",
-                    phase_label="Endgame Exalt",
+                    phase_label=t("craft.phase.endgame_exalt"),
                     currency_name="Perfect Exalted Orb",
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="endgame",
-                    category_tag="Tiered Orb",
-                    action_title="En Az Lv 50 Mod Garantisi (Perfect Exalted Orb)",
-                    why="Yalnızca Modifier Level 50+ yüksek tier modları çeker.",
-                    warning=p_warn,
+                    category_tag=t("craft.tag.tiered_orb"),
+                    action_title=t("craft.p_exalt.title"),
+                    why=t("craft.p_exalt.why"),
+                    warning=t("craft.p_exalt.warn"),
                 )
             )
             step += 1
@@ -1155,15 +1151,15 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="expand",
-                        phase_label="Omen Sinerjisi",
+                        phase_label=t("craft.phase.omen_synergy"),
                         currency_name="Omen of Greater Exaltation",
                         price_map=price_map,
                         quantity=1,
                         risk="safe",
                         budget_tier="mid",
-                        category_tag="Ritual Omen",
-                        action_title="Tek Exalt ile 2 Mod Çek (Omen of Greater Exaltation)",
-                        why="En az 2 boş slot varken sonraki Exalted Orb'un aynı anda 2 mod eklemesini sağlar (Greater veya Perfect Exalted Orb ile büyük tasarruf sağlar; 1 Exalted basarken değmez).",
+                        category_tag=t("craft.tag.ritual_omen"),
+                        action_title=t("craft.omen_g.title"),
+                        why=t("craft.omen_g.why"),
                     )
                 )
                 step += 1
@@ -1173,15 +1169,15 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="expand",
-                        phase_label="Omen Yönlendirme",
+                        phase_label=t("craft.phase.omen_target"),
                         currency_name="Omen of Sinistral Exaltation",
                         price_map=price_map,
                         quantity=1,
                         risk="safe",
                         budget_tier="mid",
-                        category_tag="Ritual Omen",
-                        action_title="Sonraki Exalt'ı Sadece PREFIX'e Zorla (Sinistral = Prefix)",
-                        why="Silahta %Fiziksel/Elemental/Flat Hasar veya zırhta Can/Savunma modları Prefix'tir. Sonraki Exalted Orb'un kesinlikle Prefix çekmesini sağlar.",
+                        category_tag=t("craft.tag.ritual_omen"),
+                        action_title=t("craft.omen_sin.title"),
+                        why=t("craft.omen_sin.why"),
                     )
                 )
                 step += 1
@@ -1190,15 +1186,15 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="expand",
-                        phase_label="Omen Yönlendirme",
+                        phase_label=t("craft.phase.omen_target"),
                         currency_name="Omen of Dextral Exaltation",
                         price_map=price_map,
                         quantity=1,
                         risk="safe",
                         budget_tier="mid",
-                        category_tag="Ritual Omen",
-                        action_title="Sonraki Exalt'ı Sadece SUFFIX'e Zorla (Dextral = Suffix)",
-                        why="Attack Speed, Crit Chance, +Skill Seviyesi ve Dirençler Suffix yuvasındadır. Sonraki Exalt'ı Suffix'e kilitler.",
+                        category_tag=t("craft.tag.ritual_omen"),
+                        action_title=t("craft.omen_dex.title"),
+                        why=t("craft.omen_dex.why"),
                     )
                 )
                 step += 1
@@ -1208,15 +1204,15 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="expand",
-                        phase_label="Takı Catalyst Omeni",
+                        phase_label=t("craft.phase.cat_omen"),
                         currency_name="Omen of Catalysing Exaltation",
                         price_map=price_map,
                         quantity=1,
                         risk="safe",
                         budget_tier="mid",
-                        category_tag="Ritual Omen",
-                        action_title="Catalyst Kalitesini Tüketip Benzer Mod Çek (Omen of Catalysing Exaltation)",
-                        why="Yüzük/Kolyedeki %20 Catalyst kalitesini tüketerek sonraki Exalted Orb'un aynı tür (Life/Attack/Res) mod ekleme ihtimalini çok artırır.",
+                        category_tag=t("craft.tag.ritual_omen"),
+                        action_title=t("craft.omen_cat.title"),
+                        why=t("craft.omen_cat.why"),
                     )
                 )
                 step += 1
@@ -1227,22 +1223,22 @@ class CraftAdvisor:
             if bone_name:
                 bone_why_full = bone_why
                 if analysis.open_affixes == 0:
-                    bone_why_full += " DİKKAT: 6/6 mod doluysa kemik rastgele 1 modu silip yerine Desecrated mod koyar!"
+                    bone_why_full += t("craft.bone.full_warn")
                 recs.append(
                     self._make_rec(
                         step_order=step,
                         phase="abyss",
-                        phase_label="Abyss Craft",
+                        phase_label=t("craft.phase.abyss_craft"),
                         currency_name=bone_name,
                         price_map=price_map,
                         quantity=1,
                         risk="safe" if analysis.open_affixes > 0 else "medium",
                         budget_tier="budget",
-                        category_tag="Abyssal Bone",
-                        action_title=f"Desecrated Mod Ekle → Well of Souls'ta Seç ({bone_name})",
+                        category_tag=t("craft.tag.abyss_bone"),
+                        action_title=t("craft.bone.title", bone=bone_name),
                         why=bone_why_full,
-                        warning="6/6 doluysa rastgele 1 modu siler! Öncesinde boş slot varken uygulamak en güvenlisidir." if analysis.open_affixes == 0 else "",
-                        synergy_with="Amanamu/Ulaman/Kurgal modları için ucuz Omen of the Liege / Sovereign / Blackblooded ile kombine edilebilir.",
+                        warning=t("craft.bone.warn") if analysis.open_affixes == 0 else "",
+                        synergy_with=t("craft.bone.syn"),
                     )
                 )
                 step += 1
@@ -1253,15 +1249,15 @@ class CraftAdvisor:
                             self._make_rec(
                                 step_order=step,
                                 phase="abyss",
-                                phase_label="Abyss Faction Omeni",
+                                phase_label=t("craft.phase.abyss_faction"),
                                 currency_name="Omen of the Liege",
                                 price_map=price_map,
                                 quantity=1,
                                 risk="safe",
                                 budget_tier="budget",
-                                category_tag="Abyss Omen",
-                                action_title="Amanamu Havuzu Garantisi (Omen of the Liege)",
-                                why="Çok ucuz maliyetle Well of Souls açılımında saldırı/fiziksel odaklı özel Amanamu Desecrated modunu garanti eder (alternatif: Omen of the Sovereign / Ulaman).",
+                                category_tag=t("craft.tag.abyss_omen"),
+                                action_title=t("craft.liege.title"),
+                                why=t("craft.liege.why"),
                             )
                         )
                         step += 1
@@ -1270,41 +1266,36 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="abyss",
-                        phase_label="Abyss Yönlendirme",
+                        phase_label=t("craft.phase.abyss_dir"),
                         currency_name="Omen of Sinistral Necromancy",
                         price_map=price_map,
                         quantity=1,
                         risk="safe",
                         budget_tier="endgame",
-                        category_tag="Abyss Omen",
-                        action_title="Kemiği Kesinlikle Prefix/Suffix'e Zorla (Sinistral / Dextral Necromancy)",
-                        why="Sinistral Necromancy Prefix'e (hasar/can), Dextral Necromancy Suffix'e (hız/crit/direnç) kilitler.",
-                        warning="Pahalı Omen: yalnızca değerli endgame tabanlarda kullanın.",
+                        category_tag=t("craft.tag.abyss_omen"),
+                        action_title=t("craft.necro.title"),
+                        why=t("craft.necro.why"),
+                        warning=t("craft.necro.warn"),
                     )
                 )
                 step += 1
 
         elif item.rarity == "Rare" and analysis.has_desecrated:
-            # Zaten Desecrated mod varsa kurtarma seçeneğini göster (endgame uyarılı)
-            light_why = (
-                "Eğer Well of Souls açılımındaki 3 seçenek de işinize yaramazsa, Omen of Light aktifken Orb of Annulment SADECE Desecrated modu siler (diğer modlarınıza dokunmaz); böylece tekrar Bone basabilirsiniz."
-                if analysis.unrevealed_desecrated
-                else "Omen of Light aktifken Orb of Annulment SADECE Desecrated modu siler, diğer modlarınıza dokunmaz; böylece yeniden Bone basabilirsiniz."
-            )
+            light_why = t("craft.light.why_unrev") if analysis.unrevealed_desecrated else t("craft.light.why_rev")
             recs.append(
                 self._make_rec(
                     step_order=step,
                     phase="abyss",
-                    phase_label="Desecrated Kurtarma",
+                    phase_label=t("craft.phase.desec_rescue"),
                     currency_name="Omen of Light",
                     price_map=price_map,
                     quantity=1,
                     risk="safe",
                     budget_tier="endgame",
-                    category_tag="Abyss Omen",
-                    action_title="Kötü Çıkan Desecrated Modu Güvenle Sil (Omen of Light + Annul)",
+                    category_tag=t("craft.tag.abyss_omen"),
+                    action_title=t("craft.light.title"),
                     why=light_why,
-                    warning="Aşırı pahalı (genelde 1000+ Ex / 5-10+ Divine)! Yalnızca mirror/endgame silahlarda değer; leveling eşyada asla kullanmayın.",
+                    warning=t("craft.light.warn"),
                 )
             )
             step += 1
@@ -1317,17 +1308,17 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="target",
-                        phase_label="Hedefli Essence",
+                        phase_label=t("craft.phase.target_ess"),
                         currency_name=e_name,
                         price_map=price_map,
                         quantity=1,
                         risk="high",
                         budget_tier="endgame" if "Battle" in e_name else "mid",
-                        category_tag="Perfect Essence",
+                        category_tag=t("craft.tag.perf_ess"),
                         action_title=f"{e_name} — {e_title}",
                         why=e_why,
-                        warning="DİKKAT: Perfect Essence Rare eşyadan RASTGELE 1 modu silip kendi modunu yazar! Değerli bir modu silmemek için Omen of Sinistral/Dextral Crystallisation gerekir.",
-                        synergy_with="Prefix silmek için Omen of Sinistral Crystallisation; Suffix silmek için Omen of Dextral Crystallisation.",
+                        warning=t("craft.ess.warn"),
+                        synergy_with=t("craft.ess.syn"),
                     )
                 )
                 step += 1
@@ -1338,17 +1329,17 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="reroll",
-                    phase_label="Riskli Değişim",
+                    phase_label=t("craft.phase.risky_swap"),
                     currency_name="Chaos Orb",
                     price_map=price_map,
                     quantity=1,
                     risk="high",
                     budget_tier="mid",
-                    category_tag="Currency",
-                    action_title="Rastgele 1 Modu Başkasıyla Değiştir (Chaos Orb)",
-                    why="PoE 2'de Chaos Orb eşyayı tamamen sıfırlamaz; SADECE 1 mevcut modu rastgele silip yerine yeni 1 mod yazar. Çöp modların temizlenmesinde kullanılır.",
-                    warning="RİSK: İyi bir modu da (+2 Melee Skills veya yüksek %Phys gibi) silebilir!",
-                    synergy_with="Endgame'de en düşük mod seviyesini hedeflemek için Omen of Whittling veya sadece Prefix/Suffix için Sinistral/Dextral Erasure ile birleştirilir.",
+                    category_tag=t("craft.tag.currency"),
+                    action_title=t("craft.chaos.title"),
+                    why=t("craft.chaos.why"),
+                    warning=t("craft.chaos.warn"),
+                    synergy_with=t("craft.chaos.syn"),
                 )
             )
             step += 1
@@ -1357,16 +1348,16 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="reroll",
-                    phase_label="Endgame Hedefli Silme",
+                    phase_label=t("craft.phase.target_annul"),
                     currency_name="Omen of Whittling",
                     price_map=price_map,
                     quantity=1,
                     risk="medium",
                     budget_tier="endgame",
-                    category_tag="Ritual Omen",
-                    action_title="En Düşük Seviyeli Modu Hedefle (Omen of Whittling + Chaos Orb)",
-                    why="Bir sonraki Chaos Orb'un eşyadaki en düşük mod seviyesine sahip (genellikle en zayıf) modu değiştirme olasılığını kontrol altına alır.",
-                    warning="Çok pahalı endgame Omen'i (~500+ Ex); düşük/orta eşyalarda kullanmayın.",
+                    category_tag=t("craft.tag.ritual_omen"),
+                    action_title=t("craft.whit.title"),
+                    why=t("craft.whit.why"),
+                    warning=t("craft.whit.warn"),
                 )
             )
             step += 1
@@ -1377,16 +1368,16 @@ class CraftAdvisor:
                     self._make_rec(
                         step_order=step,
                         phase="reroll",
-                        phase_label="Endgame Kilitleme",
+                        phase_label=t("craft.phase.fracture"),
                         currency_name="Fracturing Orb",
                         price_map=price_map,
                         quantity=1,
                         risk="high",
                         budget_tier="endgame",
-                        category_tag="Currency",
-                        action_title="En İyi Modu Kalıcı Kilitle (Fracturing Orb)",
-                        why="En az 4 fracturable modu bulunan nadir eşyada rastgele 1 modu kalıcı olarak kilitler (sonraki Chaos/Annul denemelerinde korunur). Desecrated modlar fracture edilemez.",
-                        warning="Rastgele 1/4–1/6 şansla kilitler ve maliyeti yüksektir.",
+                        category_tag=t("craft.tag.currency"),
+                        action_title=t("craft.frac.title"),
+                        why=t("craft.frac.why"),
+                        warning=t("craft.frac.warn"),
                     )
                 )
                 step += 1
@@ -1406,16 +1397,16 @@ class CraftAdvisor:
                         self._make_rec(
                             step_order=step,
                             phase="finish",
-                            phase_label="Endgame Son Dokunuş",
+                            phase_label=t("craft.phase.overcap"),
                             currency_name=infuser,
                             price_map=price_map,
                             quantity=1,
                             risk="high",
                             budget_tier="endgame",
-                            category_tag="Vaal Quality",
-                            action_title=f"Kaliteyi %20 Üzerine Zorla ({infuser})",
-                            why="Kaliteyi %20 sınırının üzerine (%30-%50 tavanına kadar) itebilir, ancak eşyayı bozma/corrupt riski taşır.",
-                            warning="Tüm diğer craft adımları tamamen bittikten SONRA kullanın!",
+                            category_tag=t("craft.tag.vaal_qual"),
+                            action_title=t("craft.inf.title", infuser=infuser),
+                            why=t("craft.inf.why"),
+                            warning=t("craft.inf.warn"),
                         )
                     )
                     step += 1
@@ -1424,16 +1415,16 @@ class CraftAdvisor:
                 self._make_rec(
                     step_order=step,
                     phase="finish",
-                    phase_label="En Son Adım (Riskli)",
+                    phase_label=t("craft.phase.final_risky"),
                     currency_name="Vaal Orb",
                     price_map=price_map,
                     quantity=1,
                     risk="high",
                     budget_tier="budget",
-                    category_tag="Corrupt",
-                    action_title="Final Corrupt Denemesi (Vaal Orb)",
-                    why="Yalnızca her şey (Well of Souls, Quality %20, tüm Soket & Rune'lar, tüm Exalt yuvaları) bittikten SONRA basılır. +1 ekstra soket veya Corrupted Enchant şansı verir.",
-                    warning="RİSK: Modları tamamen bozabilir ve eşyayı Corrupted (kalıcı kilitli) yapar!",
+                    category_tag=t("craft.tag.corrupt"),
+                    action_title=t("craft.vaal.title_rare"),
+                    why=t("craft.vaal.why_rare"),
+                    warning=t("craft.vaal.warn_rare"),
                 )
             )
             step += 1
@@ -1455,20 +1446,22 @@ class CraftAdvisor:
         # Özet karar cümlesi
         if analysis.unrevealed_desecrated:
             verdict = (
-                f"1) Act 2 Well of Souls'ta aç · 2) Kalite & Soket + Rune · 3) {analysis.open_affixes}x Exalted Orb"
+                t("craft.verdict.desec_open", open=analysis.open_affixes)
                 if analysis.open_affixes > 0
-                else "1) Act 2 Well of Souls'ta aç · 2) Kalite & Soket + Rune"
+                else t("craft.verdict.desec_full")
             )
         elif item.rarity == "Rare" and analysis.open_affixes > 0:
-            verdict = f"Önce Kalite (%20) & Soket/Rune · ardından {analysis.open_affixes} boş yuvaya Exalted" + (" + Abyssal Bone" if not analysis.has_desecrated else "")
+            verdict = t("craft.verdict.rare_open", open=analysis.open_affixes) + (
+                t("craft.verdict.rare_open_bone") if not analysis.has_desecrated else ""
+            )
         elif item.rarity == "Rare":
-            verdict = "Tüm affix yuvaları dolu — önce Kalite (%20) & Soket/Rune tamamlayın; zayıf modları Chaos/Whittling veya Abyssal Bone ile geliştirin."
+            verdict = t("craft.verdict.rare_full")
         elif item.rarity == "Magic":
-            verdict = "Önce Kalite & Soket → boşsa Augmentation → Regal Orb (veya Greater Essence) ile Rare yapın."
+            verdict = t("craft.verdict.magic")
         elif item.rarity == "Normal":
-            verdict = "Önce Kalite (%20) & Soket açın → ardından Orb of Alchemy (veya Transmutation + Regal) ile Rare yapın."
+            verdict = t("craft.verdict.normal")
         else:
-            verdict = "Güvenli adımları takip edin."
+            verdict = t("craft.verdict.default")
 
         return CraftPlanResult(
             analysis=analysis,

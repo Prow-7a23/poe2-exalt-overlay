@@ -37,7 +37,19 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import AppConfig
-from ..economy_client import ALL_EXCHANGE_CATEGORIES, ALL_STASH_CATEGORIES, CATEGORY_LABELS_TR
+from ..economy_client import ALL_EXCHANGE_CATEGORIES, ALL_STASH_CATEGORIES
+from ..i18n import (
+    SUPPORTED_LANGUAGES,
+    category_label,
+    craft_budget_label,
+    craft_risk_label,
+    sample_label,
+    set_language,
+    shop_verdict_label,
+    slot_label,
+    t,
+    upgrade_verdict_label,
+)
 from ..models import (
     CraftPlanResult,
     CraftRecommendation,
@@ -103,7 +115,7 @@ class _UpgradeFilterRowWidget(QWidget):
         self.checkbox = QCheckBox()
         self.checkbox.setChecked(row.enabled)
         self.checkbox.setEnabled(bool(row.stat_id or row.filter_kind))
-        self.checkbox.setToolTip(row.note if row.note and not (row.stat_id or row.filter_kind) else "Filtreye dahil et / çıkar")
+        self.checkbox.setToolTip(row.note if row.note and not (row.stat_id or row.filter_kind) else t("dash.upg.flt_tip"))
         self.checkbox.toggled.connect(self._on_changed)
         lay.addWidget(self.checkbox)
 
@@ -208,16 +220,27 @@ class DashboardWindow(QMainWindow):
 
     overlay_mode_toggled = Signal(bool)
     hidden_to_game_requested = Signal()
+    language_changed = Signal(str)
 
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.config = config
+        set_language(config.language)
         self._overlay_mode: bool = bool(config.dashboard_overlay_mode)
         self._market_rows: list[EconomyQuote] = []
         self._history_entries: list[dict] = []
         self._shop_scan_result: ShopScanResult | None = None
         self._filtered_shop_items: list[ShopItemAudit] = []
         self._shop_batch_running: bool = False
+        self._last_rates: CurrencyRates | None = None
+        self._last_leagues: list[dict[str, str]] = []
+        self._last_active_league: str = ""
+        self._last_upgrade_result: UpgradeSearchResult | None = None
+        self._settings_form_labels: dict[str, QLabel] = {}
+        self._sample_btns: list[tuple[str, QPushButton]] = []
+        self._shop_status_is_default: bool = True
+        self._upg_status_is_default: bool = True
+        self._craft_status_is_default: bool = True
 
         self._equipped_gear: dict[str, ParsedItem] = {}
         self._selected_gear_slot: str = ""
@@ -237,7 +260,7 @@ class DashboardWindow(QMainWindow):
         self._layout_save_timer.setInterval(350)
         self._layout_save_timer.timeout.connect(self._emit_layout_changed)
 
-        self.setWindowTitle("PoE2 Exalt Overlay — Kontrol Paneli")
+        self.setWindowTitle(t("dash.title"))
         self.setWindowIcon(create_exalt_icon())
         self.resize(*self._DEFAULT_WINDOW_SIZE)
 
@@ -246,7 +269,7 @@ class DashboardWindow(QMainWindow):
         self.apply_ui_layout(config.ui_layout)
         self._restoring_layout = False
 
-    def _make_kpi_card(self, caption: str, initial_val: str, color: str) -> tuple[QFrame, QLabel]:
+    def _make_kpi_card(self, caption: str, initial_val: str, color: str) -> tuple[QFrame, QLabel, QLabel]:
         card = QFrame()
         card.setObjectName("SurfaceCard")
         lay = QVBoxLayout(card)
@@ -258,7 +281,7 @@ class DashboardWindow(QMainWindow):
         val.setStyleSheet(f"color:{color};font-size:15px;font-weight:700;background:transparent;")
         lay.addWidget(cap)
         lay.addWidget(val)
-        return card, val
+        return card, cap, val
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -281,41 +304,39 @@ class DashboardWindow(QMainWindow):
 
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
-        t_lbl = QLabel("PoE2 Exalt Overlay")
-        t_lbl.setStyleSheet("font-size:16px;font-weight:700;color:#F3CA63;background:transparent;")
-        self.ticker_lbl = QLabel("Piyasa verisi yükleniyor...")
+        self.brand_lbl = QLabel(t("dash.brand"))
+        self.brand_lbl.setStyleSheet("font-size:16px;font-weight:700;color:#F3CA63;background:transparent;")
+        self.ticker_lbl = QLabel(t("dash.ticker.loading"))
         self.ticker_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.ticker_lbl.setStyleSheet("color:#B5BED4;font-size:12px;background:transparent;")
-        title_box.addWidget(t_lbl)
+        title_box.addWidget(self.brand_lbl)
         title_box.addWidget(self.ticker_lbl)
         hdr_lay.addLayout(title_box, 1)
 
-        self.league_badge = QLabel("Lig: —")
+        self.league_badge = QLabel(t("dash.league_badge", league="—"))
         self.league_badge.setObjectName("GoldPill")
         hdr_lay.addWidget(self.league_badge)
 
-        self.overlay_mode_btn = QPushButton("Oyun Üstü: AÇIK")
+        self.overlay_mode_btn = QPushButton(t("dash.btn.overlay_on"))
         self.overlay_mode_btn.setObjectName("ChipButton")
         self.overlay_mode_btn.setCheckable(True)
         self.overlay_mode_btn.setChecked(self._overlay_mode)
-        self.overlay_mode_btn.setToolTip(
-            "Açıkken Kontrol Paneli Path of Exile 2 üzerinde üst katman (Always-on-Top) olarak açılır; Alt+Tab gerekmez. F9 veya Esc ile gizleyip oyuna dönün."
-        )
+        self.overlay_mode_btn.setToolTip(t("dash.tip.overlay_mode"))
         self.overlay_mode_btn.clicked.connect(self._on_overlay_mode_btn_clicked)
         hdr_lay.addWidget(self.overlay_mode_btn)
 
-        self.hide_to_game_btn = QPushButton("Oyuna Dön (Esc)")
-        self.hide_to_game_btn.setToolTip("Paneli gizler ve odağı hemen Path of Exile 2'ye verir")
+        self.hide_to_game_btn = QPushButton(t("dash.btn.hide_to_game"))
+        self.hide_to_game_btn.setToolTip(t("dash.tip.hide_to_game"))
         self.hide_to_game_btn.clicked.connect(self.hide_to_game)
         hdr_lay.addWidget(self.hide_to_game_btn)
 
-        self.refresh_btn = QPushButton("Verileri Yenile")
+        self.refresh_btn = QPushButton(t("dash.btn.refresh"))
         self.refresh_btn.setObjectName("GoldButton")
         self.refresh_btn.clicked.connect(lambda: self.refresh_requested.emit(self.all_cats_chk.isChecked()))
         hdr_lay.addWidget(self.refresh_btn)
 
-        self.reset_layout_btn = QPushButton("Düzeni Sıfırla")
-        self.reset_layout_btn.setToolTip("Tüm tablo sütun genişliklerini, panel boyutlarını ve pencere ölçüsünü varsayılana sıfırlar")
+        self.reset_layout_btn = QPushButton(t("dash.btn.reset_layout"))
+        self.reset_layout_btn.setToolTip(t("dash.tip.reset_layout"))
         self.reset_layout_btn.clicked.connect(self.reset_ui_layout)
         hdr_lay.addWidget(self.reset_layout_btn)
 
@@ -335,23 +356,23 @@ class DashboardWindow(QMainWindow):
         ctrl_row.setSpacing(8)
 
         self.cat_combo = QComboBox()
-        self.cat_combo.addItem("Tüm Kategoriler", "ALL")
+        self.cat_combo.addItem(t("cat.ALL"), "ALL")
         for cat in ALL_EXCHANGE_CATEGORIES + ALL_STASH_CATEGORIES:
-            self.cat_combo.addItem(CATEGORY_LABELS_TR.get(cat, cat), cat)
+            self.cat_combo.addItem(category_label(cat), cat)
         self.cat_combo.currentIndexChanged.connect(self._emit_market_filter)
         ctrl_row.addWidget(self.cat_combo)
 
         self.market_search = QLineEdit()
-        self.market_search.setPlaceholderText("Eşya, Rune, Soul Core veya Unique ara...")
+        self.market_search.setPlaceholderText(t("dash.mkt.ph"))
         self.market_search.textChanged.connect(self._emit_market_filter)
         ctrl_row.addWidget(self.market_search, 1)
 
-        self.all_cats_chk = QCheckBox("Tüm Ek Kategoriler")
-        self.all_cats_chk.setToolTip("Uncut Gem'ler, Expedition, Abyss, Tabletler dahil")
+        self.all_cats_chk = QCheckBox(t("dash.mkt.all_cats"))
+        self.all_cats_chk.setToolTip(t("dash.mkt.all_cats_tip"))
         self.all_cats_chk.toggled.connect(self._emit_market_filter)
         ctrl_row.addWidget(self.all_cats_chk)
 
-        self.show_overlay_btn = QPushButton("Overlay'de Göster")
+        self.show_overlay_btn = QPushButton(t("dash.mkt.show_overlay"))
         self.show_overlay_btn.clicked.connect(self._open_selected_market_row)
         ctrl_row.addWidget(self.show_overlay_btn)
 
@@ -359,7 +380,13 @@ class DashboardWindow(QMainWindow):
 
         self.market_table = QTableWidget(0, 7)
         self.market_table.setHorizontalHeaderLabels([
-            "Eşya", "Kategori", "Exalted", "Divine", "Chaos", "7 Gün", "Hacim / İlan"
+            t("dash.mkt.col.item"),
+            t("dash.mkt.col.cat"),
+            t("dash.mkt.col.ex"),
+            t("dash.mkt.col.div"),
+            t("dash.mkt.col.chaos"),
+            t("dash.mkt.col.chg"),
+            t("dash.mkt.col.vol"),
         ])
         self.market_table.setAlternatingRowColors(True)
         self.market_table.verticalHeader().setVisible(False)
@@ -369,7 +396,7 @@ class DashboardWindow(QMainWindow):
         self.market_table.cellDoubleClicked.connect(lambda r, _c: self._open_market_row(r))
         m_lay.addWidget(self.market_table, 1)
 
-        self.tabs.addTab(market_tab, "Piyasa Gezgini")
+        self.tabs.addTab(market_tab, t("dash.tab.market"))
 
         # --- Sekme 2: Dükkanım (Satış Takibi) ---
         shop_tab = QWidget()
@@ -379,32 +406,32 @@ class DashboardWindow(QMainWindow):
 
         shop_ctrl = QHBoxLayout()
         shop_ctrl.setSpacing(8)
-        acct_lbl = QLabel("PoE Hesap Adı:")
-        acct_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        shop_ctrl.addWidget(acct_lbl)
+        self.shop_acct_lbl = QLabel(t("dash.shop.acct_lbl"))
+        self.shop_acct_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        shop_ctrl.addWidget(self.shop_acct_lbl)
 
         self.shop_account_edit = QLineEdit()
-        self.shop_account_edit.setPlaceholderText("Örn: OyuncuAdi#1234 (Trade profilindeki #etiket ile)")
+        self.shop_account_edit.setPlaceholderText(t("dash.shop.acct_ph"))
         self.shop_account_edit.setMinimumWidth(220)
         self.shop_account_edit.textChanged.connect(self._sync_shop_to_settings_account)
         shop_ctrl.addWidget(self.shop_account_edit, 1)
 
-        self.shop_scan_btn = QPushButton("Dükkanımı Tara")
+        self.shop_scan_btn = QPushButton(t("dash.shop.scan"))
         self.shop_scan_btn.setObjectName("GoldButton")
         self.shop_scan_btn.clicked.connect(self._on_scan_shop_clicked)
         shop_ctrl.addWidget(self.shop_scan_btn)
 
-        self.shop_batch_btn = QPushButton("Rare'ları Kıyasla")
-        self.shop_batch_btn.setToolTip("Henüz piyasası çekilmemiş Rare eşyaları Trade2 API hız sınırına uyarak sırayla kıyaslar")
+        self.shop_batch_btn = QPushButton(t("dash.shop.batch"))
+        self.shop_batch_btn.setToolTip(t("dash.shop.batch_tip"))
         self.shop_batch_btn.clicked.connect(self._on_batch_audit_clicked)
         shop_ctrl.addWidget(self.shop_batch_btn)
 
         self.shop_tab_combo = QComboBox()
-        self.shop_tab_combo.addItem("Tüm Sekmeler", "ALL")
+        self.shop_tab_combo.addItem(t("dash.shop.all_tabs"), "ALL")
         self.shop_tab_combo.currentIndexChanged.connect(self._render_shop_table)
         shop_ctrl.addWidget(self.shop_tab_combo)
 
-        self.shop_site_btn = QPushButton("Sitede Aç ↗")
+        self.shop_site_btn = QPushButton(t("dash.shop.site"))
         self.shop_site_btn.clicked.connect(
             lambda: self.shop_open_site_requested.emit(self.shop_account_edit.text().strip())
         )
@@ -414,10 +441,18 @@ class DashboardWindow(QMainWindow):
         # KPI Özet Şeridi
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(8)
-        c1, self.kpi_total_val = self._make_kpi_card("Aktif İlan & Toplam Değer", "0 ilan · —", "#F3CA63")
-        c2, self.kpi_under_val = self._make_kpi_card("Ucuza Koyulanlar", "0 ilan", "#F46060")
-        c3, self.kpi_over_val = self._make_kpi_card("Pahalı / Bayat İlanlar", "0 ilan", "#D17CF2")
-        c4, self.kpi_sold_val = self._make_kpi_card("Son Satılanlar", "0 satış", "#3DDC84")
+        c1, self.kpi_total_cap, self.kpi_total_val = self._make_kpi_card(
+            t("dash.shop.kpi.total_cap"), t("dash.shop.kpi.total_init"), "#F3CA63"
+        )
+        c2, self.kpi_under_cap, self.kpi_under_val = self._make_kpi_card(
+            t("dash.shop.kpi.under_cap"), t("dash.shop.kpi.zero_items"), "#F46060"
+        )
+        c3, self.kpi_over_cap, self.kpi_over_val = self._make_kpi_card(
+            t("dash.shop.kpi.over_cap"), t("dash.shop.kpi.zero_items"), "#D17CF2"
+        )
+        c4, self.kpi_sold_cap, self.kpi_sold_val = self._make_kpi_card(
+            t("dash.shop.kpi.sold_cap"), t("dash.shop.kpi.zero_sales"), "#3DDC84"
+        )
         for c in (c1, c2, c3, c4):
             kpi_row.addWidget(c, 1)
         sh_lay.addLayout(kpi_row)
@@ -427,10 +462,7 @@ class DashboardWindow(QMainWindow):
         self.shop_status_banner.setObjectName("WarningBanner")
         ssb_lay = QHBoxLayout(self.shop_status_banner)
         ssb_lay.setContentsMargins(10, 6, 10, 6)
-        self.shop_status_lbl = QLabel(
-            "İpucu: Hesap adınızı (#1234 dahil) girip 'Dükkanımı Tara'ya basın veya oyun içinde Merchant Shop "
-            "eşyasının üzerinde Ctrl+D yaparak 'Senin Fiyatın vs Piyasa' kıyaslamasını anında görün."
-        )
+        self.shop_status_lbl = QLabel(t("dash.shop.hint_default"))
         self.shop_status_lbl.setWordWrap(True)
         self.shop_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.shop_status_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
@@ -446,7 +478,14 @@ class DashboardWindow(QMainWindow):
 
         self.shop_table = QTableWidget(0, 8)
         self.shop_table.setHorizontalHeaderLabels([
-            "Sekme", "Eşya", "Koyduğun", "Piyasa (Ex)", "Fark", "Durum", "Süre", "Önerilen"
+            t("dash.shop.col.tab"),
+            t("dash.shop.col.item"),
+            t("dash.shop.col.listed"),
+            t("dash.shop.col.market"),
+            t("dash.shop.col.diff"),
+            t("dash.shop.col.status"),
+            t("dash.shop.col.age"),
+            t("dash.shop.col.sug"),
         ])
         self.shop_table.setAlternatingRowColors(True)
         self.shop_table.verticalHeader().setVisible(False)
@@ -460,26 +499,26 @@ class DashboardWindow(QMainWindow):
         # Satır Aksiyon Çubuğu
         shop_act = QHBoxLayout()
         shop_act.setSpacing(8)
-        self.shop_compare_row_btn = QPushButton("Seçiliyi Kıyasla (Trade2)")
+        self.shop_compare_row_btn = QPushButton(t("dash.shop.btn.cmp"))
         self.shop_compare_row_btn.clicked.connect(self._compare_selected_shop_row)
         shop_act.addWidget(self.shop_compare_row_btn)
 
-        self.shop_overlay_row_btn = QPushButton("Overlay'de Aç && Mod Seç")
+        self.shop_overlay_row_btn = QPushButton(t("dash.shop.btn.ovl"))
         self.shop_overlay_row_btn.clicked.connect(self._open_selected_shop_overlay)
         shop_act.addWidget(self.shop_overlay_row_btn)
 
-        self.shop_copy_bo_btn = QPushButton("Önerilen ~b/o Kopyala")
+        self.shop_copy_bo_btn = QPushButton(t("dash.shop.btn.copy_bo"))
         self.shop_copy_bo_btn.clicked.connect(self._copy_selected_shop_suggested)
         shop_act.addWidget(self.shop_copy_bo_btn)
 
-        self.shop_open_item_trade_btn = QPushButton("Benzer İlanlar ↗")
+        self.shop_open_item_trade_btn = QPushButton(t("dash.shop.btn.similar"))
         self.shop_open_item_trade_btn.clicked.connect(self._open_selected_shop_item_trade)
         shop_act.addWidget(self.shop_open_item_trade_btn)
 
         shop_act.addStretch(1)
-        hint_lbl = QLabel("Çift tıkla: Overlay'de aç")
-        hint_lbl.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
-        shop_act.addWidget(hint_lbl)
+        self.shop_dbl_hint_lbl = QLabel(t("dash.shop.dbl_hint"))
+        self.shop_dbl_hint_lbl.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
+        shop_act.addWidget(self.shop_dbl_hint_lbl)
         shop_top_lay.addLayout(shop_act)
 
         # Satılan / Kalkan Eşyalar Bölümü
@@ -489,14 +528,18 @@ class DashboardWindow(QMainWindow):
         sold_bottom_lay.setContentsMargins(0, 4, 0, 0)
         sold_bottom_lay.setSpacing(6)
 
-        sold_hdr = QLabel("Son Satılan / Dükkanınızdan Kalkan Eşyalar (Tarama Karşılaştırması)")
-        sold_hdr.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        sold_hdr.setStyleSheet("color:#CFD6E6;font-size:12px;font-weight:700;background:transparent;padding-top:2px;")
-        sold_bottom_lay.addWidget(sold_hdr)
+        self.sold_hdr_lbl = QLabel(t("dash.shop.sold_hdr"))
+        self.sold_hdr_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.sold_hdr_lbl.setStyleSheet("color:#CFD6E6;font-size:12px;font-weight:700;background:transparent;padding-top:2px;")
+        sold_bottom_lay.addWidget(self.sold_hdr_lbl)
 
         self.sold_table = QTableWidget(0, 5)
         self.sold_table.setHorizontalHeaderLabels([
-            "Eşya", "Sekme", "Liste Fiyatı", "Süre", "Satış Hızı Yorumu"
+            t("dash.shop.sold.col.item"),
+            t("dash.shop.sold.col.tab"),
+            t("dash.shop.sold.col.price"),
+            t("dash.shop.sold.col.dur"),
+            t("dash.shop.sold.col.hint"),
         ])
         self.sold_table.setAlternatingRowColors(True)
         self.sold_table.verticalHeader().setVisible(False)
@@ -512,7 +555,7 @@ class DashboardWindow(QMainWindow):
         self._register_splitter("shop_v", self.shop_v_splitter)
         sh_lay.addWidget(self.shop_v_splitter, 1)
 
-        self.tabs.addTab(shop_tab, "Dükkanım (Satış Takibi)")
+        self.tabs.addTab(shop_tab, t("dash.tab.shop"))
 
         # --- Sekme 3: Yükseltme Bul (Ekipmanım) ---
         upgrade_tab = QWidget()
@@ -528,17 +571,20 @@ class DashboardWindow(QMainWindow):
         left_lay.setContentsMargins(10, 10, 10, 10)
         left_lay.setSpacing(8)
 
-        left_hdr = QLabel("Giydiğim Eşyalarım")
-        left_hdr.setStyleSheet("color:#F3CA63;font-size:13px;font-weight:700;background:transparent;")
-        left_lay.addWidget(left_hdr)
+        self.upg_left_hdr_lbl = QLabel(t("dash.upg.left_hdr"))
+        self.upg_left_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:13px;font-weight:700;background:transparent;")
+        left_lay.addWidget(self.upg_left_hdr_lbl)
 
-        left_hint = QLabel("Oyunda eşyanın üzerinde Ctrl+C yapın ve 'Panodan Ekle'ye basın:")
-        left_hint.setWordWrap(True)
-        left_hint.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
-        left_lay.addWidget(left_hint)
+        self.upg_left_hint_lbl = QLabel(t("dash.upg.left_hint"))
+        self.upg_left_hint_lbl.setWordWrap(True)
+        self.upg_left_hint_lbl.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
+        left_lay.addWidget(self.upg_left_hint_lbl)
 
         self.gear_list_table = QTableWidget(0, 2)
-        self.gear_list_table.setHorizontalHeaderLabels(["Slot", "Eşya & Özet"])
+        self.gear_list_table.setHorizontalHeaderLabels([
+            t("dash.upg.gear_col.slot"),
+            t("dash.upg.gear_col.item"),
+        ])
         self.gear_list_table.setAlternatingRowColors(True)
         self.gear_list_table.verticalHeader().setVisible(False)
         self.gear_list_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -548,19 +594,19 @@ class DashboardWindow(QMainWindow):
         self.gear_list_table.cellClicked.connect(self._on_gear_table_clicked)
         left_lay.addWidget(self.gear_list_table, 1)
 
-        self.upg_paste_btn = QPushButton("Panodan Ekle (Ctrl+C)")
+        self.upg_paste_btn = QPushButton(t("dash.upg.paste_btn"))
         self.upg_paste_btn.setObjectName("GoldButton")
         self.upg_paste_btn.clicked.connect(self.upgrade_paste_gear_requested.emit)
         left_lay.addWidget(self.upg_paste_btn)
 
         left_sub_btns = QHBoxLayout()
         left_sub_btns.setSpacing(6)
-        self.upg_sample_btn = QPushButton("Örnek Kılıç")
-        self.upg_sample_btn.setToolTip("Lv 33 Two Hand Sword örneğini yükler")
+        self.upg_sample_btn = QPushButton(t("dash.upg.sample_btn"))
+        self.upg_sample_btn.setToolTip(t("dash.upg.sample_tip"))
         self.upg_sample_btn.clicked.connect(self.upgrade_load_sample_requested.emit)
         left_sub_btns.addWidget(self.upg_sample_btn, 1)
 
-        self.upg_remove_btn = QPushButton("Sil")
+        self.upg_remove_btn = QPushButton(t("dash.upg.remove_btn"))
         self.upg_remove_btn.clicked.connect(self._on_remove_gear_clicked)
         left_sub_btns.addWidget(self.upg_remove_btn)
         left_lay.addLayout(left_sub_btns)
@@ -580,9 +626,9 @@ class DashboardWindow(QMainWindow):
 
         row1 = QHBoxLayout()
         row1.setSpacing(8)
-        b_lbl = QLabel("Maks. Bütçe:")
-        b_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row1.addWidget(b_lbl)
+        self.upg_budget_lbl = QLabel(t("dash.upg.budget_lbl"))
+        self.upg_budget_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row1.addWidget(self.upg_budget_lbl)
 
         self.upg_budget_spin = QDoubleSpinBox()
         self.upg_budget_spin.setRange(0.0, 100000.0)
@@ -592,33 +638,33 @@ class DashboardWindow(QMainWindow):
         row1.addWidget(self.upg_budget_spin)
 
         self.upg_currency_combo = QComboBox()
-        self.upg_currency_combo.addItem("Exalted (Eşdeğer)", "exalted_eq")
-        self.upg_currency_combo.addItem("Sadece Exalted", "exalted")
-        self.upg_currency_combo.addItem("Divine", "divine")
-        self.upg_currency_combo.addItem("Chaos", "chaos")
+        self.upg_currency_combo.addItem(t("dash.upg.cur.ex_eq"), "exalted_eq")
+        self.upg_currency_combo.addItem(t("dash.upg.cur.ex_only"), "exalted")
+        self.upg_currency_combo.addItem(t("dash.upg.cur.div"), "divine")
+        self.upg_currency_combo.addItem(t("dash.upg.cur.chaos"), "chaos")
         row1.addWidget(self.upg_currency_combo)
 
-        lvl_lbl = QLabel("Maks. Lv:")
-        lvl_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row1.addWidget(lvl_lbl)
+        self.upg_lvl_lbl = QLabel(t("dash.upg.max_lvl_lbl"))
+        self.upg_lvl_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row1.addWidget(self.upg_lvl_lbl)
 
         self.upg_max_lvl_spin = QSpinBox()
         self.upg_max_lvl_spin.setRange(0, 100)
-        self.upg_max_lvl_spin.setSpecialValueText("Sınırsız")
+        self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
         self.upg_max_lvl_spin.setFixedWidth(98)
-        self.upg_max_lvl_spin.setToolTip("Karakter seviyenizi yazarsanız yalnızca giyebileceğiniz eşyaları getirir (0 = sınırsız)")
+        self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
         self.upg_max_lvl_spin.valueChanged.connect(self._sync_upg_lvl_to_settings)
         row1.addWidget(self.upg_max_lvl_spin)
 
-        g_lbl = QLabel("Min Gelişim:")
-        g_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row1.addWidget(g_lbl)
+        self.upg_gain_lbl = QLabel(t("dash.upg.min_gain_lbl"))
+        self.upg_gain_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row1.addWidget(self.upg_gain_lbl)
 
         self.upg_gain_combo = QComboBox()
         self.upg_gain_combo.addItem("+10%", 10.0)
         self.upg_gain_combo.addItem("+20%", 20.0)
         self.upg_gain_combo.addItem("+35%", 35.0)
-        self.upg_gain_combo.addItem("+0% (≥ Mevcut)", 0.0)
+        self.upg_gain_combo.addItem(t("dash.upg.gain.ge0"), 0.0)
         self.upg_gain_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
         row1.addWidget(self.upg_gain_combo)
         row1.addStretch(1)
@@ -626,38 +672,38 @@ class DashboardWindow(QMainWindow):
 
         row2 = QHBoxLayout()
         row2.setSpacing(8)
-        m_lbl = QLabel("Öncelik:")
-        m_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row2.addWidget(m_lbl)
+        self.upg_metric_lbl = QLabel(t("dash.upg.metric_lbl"))
+        self.upg_metric_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row2.addWidget(self.upg_metric_lbl)
 
         self.upg_metric_combo = QComboBox()
-        self.upg_metric_combo.addItem("Otomatik", "auto")
-        self.upg_metric_combo.addItem("Toplam DPS", "dps")
-        self.upg_metric_combo.addItem("Fiziksel DPS", "pdps")
-        self.upg_metric_combo.addItem("Elemental DPS", "edps")
-        self.upg_metric_combo.addItem("Savunma", "defence")
-        self.upg_metric_combo.addItem("Can & Direnç", "life_res")
+        self.upg_metric_combo.addItem(t("dash.upg.metric.auto"), "auto")
+        self.upg_metric_combo.addItem(t("dash.upg.metric.dps"), "dps")
+        self.upg_metric_combo.addItem(t("dash.upg.metric.pdps"), "pdps")
+        self.upg_metric_combo.addItem(t("dash.upg.metric.edps"), "edps")
+        self.upg_metric_combo.addItem(t("dash.upg.metric.defence"), "defence")
+        self.upg_metric_combo.addItem(t("dash.upg.metric.life_res"), "life_res")
         self.upg_metric_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
         row2.addWidget(self.upg_metric_combo)
 
-        s_lbl = QLabel("Sırala:")
-        s_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row2.addWidget(s_lbl)
+        self.upg_sort_lbl = QLabel(t("dash.upg.sort_lbl"))
+        self.upg_sort_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row2.addWidget(self.upg_sort_lbl)
 
         self.upg_sort_combo = QComboBox()
-        self.upg_sort_combo.addItem("Bütçedeki En Güçlü", "best_in_budget")
-        self.upg_sort_combo.addItem("En Ucuz Yükseltme", "cheapest_upgrade")
+        self.upg_sort_combo.addItem(t("dash.upg.sort.best"), "best_in_budget")
+        self.upg_sort_combo.addItem(t("dash.upg.sort.cheap"), "cheapest_upgrade")
         row2.addWidget(self.upg_sort_combo)
 
-        self.upg_instant_chk = QCheckBox("Anında Alım")
+        self.upg_instant_chk = QCheckBox(t("dash.upg.instant_chk"))
         self.upg_instant_chk.setChecked(True)
         row2.addWidget(self.upg_instant_chk)
 
-        self.upg_uniques_chk = QCheckBox("Unique Dahil")
+        self.upg_uniques_chk = QCheckBox(t("dash.upg.uniques_chk"))
         self.upg_uniques_chk.setChecked(True)
         row2.addWidget(self.upg_uniques_chk)
 
-        self.upg_same_base_chk = QCheckBox("Aynı Taban")
+        self.upg_same_base_chk = QCheckBox(t("dash.upg.same_base_chk"))
         self.upg_same_base_chk.toggled.connect(self._on_same_base_toggled)
         row2.addWidget(self.upg_same_base_chk)
         row2.addStretch(1)
@@ -665,9 +711,9 @@ class DashboardWindow(QMainWindow):
 
         row_name = QHBoxLayout()
         row_name.setSpacing(8)
-        n_lbl = QLabel("Eşya / Silah Adı:")
-        n_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row_name.addWidget(n_lbl)
+        self.upg_name_lbl = QLabel(t("dash.upg.name_lbl"))
+        self.upg_name_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row_name.addWidget(self.upg_name_lbl)
 
         self.upg_name_combo = QComboBox()
         self.upg_name_combo.setEditable(True)
@@ -676,7 +722,7 @@ class DashboardWindow(QMainWindow):
         self.upg_name_combo.setMinimumWidth(220)
         name_edit = self.upg_name_combo.lineEdit()
         if name_edit is not None:
-            name_edit.setPlaceholderText("Boş = tüm kategori (örn: Flourished Longsword, Balanced Longsword, Longsword...)")
+            name_edit.setPlaceholderText(t("dash.upg.name_ph"))
             name_edit.setClearButtonEnabled(True)
         self._upg_catalog_names: list[str] = []
         self._upg_name_completer = QCompleter([], self)
@@ -686,32 +732,32 @@ class DashboardWindow(QMainWindow):
         self.upg_name_combo.setCompleter(self._upg_name_completer)
         row_name.addWidget(self.upg_name_combo, 1)
 
-        self.upg_fill_base_btn = QPushButton("Mevcut Adı Yaz")
-        self.upg_fill_base_btn.setToolTip("Seçili eşyanın taban adını arama kutusuna yazar")
+        self.upg_fill_base_btn = QPushButton(t("dash.upg.fill_base_btn"))
+        self.upg_fill_base_btn.setToolTip(t("dash.upg.fill_base_tip"))
         self.upg_fill_base_btn.clicked.connect(self._on_fill_base_name_clicked)
         row_name.addWidget(self.upg_fill_base_btn)
         crit_lay.addLayout(row_name)
 
         row3 = QHBoxLayout()
         row3.setSpacing(8)
-        self.upg_item_summary_lbl = QLabel("Soldan bir ekipman seçin veya oyunda eşyanın üzerinde Ctrl+C yapıp ekleyin.")
+        self.upg_item_summary_lbl = QLabel(t("dash.upg.summary_empty"))
         self.upg_item_summary_lbl.setWordWrap(True)
         self.upg_item_summary_lbl.setMinimumWidth(120)
         self.upg_item_summary_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_item_summary_lbl.setStyleSheet("color:#F5E8C4;font-size:12px;font-weight:600;background:transparent;")
         row3.addWidget(self.upg_item_summary_lbl, 1)
 
-        self.upg_search_btn = QPushButton("Daha İyisini Ara")
+        self.upg_search_btn = QPushButton(t("dash.upg.search_btn"))
         self.upg_search_btn.setObjectName("GoldButton")
         self.upg_search_btn.clicked.connect(self._on_upgrade_search_clicked)
         row3.addWidget(self.upg_search_btn)
 
-        self.upg_open_site_btn = QPushButton("Trade Sitesinde Aç ↗")
+        self.upg_open_site_btn = QPushButton(t("dash.upg.open_site_btn"))
         self.upg_open_site_btn.clicked.connect(self._on_upgrade_open_site_clicked)
         row3.addWidget(self.upg_open_site_btn)
 
-        self.upg_to_craft_btn = QPushButton("Craft Önerisi ↗")
-        self.upg_to_craft_btn.setToolTip("Seçili ekipmanı Craft Önerisi sekmesinde analiz eder")
+        self.upg_to_craft_btn = QPushButton(t("dash.upg.to_craft_btn"))
+        self.upg_to_craft_btn.setToolTip(t("dash.upg.to_craft_tip"))
         self.upg_to_craft_btn.clicked.connect(self._on_upgrade_to_craft_clicked)
         row3.addWidget(self.upg_to_craft_btn)
         crit_lay.addLayout(row3)
@@ -722,10 +768,7 @@ class DashboardWindow(QMainWindow):
         self.upg_status_banner.setObjectName("WarningBanner")
         usb_lay = QHBoxLayout(self.upg_status_banner)
         usb_lay.setContentsMargins(10, 5, 10, 5)
-        self.upg_status_lbl = QLabel(
-            "İpucu: Oyunda kılıcınızın veya herhangi bir ekipmanınızın üzerinde Ctrl+C basıp 'Panodan Ekle'ye tıklayın "
-            "(ya da Ctrl+D ile açılan pencerede 'Daha İyisini Bul' butonuna basın)."
-        )
+        self.upg_status_lbl = QLabel(t("dash.upg.status_default"))
         self.upg_status_lbl.setWordWrap(True)
         self.upg_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_status_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
@@ -751,7 +794,13 @@ class DashboardWindow(QMainWindow):
         # Bulunan Yükseltmeler Tablosu
         self.upg_results_table = QTableWidget(0, 7)
         self.upg_results_table.setHorizontalHeaderLabels([
-            "Fiyat", "Gelişim", "Aday Eşya", "Ana Değer", "Artılar / Eksiler", "Lv", "Satıcı"
+            t("dash.upg.col.price"),
+            t("dash.upg.col.gain"),
+            t("dash.upg.col.cand"),
+            t("dash.upg.col.primary"),
+            t("dash.upg.col.diff"),
+            t("dash.upg.col.lvl"),
+            t("dash.upg.col.seller"),
         ])
         self.upg_results_table.setAlternatingRowColors(True)
         self.upg_results_table.verticalHeader().setVisible(False)
@@ -775,12 +824,12 @@ class DashboardWindow(QMainWindow):
         diff_lay = QHBoxLayout(diff_card)
         diff_lay.setContentsMargins(10, 6, 10, 6)
         diff_lay.setSpacing(8)
-        self.upg_diff_lbl = QLabel("Kıyaslama: Tablodan bir aday eşyaya tıklayarak tüm stat farklarını görün; çift tıkla Trade2'de açın.")
+        self.upg_diff_lbl = QLabel(t("dash.upg.diff_default"))
         self.upg_diff_lbl.setWordWrap(True)
         self.upg_diff_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_diff_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;background:transparent;")
         diff_lay.addWidget(self.upg_diff_lbl, 1)
-        self.upg_open_listing_btn = QPushButton("Seçili İlanı Sitede Aç ↗")
+        self.upg_open_listing_btn = QPushButton(t("dash.upg.open_listing_btn"))
         self.upg_open_listing_btn.clicked.connect(self._open_selected_upgrade_listing)
         diff_lay.addWidget(self.upg_open_listing_btn)
         right_col.addWidget(diff_card)
@@ -790,7 +839,7 @@ class DashboardWindow(QMainWindow):
         self.upg_h_splitter.addWidget(right_panel)
         self._register_splitter("upg_h", self.upg_h_splitter)
         up_main.addWidget(self.upg_h_splitter, 1)
-        self.tabs.addTab(upgrade_tab, "Yükseltme Bul (Ekipmanım)")
+        self.tabs.addTab(upgrade_tab, t("dash.tab.upgrade"))
 
         # --- Sekme 4: Craft Önerisi ---
         craft_tab = QWidget()
@@ -806,64 +855,64 @@ class DashboardWindow(QMainWindow):
 
         cr_r1 = QHBoxLayout()
         cr_r1.setSpacing(8)
-        self.craft_paste_btn = QPushButton("Panodan Eşya Yapıştır (Ctrl+C)")
+        self.craft_paste_btn = QPushButton(t("dash.craft.paste_btn"))
         self.craft_paste_btn.setObjectName("GoldButton")
         self.craft_paste_btn.clicked.connect(self.craft_paste_requested.emit)
         cr_r1.addWidget(self.craft_paste_btn)
 
         self.craft_gear_combo = QComboBox()
-        self.craft_gear_combo.addItem("Kayıtlı Ekipmandan Seç...", "")
+        self.craft_gear_combo.addItem(t("dash.craft.gear_placeholder"), "")
         self.craft_gear_combo.setMinimumWidth(220)
         self.craft_gear_combo.currentIndexChanged.connect(self._on_craft_gear_combo_changed)
         cr_r1.addWidget(self.craft_gear_combo, 1)
 
-        self.craft_sample_btn = QPushButton("Örnek Silah (Desecrated)")
-        self.craft_sample_btn.setToolTip("Lv 48 Flourished Longsword (açılmamış Desecrated mod) örneğini yükler")
+        self.craft_sample_btn = QPushButton(t("dash.craft.sample_btn"))
+        self.craft_sample_btn.setToolTip(t("dash.craft.sample_tip"))
         self.craft_sample_btn.clicked.connect(self.craft_load_sample_requested.emit)
         cr_r1.addWidget(self.craft_sample_btn)
 
-        self.craft_to_upgrade_btn = QPushButton("Yükseltme Bul'da Kıyasla ↗")
-        self.craft_to_upgrade_btn.setToolTip("Bu eşya için piyasada daha güçlü hazır ilanlar olup olmadığını arar")
+        self.craft_to_upgrade_btn = QPushButton(t("dash.craft.to_upgrade_btn"))
+        self.craft_to_upgrade_btn.setToolTip(t("dash.craft.to_upgrade_tip"))
         self.craft_to_upgrade_btn.clicked.connect(self._on_craft_to_upgrade_clicked)
         cr_r1.addWidget(self.craft_to_upgrade_btn)
         cr_ctrl_lay.addLayout(cr_r1)
 
         cr_r2 = QHBoxLayout()
         cr_r2.setSpacing(8)
-        cg_lbl = QLabel("Hedef:")
-        cg_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        cr_r2.addWidget(cg_lbl)
+        self.craft_goal_lbl = QLabel(t("dash.craft.goal_lbl"))
+        self.craft_goal_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        cr_r2.addWidget(self.craft_goal_lbl)
 
         self.craft_goal_combo = QComboBox()
-        self.craft_goal_combo.addItem("Otomatik", "auto")
-        self.craft_goal_combo.addItem("Fiziksel DPS", "phys_dps")
-        self.craft_goal_combo.addItem("Elemental DPS", "ele_dps")
-        self.craft_goal_combo.addItem("Büyü / Caster", "caster")
-        self.craft_goal_combo.addItem("Savunma", "defence")
-        self.craft_goal_combo.addItem("Can & Direnç", "life_res")
+        self.craft_goal_combo.addItem(t("dash.craft.goal.auto"), "auto")
+        self.craft_goal_combo.addItem(t("dash.craft.goal.phys_dps"), "phys_dps")
+        self.craft_goal_combo.addItem(t("dash.craft.goal.ele_dps"), "ele_dps")
+        self.craft_goal_combo.addItem(t("dash.craft.goal.caster"), "caster")
+        self.craft_goal_combo.addItem(t("dash.craft.goal.defence"), "defence")
+        self.craft_goal_combo.addItem(t("dash.craft.goal.life_res"), "life_res")
         self.craft_goal_combo.currentIndexChanged.connect(self._emit_craft_options_changed)
         cr_r2.addWidget(self.craft_goal_combo)
 
-        cb_lbl = QLabel("Bütçe:")
-        cb_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        cr_r2.addWidget(cb_lbl)
+        self.craft_budget_lbl = QLabel(t("dash.craft.budget_lbl"))
+        self.craft_budget_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        cr_r2.addWidget(self.craft_budget_lbl)
 
         self.craft_budget_combo = QComboBox()
-        self.craft_budget_combo.addItem("Otomatik", "auto")
-        self.craft_budget_combo.addItem("Ekonomik (Leveling)", "budget")
-        self.craft_budget_combo.addItem("Orta Bütçe", "mid")
-        self.craft_budget_combo.addItem("Endgame (Sınırsız)", "endgame")
+        self.craft_budget_combo.addItem(t("dash.craft.budget.auto"), "auto")
+        self.craft_budget_combo.addItem(t("dash.craft.budget.budget"), "budget")
+        self.craft_budget_combo.addItem(t("dash.craft.budget.mid"), "mid")
+        self.craft_budget_combo.addItem(t("dash.craft.budget.endgame"), "endgame")
         self.craft_budget_combo.currentIndexChanged.connect(self._emit_craft_options_changed)
         cr_r2.addWidget(self.craft_budget_combo)
 
-        self.craft_show_expensive_chk = QCheckBox("Pahalı / Riskli Seçenekleri Göster")
+        self.craft_show_expensive_chk = QCheckBox(t("dash.craft.show_expensive"))
         self.craft_show_expensive_chk.setChecked(True)
-        self.craft_show_expensive_chk.setToolTip("Kapatırsanız yalnızca düşük maliyetli güvenli adımlar listelenir")
+        self.craft_show_expensive_chk.setToolTip(t("dash.craft.show_expensive_tip"))
         self.craft_show_expensive_chk.toggled.connect(lambda _chk: self._render_craft_table())
         cr_r2.addWidget(self.craft_show_expensive_chk)
         cr_r2.addStretch(1)
 
-        self.craft_refresh_btn = QPushButton("Fiyatları Yenile")
+        self.craft_refresh_btn = QPushButton(t("dash.craft.refresh_btn"))
         self.craft_refresh_btn.clicked.connect(self.craft_refresh_prices_requested.emit)
         cr_r2.addWidget(self.craft_refresh_btn)
         cr_ctrl_lay.addLayout(cr_r2)
@@ -878,13 +927,13 @@ class DashboardWindow(QMainWindow):
         cr_left_lay.setContentsMargins(10, 10, 10, 10)
         cr_left_lay.setSpacing(8)
 
-        self.craft_item_title_lbl = QLabel("Eşya Seçilmedi")
+        self.craft_item_title_lbl = QLabel(t("dash.craft.no_item_title"))
         self.craft_item_title_lbl.setWordWrap(True)
         self.craft_item_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.craft_item_title_lbl.setStyleSheet("color:#F3CA63;font-size:14px;font-weight:700;background:transparent;")
         cr_left_lay.addWidget(self.craft_item_title_lbl)
 
-        self.craft_item_meta_lbl = QLabel("Oyunda eşya üzerinde Ctrl+C yapıp 'Panodan Eşya Yapıştır' butonuna tıklayın.")
+        self.craft_item_meta_lbl = QLabel(t("dash.craft.no_item_meta"))
         self.craft_item_meta_lbl.setWordWrap(True)
         self.craft_item_meta_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.craft_item_meta_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
@@ -892,10 +941,18 @@ class DashboardWindow(QMainWindow):
 
         cr_kpi_grid = QGridLayout()
         cr_kpi_grid.setSpacing(6)
-        k1, self.craft_kpi_slots = self._make_kpi_card("Mod Yuvaları", "—", "#7CE8A6")
-        k2, self.craft_kpi_quality = self._make_kpi_card("Kalite", "—", "#6EA8FE")
-        k3, self.craft_kpi_sockets = self._make_kpi_card("Rune Soket", "—", "#F3CA63")
-        k4, self.craft_kpi_desecrated = self._make_kpi_card("Abyss / Durum", "—", "#D17CF2")
+        k1, self.craft_kpi_slots_cap, self.craft_kpi_slots = self._make_kpi_card(
+            t("dash.craft.kpi.slots"), "—", "#7CE8A6"
+        )
+        k2, self.craft_kpi_quality_cap, self.craft_kpi_quality = self._make_kpi_card(
+            t("dash.craft.kpi.quality"), "—", "#6EA8FE"
+        )
+        k3, self.craft_kpi_sockets_cap, self.craft_kpi_sockets = self._make_kpi_card(
+            t("dash.craft.kpi.sockets"), "—", "#F3CA63"
+        )
+        k4, self.craft_kpi_desecrated_cap, self.craft_kpi_desecrated = self._make_kpi_card(
+            t("dash.craft.kpi.abyss"), "—", "#D17CF2"
+        )
         cr_kpi_grid.addWidget(k1, 0, 0)
         cr_kpi_grid.addWidget(k2, 0, 1)
         cr_kpi_grid.addWidget(k3, 1, 0)
@@ -907,22 +964,22 @@ class DashboardWindow(QMainWindow):
         cv_lay = QVBoxLayout(self.craft_verdict_card)
         cv_lay.setContentsMargins(10, 8, 10, 8)
         cv_lay.setSpacing(4)
-        cv_cap = QLabel("Önerilen Yol")
-        cv_cap.setStyleSheet("color:#9DA7BE;font-size:10px;font-weight:600;background:transparent;")
-        cv_lay.addWidget(cv_cap)
+        self.craft_verdict_cap_lbl = QLabel(t("dash.craft.verdict_cap"))
+        self.craft_verdict_cap_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;font-weight:600;background:transparent;")
+        cv_lay.addWidget(self.craft_verdict_cap_lbl)
         self.craft_verdict_lbl = QLabel("—")
         self.craft_verdict_lbl.setWordWrap(True)
         self.craft_verdict_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.craft_verdict_lbl.setStyleSheet("color:#F5E8C4;font-size:12px;font-weight:700;background:transparent;")
         cv_lay.addWidget(self.craft_verdict_lbl)
-        self.craft_safe_cost_lbl = QLabel("Güvenli Temel Maliyet: —")
+        self.craft_safe_cost_lbl = QLabel(t("dash.craft.safe_cost_init"))
         self.craft_safe_cost_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
         cv_lay.addWidget(self.craft_safe_cost_lbl)
         cr_left_lay.addWidget(self.craft_verdict_card)
 
-        mods_hdr = QLabel("Eşya Statları & Mod Analizi")
-        mods_hdr.setStyleSheet("color:#CFD6E6;font-size:11px;font-weight:700;background:transparent;")
-        cr_left_lay.addWidget(mods_hdr)
+        self.craft_mods_hdr_lbl = QLabel(t("dash.craft.mods_hdr"))
+        self.craft_mods_hdr_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;font-weight:700;background:transparent;")
+        cr_left_lay.addWidget(self.craft_mods_hdr_lbl)
 
         craft_mods_scroll = QScrollArea()
         craft_mods_scroll.setObjectName("CraftModsScroll")
@@ -931,7 +988,7 @@ class DashboardWindow(QMainWindow):
             "QScrollArea#CraftModsScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
         )
         craft_mods_scroll.viewport().setStyleSheet("background-color: #131722;")
-        self.craft_mods_lbl = QLabel("Henüz eşya seçilmedi.")
+        self.craft_mods_lbl = QLabel(t("dash.craft.mods_empty"))
         self.craft_mods_lbl.setWordWrap(True)
         self.craft_mods_lbl.setTextFormat(Qt.TextFormat.RichText)
         self.craft_mods_lbl.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
@@ -949,9 +1006,7 @@ class DashboardWindow(QMainWindow):
         self.craft_warning_banner.setObjectName("WarningBanner")
         cwb_lay = QHBoxLayout(self.craft_warning_banner)
         cwb_lay.setContentsMargins(10, 6, 10, 6)
-        self.craft_warning_lbl = QLabel(
-            "İpucu: Oyunda Ctrl+C yapıp 'Panodan Eşya Yapıştır'a basın veya üstten kayıtlı bir ekipman / örnek seçin."
-        )
+        self.craft_warning_lbl = QLabel(t("dash.craft.warn_default"))
         self.craft_warning_lbl.setWordWrap(True)
         self.craft_warning_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.craft_warning_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
@@ -960,7 +1015,13 @@ class DashboardWindow(QMainWindow):
 
         self.craft_table = QTableWidget(0, 7)
         self.craft_table.setHorizontalHeaderLabels([
-            "#", "Aşama", "Currency / Öğe", "Adet", "Canlı Fiyat", "Risk", "Özet & Neden?"
+            t("dash.craft.col.num"),
+            t("dash.craft.col.phase"),
+            t("dash.craft.col.curr"),
+            t("dash.craft.col.qty"),
+            t("dash.craft.col.price"),
+            t("dash.craft.col.risk"),
+            t("dash.craft.col.summary"),
         ])
         self.craft_table.setAlternatingRowColors(True)
         self.craft_table.setWordWrap(True)
@@ -982,16 +1043,16 @@ class DashboardWindow(QMainWindow):
 
         cdc_hdr = QHBoxLayout()
         cdc_hdr.setSpacing(8)
-        self.craft_detail_title_lbl = QLabel("Seçili Adım Detayı")
+        self.craft_detail_title_lbl = QLabel(t("dash.craft.detail_title"))
         self.craft_detail_title_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
         cdc_hdr.addWidget(self.craft_detail_title_lbl, 1)
 
-        self.craft_lookup_market_btn = QPushButton("Piyasa Gezgininde Gör ↗")
+        self.craft_lookup_market_btn = QPushButton(t("dash.craft.lookup_btn"))
         self.craft_lookup_market_btn.clicked.connect(self._on_craft_lookup_market_clicked)
         cdc_hdr.addWidget(self.craft_lookup_market_btn)
         cdc_lay.addLayout(cdc_hdr)
 
-        self.craft_detail_body_lbl = QLabel("Tablodan bir craft adımına tıklayarak tam açıklamasını, sinerjisini ve uyarılarını görün.")
+        self.craft_detail_body_lbl = QLabel(t("dash.craft.detail_body"))
         self.craft_detail_body_lbl.setWordWrap(True)
         self.craft_detail_body_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.craft_detail_body_lbl.setStyleSheet("color:#D4DAE8;font-size:11px;background:transparent;")
@@ -1017,7 +1078,7 @@ class DashboardWindow(QMainWindow):
         self._register_splitter("craft_h", self.craft_h_splitter)
         cr_main.addWidget(self.craft_h_splitter, 1)
 
-        self.tabs.addTab(craft_tab, "Craft Önerisi")
+        self.tabs.addTab(craft_tab, t("dash.tab.craft"))
 
         # --- Sekme 5: Test & Pano Sorgula ---
         test_tab = QWidget()
@@ -1025,47 +1086,55 @@ class DashboardWindow(QMainWindow):
         t_lay.setContentsMargins(10, 10, 10, 10)
         t_lay.setSpacing(8)
 
-        sample_info = QLabel("Örnek Path of Exile 2 eşyalarından birini seçin veya oyundan Ctrl+C metni yapıştırın:")
-        sample_info.setWordWrap(True)
-        sample_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        sample_info.setStyleSheet("color:#B5BED4;background:transparent;")
-        t_lay.addWidget(sample_info)
+        self.test_sample_info_lbl = QLabel(t("dash.test.info"))
+        self.test_sample_info_lbl.setWordWrap(True)
+        self.test_sample_info_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.test_sample_info_lbl.setStyleSheet("color:#B5BED4;background:transparent;")
+        t_lay.addWidget(self.test_sample_info_lbl)
 
         btn_grid = QGridLayout()
         btn_grid.setSpacing(6)
-        for i, (label, (_slug, text)) in enumerate(SAMPLES.items()):
-            b = QPushButton(label)
+        self._sample_btns.clear()
+        for i, (label, (slug, text)) in enumerate(SAMPLES.items()):
+            b = QPushButton(sample_label(slug, label))
             b.clicked.connect(lambda _chk=False, txt=text: self._load_sample(txt))
             btn_grid.addWidget(b, i // 3, i % 3)
+            self._sample_btns.append((slug, b))
         t_lay.addLayout(btn_grid)
 
         self.item_text_edit = QPlainTextEdit()
-        self.item_text_edit.setPlaceholderText("Path of Exile 2 eşya metnini buraya yapıştırın (Ctrl+C / Ctrl+Alt+C)...")
+        self.item_text_edit.setPlaceholderText(t("dash.test.ph"))
         t_lay.addWidget(self.item_text_edit, 1)
 
         act_row = QHBoxLayout()
         act_row.setSpacing(8)
-        paste_btn = QPushButton("Panodan Yapıştır && Sorgula")
-        paste_btn.clicked.connect(self._paste_and_check)
-        act_row.addWidget(paste_btn)
+        self.test_paste_btn = QPushButton(t("dash.test.paste_btn"))
+        self.test_paste_btn.clicked.connect(self._paste_and_check)
+        act_row.addWidget(self.test_paste_btn)
 
-        check_btn = QPushButton("Fiyatı Sorgula (Overlay Aç)")
-        check_btn.setObjectName("GoldButton")
-        check_btn.clicked.connect(self._check_editor_text)
-        act_row.addWidget(check_btn)
+        self.test_check_btn = QPushButton(t("dash.test.check_btn"))
+        self.test_check_btn.setObjectName("GoldButton")
+        self.test_check_btn.clicked.connect(self._check_editor_text)
+        act_row.addWidget(self.test_check_btn)
         act_row.addStretch(1)
         t_lay.addLayout(act_row)
 
-        self.tabs.addTab(test_tab, "Test && Pano Sorgula")
+        self.tabs.addTab(test_tab, t("dash.tab.test"))
 
-        # --- Sekme 5: Geçmiş ---
+        # --- Sekme 6: Geçmiş ---
         hist_tab = QWidget()
         h_lay = QVBoxLayout(hist_tab)
         h_lay.setContentsMargins(10, 10, 10, 10)
         h_lay.setSpacing(8)
 
         self.hist_table = QTableWidget(0, 5)
-        self.hist_table.setHorizontalHeaderLabels(["Zaman", "Eşya", "Tür", "Exalted", "Lig"])
+        self.hist_table.setHorizontalHeaderLabels([
+            t("dash.hist.col.time"),
+            t("dash.hist.col.item"),
+            t("dash.hist.col.type"),
+            t("dash.hist.col.ex"),
+            t("dash.hist.col.league"),
+        ])
         self.hist_table.setAlternatingRowColors(True)
         self.hist_table.verticalHeader().setVisible(False)
         self.hist_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -1074,42 +1143,68 @@ class DashboardWindow(QMainWindow):
         self.hist_table.cellDoubleClicked.connect(self._on_history_double_click)
         h_lay.addWidget(self.hist_table, 1)
 
-        self.tabs.addTab(hist_tab, "Geçmiş")
+        self.tabs.addTab(hist_tab, t("dash.tab.history"))
 
-        # --- Sekme 6: Ayarlar ---
+        # --- Sekme 7: Ayarlar ---
         settings_tab = QWidget()
-        s_lay = QVBoxLayout(settings_tab)
-        s_lay.setContentsMargins(14, 12, 14, 12)
-        s_lay.setSpacing(10)
+        st_outer = QVBoxLayout(settings_tab)
+        st_outer.setContentsMargins(0, 0, 0, 0)
+
+        settings_scroll = QScrollArea()
+        settings_scroll.setObjectName("SettingsScroll")
+        settings_scroll.setWidgetResizable(True)
+        settings_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        settings_scroll.viewport().setObjectName("SettingsViewport")
+        settings_scroll.setStyleSheet(
+            "QScrollArea#SettingsScroll { background: transparent; border: none; } "
+            "QWidget#SettingsViewport { background: transparent; } "
+            "QWidget#SettingsInner { background: transparent; }"
+        )
+
+        settings_inner = QWidget()
+        settings_inner.setObjectName("SettingsInner")
+        s_lay = QVBoxLayout(settings_inner)
+        s_lay.setContentsMargins(12, 8, 12, 8)
+        s_lay.setSpacing(6)
 
         warn_box = QFrame()
         warn_box.setObjectName("WarningBanner")
         wb_lay = QVBoxLayout(warn_box)
-        wb_lay.setContentsMargins(10, 8, 10, 8)
-        wb_lbl = QLabel(
-            "Önemli Windows Notu: Oyun içi overlay penceresinin (Ctrl+D), Hızlı Çubuğun ve Kontrol Panelinin (F9) Path of Exile 2 "
-            "üzerinde görünebilmesi için oyunu Graphics ayarlarından 'Windowed Fullscreen' (Kenarlıksız Tam Ekran) modunda çalıştırın."
-        )
-        wb_lbl.setWordWrap(True)
-        wb_lbl.setStyleSheet("color:#F3CA63;background:transparent;")
-        wb_lay.addWidget(wb_lbl)
+        wb_lay.setContentsMargins(10, 6, 10, 6)
+        self.settings_win_note_lbl = QLabel(t("dash.set.win_note"))
+        self.settings_win_note_lbl.setWordWrap(True)
+        self.settings_win_note_lbl.setStyleSheet("color:#F3CA63;background:transparent;")
+        wb_lay.addWidget(self.settings_win_note_lbl)
         s_lay.addWidget(warn_box)
 
         form = QFormLayout()
-        form.setSpacing(9)
+        form.setSpacing(5)
+        self._settings_form_labels.clear()
+
+        def _add_form_row(key: str, field: QWidget | QHBoxLayout) -> None:
+            lbl = QLabel(t(key))
+            lbl.setStyleSheet("background:transparent;")
+            self._settings_form_labels[key] = lbl
+            form.addRow(lbl, field)
+
+        self.lang_combo = QComboBox()
+        for code, disp in SUPPORTED_LANGUAGES:
+            self.lang_combo.addItem(disp, code)
+        self.lang_combo.currentIndexChanged.connect(self._on_language_combo_changed)
+        _add_form_row("dash.set.lbl.language", self.lang_combo)
 
         self.league_combo = QComboBox()
-        self.league_combo.addItem("Otomatik (Güncel Challenge Ligi)", "auto")
-        form.addRow("Lig:", self.league_combo)
+        self.league_combo.addItem(t("dash.set.league_auto"), "auto")
+        _add_form_row("dash.set.lbl.league", self.league_combo)
 
         self.hk_check_edit = QLineEdit()
         self.hk_trade_edit = QLineEdit()
         self.hk_quick_edit = QLineEdit()
         self.hk_dashboard_edit = QLineEdit()
-        form.addRow("Fiyat Sorgulama Kısayolu:", self.hk_check_edit)
-        form.addRow("Tarayıcıda Trade Aç Kısayolu:", self.hk_trade_edit)
-        form.addRow("Hızlı Arama Kısayolu:", self.hk_quick_edit)
-        form.addRow("Kontrol Paneli (Oyun Üstü) Kısayolu:", self.hk_dashboard_edit)
+        _add_form_row("dash.set.lbl.hk_check", self.hk_check_edit)
+        _add_form_row("dash.set.lbl.hk_trade", self.hk_trade_edit)
+        _add_form_row("dash.set.lbl.hk_quick", self.hk_quick_edit)
+        _add_form_row("dash.set.lbl.hk_dash", self.hk_dashboard_edit)
 
         op_row = QHBoxLayout()
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
@@ -1118,12 +1213,10 @@ class DashboardWindow(QMainWindow):
         self.opacity_slider.valueChanged.connect(lambda v: self.opacity_val_lbl.setText(f"{v}%"))
         op_row.addWidget(self.opacity_slider, 1)
         op_row.addWidget(self.opacity_val_lbl)
-        form.addRow("Ctrl+D Overlay Saydamlığı:", op_row)
+        _add_form_row("dash.set.lbl.ovl_opac", op_row)
 
-        self.dash_overlay_chk = QCheckBox(
-            "Kontrol Panelini oyun üzerinde üst katman (Always-on-Top) olarak aç — Alt+Tab gerekmez"
-        )
-        form.addRow("Oyun Üstü Panel:", self.dash_overlay_chk)
+        self.dash_overlay_chk = QCheckBox(t("dash.set.chk.dash_ovl"))
+        _add_form_row("dash.set.lbl.dash_ovl", self.dash_overlay_chk)
 
         dop_row = QHBoxLayout()
         self.dash_opacity_slider = QSlider(Qt.Orientation.Horizontal)
@@ -1132,50 +1225,48 @@ class DashboardWindow(QMainWindow):
         self.dash_opacity_slider.valueChanged.connect(lambda v: self.dash_opacity_val_lbl.setText(f"{v}%"))
         dop_row.addWidget(self.dash_opacity_slider, 1)
         dop_row.addWidget(self.dash_opacity_val_lbl)
-        form.addRow("Kontrol Paneli Saydamlığı:", dop_row)
+        _add_form_row("dash.set.lbl.dash_opac", dop_row)
 
-        self.ingame_dock_chk = QCheckBox(
-            "Oyun İçi Hızlı Çubuk (Mini Bar) göster — Piyasa / Dükkanım / Yükseltme / Craft tek tık"
-        )
-        form.addRow("Hızlı Çubuk:", self.ingame_dock_chk)
+        self.ingame_dock_chk = QCheckBox(t("dash.set.chk.dock"))
+        _add_form_row("dash.set.lbl.dock", self.ingame_dock_chk)
 
-        self.instant_only_chk = QCheckBox("Trade2 aramalarında varsayılan olarak sadece Anında Alım (Instant Buyout) göster")
-        form.addRow("Ticaret Tipi:", self.instant_only_chk)
+        self.instant_only_chk = QCheckBox(t("dash.set.chk.instant"))
+        _add_form_row("dash.set.lbl.instant", self.instant_only_chk)
 
         self.roll_ratio_spin = QDoubleSpinBox()
         self.roll_ratio_spin.setRange(50.0, 100.0)
         self.roll_ratio_spin.setSuffix("%")
         self.roll_ratio_spin.setDecimals(0)
-        form.addRow("Otomatik Min Mod Oranı:", self.roll_ratio_spin)
+        _add_form_row("dash.set.lbl.roll", self.roll_ratio_spin)
 
         self.char_level_spin = QSpinBox()
         self.char_level_spin.setRange(0, 100)
-        self.char_level_spin.setSpecialValueText("Sınırsız (0)")
+        self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
         self.char_level_spin.valueChanged.connect(self._sync_settings_lvl_to_upg)
-        form.addRow("Karakter Seviyesi (Maks. Lv):", self.char_level_spin)
+        _add_form_row("dash.set.lbl.char_lvl", self.char_level_spin)
 
         self.account_name_edit = QLineEdit()
-        self.account_name_edit.setPlaceholderText("Örn: OyuncuAdi#1234 — Dükkanım (Satış Takibi) için")
+        self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
         self.account_name_edit.textChanged.connect(self._sync_settings_to_shop_account)
-        form.addRow("PoE Hesap Adı:", self.account_name_edit)
+        _add_form_row("dash.set.lbl.acct", self.account_name_edit)
 
         self.poesessid_edit = QLineEdit()
         self.poesessid_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.poesessid_edit.setPlaceholderText("Opsiyonel — Yalnızca HTTP 403 kısıtlaması yaşarsanız girin")
-        form.addRow("POESESSID (Opsiyonel):", self.poesessid_edit)
+        self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
+        _add_form_row("dash.set.lbl.poesessid", self.poesessid_edit)
 
-        self.show_start_chk = QCheckBox("Uygulama açıldığında Kontrol Panelini göster")
-        form.addRow("Başlangıç:", self.show_start_chk)
+        self.show_start_chk = QCheckBox(t("dash.set.chk.start"))
+        _add_form_row("dash.set.lbl.start", self.show_start_chk)
 
         s_lay.addLayout(form)
 
         save_row = QHBoxLayout()
         save_row.setSpacing(8)
-        self.save_btn = QPushButton("Ayarları Kaydet")
+        self.save_btn = QPushButton(t("dash.set.save_btn"))
         self.save_btn.setObjectName("GoldButton")
         self.save_btn.clicked.connect(self._save_settings)
-        self.settings_reset_layout_btn = QPushButton("Görünüm Düzenini Sıfırla")
-        self.settings_reset_layout_btn.setToolTip("Tüm tablo sütun genişliklerini, panel bölmelerini ve pencere boyutunu sıfırlar")
+        self.settings_reset_layout_btn = QPushButton(t("dash.set.reset_btn"))
+        self.settings_reset_layout_btn.setToolTip(t("dash.set.reset_tip"))
         self.settings_reset_layout_btn.clicked.connect(self.reset_ui_layout)
         self.save_status_lbl = QLabel("")
         self.save_status_lbl.setStyleSheet("color:#3DDC84;background:transparent;")
@@ -1186,7 +1277,325 @@ class DashboardWindow(QMainWindow):
         s_lay.addLayout(save_row)
         s_lay.addStretch(1)
 
-        self.tabs.addTab(settings_tab, "Ayarlar")
+        settings_scroll.setWidget(settings_inner)
+        st_outer.addWidget(settings_scroll)
+        self.tabs.addTab(settings_tab, t("dash.tab.settings"))
+
+    @staticmethod
+    def _set_combo_labels(combo: QComboBox, mapping: dict[Any, str]) -> None:
+        cur_data = combo.currentData()
+        combo.blockSignals(True)
+        for i in range(combo.count()):
+            data = combo.itemData(i)
+            if data in mapping:
+                combo.setItemText(i, mapping[data])
+        idx = combo.findData(cur_data)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
+        combo.blockSignals(False)
+
+    def _on_language_combo_changed(self, _idx: int = 0) -> None:
+        raw_lang = str(self.lang_combo.currentData() or "tr")
+        normalized = set_language(raw_lang)
+        if normalized != self.config.language:
+            self.config.language = normalized
+        self.retranslate_ui()
+        self.language_changed.emit(normalized)
+
+    def retranslate_ui(self) -> None:
+        self.setWindowTitle(t("dash.title"))
+        self.brand_lbl.setText(t("dash.brand"))
+        self.overlay_mode_btn.setText(
+            t("dash.btn.overlay_on") if self._overlay_mode else t("dash.btn.overlay_off")
+        )
+        self.overlay_mode_btn.setToolTip(t("dash.tip.overlay_mode"))
+        self.hide_to_game_btn.setText(t("dash.btn.hide_to_game"))
+        self.hide_to_game_btn.setToolTip(t("dash.tip.hide_to_game"))
+        self.refresh_btn.setText(t("dash.btn.refresh"))
+        self.reset_layout_btn.setText(t("dash.btn.reset_layout"))
+        self.reset_layout_btn.setToolTip(t("dash.tip.reset_layout"))
+
+        if self._last_rates is not None:
+            self.set_rates_header(self._last_rates)
+        else:
+            self.ticker_lbl.setText(t("dash.ticker.loading"))
+            self.league_badge.setText(t("dash.league_badge", league="—"))
+
+        tab_keys = (
+            "dash.tab.market",
+            "dash.tab.shop",
+            "dash.tab.upgrade",
+            "dash.tab.craft",
+            "dash.tab.test",
+            "dash.tab.history",
+            "dash.tab.settings",
+        )
+        for idx, key in enumerate(tab_keys):
+            if idx < self.tabs.count():
+                self.tabs.setTabText(idx, t(key))
+
+        # Market Explorer tab
+        cat_data = self.cat_combo.currentData() or "ALL"
+        self.cat_combo.blockSignals(True)
+        self.cat_combo.clear()
+        self.cat_combo.addItem(t("cat.ALL"), "ALL")
+        for cat in ALL_EXCHANGE_CATEGORIES + ALL_STASH_CATEGORIES:
+            self.cat_combo.addItem(category_label(cat), cat)
+        cat_idx = self.cat_combo.findData(cat_data)
+        if cat_idx >= 0:
+            self.cat_combo.setCurrentIndex(cat_idx)
+        self.cat_combo.blockSignals(False)
+
+        self.market_search.setPlaceholderText(t("dash.mkt.ph"))
+        self.all_cats_chk.setText(t("dash.mkt.all_cats"))
+        self.all_cats_chk.setToolTip(t("dash.mkt.all_cats_tip"))
+        self.show_overlay_btn.setText(t("dash.mkt.show_overlay"))
+        self.market_table.setHorizontalHeaderLabels([
+            t("dash.mkt.col.item"),
+            t("dash.mkt.col.cat"),
+            t("dash.mkt.col.ex"),
+            t("dash.mkt.col.div"),
+            t("dash.mkt.col.chaos"),
+            t("dash.mkt.col.chg"),
+            t("dash.mkt.col.vol"),
+        ])
+        if self._market_rows:
+            self.set_market_rows(self._market_rows)
+
+        # Shop Tracker tab
+        self.shop_acct_lbl.setText(t("dash.shop.acct_lbl"))
+        self.shop_account_edit.setPlaceholderText(t("dash.shop.acct_ph"))
+        self.shop_scan_btn.setText(
+            t("dash.shop.scan") if self.shop_scan_btn.isEnabled() else t("dash.shop.scanning")
+        )
+        self.shop_batch_btn.setText(t("dash.shop.stop") if self._shop_batch_running else t("dash.shop.batch"))
+        self.shop_batch_btn.setToolTip(t("dash.shop.batch_tip"))
+        self.shop_site_btn.setText(t("dash.shop.site"))
+        self.kpi_total_cap.setText(t("dash.shop.kpi.total_cap"))
+        self.kpi_under_cap.setText(t("dash.shop.kpi.under_cap"))
+        self.kpi_over_cap.setText(t("dash.shop.kpi.over_cap"))
+        self.kpi_sold_cap.setText(t("dash.shop.kpi.sold_cap"))
+        self.shop_table.setHorizontalHeaderLabels([
+            t("dash.shop.col.tab"),
+            t("dash.shop.col.item"),
+            t("dash.shop.col.listed"),
+            t("dash.shop.col.market"),
+            t("dash.shop.col.diff"),
+            t("dash.shop.col.status"),
+            t("dash.shop.col.age"),
+            t("dash.shop.col.sug"),
+        ])
+        self.shop_compare_row_btn.setText(t("dash.shop.btn.cmp"))
+        self.shop_overlay_row_btn.setText(t("dash.shop.btn.ovl"))
+        self.shop_copy_bo_btn.setText(t("dash.shop.btn.copy_bo"))
+        self.shop_open_item_trade_btn.setText(t("dash.shop.btn.similar"))
+        self.shop_dbl_hint_lbl.setText(t("dash.shop.dbl_hint"))
+        self.sold_hdr_lbl.setText(t("dash.shop.sold_hdr"))
+        self.sold_table.setHorizontalHeaderLabels([
+            t("dash.shop.sold.col.item"),
+            t("dash.shop.sold.col.tab"),
+            t("dash.shop.sold.col.price"),
+            t("dash.shop.sold.col.dur"),
+            t("dash.shop.sold.col.hint"),
+        ])
+        if self._shop_scan_result is not None:
+            self.set_shop_result(self._shop_scan_result)
+        else:
+            if self.shop_tab_combo.count() > 0:
+                self.shop_tab_combo.setItemText(0, t("dash.shop.all_tabs"))
+            self.kpi_total_val.setText(t("dash.shop.kpi.total_init"))
+            self.kpi_under_val.setText(t("dash.shop.kpi.zero_items"))
+            self.kpi_over_val.setText(t("dash.shop.kpi.zero_items"))
+            self.kpi_sold_val.setText(t("dash.shop.kpi.zero_sales"))
+            if self._shop_status_is_default:
+                self.shop_status_lbl.setText(t("dash.shop.hint_default"))
+
+        # Upgrade Finder tab
+        self.upg_left_hdr_lbl.setText(t("dash.upg.left_hdr"))
+        self.upg_left_hint_lbl.setText(t("dash.upg.left_hint"))
+        self.gear_list_table.setHorizontalHeaderLabels([
+            t("dash.upg.gear_col.slot"),
+            t("dash.upg.gear_col.item"),
+        ])
+        self.upg_paste_btn.setText(t("dash.upg.paste_btn"))
+        self.upg_sample_btn.setText(t("dash.upg.sample_btn"))
+        self.upg_sample_btn.setToolTip(t("dash.upg.sample_tip"))
+        self.upg_remove_btn.setText(t("dash.upg.remove_btn"))
+        self.upg_budget_lbl.setText(t("dash.upg.budget_lbl"))
+        self._set_combo_labels(
+            self.upg_currency_combo,
+            {
+                "exalted_eq": t("dash.upg.cur.ex_eq"),
+                "exalted": t("dash.upg.cur.ex_only"),
+                "divine": t("dash.upg.cur.div"),
+                "chaos": t("dash.upg.cur.chaos"),
+            },
+        )
+        self.upg_lvl_lbl.setText(t("dash.upg.max_lvl_lbl"))
+        self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
+        self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
+        self.upg_gain_lbl.setText(t("dash.upg.min_gain_lbl"))
+        self._set_combo_labels(self.upg_gain_combo, {0.0: t("dash.upg.gain.ge0")})
+        self.upg_metric_lbl.setText(t("dash.upg.metric_lbl"))
+        self._set_combo_labels(
+            self.upg_metric_combo,
+            {
+                "auto": t("dash.upg.metric.auto"),
+                "dps": t("dash.upg.metric.dps"),
+                "pdps": t("dash.upg.metric.pdps"),
+                "edps": t("dash.upg.metric.edps"),
+                "defence": t("dash.upg.metric.defence"),
+                "life_res": t("dash.upg.metric.life_res"),
+            },
+        )
+        self.upg_sort_lbl.setText(t("dash.upg.sort_lbl"))
+        self._set_combo_labels(
+            self.upg_sort_combo,
+            {
+                "best_in_budget": t("dash.upg.sort.best"),
+                "cheapest_upgrade": t("dash.upg.sort.cheap"),
+            },
+        )
+        self.upg_instant_chk.setText(t("dash.upg.instant_chk"))
+        self.upg_uniques_chk.setText(t("dash.upg.uniques_chk"))
+        self.upg_same_base_chk.setText(t("dash.upg.same_base_chk"))
+        self.upg_name_lbl.setText(t("dash.upg.name_lbl"))
+        name_edit = self.upg_name_combo.lineEdit()
+        if name_edit is not None:
+            name_edit.setPlaceholderText(t("dash.upg.name_ph"))
+        self.upg_fill_base_btn.setText(t("dash.upg.fill_base_btn"))
+        self.upg_fill_base_btn.setToolTip(t("dash.upg.fill_base_tip"))
+        self.upg_search_btn.setText(
+            t("dash.upg.search_btn") if self.upg_search_btn.isEnabled() else t("dash.upg.searching_btn")
+        )
+        self.upg_open_site_btn.setText(t("dash.upg.open_site_btn"))
+        self.upg_to_craft_btn.setText(t("dash.upg.to_craft_btn"))
+        self.upg_to_craft_btn.setToolTip(t("dash.upg.to_craft_tip"))
+        self.upg_results_table.setHorizontalHeaderLabels([
+            t("dash.upg.col.price"),
+            t("dash.upg.col.gain"),
+            t("dash.upg.col.cand"),
+            t("dash.upg.col.primary"),
+            t("dash.upg.col.diff"),
+            t("dash.upg.col.lvl"),
+            t("dash.upg.col.seller"),
+        ])
+        self.upg_open_listing_btn.setText(t("dash.upg.open_listing_btn"))
+        for fw in self._upgrade_filter_widgets:
+            fw.checkbox.setToolTip(
+                fw.row.note if fw.row.note and not (fw.row.stat_id or fw.row.filter_kind) else t("dash.upg.flt_tip")
+            )
+        if self._equipped_gear:
+            self.set_equipped_gear(self._equipped_gear, selected_slot=self._selected_gear_slot)
+        if self._upgrade_current_item is not None:
+            sum_str = summarize_equipped_item(self._upgrade_current_item)
+            self.upg_item_summary_lbl.setText(
+                t("dash.upg.summary_sel", title=self._upgrade_current_item.display_title, summary=sum_str)
+            )
+        else:
+            self.upg_item_summary_lbl.setText(t("dash.upg.summary_empty"))
+        if self._last_upgrade_result is not None:
+            self.set_upgrade_result(self._last_upgrade_result)
+        else:
+            if self._upg_status_is_default:
+                self.upg_status_lbl.setText(t("dash.upg.status_default"))
+            self.upg_diff_lbl.setText(t("dash.upg.diff_default"))
+
+        # Craft Advisor tab
+        self.craft_paste_btn.setText(t("dash.craft.paste_btn"))
+        if not self._equipped_gear and self.craft_gear_combo.count() > 0:
+            self.craft_gear_combo.setItemText(0, t("dash.craft.gear_placeholder"))
+        self.craft_sample_btn.setText(t("dash.craft.sample_btn"))
+        self.craft_sample_btn.setToolTip(t("dash.craft.sample_tip"))
+        self.craft_to_upgrade_btn.setText(t("dash.craft.to_upgrade_btn"))
+        self.craft_to_upgrade_btn.setToolTip(t("dash.craft.to_upgrade_tip"))
+        self.craft_goal_lbl.setText(t("dash.craft.goal_lbl"))
+        self._set_combo_labels(
+            self.craft_goal_combo,
+            {
+                "auto": t("dash.craft.goal.auto"),
+                "phys_dps": t("dash.craft.goal.phys_dps"),
+                "ele_dps": t("dash.craft.goal.ele_dps"),
+                "caster": t("dash.craft.goal.caster"),
+                "defence": t("dash.craft.goal.defence"),
+                "life_res": t("dash.craft.goal.life_res"),
+            },
+        )
+        self.craft_budget_lbl.setText(t("dash.craft.budget_lbl"))
+        self._set_combo_labels(
+            self.craft_budget_combo,
+            {
+                "auto": t("dash.craft.budget.auto"),
+                "budget": t("dash.craft.budget.budget"),
+                "mid": t("dash.craft.budget.mid"),
+                "endgame": t("dash.craft.budget.endgame"),
+            },
+        )
+        self.craft_show_expensive_chk.setText(t("dash.craft.show_expensive"))
+        self.craft_show_expensive_chk.setToolTip(t("dash.craft.show_expensive_tip"))
+        self.craft_refresh_btn.setText(t("dash.craft.refresh_btn"))
+        self.craft_kpi_slots_cap.setText(t("dash.craft.kpi.slots"))
+        self.craft_kpi_quality_cap.setText(t("dash.craft.kpi.quality"))
+        self.craft_kpi_sockets_cap.setText(t("dash.craft.kpi.sockets"))
+        self.craft_kpi_desecrated_cap.setText(t("dash.craft.kpi.abyss"))
+        self.craft_verdict_cap_lbl.setText(t("dash.craft.verdict_cap"))
+        self.craft_mods_hdr_lbl.setText(t("dash.craft.mods_hdr"))
+        self.craft_table.setHorizontalHeaderLabels([
+            t("dash.craft.col.num"),
+            t("dash.craft.col.phase"),
+            t("dash.craft.col.curr"),
+            t("dash.craft.col.qty"),
+            t("dash.craft.col.price"),
+            t("dash.craft.col.risk"),
+            t("dash.craft.col.summary"),
+        ])
+        self.craft_lookup_market_btn.setText(t("dash.craft.lookup_btn"))
+        if self._craft_plan is not None:
+            self.set_craft_plan(self._craft_plan)
+        else:
+            self.craft_item_title_lbl.setText(t("dash.craft.no_item_title"))
+            self.craft_item_meta_lbl.setText(t("dash.craft.no_item_meta"))
+            self.craft_safe_cost_lbl.setText(t("dash.craft.safe_cost_init"))
+            self.craft_mods_lbl.setText(t("dash.craft.mods_empty"))
+            self.craft_detail_title_lbl.setText(t("dash.craft.detail_title"))
+            self.craft_detail_body_lbl.setText(t("dash.craft.detail_body"))
+            if self._craft_status_is_default:
+                self.craft_warning_lbl.setText(t("dash.craft.warn_default"))
+
+        # Test & History tabs
+        self.test_sample_info_lbl.setText(t("dash.test.info"))
+        for slug, btn in self._sample_btns:
+            btn.setText(sample_label(slug, btn.text()))
+        self.item_text_edit.setPlaceholderText(t("dash.test.ph"))
+        self.test_paste_btn.setText(t("dash.test.paste_btn"))
+        self.test_check_btn.setText(t("dash.test.check_btn"))
+        self.hist_table.setHorizontalHeaderLabels([
+            t("dash.hist.col.time"),
+            t("dash.hist.col.item"),
+            t("dash.hist.col.type"),
+            t("dash.hist.col.ex"),
+            t("dash.hist.col.league"),
+        ])
+
+        # Settings tab
+        self.settings_win_note_lbl.setText(t("dash.set.win_note"))
+        for key, lbl in self._settings_form_labels.items():
+            lbl.setText(t(key))
+        if self._last_leagues:
+            self.set_leagues(self._last_leagues, self._last_active_league)
+        elif self.league_combo.count() > 0:
+            self.league_combo.setItemText(0, t("dash.set.league_auto"))
+        self.dash_overlay_chk.setText(t("dash.set.chk.dash_ovl"))
+        self.ingame_dock_chk.setText(t("dash.set.chk.dock"))
+        self.instant_only_chk.setText(t("dash.set.chk.instant"))
+        self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
+        self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
+        self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
+        self.show_start_chk.setText(t("dash.set.chk.start"))
+        self.save_btn.setText(t("dash.set.save_btn"))
+        self.settings_reset_layout_btn.setText(t("dash.set.reset_btn"))
+        self.settings_reset_layout_btn.setToolTip(t("dash.set.reset_tip"))
+        self.save_status_lbl.setText("")
 
     def _sync_shop_to_settings_account(self, text: str) -> None:
         if self.account_name_edit.text() != text:
@@ -1241,9 +1650,11 @@ class DashboardWindow(QMainWindow):
         self.activateWindow()
 
     def set_leagues(self, leagues: list[dict[str, str]], active_league: str) -> None:
+        self._last_leagues = list(leagues)
+        self._last_active_league = active_league
         self.league_combo.blockSignals(True)
         self.league_combo.clear()
-        self.league_combo.addItem(f"Otomatik (Güncel: {active_league})", "auto")
+        self.league_combo.addItem(t("dash.set.league_cur", league=active_league), "auto")
         for lg in leagues:
             self.league_combo.addItem(lg["name"], lg["id"])
         idx = self.league_combo.findData(self.config.league)
@@ -1252,8 +1663,13 @@ class DashboardWindow(QMainWindow):
         self.league_combo.blockSignals(False)
 
     def set_rates_header(self, rates: CurrencyRates) -> None:
-        self.league_badge.setText(f"Lig: {rates.league}")
-        div_txt = f"1 Div = {rates.exalted_per_divine:.1f} Ex" if rates.exalted_per_divine > 0 else "Divine kuru yok"
+        self._last_rates = rates
+        self.league_badge.setText(t("dash.league_badge", league=rates.league))
+        div_txt = (
+            f"1 Div = {rates.exalted_per_divine:.1f} Ex"
+            if rates.exalted_per_divine > 0
+            else t("dash.ticker.no_div")
+        )
         chaos_txt = f"1 Chaos = {rates.exalted_per_chaos:.1f} Ex" if rates.exalted_per_chaos > 0 else ""
         parts = [div_txt]
         if chaos_txt:
@@ -1267,7 +1683,7 @@ class DashboardWindow(QMainWindow):
         for r, q in enumerate(quotes):
             name_txt = f"{q.name} ({q.base_type})" if q.base_type and q.base_type != q.name else q.name
             self.market_table.setItem(r, 0, QTableWidgetItem(name_txt))
-            self.market_table.setItem(r, 1, QTableWidgetItem(CATEGORY_LABELS_TR.get(q.category, q.category)))
+            self.market_table.setItem(r, 1, QTableWidgetItem(category_label(q.category)))
 
             ex_item = QTableWidgetItem(format_exalted(q.exalted_value))
             ex_item.setForeground(QColor("#F3CA63"))
@@ -1283,9 +1699,9 @@ class DashboardWindow(QMainWindow):
             self.market_table.setItem(r, 5, chg_item)
 
             if q.listing_count is not None:
-                vol_txt = f"{q.listing_count} ilan"
+                vol_txt = t("dash.mkt.listings", n=q.listing_count)
             elif q.volume_exalted is not None:
-                vol_txt = f"{q.volume_exalted:,.0f} Ex hacim"
+                vol_txt = t("dash.mkt.volume", vol=f"{q.volume_exalted:,.0f}")
             else:
                 vol_txt = "—"
             self.market_table.setItem(r, 6, QTableWidgetItem(vol_txt))
@@ -1304,7 +1720,8 @@ class DashboardWindow(QMainWindow):
 
     # --- Dükkanım (Satış Takibi) Yardımcıları ---
 
-    def set_shop_status(self, message: str, kind: str = "warning") -> None:
+    def set_shop_status(self, message: str, kind: str = "warning", is_default: bool = False) -> None:
+        self._shop_status_is_default = is_default
         if not message:
             self.shop_status_banner.hide()
             return
@@ -1319,13 +1736,13 @@ class DashboardWindow(QMainWindow):
 
     def set_shop_scan_busy(self, busy: bool, status_msg: str = "") -> None:
         self.shop_scan_btn.setEnabled(not busy)
-        self.shop_scan_btn.setText("Taranıyor..." if busy else "Dükkanımı Tara")
+        self.shop_scan_btn.setText(t("dash.shop.scanning") if busy else t("dash.shop.scan"))
         if status_msg:
             self.set_shop_status(status_msg, kind="warning")
 
     def set_shop_batch_busy(self, busy: bool, status_msg: str = "") -> None:
         self._shop_batch_running = busy
-        self.shop_batch_btn.setText("Durdur" if busy else "Rare'ları Kıyasla")
+        self.shop_batch_btn.setText(t("dash.shop.stop") if busy else t("dash.shop.batch"))
         if status_msg:
             self.set_shop_status(status_msg, kind="warning")
 
@@ -1341,7 +1758,12 @@ class DashboardWindow(QMainWindow):
             pending_cnt = sum(1 for a in result.items if a.market_exalted is None)
             if result.items and pending_cnt > 0:
                 self.set_shop_status(
-                    f"{len(result.items)} ilan bulundu ({result.league}). {pending_cnt} Rare/Magic eşya için 'Rare'ları Kıyasla' veya çift tık ile Trade2 fiyatı çekebilirsiniz.",
+                    t(
+                        "dash.shop.hint_pending",
+                        total=len(result.items),
+                        league=result.league,
+                        pending=pending_cnt,
+                    ),
                     kind="warning",
                 )
             elif result.items:
@@ -1350,9 +1772,9 @@ class DashboardWindow(QMainWindow):
         cur_tab = self.shop_tab_combo.currentData() or "ALL"
         self.shop_tab_combo.blockSignals(True)
         self.shop_tab_combo.clear()
-        self.shop_tab_combo.addItem("Tüm Sekmeler", "ALL")
+        self.shop_tab_combo.addItem(t("dash.shop.all_tabs"), "ALL")
         for tab_name in result.tabs:
-            self.shop_tab_combo.addItem(f"Sekme: {tab_name}", tab_name)
+            self.shop_tab_combo.addItem(t("dash.shop.tab_prefix", name=tab_name), tab_name)
         idx = self.shop_tab_combo.findData(cur_tab)
         if idx >= 0:
             self.shop_tab_combo.setCurrentIndex(idx)
@@ -1383,10 +1805,10 @@ class DashboardWindow(QMainWindow):
         sold_cnt = len(res.sold_events)
 
         val_str = format_exalted(total_val) if total_val > 0 else "0 Ex"
-        self.kpi_total_val.setText(f"{len(res.items)} ilan · {val_str}")
-        self.kpi_under_val.setText(f"{under_cnt} ilan")
-        self.kpi_over_val.setText(f"{over_stale_cnt} ilan")
-        self.kpi_sold_val.setText(f"{sold_cnt} satış")
+        self.kpi_total_val.setText(f"{t('dash.shop.kpi.items_n', n=len(res.items))} · {val_str}")
+        self.kpi_under_val.setText(t("dash.shop.kpi.items_n", n=under_cnt))
+        self.kpi_over_val.setText(t("dash.shop.kpi.items_n", n=over_stale_cnt))
+        self.kpi_sold_val.setText(t("dash.shop.kpi.sales_n", n=sold_cnt))
 
     def _selected_listing_id(self) -> str:
         row = self.shop_table.currentRow()
@@ -1430,9 +1852,9 @@ class DashboardWindow(QMainWindow):
             if a.market_exalted is not None and a.market_exalted > 0:
                 mkt_txt = format_exalted(a.market_exalted)
             elif a.market_source == "none":
-                mkt_txt = "Eşleşme yok"
+                mkt_txt = t("dash.shop.no_match")
             else:
-                mkt_txt = "Bekliyor"
+                mkt_txt = t("dash.shop.pending")
             mkt_item = QTableWidgetItem(mkt_txt)
             if a.note:
                 mkt_item.setToolTip(a.note)
@@ -1446,7 +1868,9 @@ class DashboardWindow(QMainWindow):
                 diff_item = QTableWidgetItem("—")
             self.shop_table.setItem(r, 4, diff_item)
 
-            v_lbl = a.verdict_label + (" (48sa+)" if a.stale and a.verdict != "stale" else "")
+            v_lbl = shop_verdict_label(a.verdict) + (
+                t("dash.shop.stale_tag") if a.stale and a.verdict != "stale" else ""
+            )
             v_item = QTableWidgetItem(v_lbl)
             v_item.setForeground(QColor(_VERDICT_COLORS.get(a.verdict, "#8E97AD")))
             if a.note:
@@ -1478,8 +1902,8 @@ class DashboardWindow(QMainWindow):
             self.sold_table.setItem(r, 2, p_item)
             self.sold_table.setItem(r, 3, QTableWidgetItem(ev.duration_text))
             hint_item = QTableWidgetItem(ev.speed_hint)
-            if "hızlı" in ev.speed_hint.lower():
-                hint_item.setForeground(QColor("#F39C4F" if "ucuza" in ev.speed_hint.lower() else "#3DDC84"))
+            if ev.duration_hours is not None and ev.duration_hours < 2.0:
+                hint_item.setForeground(QColor("#F39C4F" if ev.duration_hours < 0.25 else "#3DDC84"))
             self.sold_table.setItem(r, 4, hint_item)
 
     def _selected_shop_audit(self) -> ShopItemAudit | None:
@@ -1499,21 +1923,21 @@ class DashboardWindow(QMainWindow):
             self.shop_batch_stop_requested.emit()
             return
         if not self._shop_scan_result:
-            self.set_shop_status("Önce 'Dükkanımı Tara' ile mevcut ilanlarınızı çekin.", kind="warning")
+            self.set_shop_status(t("dash.shop.need_scan"), kind="warning")
             return
         pending = [
             a for a in self._filtered_shop_items
             if a.market_exalted is None and a.market_source != "none"
         ]
         if not pending:
-            self.set_shop_status("Tüm görünen ilanlar zaten piyasa ile kıyaslandı.", kind="warning")
+            self.set_shop_status(t("dash.shop.all_audited"), kind="warning")
             return
         self.shop_batch_audit_requested.emit(pending)
 
     def _compare_selected_shop_row(self) -> None:
         audit = self._selected_shop_audit()
         if audit:
-            self.set_shop_status(f"'{audit.item.display_title}' Trade2'de kıyaslanıyor...", kind="warning")
+            self.set_shop_status(t("dash.shop.auditing_one", title=audit.item.display_title), kind="warning")
             self.shop_audit_item_requested.emit(audit)
 
     def _open_selected_shop_overlay(self) -> None:
@@ -1533,8 +1957,8 @@ class DashboardWindow(QMainWindow):
         if target_ex and target_ex > 0:
             bo = format_b_o(target_ex)
             QApplication.clipboard().setText(bo)
-            self.shop_copy_bo_btn.setText(f"Kopyalandı: {bo} ✓")
-            QTimer.singleShot(1400, lambda: self.shop_copy_bo_btn.setText("Önerilen ~b/o Kopyala"))
+            self.shop_copy_bo_btn.setText(t("dash.shop.btn.copied_bo", bo=bo))
+            QTimer.singleShot(1400, lambda: self.shop_copy_bo_btn.setText(t("dash.shop.btn.copy_bo")))
 
     def _open_selected_shop_item_trade(self) -> None:
         audit = self._selected_shop_audit()
@@ -1543,7 +1967,8 @@ class DashboardWindow(QMainWindow):
 
     # --- Yükseltme Bul (Ekipmanım) Yardımcıları ---
 
-    def set_upgrade_status(self, message: str, kind: str = "warning") -> None:
+    def set_upgrade_status(self, message: str, kind: str = "warning", is_default: bool = False) -> None:
+        self._upg_status_is_default = is_default
         if not message:
             self.upg_status_banner.hide()
             return
@@ -1558,7 +1983,7 @@ class DashboardWindow(QMainWindow):
 
     def set_upgrade_busy(self, busy: bool, status_msg: str = "") -> None:
         self.upg_search_btn.setEnabled(not busy)
-        self.upg_search_btn.setText("Aranıyor..." if busy else "Daha İyisini Ara")
+        self.upg_search_btn.setText(t("dash.upg.searching_btn") if busy else t("dash.upg.search_btn"))
         if status_msg:
             self.set_upgrade_status(status_msg, kind="warning")
 
@@ -1609,7 +2034,8 @@ class DashboardWindow(QMainWindow):
         row_to_select = -1
         for r, slot in enumerate(ordered):
             it = gear_map[slot]
-            s_item = QTableWidgetItem(slot)
+            s_item = QTableWidgetItem(slot_label(slot))
+            s_item.setData(Qt.ItemDataRole.UserRole, slot)
             s_item.setForeground(QColor("#F3CA63"))
             self.gear_list_table.setItem(r, 0, s_item)
 
@@ -1626,7 +2052,7 @@ class DashboardWindow(QMainWindow):
         else:
             self._selected_gear_slot = ""
             self._upgrade_current_item = None
-            self.upg_item_summary_lbl.setText("Soldan bir ekipman seçin veya oyunda eşyanın üzerinde Ctrl+C yapıp ekleyin.")
+            self.upg_item_summary_lbl.setText(t("dash.upg.summary_empty"))
             self.upg_name_combo.clear()
             self.upg_name_combo.setCurrentIndex(-1)
             self.upg_name_combo.setEditText("")
@@ -1636,10 +2062,10 @@ class DashboardWindow(QMainWindow):
             prev_slot = str(self.craft_gear_combo.currentData() or "")
             self.craft_gear_combo.blockSignals(True)
             self.craft_gear_combo.clear()
-            self.craft_gear_combo.addItem("Kayıtlı Ekipmandan Seç...", "")
+            self.craft_gear_combo.addItem(t("dash.craft.gear_placeholder"), "")
             for slot in ordered:
                 it = gear_map[slot]
-                self.craft_gear_combo.addItem(f"{slot}: {it.display_title}", slot)
+                self.craft_gear_combo.addItem(f"{slot_label(slot)}: {it.display_title}", slot)
             idx = self.craft_gear_combo.findData(prev_slot)
             if idx >= 0:
                 self.craft_gear_combo.setCurrentIndex(idx)
@@ -1659,7 +2085,9 @@ class DashboardWindow(QMainWindow):
         )
         self._upgrade_current_item = item
         sum_str = summarize_equipped_item(item)
-        self.upg_item_summary_lbl.setText(f"Seçili: {item.display_title} · {sum_str}")
+        self.upg_item_summary_lbl.setText(
+            t("dash.upg.summary_sel", title=item.display_title, summary=sum_str)
+        )
 
         self.upg_name_combo.blockSignals(True)
         prev_text = self.upg_name_combo.currentText().strip()
@@ -1700,6 +2128,7 @@ class DashboardWindow(QMainWindow):
         self._upgrade_filter_widgets.clear()
 
     def set_upgrade_result(self, result: UpgradeSearchResult) -> None:
+        self._last_upgrade_result = result
         self.set_upgrade_busy(False)
         self._upgrade_candidates = list(result.candidates)
         if result.error:
@@ -1707,14 +2136,16 @@ class DashboardWindow(QMainWindow):
         elif result.warning:
             self.set_upgrade_status(result.warning, kind="warning")
         elif not result.candidates:
-            self.set_upgrade_status(
-                "Bu bütçe ve filtrelerle daha iyi ilan bulunamadı. Bütçeyi artırmayı, 'Min Gelişim'i düşürmeyi veya 'Anında Alım' kutusunu kapatmayı deneyin.",
-                kind="warning",
-            )
+            self.set_upgrade_status(t("dash.upg.no_results"), kind="warning")
         else:
             better_cnt = sum(1 for c in result.candidates if c.verdict in ("big_upgrade", "upgrade"))
             self.set_upgrade_status(
-                f"Toplam {result.total} ilan içinden ilk {len(result.candidates)} aday incelendi ({better_cnt} net yükseltme).",
+                t(
+                    "dash.upg.found",
+                    total=result.total,
+                    cand=len(result.candidates),
+                    better=better_cnt,
+                ),
                 kind="warning",
             )
 
@@ -1727,11 +2158,12 @@ class DashboardWindow(QMainWindow):
             p_item.setForeground(QColor("#F3CA63"))
             self.upg_results_table.setItem(r, 0, p_item)
 
+            v_lbl = upgrade_verdict_label(cand.verdict)
             if cand.primary_gain_pct is not None:
                 sign = "+" if cand.primary_gain_pct > 0 else ""
-                gain_txt = f"{sign}{cand.primary_gain_pct:.0f}% {cand.verdict_label}"
+                gain_txt = f"{sign}{cand.primary_gain_pct:.0f}% {v_lbl}"
             else:
-                gain_txt = cand.verdict_label
+                gain_txt = v_lbl
             g_item = QTableWidgetItem(gain_txt)
             g_item.setForeground(QColor(_UPGRADE_VERDICT_COLORS.get(cand.verdict, "#9DA7BE")))
             self.upg_results_table.setItem(r, 1, g_item)
@@ -1741,7 +2173,8 @@ class DashboardWindow(QMainWindow):
 
             val_txt = f"{cand.candidate_primary:.1f}" if cand.candidate_primary != int(cand.candidate_primary) else f"{int(cand.candidate_primary)}"
             cur_txt = f"{cand.current_primary:.1f}" if cand.current_primary != int(cand.current_primary) else f"{int(cand.current_primary)}"
-            self.upg_results_table.setItem(r, 3, QTableWidgetItem(f"{cand.primary_label}: {val_txt}\n(eski {cur_txt})"))
+            old_txt = t("dash.upg.old_val", val=cur_txt)
+            self.upg_results_table.setItem(r, 3, QTableWidgetItem(f"{cand.primary_label}: {val_txt}\n{old_txt}"))
 
             parts: list[str] = []
             if cand.pros:
@@ -1761,13 +2194,13 @@ class DashboardWindow(QMainWindow):
             self.upg_results_table.selectRow(0)
             self._on_upgrade_row_clicked(0, 0)
         else:
-            self.upg_diff_lbl.setText("Seçili bütçe/kriterde aday bulunamadı.")
+            self.upg_diff_lbl.setText(t("dash.upg.diff_none"))
 
     def _on_gear_table_clicked(self, row: int, _col: int) -> None:
         item_cell = self.gear_list_table.item(row, 0)
         if not item_cell:
             return
-        slot = item_cell.text()
+        slot = str(item_cell.data(Qt.ItemDataRole.UserRole) or item_cell.text())
         self._selected_gear_slot = slot
         self._emit_upgrade_criteria_refresh()
 
@@ -1784,11 +2217,11 @@ class DashboardWindow(QMainWindow):
 
     def _on_upgrade_search_clicked(self) -> None:
         if not self._upgrade_current_item:
-            self.set_upgrade_status("Önce soldan bir ekipman seçin veya panodan ekleyin.", kind="warning")
+            self.set_upgrade_status(t("dash.upg.need_gear"), kind="warning")
             return
         rows = [fw.row for fw in self._upgrade_filter_widgets]
         opts = self.current_upgrade_options()
-        self.set_upgrade_busy(True, "Trade2'de bütçenize uygun daha iyi eşyalar aranıyor...")
+        self.set_upgrade_busy(True, t("dash.upg.searching_msg"))
         self.upgrade_search_requested.emit(self._upgrade_current_item, rows, opts)
 
     def _on_upgrade_open_site_clicked(self) -> None:
@@ -1809,8 +2242,11 @@ class DashboardWindow(QMainWindow):
             c0 = f"{d.current_val:.1f}" if d.current_val != int(d.current_val) else f"{int(d.current_val)}"
             c1 = f"{d.candidate_val:.1f}" if d.candidate_val != int(d.candidate_val) else f"{int(d.candidate_val)}"
             segs.append(f"{d.label}: {c0}→{c1}{d.unit} ({d_str}{d.unit})")
-        tip = "Anında Alım" if cand.listing.sale_type == "securable" else "Fısıltı"
-        self.upg_diff_lbl.setText(f"[{tip}] {cand.item.display_title}:  " + ("  |  ".join(segs) or cand.verdict_label))
+        tip = t("dash.upg.sale_instant") if cand.listing.sale_type == "securable" else t("dash.upg.sale_whisper")
+        self.upg_diff_lbl.setText(
+            f"[{tip}] {cand.item.display_title}:  "
+            + ("  |  ".join(segs) or upgrade_verdict_label(cand.verdict))
+        )
 
     def _on_upgrade_row_double_clicked(self, row: int, _col: int) -> None:
         if 0 <= row < len(self._upgrade_candidates):
@@ -1826,13 +2262,14 @@ class DashboardWindow(QMainWindow):
 
     def _on_upgrade_to_craft_clicked(self) -> None:
         if not self._upgrade_current_item:
-            self.set_upgrade_status("Önce soldan bir ekipman seçin veya panodan ekleyin.", kind="warning")
+            self.set_upgrade_status(t("dash.upg.need_gear"), kind="warning")
             return
         self.upgrade_send_to_craft_requested.emit(self._upgrade_current_item)
 
     # --- Craft Önerisi Yardımcıları ---
 
-    def set_craft_status(self, message: str, kind: str = "warning") -> None:
+    def set_craft_status(self, message: str, kind: str = "warning", is_default: bool = False) -> None:
+        self._craft_status_is_default = is_default
         if not message:
             self.craft_warning_banner.hide()
             return
@@ -1863,7 +2300,7 @@ class DashboardWindow(QMainWindow):
 
     def _on_craft_to_upgrade_clicked(self) -> None:
         if self._craft_current_item is None:
-            self.set_craft_status("Önce bir eşya yapıştırın veya seçin.", kind="warning")
+            self.set_craft_status(t("dash.craft.need_item"), kind="warning")
             return
         self.craft_send_to_upgrade_requested.emit(self._craft_current_item)
 
@@ -1874,7 +2311,7 @@ class DashboardWindow(QMainWindow):
         it = an.item
 
         self.craft_item_title_lbl.setText(it.display_title)
-        meta_parts = [it.rarity or "—", it.item_class or "Eşya"]
+        meta_parts = [it.rarity or "—", it.item_class or t("overlay.item_fallback")]
         if it.req_level:
             meta_parts.append(f"Req Lv {it.req_level}")
         if it.item_level:
@@ -1885,7 +2322,13 @@ class DashboardWindow(QMainWindow):
 
         if an.max_affixes > 0:
             approx = "" if an.affix_counts_exact else "~"
-            slots_txt = f"{approx}{an.occupied_affixes}/{an.max_affixes}  ({an.open_affixes} boş)"
+            slots_txt = t(
+                "dash.craft.slots_val",
+                approx=approx,
+                occ=an.occupied_affixes,
+                maxa=an.max_affixes,
+                open=an.open_affixes,
+            )
         else:
             slots_txt = it.rarity or "—"
         self.craft_kpi_slots.setText(slots_txt)
@@ -1893,16 +2336,25 @@ class DashboardWindow(QMainWindow):
             f"color:{'#7CE8A6' if an.open_affixes > 0 else '#F3CA63'};font-size:15px;font-weight:700;background:transparent;"
         )
 
-        q_txt = f"%{an.current_quality} / %{an.max_quality}" if an.max_quality > 0 else "Yok"
+        q_txt = f"%{an.current_quality} / %{an.max_quality}" if an.max_quality > 0 else t("dash.craft.none")
         self.craft_kpi_quality.setText(q_txt)
-        s_txt = f"{an.current_sockets}/{an.max_sockets} (Rün:{an.filled_rune_mods})" if an.max_sockets > 0 else "Yok"
+        s_txt = (
+            t(
+                "dash.craft.sock_val",
+                cur=an.current_sockets,
+                maxs=an.max_sockets,
+                filled=an.filled_rune_mods,
+            )
+            if an.max_sockets > 0
+            else t("dash.craft.none")
+        )
         self.craft_kpi_sockets.setText(s_txt)
 
         if an.is_locked:
-            st_txt = "Kilitli"
+            st_txt = t("dash.craft.st.locked")
             st_col = "#F46060"
         elif an.unrevealed_desecrated:
-            st_txt = "Well Açılımı"
+            st_txt = t("dash.craft.st.well")
             st_col = "#6FE7D8"
         elif an.has_desecrated:
             st_txt = "Desecrated ✓"
@@ -1911,18 +2363,20 @@ class DashboardWindow(QMainWindow):
             st_txt = "Fractured ✓"
             st_col = "#F3CA63"
         else:
-            st_txt = "Hazır"
+            st_txt = t("dash.craft.st.ready")
             st_col = "#3DDC84"
         self.craft_kpi_desecrated.setText(st_txt)
         self.craft_kpi_desecrated.setStyleSheet(f"color:{st_col};font-size:14px;font-weight:700;background:transparent;")
 
         self.craft_verdict_lbl.setText(plan.verdict_headline or "—")
         if plan.safe_total_ex > 0:
-            self.craft_safe_cost_lbl.setText(f"Güvenli Temel Maliyet: {format_exalted(plan.safe_total_ex)}")
+            self.craft_safe_cost_lbl.setText(
+                t("dash.craft.safe_cost_val", cost=format_exalted(plan.safe_total_ex))
+            )
         elif an.is_locked:
-            self.craft_safe_cost_lbl.setText("Değişiklik yapılamaz")
+            self.craft_safe_cost_lbl.setText(t("dash.craft.safe_cost_locked"))
         else:
-            self.craft_safe_cost_lbl.setText("Ücretsiz / Düşük maliyetli")
+            self.craft_safe_cost_lbl.setText(t("dash.craft.safe_cost_free"))
 
         # Mod ve öne çıkan stat özeti (RichText)
         html_lines: list[str] = []
@@ -1930,9 +2384,9 @@ class DashboardWindow(QMainWindow):
             html_lines.append(f"<div style='color:#F3CA63;margin-bottom:3px;'>• {html.escape(hl)}</div>")
         if an.max_affixes > 0:
             side_note = (
-                f"Affix dağılımı: <b>{an.prefix_count} Prefix · {an.suffix_count} Suffix</b>"
-                + (f" (+{an.unknown_side_count} belirsiz)" if an.unknown_side_count else "")
-                + (" (Ctrl+Alt+C)" if an.affix_counts_exact else " (tahmini — Ctrl+Alt+C ile kesinleştirilebilir)")
+                t("dash.craft.affix_dist", pre=an.prefix_count, suf=an.suffix_count)
+                + (t("craft.affix_unk", unk=an.unknown_side_count) if an.unknown_side_count else "")
+                + (" (Ctrl+Alt+C)" if an.affix_counts_exact else t("dash.craft.affix_est"))
             )
             html_lines.append(f"<div style='color:#9DA7BE;margin-bottom:6px;'>{side_note}</div>")
         origin_badges = {
@@ -1953,9 +2407,9 @@ class DashboardWindow(QMainWindow):
             )
         if an.unrevealed_desecrated:
             html_lines.append(
-                "<div style='margin-top:4px;color:#70E69A;font-weight:700;'>[DESEC] Açılmamış Desecrated Modifier (Well of Souls bekliyor)</div>"
+                f"<div style='margin-top:4px;color:#70E69A;font-weight:700;'>{html.escape(t('dash.craft.unrev_row'))}</div>"
             )
-        self.craft_mods_lbl.setText("".join(html_lines) or "Mod bilgisi bulunamadı.")
+        self.craft_mods_lbl.setText("".join(html_lines) or t("dash.craft.no_mods"))
 
         if plan.warnings:
             self.set_craft_status("  |  ".join(plan.warnings), kind="error" if an.is_locked else "warning")
@@ -1997,8 +2451,9 @@ class DashboardWindow(QMainWindow):
             qty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.craft_table.setItem(row_idx, 3, qty_item)
 
-            if rec.unit_price_ex == 0.0 and rec.currency_name == "Well of Souls":
-                cost_txt = "Ücretsiz"
+            is_free = rec.unit_price_ex == 0.0 and rec.currency_name == "Well of Souls"
+            if is_free:
+                cost_txt = t("dash.craft.free")
             elif rec.total_cost_ex is not None:
                 if rec.quantity > 1 and rec.unit_price_ex is not None:
                     cost_txt = f"{format_exalted(rec.total_cost_ex)} ({rec.unit_price_ex:.1f} ea)"
@@ -2007,10 +2462,12 @@ class DashboardWindow(QMainWindow):
             else:
                 cost_txt = "—"
             cost_item = QTableWidgetItem(cost_txt)
-            cost_item.setForeground(QColor("#3DDC84" if cost_txt == "Ücretsiz" else "#F3CA63"))
+            cost_item.setForeground(QColor("#3DDC84" if is_free else "#F3CA63"))
             self.craft_table.setItem(row_idx, 4, cost_item)
 
-            risk_item = QTableWidgetItem(f"{rec.risk_label} · {rec.budget_label}")
+            risk_item = QTableWidgetItem(
+                f"{craft_risk_label(rec.risk)} · {craft_budget_label(rec.budget_tier)}"
+            )
             risk_item.setForeground(QColor(_CRAFT_RISK_COLORS.get(rec.risk, "#CFD6E6")))
             self.craft_table.setItem(row_idx, 5, risk_item)
 
@@ -2018,30 +2475,38 @@ class DashboardWindow(QMainWindow):
             if rec.warning:
                 summary += f"  ⚠ {rec.warning}"
             sum_item = QTableWidgetItem(summary)
-            sum_item.setToolTip(rec.why + (f"\nUyarı: {rec.warning}" if rec.warning else ""))
+            sum_item.setToolTip(
+                rec.why + (t("dash.craft.tip_warn", warn=rec.warning) if rec.warning else "")
+            )
             self.craft_table.setItem(row_idx, 6, sum_item)
 
         if filtered:
             self.craft_table.selectRow(0)
             self._on_craft_row_clicked(0, 0)
         else:
-            self.craft_detail_title_lbl.setText("Uygun Adım Bulunamadı")
-            self.craft_detail_body_lbl.setText(
-                "Eşya kilitli olabilir veya 'Pahalı / Riskli Seçenekleri Göster' filtresi tüm adımları gizledi."
-            )
+            self.craft_detail_title_lbl.setText(t("dash.craft.no_steps_title"))
+            self.craft_detail_body_lbl.setText(t("dash.craft.no_steps_body"))
             self.craft_detail_warn_lbl.hide()
 
     def _on_craft_row_clicked(self, row: int, _col: int) -> None:
         if not (0 <= row < len(self._craft_visible_recs)):
             return
         rec = self._craft_visible_recs[row]
-        self.craft_detail_title_lbl.setText(f"#{rec.step_order} · {rec.currency_name} ({rec.quantity}x) — {rec.action_title}")
+        self.craft_detail_title_lbl.setText(
+            t(
+                "dash.craft.detail_sel",
+                step=rec.step_order,
+                curr=rec.currency_name,
+                qty=rec.quantity,
+                title=rec.action_title,
+            )
+        )
         body = rec.why
         if rec.synergy_with:
-            body += f"\nSinerji / İpucu: {rec.synergy_with}"
+            body += t("dash.craft.detail_syn", syn=rec.synergy_with)
         self.craft_detail_body_lbl.setText(body)
         if rec.warning:
-            self.craft_detail_warn_lbl.setText(f"Uyarı: {rec.warning}")
+            self.craft_detail_warn_lbl.setText(t("dash.craft.detail_warn", warn=rec.warning))
             self.craft_detail_warn_lbl.show()
         else:
             self.craft_detail_warn_lbl.hide()
@@ -2082,7 +2547,9 @@ class DashboardWindow(QMainWindow):
         self.setWindowOpacity(target_opacity if self._overlay_mode else 1.0)
         self.overlay_mode_btn.blockSignals(True)
         self.overlay_mode_btn.setChecked(self._overlay_mode)
-        self.overlay_mode_btn.setText("Oyun Üstü: AÇIK" if self._overlay_mode else "Oyun Üstü: KAPALI")
+        self.overlay_mode_btn.setText(
+            t("dash.btn.overlay_on") if self._overlay_mode else t("dash.btn.overlay_off")
+        )
         self.overlay_mode_btn.blockSignals(False)
         self.hide_to_game_btn.setVisible(self._overlay_mode)
 
@@ -2097,6 +2564,13 @@ class DashboardWindow(QMainWindow):
 
     def load_config_into_ui(self, cfg: AppConfig) -> None:
         self.config = cfg
+        lang_idx = self.lang_combo.findData(cfg.language)
+        self.lang_combo.blockSignals(True)
+        if lang_idx >= 0:
+            self.lang_combo.setCurrentIndex(lang_idx)
+        self.lang_combo.blockSignals(False)
+        set_language(cfg.language)
+
         self.hk_check_edit.setText(cfg.hotkey_price_check)
         self.hk_trade_edit.setText(cfg.hotkey_open_trade)
         self.hk_quick_edit.setText(cfg.hotkey_quick_search)
@@ -2119,6 +2593,7 @@ class DashboardWindow(QMainWindow):
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
         self.set_history(cfg.history)
         self.set_overlay_mode(cfg.dashboard_overlay_mode, opacity=cfg.dashboard_opacity)
+        self.retranslate_ui()
 
     def _emit_market_filter(self) -> None:
         cat = self.cat_combo.currentData() or "ALL"
@@ -2164,6 +2639,7 @@ class DashboardWindow(QMainWindow):
 
     def _save_settings(self) -> None:
         payload = {
+            "language": str(self.lang_combo.currentData() or "tr"),
             "league": self.league_combo.currentData() or "auto",
             "hotkey_price_check": self.hk_check_edit.text().strip() or "Ctrl+D",
             "hotkey_open_trade": self.hk_trade_edit.text().strip() or "Ctrl+Alt+D",
@@ -2187,7 +2663,7 @@ class DashboardWindow(QMainWindow):
             opacity=float(payload["dashboard_opacity"]),
         )
         self.settings_saved.emit(payload)
-        self.save_status_lbl.setText("Ayarlar kaydedildi ✓")
+        self.save_status_lbl.setText(t("dash.set.saved_ok"))
 
     def _configure_resizable_table(self, key: str, table: QTableWidget) -> None:
         header = table.horizontalHeader()
@@ -2318,9 +2794,9 @@ class DashboardWindow(QMainWindow):
         finally:
             self._restoring_layout = prev
         self.layout_changed.emit({})
-        self.reset_layout_btn.setText("Sıfırlandı ✓")
-        QTimer.singleShot(1800, lambda: self.reset_layout_btn.setText("Düzeni Sıfırla"))
-        self.save_status_lbl.setText("Görünüm düzeni sıfırlandı ✓")
+        self.reset_layout_btn.setText(t("dash.btn.reset_done"))
+        QTimer.singleShot(1800, lambda: self.reset_layout_btn.setText(t("dash.btn.reset_layout")))
+        self.save_status_lbl.setText(t("dash.save_reset_ok"))
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)

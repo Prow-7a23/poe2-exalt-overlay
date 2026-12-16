@@ -24,6 +24,9 @@
 
 **PoE2 Exalt Overlay**, **Path of Exile 2** için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
 
+> [!NOTE]
+> **Çoklu Dil Desteği (`v1.6.0+`):** Uygulamanın tüm arayüzü, analiz motorları ve bildirimleri **Türkçe (varsayılan)**, **English** ve **简体中文 (Basitleştirilmiş Çince)** dillerini destekler; **Ayarlar → `Dil / Language / 语言`** menüsünden oyunu kapatmadan anlık değiştirebilirsiniz. İngilizce PoE 2 istemcisinden kopyalanan eşya/mod/beceri metinleri yerel olarak eksiksiz çözümlenir.
+
 ## ✨ Öne Çıkan Özellikler
 
 ### 1. Oyun İçi Anlık Fiyat Sorgulama Overlay'i (`Ctrl + D`)

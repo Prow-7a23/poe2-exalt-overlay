@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
+from .i18n import t
 from .models import ArmourStats, ItemMod, ModOrigin, ParsedItem, WeaponStats
 
 _PROP_NUM_RE = re.compile(r"(-?\d+(?:\.\d+)?)")
@@ -561,7 +562,7 @@ def parse_item_text(raw_text: str) -> ParsedItem:
     """Path of Exile 2 panoya kopyalanan eşya metnini yapılandırılmış ParsedItem'e dönüştürür."""
     normalized = raw_text.replace("\r\n", "\n").replace("\r", "\n").strip()
     if not normalized:
-        raise ValueError("Eşya metni boş.")
+        raise ValueError(t("parser.empty_text"))
 
     raw_blocks = [
         [ln.strip() for ln in block.split("\n") if ln.strip()]
@@ -569,7 +570,7 @@ def parse_item_text(raw_text: str) -> ParsedItem:
     ]
     blocks = [b for b in raw_blocks if b]
     if not blocks:
-        raise ValueError("Geçerli eşya bloğu bulunamadı.")
+        raise ValueError(t("parser.no_valid_block"))
 
     item = ParsedItem(raw_text=normalized)
 

@@ -1,0 +1,202 @@
+"""Çok dilli destek (TR / EN / ZH) birim testleri."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from poe2_exalt_overlay.config import AppConfig
+from poe2_exalt_overlay.craft_advisor import CraftAdvisor
+from poe2_exalt_overlay.economy_client import get_category_label
+from poe2_exalt_overlay.i18n import (
+    get_language,
+    normalize_language,
+    set_language,
+    shop_verdict_label,
+    slot_label,
+    t,
+)
+from poe2_exalt_overlay.item_parser import parse_item_text
+from poe2_exalt_overlay.locales import en, tr, zh
+from poe2_exalt_overlay.models import CurrencyRates, EconomyQuote, TradeListing
+from poe2_exalt_overlay.samples import (
+    SAMPLE_DESECRATED_SWORD,
+    SAMPLE_LEVELING_SWORD,
+    SAMPLE_RARE_BOW,
+)
+from poe2_exalt_overlay.shop_tracker import evaluate_pricing_verdict
+from poe2_exalt_overlay.stat_matcher import StatMatcher
+from poe2_exalt_overlay.upgrade_finder import SLOT_ORDER, UpgradeFinder
+
+_PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)(?:[:!][^}]*)?\}")
+
+
+def test_locale_catalogs_have_exact_parity_and_placeholders() -> None:
+    tr_keys = set(tr.STRINGS)
+    en_keys = set(en.STRINGS)
+    zh_keys = set(zh.STRINGS)
+
+    assert tr_keys == en_keys, f"TR vs EN mismatch: {tr_keys ^ en_keys}"
+    assert tr_keys == zh_keys, f"TR vs ZH mismatch: {tr_keys ^ zh_keys}"
+    assert len(tr_keys) >= 700
+
+    for key in sorted(tr_keys):
+        for lang_name, cat in (("tr", tr.STRINGS), ("en", en.STRINGS), ("zh", zh.STRINGS)):
+            val = cat[key]
+            assert isinstance(val, str) and val.strip(), f"Empty string {lang_name}.{key}"
+        ph_tr = set(_PLACEHOLDER_RE.findall(tr.STRINGS[key]))
+        ph_en = set(_PLACEHOLDER_RE.findall(en.STRINGS[key]))
+        ph_zh = set(_PLACEHOLDER_RE.findall(zh.STRINGS[key]))
+        assert ph_tr == ph_en == ph_zh, f"Placeholder mismatch for {key}: {ph_tr} vs {ph_en} vs {ph_zh}"
+
+
+def test_config_language_default_normalization_and_roundtrip(tmp_path: Path) -> None:
+    assert AppConfig().language == "tr"
+    assert normalize_language("TR-tr") == "tr"
+    assert normalize_language("en_US") == "en"
+    assert normalize_language("zh-CN") == "zh"
+    assert normalize_language("zh_Hans") == "zh"
+    assert normalize_language("zh") == "zh"
+    assert normalize_language("fr") == "tr"
+    assert normalize_language("") == "tr"
+
+    for lang in ("tr", "en", "zh"):
+        p = tmp_path / f"cfg_{lang}.json"
+        AppConfig(language=lang).save(p)
+        loaded = AppConfig.load(p)
+        assert loaded.language == lang
+
+    raw_zh = tmp_path / "cfg_zh_cn.json"
+    raw_zh.write_text('{"language": "zh-CN"}', encoding="utf-8")
+    assert AppConfig.load(raw_zh).language == "zh"
+
+    raw_bad = tmp_path / "cfg_bad.json"
+    raw_bad.write_text('{"language": "de"}', encoding="utf-8")
+    assert AppConfig.load(raw_bad).language == "tr"
+
+
+def test_backend_engines_localize_in_tr_en_zh_and_preserve_canonical_keys(tmp_path: Path) -> None:
+    matcher = StatMatcher(cache_dir=tmp_path)
+    bow = parse_item_text(SAMPLE_RARE_BOW)
+    sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+    desec = parse_item_text(SAMPLE_DESECRATED_SWORD)
+    rates = CurrencyRates(league="Conquerors of Wraeclast", exalted_per_divine=195.8, exalted_per_chaos=6.35)
+    quotes = [
+        EconomyQuote(
+            name="Blacksmith's Whetstone",
+            base_type="Blacksmith's Whetstone",
+            category="Currency",
+            exalted_value=0.5,
+            divine_value=0.0025,
+            chaos_value=0.08,
+        ),
+        EconomyQuote(
+            name="Exalted Orb",
+            base_type="Exalted Orb",
+            category="Currency",
+            exalted_value=1.0,
+            divine_value=0.005,
+            chaos_value=0.16,
+        ),
+    ]
+    advisor = CraftAdvisor()
+
+    try:
+        # Canonical slot keys must never be translated internally
+        assert SLOT_ORDER[0] == "Silah (Ana El)"
+        assert SLOT_ORDER[2] == "Kask"
+
+        # Empty item error in TR / EN / ZH
+        set_language("tr")
+        assert get_language() == "tr"
+        with pytest.raises(ValueError, match="boş"):
+            parse_item_text("   ")
+
+        set_language("en")
+        with pytest.raises(ValueError, match="empty"):
+            parse_item_text("   ")
+
+        set_language("zh")
+        with pytest.raises(ValueError, match="空"):
+            parse_item_text("   ")
+
+        # Category & shop verdict labels
+        labels = {}
+        verdicts = {}
+        dps_labels = {}
+        plan_headlines = {}
+        plan_phases = {}
+        for lang in ("tr", "en", "zh"):
+            set_language(lang)
+            labels[lang] = get_category_label("Runes")
+            verdict_code, v_lbl, _, _, _ = evaluate_pricing_verdict(50.0, 100.0)
+            assert verdict_code == "very_low"
+            verdicts[lang] = v_lbl
+            assert shop_verdict_label("fair") == t("shop.verdict.fair")
+
+            flt_rows = matcher.build_filter_rows(bow)
+            dps_labels[lang] = flt_rows[0].label
+
+            plan = advisor.build_craft_plan(
+                desec,
+                league="Conquerors of Wraeclast",
+                quotes=quotes,
+                rates=rates,
+            )
+            plan_headlines[lang] = plan.verdict_headline
+            plan_phases[lang] = plan.recommendations[0].phase_label
+            # Official English PoE2 currency names stay immutable across locales
+            curr_names = [r.currency_name for r in plan.recommendations]
+            assert "Well of Souls" in curr_names
+            assert "Exalted Orb" in curr_names
+
+        assert len(set(labels.values())) == 3
+        assert len(set(verdicts.values())) == 3
+        assert "Toplam DPS" in dps_labels["tr"]
+        assert "Total DPS" in dps_labels["en"]
+        assert "总 DPS" in dps_labels["zh"]
+        assert len(set(plan_headlines.values())) == 3
+        assert len(set(plan_phases.values())) == 3
+
+        # Slot display labels change while canonical SLOT_ORDER remains unchanged
+        set_language("en")
+        assert slot_label("Silah (Ana El)") == "Weapon (Main)"
+        assert SLOT_ORDER[0] == "Silah (Ana El)"
+        set_language("zh")
+        assert slot_label("Silah (Ana El)") == "主手武器"
+        assert SLOT_ORDER[0] == "Silah (Ana El)"
+        set_language("tr")
+        assert slot_label("Silah (Ana El)") == "Silah (Ana El)"
+
+        # UpgradeFinder labels localize dynamically
+        from poe2_exalt_overlay.economy_client import EconomyClient
+        from poe2_exalt_overlay.trade_client import Trade2Client
+
+        econ = EconomyClient(cache_dir=tmp_path)
+        try:
+            finder = UpgradeFinder(AppConfig(), econ, matcher, Trade2Client())
+            cand_item = parse_item_text(SAMPLE_LEVELING_SWORD.replace("Adds 12 to 24 Physical Damage", "Adds 25 to 45 Physical Damage"))
+            lst = TradeListing(
+                listing_id="c1",
+                seller="Seller1",
+                indexed="",
+                age_text="5dk",
+                original_amount=10,
+                original_currency="exalted",
+                exalted_value=10.0,
+                divine_value=0.05,
+                sale_type="securable",
+                parsed_item=cand_item,
+            )
+            set_language("en")
+            cand_en = finder.compare_candidate(sword, lst)
+            set_language("zh")
+            cand_zh = finder.compare_candidate(sword, lst)
+            assert cand_en.primary_label == "Total DPS"
+            assert cand_zh.primary_label == "总 DPS"
+        finally:
+            econ.close()
+    finally:
+        set_language("tr")

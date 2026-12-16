@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from ..i18n import t
 from .theme import create_exalt_icon
 
 
@@ -23,7 +24,7 @@ class IngameDockWidget(QWidget):
         self._drag_offset: QPoint | None = None
         self._moved_during_drag = False
 
-        self.setWindowTitle("PoE2 Hızlı Çubuk")
+        self.setWindowTitle(t("dock.title"))
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -33,8 +34,7 @@ class IngameDockWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
         self._build_ui()
-        self.set_hotkey_label(self._hotkey_label)
-        self.adjustSize()
+        self.retranslate_ui()
 
     def _build_ui(self) -> None:
         outer = QHBoxLayout(self)
@@ -84,7 +84,6 @@ class IngameDockWidget(QWidget):
         self.drag_handle = QWidget()
         self.drag_handle.setObjectName("DockDragHandle")
         self.drag_handle.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.drag_handle.setToolTip("Konumu değiştirmek için sürükleyin")
         dh_lay = QHBoxLayout(self.drag_handle)
         dh_lay.setContentsMargins(0, 0, 2, 0)
         dh_lay.setSpacing(5)
@@ -106,27 +105,23 @@ class IngameDockWidget(QWidget):
         btn_lay.setContentsMargins(0, 0, 0, 0)
         btn_lay.setSpacing(4)
 
-        self.btn_market = QPushButton("Piyasa")
+        self.btn_market = QPushButton(t("dock.btn.market"))
         self.btn_market.setFixedHeight(24)
-        self.btn_market.setToolTip("Piyasa Gezgini sekmesini oyun üzerinde aç / gizle")
         self.btn_market.clicked.connect(lambda: self.tab_requested.emit(0))
         btn_lay.addWidget(self.btn_market)
 
-        self.btn_shop = QPushButton("Dükkanım")
+        self.btn_shop = QPushButton(t("dock.btn.shop"))
         self.btn_shop.setFixedHeight(24)
-        self.btn_shop.setToolTip("Dükkanım (Satış Takibi) sekmesini oyun üzerinde aç / gizle")
         self.btn_shop.clicked.connect(lambda: self.tab_requested.emit(1))
         btn_lay.addWidget(self.btn_shop)
 
-        self.btn_upgrade = QPushButton("Yükseltme")
+        self.btn_upgrade = QPushButton(t("dock.btn.upgrade"))
         self.btn_upgrade.setFixedHeight(24)
-        self.btn_upgrade.setToolTip("Yükseltme Bul sekmesini oyun üzerinde aç / gizle")
         self.btn_upgrade.clicked.connect(lambda: self.tab_requested.emit(2))
         btn_lay.addWidget(self.btn_upgrade)
 
-        self.btn_craft = QPushButton("Craft")
+        self.btn_craft = QPushButton(t("dock.btn.craft"))
         self.btn_craft.setFixedHeight(24)
-        self.btn_craft.setToolTip("Craft Önerisi sekmesini oyun üzerinde aç / gizle")
         self.btn_craft.clicked.connect(lambda: self.tab_requested.emit(3))
         btn_lay.addWidget(self.btn_craft)
 
@@ -156,15 +151,34 @@ class IngameDockWidget(QWidget):
         self.btn_collapse = QPushButton("«")
         self.btn_collapse.setObjectName("DockCollapseBtn")
         self.btn_collapse.setFixedHeight(24)
-        self.btn_collapse.setToolTip("Hızlı çubuğu daralt / genişlet")
+        self.btn_collapse.setFixedWidth(26)
         self.btn_collapse.clicked.connect(self.toggle_collapsed)
         lay.addWidget(self.btn_collapse)
+
+    def retranslate_ui(self) -> None:
+        self.setWindowTitle(t("dock.title"))
+        self.drag_handle.setToolTip(t("dock.drag_tip"))
+        self.btn_market.setText(t("dock.btn.market"))
+        self.btn_market.setToolTip(t("dock.tip.market"))
+        self.btn_shop.setText(t("dock.btn.shop"))
+        self.btn_shop.setToolTip(t("dock.tip.shop"))
+        self.btn_upgrade.setText(t("dock.btn.upgrade"))
+        self.btn_upgrade.setToolTip(t("dock.tip.upgrade"))
+        self.btn_craft.setText(t("dock.btn.craft"))
+        self.btn_craft.setToolTip(t("dock.tip.craft"))
+        self.btn_collapse.setToolTip(t("dock.tip.collapse"))
+        self.set_hotkey_label(self._hotkey_label)
+        self.root.layout().invalidate()
+        self.root.layout().activate()
+        self.layout().invalidate()
+        self.layout().activate()
+        self.resize(self.sizeHint())
 
     def set_hotkey_label(self, hotkey: str) -> None:
         cleaned = (hotkey or "F9").strip() or "F9"
         self._hotkey_label = cleaned
         self.btn_toggle_panel.setText(cleaned)
-        self.btn_toggle_panel.setToolTip(f"Kontrol Panelini oyun üzerinde aç / gizle ({cleaned})")
+        self.btn_toggle_panel.setToolTip(t("dock.tip.toggle_panel", hotkey=cleaned))
 
     def is_collapsed(self) -> bool:
         return self._collapsed

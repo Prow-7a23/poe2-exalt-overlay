@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..economy_client import CATEGORY_LABELS_TR
+from ..i18n import category_label, t
 from ..models import (
     CurrencyRates,
     EconomyQuote,
@@ -102,7 +102,13 @@ class _FilterRowWidget(QWidget):
         self.text_lbl = QLabel(row.label)
         self.text_lbl.setToolTip(row.label)
         self.text_lbl.setWordWrap(False)
-        if row.is_low_value or row.note in ("DPS içinde", "Savunma içinde"):
+        muted_notes = {
+            t("stat.note.in_dps"),
+            t("stat.note.in_defence"),
+            "DPS içinde",
+            "Savunma içinde",
+        }
+        if row.is_low_value or row.note in muted_notes:
             self.text_lbl.setStyleSheet("color:#747D94;background:transparent;")
         elif row.is_key_mod:
             self.text_lbl.setStyleSheet("color:#F5E8C4;font-weight:500;background:transparent;")
@@ -168,6 +174,9 @@ class OverlayWindow(QWidget):
         self.setMaximumHeight(820)
 
         self._ctx: PriceCheckContext | None = None
+        self._last_trade_result: TradeSearchResult | None = None
+        self._last_instant_default: bool = True
+        self._last_shop_hint: tuple[float | None, int] | None = None
         self._filter_widgets: list[_FilterRowWidget] = []
         self._current_listings: list[TradeListing] = []
         self._quick_results: list[EconomyQuote] = []
@@ -176,6 +185,7 @@ class OverlayWindow(QWidget):
         self.url_builder = None
 
         self._build_ui()
+        self.retranslate_ui()
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -390,9 +400,9 @@ class OverlayWindow(QWidget):
         unid_lay = QVBoxLayout(self.unid_card)
         unid_lay.setContentsMargins(10, 8, 10, 8)
         unid_lay.setSpacing(4)
-        unid_hdr = QLabel("Bu Tabandan Çıkabilecek Unique Eşyalar")
-        unid_hdr.setStyleSheet("color:#E57A35;font-weight:700;background:transparent;")
-        unid_lay.addWidget(unid_hdr)
+        self.unid_hdr_lbl = QLabel(t("overlay.unid.hdr"))
+        self.unid_hdr_lbl.setStyleSheet("color:#E57A35;font-weight:700;background:transparent;")
+        unid_lay.addWidget(self.unid_hdr_lbl)
         self.unid_table = QTableWidget(0, 3)
         self.unid_table.setHorizontalHeaderLabels(["Unique Adı", "Exalted", "Divine"])
         self.unid_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -530,17 +540,24 @@ class OverlayWindow(QWidget):
         q_lay.setContentsMargins(0, 0, 0, 0)
         q_lay.setSpacing(8)
 
-        q_info = QLabel("Rune, Soul Core, Orb veya Unique ismi yazarak anında Exalted fiyatına bakın:")
-        q_info.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
-        q_lay.addWidget(q_info)
+        self.quick_info_lbl = QLabel(t("overlay.quick.info"))
+        self.quick_info_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
+        q_lay.addWidget(self.quick_info_lbl)
 
         self.quick_input = QLineEdit()
-        self.quick_input.setPlaceholderText("Örn: Adept Rune, Divine Orb, Soul Core, Ventor...")
+        self.quick_input.setPlaceholderText(t("overlay.quick.ph"))
         self.quick_input.textChanged.connect(self.quick_search_query_changed.emit)
         q_lay.addWidget(self.quick_input)
 
         self.quick_table = QTableWidget(0, 4)
-        self.quick_table.setHorizontalHeaderLabels(["Eşya", "Kategori", "Exalted", "7g %"])
+        self.quick_table.setHorizontalHeaderLabels(
+            [
+                t("overlay.quick.col.item"),
+                t("overlay.quick.col.cat"),
+                t("overlay.quick.col.ex"),
+                t("overlay.quick.col.chg"),
+            ]
+        )
         self.quick_table.setAlternatingRowColors(True)
         self.quick_table.verticalHeader().setVisible(False)
         self.quick_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -555,6 +572,83 @@ class OverlayWindow(QWidget):
         quick_page.hide()
         self.quick_page = quick_page
         self.root_lay.addWidget(quick_page)
+
+    def retranslate_ui(self) -> None:
+        was_quick = self.quick_page.isVisible()
+        base_chk = self.chip_base.isChecked()
+        inst_chk = self.chip_instant.isChecked()
+        all_chk = self.chip_match_all.isChecked()
+        last_tr = self._last_trade_result
+        last_shop = self._last_shop_hint
+
+        self.tab_price_btn.setText(t("overlay.tab.price"))
+        self.tab_quick_btn.setText(t("overlay.tab.quick"))
+        self.close_btn.setToolTip(t("overlay.close_tip"))
+        self.open_trade_hero_btn.setText(t("overlay.btn.open_trade"))
+        self.open_trade_hero_btn.setToolTip(t("overlay.tip.open_trade"))
+        self.find_upgrade_btn.setText(t("overlay.btn.find_upgrade"))
+        self.find_upgrade_btn.setToolTip(t("overlay.tip.find_upgrade"))
+        self.craft_advice_btn.setText(t("overlay.btn.craft_advice"))
+        self.craft_advice_btn.setToolTip(t("overlay.tip.craft_advice"))
+
+        self.unid_hdr_lbl.setText(t("overlay.unid.hdr"))
+        self.unid_table.setHorizontalHeaderLabels(
+            [t("overlay.unid.col.name"), t("overlay.unid.col.ex"), t("overlay.unid.col.div")]
+        )
+        self.chip_base.setText(t("overlay.chip.base"))
+        self.chip_instant.setText(t("overlay.chip.instant"))
+        self.chip_match_all.setText(t("overlay.chip.match_all"))
+        self.search_live_btn.setText(
+            t("overlay.btn.search_live") if self.search_live_btn.isEnabled() else t("overlay.btn.searching")
+        )
+        self.open_trade_flt_btn.setText(t("overlay.btn.trade_site"))
+        self.listings_hdr_lbl.setText(t("overlay.listings.hdr"))
+        self.listings_table.setHorizontalHeaderLabels(
+            [
+                t("overlay.listings.col.ex"),
+                t("overlay.listings.col.orig"),
+                t("overlay.listings.col.type"),
+                t("overlay.listings.col.age"),
+                t("overlay.listings.col.seller"),
+            ]
+        )
+        self.quick_info_lbl.setText(t("overlay.quick.info"))
+        self.quick_input.setPlaceholderText(t("overlay.quick.ph"))
+        self.quick_table.setHorizontalHeaderLabels(
+            [
+                t("overlay.quick.col.item"),
+                t("overlay.quick.col.cat"),
+                t("overlay.quick.col.ex"),
+                t("overlay.quick.col.chg"),
+            ]
+        )
+
+        if self._ctx is not None:
+            self.set_context(self._ctx, instant_buyout_default=self._last_instant_default)
+            for chip, state in (
+                (self.chip_base, base_chk),
+                (self.chip_instant, inst_chk),
+                (self.chip_match_all, all_chk),
+            ):
+                chip.blockSignals(True)
+                chip.setChecked(state)
+                chip.blockSignals(False)
+            if last_shop is not None:
+                self.show_shop_market_hint(*last_shop)
+            if last_tr is not None:
+                self.set_trade_result(last_tr)
+        else:
+            self.subtitle_lbl.setText(t("overlay.sub.default"))
+            self.league_pill.setText(t("overlay.pill.league"))
+            self.hero_caption_lbl.setText(t("overlay.hero.caption"))
+            self.copy_bo_btn.setText(t("overlay.btn.copy_bo_default"))
+
+        if self._quick_results:
+            self.set_quick_results(self._quick_results)
+        if was_quick:
+            self._switch_page(1)
+        else:
+            self._resize_to_content()
 
     def _resize_to_content(self) -> None:
         self.setMinimumHeight(0)
@@ -615,8 +709,8 @@ class OverlayWindow(QWidget):
             self.my_price_banner.setStyleSheet(
                 "QFrame#MyPriceBanner { background-color: #181E2B; border: 1px solid #4E5D7E; border-radius: 6px; }"
             )
-            self.my_price_lbl.setText(f"Senin İlan Fiyatın: {listed_str}  ·  Kıyaslamak için canlı arama yapın")
-            self.my_verdict_pill.setText("BEKLİYOR")
+            self.my_price_lbl.setText(t("overlay.mp.waiting", listed=listed_str))
+            self.my_verdict_pill.setText(t("overlay.mp.waiting_badge"))
             self.my_verdict_pill.setStyleSheet(
                 "background-color:#263147;color:#CFD6E6;border-radius:4px;padding:3px 9px;font-size:11px;font-weight:700;"
             )
@@ -625,15 +719,50 @@ class OverlayWindow(QWidget):
 
         verdict, _lbl, diff_pct, suggested, _stale = evaluate_pricing_verdict(listed_ex, market_exalted)
         styles = {
-            "very_low": ("#35161A", "#E05252", "#E05252", "#FFFFFF", "ÇOK DÜŞÜK!", f"Önerilen: {format_exalted(suggested)}"),
-            "low": ("#322212", "#E59A35", "#E59A35", "#111111", "DÜŞÜK", f"Önerilen: {format_exalted(suggested)}"),
-            "fair": ("#13291E", "#3DDC84", "#3DDC84", "#0C1510", "İDEAL", "Piyasaya uygun fiyat"),
-            "high": ("#182336", "#6EA8FE", "#6EA8FE", "#0C121D", "BİRAZ PAHALI", f"Önerilen: {format_exalted(suggested)}"),
-            "very_high": ("#2C1930", "#D17CF2", "#D17CF2", "#140B17", "ÇOK PAHALI", f"Önerilen: {format_exalted(suggested)}"),
+            "very_low": (
+                "#35161A",
+                "#E05252",
+                "#E05252",
+                "#FFFFFF",
+                t("overlay.mp.badge.very_low"),
+                t("overlay.mp.suggested", price=format_exalted(suggested)),
+            ),
+            "low": (
+                "#322212",
+                "#E59A35",
+                "#E59A35",
+                "#111111",
+                t("overlay.mp.badge.low"),
+                t("overlay.mp.suggested", price=format_exalted(suggested)),
+            ),
+            "fair": (
+                "#13291E",
+                "#3DDC84",
+                "#3DDC84",
+                "#0C1510",
+                t("overlay.mp.badge.fair"),
+                t("overlay.mp.fair_hint"),
+            ),
+            "high": (
+                "#182336",
+                "#6EA8FE",
+                "#6EA8FE",
+                "#0C121D",
+                t("overlay.mp.badge.high"),
+                t("overlay.mp.suggested", price=format_exalted(suggested)),
+            ),
+            "very_high": (
+                "#2C1930",
+                "#D17CF2",
+                "#D17CF2",
+                "#140B17",
+                t("overlay.mp.badge.very_high"),
+                t("overlay.mp.suggested", price=format_exalted(suggested)),
+            ),
         }
         bg, brd, p_bg, p_fg, badge_txt, hint = styles.get(
             verdict,
-            ("#181E2B", "#4E5D7E", "#4E5D7E", "#FFFFFF", "BİLGİ", ""),
+            ("#181E2B", "#4E5D7E", "#4E5D7E", "#FFFFFF", t("overlay.mp.badge.info"), ""),
         )
         sign = "+" if diff_pct is not None and diff_pct > 0 else ""
         diff_txt = f"({sign}{diff_pct:.0f}%)" if diff_pct is not None else ""
@@ -641,7 +770,13 @@ class OverlayWindow(QWidget):
             f"QFrame#MyPriceBanner {{ background-color: {bg}; border: 1px solid {brd}; border-radius: 6px; }}"
         )
         self.my_price_lbl.setText(
-            f"Senin Fiyatın: {listed_str}  vs  Piyasa: {format_exalted(market_exalted)} {diff_txt}  ·  {hint}"
+            t(
+                "overlay.mp.line",
+                listed=listed_str,
+                market=format_exalted(market_exalted),
+                diff=diff_txt,
+                hint=hint,
+            )
         )
         self.my_verdict_pill.setText(badge_txt)
         self.my_verdict_pill.setStyleSheet(
@@ -653,9 +788,10 @@ class OverlayWindow(QWidget):
         """Dükkanım sekmesinden açılan eşyada bilinen Trade2 piyasa medyanını gösterir."""
         if not self._ctx:
             return
+        self._last_shop_hint = (market_exalted, sample_size)
         if market_exalted and market_exalted > 0 and not self._ctx.economy_quote:
             self.hero_caption_lbl.setText(
-                f"Son Dükkan Kıyaslaması ({sample_size} rakip satıcı)" if sample_size > 0 else "Son Dükkan Kıyaslaması"
+                t("overlay.shop_cap_n", n=sample_size) if sample_size > 0 else t("overlay.shop_cap")
             )
             self.hero_value_lbl.setText(f"~{format_exalted_full(market_exalted)}")
             self._last_bo_text = format_b_o(market_exalted, self._ctx.rates)
@@ -666,6 +802,9 @@ class OverlayWindow(QWidget):
 
     def set_context(self, ctx: PriceCheckContext, instant_buyout_default: bool = True) -> None:
         self._ctx = ctx
+        self._last_instant_default = instant_buyout_default
+        self._last_trade_result = None
+        self._last_shop_hint = None
         self._current_listings.clear()
         self.listings_table.setRowCount(0)
         self.listings_card.hide()
@@ -673,13 +812,13 @@ class OverlayWindow(QWidget):
         self.unid_card.hide()
         self.my_price_banner.hide()
         self.search_live_btn.setEnabled(True)
-        self.search_live_btn.setText("Canlı Exalted İlanlarını Ara")
+        self.search_live_btn.setText(t("overlay.btn.search_live"))
         self._switch_page(0)
 
         item = ctx.item
         col = rarity_color(item.rarity)
         self.rarity_stripe.setStyleSheet(f"background:{col};border-radius:2px;")
-        full_title = item.name or item.base_type or "Eşya"
+        full_title = item.name or item.base_type or t("overlay.item_fallback")
         self.title_lbl.setText(full_title)
         self.title_lbl.setToolTip(full_title)
         self.title_lbl.setStyleSheet(f"font-size:15px;font-weight:700;color:{col};background:transparent;")
@@ -694,7 +833,7 @@ class OverlayWindow(QWidget):
         if item.quality > 0:
             meta_parts.append(f"Q+{item.quality}%")
         if item.rune_sockets > 0:
-            meta_parts.append(f"{item.rune_sockets} Soket")
+            meta_parts.append(t("overlay.sockets_meta", n=item.rune_sockets))
         if item.corrupted:
             meta_parts.append("Corrupted")
         self.subtitle_lbl.setText(" · ".join(meta_parts) or item.rarity)
@@ -703,7 +842,7 @@ class OverlayWindow(QWidget):
         # Silah veya zırh özet çubuğu
         if item.weapon:
             w = item.weapon
-            parts = [f"Toplam DPS: {w.total_dps:.1f}"]
+            parts = [t("overlay.wpn.total", val=w.total_dps)]
             if item.quality < 20:
                 parts.append(f"Q20: {w.total_dps_q20:.1f}")
             if w.phys_dps > 0:
@@ -740,7 +879,7 @@ class OverlayWindow(QWidget):
             if item.monster_level is not None:
                 w_parts.append(f"Monster Lv {item.monster_level}")
             if item.waystone_revives is not None:
-                w_parts.append(f"Can: {item.waystone_revives}")
+                w_parts.append(t("overlay.map.revives", n=item.waystone_revives))
             if item.waystone_pack_size:
                 w_parts.append(f"Pack +{item.waystone_pack_size}%")
             if item.waystone_drop_chance:
@@ -748,7 +887,7 @@ class OverlayWindow(QWidget):
             if item.waystone_rarity:
                 w_parts.append(f"Rarity +{item.waystone_rarity}%")
             if w_parts:
-                self.gear_summary_lbl.setText("Harita Özeti: " + "  •  ".join(w_parts))
+                self.gear_summary_lbl.setText(t("overlay.map.summary") + "  •  ".join(w_parts))
                 self.gear_summary_lbl.show()
             else:
                 self.gear_summary_lbl.hide()
@@ -759,11 +898,11 @@ class OverlayWindow(QWidget):
         self.stack_pill.hide()
         if ctx.mode == "economy" and ctx.economy_quote:
             q = ctx.economy_quote
-            self.hero_caption_lbl.setText(f"poe.ninja Piyasa Fiyatı · {CATEGORY_LABELS_TR.get(q.category, q.category)}")
+            self.hero_caption_lbl.setText(t("overlay.eco.cap", cat=category_label(q.category)))
             self.hero_value_lbl.setText(format_exalted_full(q.exalted_value))
             if item.stack_size > 1:
                 tot = q.exalted_value * item.stack_size
-                self.stack_pill.setText(f"{item.stack_size}x Toplam = {format_exalted(tot)}")
+                self.stack_pill.setText(t("overlay.eco.stack", n=item.stack_size, tot=format_exalted(tot)))
                 self.stack_pill.show()
                 self._last_bo_text = format_b_o(tot, ctx.rates)
             else:
@@ -775,7 +914,7 @@ class OverlayWindow(QWidget):
             self.copy_bo_btn.show()
             self.filter_card.hide()
         elif ctx.mode == "unidentified_unique":
-            self.hero_caption_lbl.setText("Tanımsız Unique (Unidentified)")
+            self.hero_caption_lbl.setText(t("overlay.unid.cap"))
             cands = ctx.unidentified_candidates
             if cands:
                 lo = min(c.exalted_value for c in cands)
@@ -793,7 +932,7 @@ class OverlayWindow(QWidget):
                     self.unid_table.setItem(r, 2, QTableWidgetItem(format_divine(c.divine_value)))
                 self.unid_card.show()
             else:
-                self.hero_value_lbl.setText("Fiyat Bulunamadı")
+                self.hero_value_lbl.setText(t("overlay.unid.not_found"))
             self.cross_pill.setText(f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex")
             self.spark_container.hide()
             self.copy_bo_btn.hide()
@@ -801,10 +940,14 @@ class OverlayWindow(QWidget):
         elif ctx.mode == "unique":
             q = ctx.economy_quote
             if q:
-                self.hero_caption_lbl.setText("poe.ninja Unique Ortalaması (Herhangi bir roll)")
+                self.hero_caption_lbl.setText(t("overlay.uniq.avg_cap"))
                 self.hero_value_lbl.setText(format_exalted_full(q.exalted_value))
                 self.cross_pill.setText(
-                    f"≈ {format_divine(q.divine_value)} · {q.listing_count or '?'} ilan"
+                    t(
+                        "overlay.uniq.avg_cross",
+                        div=format_divine(q.divine_value),
+                        cnt=q.listing_count or "?",
+                    )
                 )
                 self._set_sparkline(q.sparkline, q.change_7d)
                 self.spark_container.show()
@@ -812,8 +955,8 @@ class OverlayWindow(QWidget):
                 self.copy_bo_btn.setText(self._compact_bo_btn_text())
                 self.copy_bo_btn.show()
             else:
-                self.hero_caption_lbl.setText("Unique Roll Kontrolü")
-                self.hero_value_lbl.setText("Canlı Ara ile Sorgulayın")
+                self.hero_caption_lbl.setText(t("overlay.uniq.roll_cap"))
+                self.hero_value_lbl.setText(t("overlay.uniq.roll_val"))
                 self.cross_pill.setText(f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex")
                 self.spark_container.hide()
                 self.copy_bo_btn.hide()
@@ -821,8 +964,8 @@ class OverlayWindow(QWidget):
             self._populate_filters(ctx.filter_rows, use_base=True, instant_only=instant_buyout_default)
         else:
             # Rare / Magic / Normal / Cut Gem
-            self.hero_caption_lbl.setText("Canlı Trade2 Sorgulaması (Exalted Bazlı)")
-            self.hero_value_lbl.setText("Mod Seçip Arayın")
+            self.hero_caption_lbl.setText(t("overlay.rare.cap"))
+            self.hero_value_lbl.setText(t("overlay.rare.val"))
             self.cross_pill.setText(
                 f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex  ·  1 Chaos = {ctx.rates.exalted_per_chaos:.1f} Ex"
             )
@@ -896,7 +1039,7 @@ class OverlayWindow(QWidget):
         else:
             sign = "+" if change_pct > 0 else ""
             col = "#3DDC84" if change_pct >= 0 else "#F46060"
-            self.trend_lbl.setText(f"{sign}{change_pct:.1f}% (7g)")
+            self.trend_lbl.setText(t("overlay.trend_7d", sign=sign, pct=change_pct))
             self.trend_lbl.setStyleSheet(f"color:{col};font-size:11px;font-weight:700;background:transparent;")
 
     def _populate_filters(
@@ -946,7 +1089,7 @@ class OverlayWindow(QWidget):
         if not self._ctx:
             return
         self.search_live_btn.setEnabled(False)
-        self.search_live_btn.setText("Aranıyor...")
+        self.search_live_btn.setText(t("overlay.btn.searching"))
         self.status_banner.hide()
         rows = [fw.row for fw in self._filter_widgets]
         self.trade_search_requested.emit(
@@ -958,8 +1101,9 @@ class OverlayWindow(QWidget):
         )
 
     def set_trade_result(self, result: TradeSearchResult) -> None:
+        self._last_trade_result = result
         self.search_live_btn.setEnabled(True)
-        self.search_live_btn.setText("Canlı Exalted İlanlarını Ara")
+        self.search_live_btn.setText(t("overlay.btn.search_live"))
         if self._ctx:
             self._ctx.trade_url = result.trade_url
 
@@ -985,7 +1129,7 @@ class OverlayWindow(QWidget):
         self._current_listings = list(result.listings)
         if result.median_exalted is not None:
             self.hero_caption_lbl.setText(
-                f"Canlı Trade2 Sonucu ({result.total} ilan · {result.unique_seller_count} tekil satıcı)"
+                t("overlay.live.cap", total=result.total, sellers=result.unique_seller_count)
             )
             self.hero_value_lbl.setText(f"~{format_exalted_full(result.median_exalted)}")
             min_txt = format_exalted(result.min_exalted)
@@ -995,7 +1139,9 @@ class OverlayWindow(QWidget):
                 if (self._ctx and self._ctx.rates.exalted_per_divine > 0)
                 else "—"
             )
-            self.cross_pill.setText(f"Min: {min_txt}  ·  Medyan: ≈ {div_txt}  ·  Max: {max_txt}")
+            self.cross_pill.setText(
+                t("overlay.live.cross", min=min_txt, div=div_txt, max=max_txt)
+            )
             self._last_bo_text = format_b_o(result.suggested_exalted or result.median_exalted)
             self.copy_bo_btn.setText(self._compact_bo_btn_text())
             self.copy_bo_btn.show()
@@ -1009,7 +1155,7 @@ class OverlayWindow(QWidget):
             orig_amt = int(lst.original_amount) if lst.original_amount == int(lst.original_amount) else lst.original_amount
             self.listings_table.setItem(r, 1, QTableWidgetItem(f"{orig_amt} {lst.original_currency}"))
 
-            tip_txt = "Anında" if lst.sale_type == "securable" else "Fısıltı"
+            tip_txt = t("overlay.sale.instant") if lst.sale_type == "securable" else t("overlay.sale.whisper")
             tip_item = QTableWidgetItem(tip_txt)
             tip_item.setForeground(QColor("#3DDC84" if lst.sale_type == "securable" else "#AEB7CC"))
             self.listings_table.setItem(r, 2, tip_item)
@@ -1030,7 +1176,7 @@ class OverlayWindow(QWidget):
         self.quick_table.setRowCount(len(self._quick_results))
         for r, q in enumerate(self._quick_results):
             self.quick_table.setItem(r, 0, QTableWidgetItem(q.name))
-            self.quick_table.setItem(r, 1, QTableWidgetItem(CATEGORY_LABELS_TR.get(q.category, q.category)))
+            self.quick_table.setItem(r, 1, QTableWidgetItem(category_label(q.category)))
             ex_item = QTableWidgetItem(format_exalted(q.exalted_value))
             ex_item.setForeground(QColor("#F3CA63"))
             self.quick_table.setItem(r, 2, ex_item)
@@ -1058,12 +1204,12 @@ class OverlayWindow(QWidget):
             .replace(" divine", " div")
             .replace(" chaos", " c")
         )
-        self.copy_bo_btn.setToolTip(f"Panoya kopyala: {self._last_bo_text}")
-        return f"Kopyala ({short})"
+        self.copy_bo_btn.setToolTip(t("overlay.bo.tip", bo=self._last_bo_text))
+        return t("overlay.bo.btn", short=short)
 
     def _copy_bo_note(self) -> None:
         QApplication.clipboard().setText(self._last_bo_text)
-        self.copy_bo_btn.setText("Kopyalandı ✓")
+        self.copy_bo_btn.setText(t("overlay.bo.copied"))
         QTimer.singleShot(1400, lambda: self.copy_bo_btn.setText(self._compact_bo_btn_text()))
 
     def _emit_open_trade_url(self) -> None:

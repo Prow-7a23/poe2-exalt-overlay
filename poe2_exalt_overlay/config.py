@@ -33,6 +33,7 @@ def get_cache_dir() -> Path:
 @dataclass
 class AppConfig:
     league: str = "auto"
+    language: str = "tr"
     hotkey_price_check: str = "Ctrl+D"
     hotkey_open_trade: str = "Ctrl+Alt+D"
     hotkey_quick_search: str = "Ctrl+Shift+D"
@@ -71,7 +72,15 @@ class AppConfig:
         merged: dict[str, Any] = {}
         for k, default_val in defaults.items():
             val = raw.get(k, default_val)
-            if k == "overlay_opacity":
+            if k == "language":
+                raw_lang = str(val or "tr").strip().lower()
+                if raw_lang in ("zh-cn", "zh_cn", "zh-hans", "zh"):
+                    val = "zh"
+                elif raw_lang in ("tr", "en"):
+                    val = raw_lang
+                else:
+                    val = "tr"
+            elif k == "overlay_opacity":
                 try:
                     val = max(0.45, min(1.0, float(val)))
                 except (TypeError, ValueError):

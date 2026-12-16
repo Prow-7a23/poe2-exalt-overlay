@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 import httpx
 
+from .i18n import format_duration_short, t
 from .item_parser import normalize_currency_alias, parse_trade_api_item
 from .models import CurrencyRates, TradeListing, TradeSearchResult
 from .stat_matcher import build_seller_trade_url, build_trade_site_url
@@ -20,7 +21,7 @@ class RateLimitWaitError(RuntimeError):
 
     def __init__(self, wait_seconds: float, message: str = "") -> None:
         self.wait_seconds = max(1.0, float(wait_seconds))
-        super().__init__(message or f"GGG API hız sınırı koruması: {int(round(self.wait_seconds))} sn bekleyin.")
+        super().__init__(message or t("trade.rate_wait", sec=int(round(self.wait_seconds))))
 
 
 class RateLimiter:
@@ -37,7 +38,7 @@ class RateLimiter:
             wait = until - now
             raise RateLimitWaitError(
                 wait,
-                f"GGG Trade2 hız limiti koruması aktif: lütfen {wait:.0f} sn bekleyin.",
+                t("trade.rate_wait_active", sec=f"{wait:.0f}"),
             )
 
     def update_from_headers(self, bucket: str, headers: httpx.Headers, status_code: int = 200) -> None:
@@ -97,13 +98,7 @@ def _format_age(iso_ts: str) -> str:
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         delta = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds())
-        if delta < 60:
-            return f"{int(delta)}sn"
-        if delta < 3600:
-            return f"{int(delta // 60)}dk"
-        if delta < 86400:
-            return f"{int(delta // 3600)}sa"
-        return f"{int(delta // 86400)}g"
+        return format_duration_short(delta / 3600.0)
     except Exception:
         return "?"
 
@@ -157,7 +152,7 @@ class Trade2Client:
         self.http = http_client or httpx.Client(
             timeout=12.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.5.0 (desktop-price-checker)",
+                "User-Agent": "PoE2-Exalt-Overlay/1.6.0 (desktop-price-checker)",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },
@@ -207,7 +202,7 @@ class Trade2Client:
                 query_id="",
                 total=0,
                 trade_url=trade_url,
-                error=f"Trade2 bağlantı hatası: {exc}",
+                error=t("trade.conn_err", err=exc),
             )
 
         if resp.status_code == 403:
@@ -215,18 +210,14 @@ class Trade2Client:
                 query_id="",
                 total=0,
                 trade_url=trade_url,
-                error=(
-                    "GGG Trade2 API erişimi kısıtladı (HTTP 403). "
-                    "Tarayıcıda açmak için 'Trade Sitesinde Aç ↗' butonunu kullanabilir veya "
-                    "Ayarlar'dan POESESSID ekleyebilirsiniz."
-                ),
+                error=t("trade.http_403"),
             )
         if resp.status_code == 429:
             return TradeSearchResult(
                 query_id="",
                 total=0,
                 trade_url=trade_url,
-                error="GGG API hız sınırına (429) ulaşıldı. Birkaç saniye sonra tekrar deneyin.",
+                error=t("trade.http_429"),
             )
         if resp.status_code >= 400:
             detail = ""
@@ -240,7 +231,7 @@ class Trade2Client:
                         detail = str(err_obj).strip()
             except Exception:
                 detail = ""
-            msg = f"Trade2 arama hatası (HTTP {resp.status_code})"
+            msg = t("trade.search_err", code=resp.status_code)
             msg = f"{msg}: {detail}" if detail else f"{msg}."
             return TradeSearchResult(
                 query_id="",
@@ -260,7 +251,7 @@ class Trade2Client:
                 query_id=query_id,
                 total=total,
                 trade_url=direct_url,
-                warning="Bu filtrelerle eşleşen ilan bulunamadı. Bazı modların işaretini kaldırıp tekrar deneyin.",
+                warning=t("trade.no_listings"),
             )
 
         raw_entries: list[dict[str, Any]] = []
@@ -271,7 +262,7 @@ class Trade2Client:
                 self.limiter.check("fetch")
             except RateLimitWaitError as exc:
                 if raw_entries:
-                    chunk_warn = f"Hız limiti koruması nedeniyle ilk {len(raw_entries)} ilan incelendi."
+                    chunk_warn = t("trade.partial_rate", count=len(raw_entries))
                     break
                 return TradeSearchResult(
                     query_id=query_id,
@@ -286,24 +277,24 @@ class Trade2Client:
                 self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
             except Exception as exc:
                 if raw_entries:
-                    chunk_warn = f"Kısmi ilan verisi alındı ({len(raw_entries)} ilan): {exc}"
+                    chunk_warn = t("trade.partial_fetch_err", count=len(raw_entries), err=exc)
                     break
                 return TradeSearchResult(
                     query_id=query_id,
                     total=total,
                     trade_url=direct_url,
-                    error=f"İlan detayları çekilirken hata oluştu: {exc}",
+                    error=t("trade.fetch_err", err=exc),
                 )
 
             if fresp.status_code != 200:
                 if raw_entries:
-                    chunk_warn = f"Kısmi ilan verisi alındı (HTTP {fresp.status_code})."
+                    chunk_warn = t("trade.partial_fetch_http", code=fresp.status_code)
                     break
                 return TradeSearchResult(
                     query_id=query_id,
                     total=total,
                     trade_url=direct_url,
-                    error=f"İlan detayları alınamadı (HTTP {fresp.status_code}).",
+                    error=t("trade.fetch_http", code=fresp.status_code),
                 )
 
             fetch_data = fresp.json()
@@ -328,7 +319,7 @@ class Trade2Client:
             div_val = round(ex_val / rates.exalted_per_divine, 2) if rates.exalted_per_divine > 0 else 0.0
 
             account = listing_obj.get("account") or {}
-            seller = str(account.get("name") or "Bilinmeyen")
+            seller = str(account.get("name") or t("trade.unknown_seller"))
             if exclude_norm and seller.lower() == exclude_norm:
                 self_filtered += 1
                 continue
@@ -377,9 +368,9 @@ class Trade2Client:
 
         warning: str | None = chunk_warn
         if not listings and self_filtered > 0:
-            warning = "Benzer tek ilan size ait görünüyor — mod filtrelerini gevşeterek tekrar kontrol edin."
+            warning = t("trade.only_self")
         elif not warning and 0 < total < 5:
-            warning = f"Az sonuç bulundu ({total} ilan). Filtreleri gevşetmeniz önerilir."
+            warning = t("trade.low_results", total=total)
 
         min_ex = unique_seller_prices[0] if unique_seller_prices else None
         max_ex = unique_seller_prices[-1] if unique_seller_prices else None
@@ -414,7 +405,7 @@ class Trade2Client:
                 "total": 0,
                 "entries": [],
                 "shop_trade_url": "",
-                "error": "Lütfen PoE hesap adınızı girin (ör. OyuncuAdi#1234).",
+                "error": t("trade.enter_account"),
                 "warning": None,
             }
 
@@ -441,7 +432,7 @@ class Trade2Client:
                 "total": 0,
                 "entries": [],
                 "shop_trade_url": shop_trade_url,
-                "error": f"Dükkan sorgusu bağlantı hatası: {exc}",
+                "error": t("trade.shop_conn_err", err=exc),
                 "warning": None,
             }
 
@@ -450,11 +441,7 @@ class Trade2Client:
                 "total": 0,
                 "entries": [],
                 "shop_trade_url": shop_trade_url,
-                "error": (
-                    "GGG Trade2 API erişimi kısıtladı (HTTP 403). Dükkanınızı tarayıcıda görmek için "
-                    "'Sitede Aç ↗' butonunu kullanabilir, Ayarlar'dan POESESSID ekleyebilir veya "
-                    "oyun içinde eşyanın üzerinde Ctrl+D ile anlık fiyat kıyaslayabilirsiniz."
-                ),
+                "error": t("trade.shop_403"),
                 "warning": None,
             }
         if resp.status_code == 429:
@@ -462,7 +449,7 @@ class Trade2Client:
                 "total": 0,
                 "entries": [],
                 "shop_trade_url": shop_trade_url,
-                "error": "GGG API hız sınırına (429) ulaşıldı. Birkaç saniye sonra tekrar deneyin.",
+                "error": t("trade.http_429"),
                 "warning": None,
             }
         if resp.status_code >= 400:
@@ -470,7 +457,7 @@ class Trade2Client:
                 "total": 0,
                 "entries": [],
                 "shop_trade_url": shop_trade_url,
-                "error": f"Trade2 dükkan araması başarısız (HTTP {resp.status_code}).",
+                "error": t("trade.shop_err", code=resp.status_code),
                 "warning": None,
             }
 
@@ -490,10 +477,7 @@ class Trade2Client:
                 "entries": [],
                 "shop_trade_url": direct_url,
                 "error": None,
-                "warning": (
-                    "Bu hesap için aktif Market / Public Stash ilanı bulunamadı. "
-                    "Hesap adındaki #etiket kısmını (ör. İsim#1234) ve seçili ligi kontrol edin."
-                ),
+                "warning": t("trade.shop_no_listings"),
             }
 
         raw_entries: list[dict[str, Any]] = []
@@ -504,7 +488,7 @@ class Trade2Client:
                 self.limiter.check("fetch")
             except RateLimitWaitError as exc:
                 if raw_entries:
-                    warning = f"Hız limiti koruması nedeniyle ilk {len(raw_entries)}/{len(result_ids)} ilan yüklendi."
+                    warning = t("trade.shop_partial_rate", count=len(raw_entries), total=len(result_ids))
                     break
                 return {
                     "total": total,
@@ -523,25 +507,25 @@ class Trade2Client:
                 self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
             except Exception as exc:
                 if raw_entries:
-                    warning = f"Kısmi dükkan verisi alındı ({len(raw_entries)} ilan): {exc}"
+                    warning = t("trade.shop_partial_err", count=len(raw_entries), err=exc)
                     break
                 return {
                     "total": total,
                     "entries": [],
                     "shop_trade_url": direct_url,
-                    "error": f"İlan detayları alınamadı: {exc}",
+                    "error": t("trade.shop_fetch_err", err=exc),
                     "warning": None,
                 }
 
             if fresp.status_code != 200:
                 if raw_entries:
-                    warning = f"Kısmi dükkan verisi alındı (HTTP {fresp.status_code})."
+                    warning = t("trade.shop_partial_http", code=fresp.status_code)
                     break
                 return {
                     "total": total,
                     "entries": [],
                     "shop_trade_url": direct_url,
-                    "error": f"İlan detayları alınamadı (HTTP {fresp.status_code}).",
+                    "error": t("trade.fetch_http", code=fresp.status_code),
                     "warning": None,
                 }
 
@@ -551,7 +535,7 @@ class Trade2Client:
                     raw_entries.append(entry)
 
         if total > len(raw_entries) and not warning:
-            warning = f"Toplam {total} ilanınız var; hız limiti koruması için en güncel {len(raw_entries)} tanesi getirildi."
+            warning = t("trade.shop_total_cap", total=total, count=len(raw_entries))
 
         return {
             "total": total,
