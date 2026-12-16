@@ -17,7 +17,7 @@ _INLINE_ROLL_RE = re.compile(
     r"(-?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?))?\)"
 )
 _ADV_HEADER_RE = re.compile(
-    r'^\{\s*(Prefix|Suffix|Implicit|Desecrated|Fractured|Crafted|Unique|Enchant)?\s*Modifier'
+    r'^\{\s*((?:(?:Fractured|Desecrated|Crafted|Implicit|Enchant|Rune|Unique|Mastercrafted|Prefix|Suffix)\s+)*)Modifier'
     r'(?:\s+"([^"]*)")?'
     r'(?:\s+\(Tier:\s*(\d+)\))?'
     r'.*\}$',
@@ -741,6 +741,7 @@ def parse_item_text(raw_text: str) -> ParsedItem:
 
         # Bloktaki mod satırlarını ayrıştır
         active_affix: str | None = None
+        active_origin_hint: str | None = None
         active_tier: int | None = None
         active_mod_name: str | None = None
         block_added_mod = False
@@ -748,7 +749,20 @@ def parse_item_text(raw_text: str) -> ParsedItem:
         for line in non_prop_lines:
             m_hdr = _ADV_HEADER_RE.match(line)
             if m_hdr:
-                active_affix = (m_hdr.group(1) or "").lower() or None
+                tokens = [t.lower() for t in (m_hdr.group(1) or "").split()]
+                active_affix = (
+                    "prefix"
+                    if "prefix" in tokens
+                    else ("suffix" if "suffix" in tokens else (tokens[0] if tokens else None))
+                )
+                active_origin_hint = None
+                for tok in tokens:
+                    if tok in ("fractured", "desecrated", "crafted", "implicit", "enchant", "rune"):
+                        active_origin_hint = tok
+                        break
+                    if tok == "mastercrafted":
+                        active_origin_hint = "crafted"
+                        break
                 active_mod_name = m_hdr.group(2) or None
                 active_tier = int(m_hdr.group(3)) if m_hdr.group(3) else None
                 continue
@@ -762,7 +776,7 @@ def parse_item_text(raw_text: str) -> ParsedItem:
             ):
                 continue
 
-            stripped_tag_line, origin = _detect_origin(line, active_affix)
+            stripped_tag_line, origin = _detect_origin(line, active_origin_hint or active_affix)
             clean_text, roll_min, roll_max = _strip_roll_ranges(stripped_tag_line)
 
             # Gereksiz açıklama veya flavour satırlarını filtrele
@@ -1171,6 +1185,47 @@ def parse_trade_api_item(
                 )
             )
             raw_mod_lines.append(clean_text)
+
+    existing_clean = {m.clean_text.lower() for m in item.mods}
+    for g_entry in item_obj.get("grantedSkills") or []:
+        if isinstance(g_entry, dict):
+            gname = clean_trade_markup(g_entry.get("name") or "").strip()
+            gvals_raw = g_entry.get("values") or []
+            gvals = [
+                clean_trade_markup(v[0])
+                for v in gvals_raw
+                if isinstance(v, (list, tuple)) and v and v[0] is not None
+            ]
+            if not gname:
+                continue
+            if _TEMPLATE_ARG_RE.search(gname):
+                g_txt = _TEMPLATE_ARG_RE.sub(
+                    lambda m: gvals[int(m.group(1))] if int(m.group(1)) < len(gvals) else "",
+                    gname,
+                ).strip()
+            elif gname.lower().startswith("grants skill:"):
+                g_txt = gname
+            elif gvals and gvals[0].isdigit():
+                g_txt = f"Grants Skill: Level {gvals[0]} {gname}"
+            else:
+                g_txt = f"Grants Skill: {gname}"
+        elif isinstance(g_entry, str):
+            g_txt = clean_trade_markup(g_entry).strip()
+        else:
+            continue
+        if not g_txt or g_txt.lower() in existing_clean:
+            continue
+        values = [float(v) for v in _SCALAR_VAL_RE.findall(g_txt)]
+        item.mods.append(
+            ItemMod(
+                raw_text=g_txt,
+                clean_text=g_txt,
+                values=values,
+                origin=ModOrigin.IMPLICIT,
+            )
+        )
+        raw_mod_lines.append(g_txt)
+        existing_clean.add(g_txt.lower())
 
     item.pseudo_totals = _compute_pseudo_totals(item.mods)
 

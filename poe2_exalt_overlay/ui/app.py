@@ -190,6 +190,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.open_trade_url_requested.connect(self._open_url)
         self.dashboard.market_filter_changed.connect(self._update_dashboard_market)
         self.dashboard.settings_saved.connect(self._apply_settings)
+        self.dashboard.layout_changed.connect(self._save_ui_layout)
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
         self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)
@@ -684,6 +685,10 @@ class PoE2OverlayController(QObject):
         self._register_hotkeys()
         self.refresh_economy(force=False, include_all=False)
 
+    def _save_ui_layout(self, layout: dict[str, Any]) -> None:
+        self.config.ui_layout = dict(layout) if isinstance(layout, dict) else {}
+        self.config.save()
+
     def _open_url(self, url: str) -> None:
         if url:
             webbrowser.open(url)
@@ -694,6 +699,7 @@ class PoE2OverlayController(QObject):
             self._game_hwnd_to_restore = 0
 
     def _cleanup(self) -> None:
+        self.dashboard.flush_ui_layout()
         self._batch_cancel.set()
         self.hotkey_filter.unregister_all()
         self.economy.close()

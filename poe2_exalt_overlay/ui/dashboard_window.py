@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QCloseEvent, QColor, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -23,6 +25,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSlider,
     QSpinBox,
+    QSplitter,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -81,24 +84,37 @@ class _UpgradeFilterRowWidget(QWidget):
         self.checkbox = QCheckBox()
         self.checkbox.setChecked(row.enabled)
         self.checkbox.setEnabled(bool(row.stat_id or row.filter_kind))
+        self.checkbox.setToolTip(row.note if row.note and not (row.stat_id or row.filter_kind) else "Filtreye dahil et / çıkar")
         self.checkbox.toggled.connect(self._on_changed)
         lay.addWidget(self.checkbox)
 
         tag_lbl = QLabel(row.tier_tag or row.origin_tag)
-        tag_lbl.setFixedWidth(44)
+        tag_lbl.setFixedWidth(48)
         tag_lbl.setFixedHeight(18)
         tag_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        tag_lbl.setStyleSheet(
-            "background:#242B3D;border:1px solid #39445F;border-radius:3px;color:#F3CA63;font-size:10px;font-weight:700;"
-            if row.is_key_mod
-            else "background:#1D2230;border:1px solid #2F384E;border-radius:3px;color:#9DA7BE;font-size:10px;font-weight:600;"
-        )
+        if row.origin_tag == "SKILL":
+            tag_lbl.setStyleSheet(
+                "background:#1B2730;border:1px solid #C89B3C;border-radius:3px;color:#6FE7D8;font-size:10px;font-weight:700;"
+            )
+        elif row.is_key_mod:
+            tag_lbl.setStyleSheet(
+                "background:#242B3D;border:1px solid #39445F;border-radius:3px;color:#F3CA63;font-size:10px;font-weight:700;"
+            )
+        else:
+            tag_lbl.setStyleSheet(
+                "background:#1D2230;border:1px solid #2F384E;border-radius:3px;color:#9DA7BE;font-size:10px;font-weight:600;"
+            )
         lay.addWidget(tag_lbl)
 
         text_lbl = QLabel(row.label)
         text_lbl.setToolTip(row.label)
         text_lbl.setStyleSheet("color:#D4DAE8;background:transparent;font-size:11px;")
         lay.addWidget(text_lbl, 1)
+
+        if row.note:
+            note_lbl = QLabel(row.note)
+            note_lbl.setStyleSheet("color:#7E879E;background:transparent;font-size:10px;")
+            lay.addWidget(note_lbl)
 
         self.min_spin: QDoubleSpinBox | None = None
         if row.value is not None and row.filter_kind != "corrupted":
@@ -123,12 +139,28 @@ class _UpgradeFilterRowWidget(QWidget):
 class DashboardWindow(QMainWindow):
     """Sistem tepsisinden veya başlangıçta açılan yönetim penceresi."""
 
+    _DEFAULT_WINDOW_SIZE = (1060, 725)
+    _DEFAULT_SPLITTER_SIZES: dict[str, list[int]] = {
+        "upg_h": [232, 796],
+        "upg_v": [118, 360],
+        "shop_v": [330, 128],
+    }
+    _DEFAULT_TABLE_WIDTHS: dict[str, list[int]] = {
+        "market": [310, 140, 105, 95, 95, 78, 140],
+        "shop": [68, 290, 102, 102, 76, 128, 60, 118],
+        "sold": [240, 78, 106, 66, 480],
+        "gear_list": [76, 124],
+        "upg_results": [62, 122, 150, 130, 174, 40, 108],
+        "history": [76, 380, 96, 136, 260],
+    }
+
     refresh_requested = Signal(bool)  # include_all_categories
     check_text_requested = Signal(str)
     open_quote_requested = Signal(object)
     open_trade_url_requested = Signal(str)
     market_filter_changed = Signal(str, str, bool)  # query, category, include_all
     settings_saved = Signal(dict)
+    layout_changed = Signal(dict)
 
     shop_scan_requested = Signal(str)
     shop_audit_item_requested = Signal(object)
@@ -159,12 +191,22 @@ class DashboardWindow(QMainWindow):
         self._upgrade_filter_widgets: list[_UpgradeFilterRowWidget] = []
         self._upgrade_candidates: list[UpgradeCandidate] = []
 
+        self._restoring_layout: bool = True
+        self._managed_splitters: dict[str, QSplitter] = {}
+        self._managed_tables: dict[str, QTableWidget] = {}
+        self._layout_save_timer = QTimer(self)
+        self._layout_save_timer.setSingleShot(True)
+        self._layout_save_timer.setInterval(350)
+        self._layout_save_timer.timeout.connect(self._emit_layout_changed)
+
         self.setWindowTitle("PoE2 Exalt Overlay — Kontrol Paneli")
         self.setWindowIcon(create_exalt_icon())
-        self.resize(1060, 725)
+        self.resize(*self._DEFAULT_WINDOW_SIZE)
 
         self._build_ui()
         self.load_config_into_ui(config)
+        self.apply_ui_layout(config.ui_layout)
+        self._restoring_layout = False
 
     def _make_kpi_card(self, caption: str, initial_val: str, color: str) -> tuple[QFrame, QLabel]:
         card = QFrame()
@@ -218,6 +260,11 @@ class DashboardWindow(QMainWindow):
         self.refresh_btn.clicked.connect(lambda: self.refresh_requested.emit(self.all_cats_chk.isChecked()))
         hdr_lay.addWidget(self.refresh_btn)
 
+        self.reset_layout_btn = QPushButton("Düzeni Sıfırla")
+        self.reset_layout_btn.setToolTip("Tüm tablo sütun genişliklerini, panel boyutlarını ve pencere ölçüsünü varsayılana sıfırlar")
+        self.reset_layout_btn.clicked.connect(self.reset_ui_layout)
+        hdr_lay.addWidget(self.reset_layout_btn)
+
         main_lay.addWidget(hdr)
 
         # Sekmeler
@@ -264,9 +311,7 @@ class DashboardWindow(QMainWindow):
         self.market_table.verticalHeader().setVisible(False)
         self.market_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.market_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.market_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col in range(1, 7):
-            self.market_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self._configure_resizable_table("market", self.market_table)
         self.market_table.cellDoubleClicked.connect(lambda r, _c: self._open_market_row(r))
         m_lay.addWidget(self.market_table, 1)
 
@@ -337,20 +382,25 @@ class DashboardWindow(QMainWindow):
         ssb_lay.addWidget(self.shop_status_lbl)
         sh_lay.addWidget(self.shop_status_banner)
 
-        # Ana Dükkan Tablosu
+        # Ana Dükkan & Son Satılanlar (Dikey Splitter ile Boyutlandırılabilir)
+        shop_top = QWidget()
+        shop_top.setMinimumHeight(150)
+        shop_top_lay = QVBoxLayout(shop_top)
+        shop_top_lay.setContentsMargins(0, 0, 0, 0)
+        shop_top_lay.setSpacing(8)
+
         self.shop_table = QTableWidget(0, 8)
         self.shop_table.setHorizontalHeaderLabels([
             "Sekme", "Eşya", "Koyduğun", "Piyasa (Ex)", "Fark", "Durum", "Süre", "Önerilen"
         ])
         self.shop_table.setAlternatingRowColors(True)
         self.shop_table.verticalHeader().setVisible(False)
+        self.shop_table.verticalHeader().setDefaultSectionSize(38)
         self.shop_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.shop_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.shop_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for col in (0, 2, 3, 4, 5, 6, 7):
-            self.shop_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self._configure_resizable_table("shop", self.shop_table)
         self.shop_table.cellDoubleClicked.connect(lambda r, _c: self._open_shop_row_overlay(r))
-        sh_lay.addWidget(self.shop_table, 1)
+        shop_top_lay.addWidget(self.shop_table, 1)
 
         # Satır Aksiyon Çubuğu
         shop_act = QHBoxLayout()
@@ -375,12 +425,18 @@ class DashboardWindow(QMainWindow):
         hint_lbl = QLabel("Çift tıkla: Overlay'de aç")
         hint_lbl.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
         shop_act.addWidget(hint_lbl)
-        sh_lay.addLayout(shop_act)
+        shop_top_lay.addLayout(shop_act)
 
         # Satılan / Kalkan Eşyalar Bölümü
+        sold_bottom = QWidget()
+        sold_bottom.setMinimumHeight(86)
+        sold_bottom_lay = QVBoxLayout(sold_bottom)
+        sold_bottom_lay.setContentsMargins(0, 4, 0, 0)
+        sold_bottom_lay.setSpacing(6)
+
         sold_hdr = QLabel("Son Satılan / Dükkanınızdan Kalkan Eşyalar (Tarama Karşılaştırması)")
         sold_hdr.setStyleSheet("color:#CFD6E6;font-size:12px;font-weight:700;background:transparent;padding-top:2px;")
-        sh_lay.addWidget(sold_hdr)
+        sold_bottom_lay.addWidget(sold_hdr)
 
         self.sold_table = QTableWidget(0, 5)
         self.sold_table.setHorizontalHeaderLabels([
@@ -390,13 +446,15 @@ class DashboardWindow(QMainWindow):
         self.sold_table.verticalHeader().setVisible(False)
         self.sold_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.sold_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.sold_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.sold_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.sold_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self.sold_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        self.sold_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        self.sold_table.setFixedHeight(112)
-        sh_lay.addWidget(self.sold_table)
+        self._configure_resizable_table("sold", self.sold_table)
+        self.sold_table.setMinimumHeight(60)
+        sold_bottom_lay.addWidget(self.sold_table, 1)
+
+        self.shop_v_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.shop_v_splitter.addWidget(shop_top)
+        self.shop_v_splitter.addWidget(sold_bottom)
+        self._register_splitter("shop_v", self.shop_v_splitter)
+        sh_lay.addWidget(self.shop_v_splitter, 1)
 
         self.tabs.addTab(shop_tab, "Dükkanım (Satış Takibi)")
 
@@ -404,12 +462,12 @@ class DashboardWindow(QMainWindow):
         upgrade_tab = QWidget()
         up_main = QHBoxLayout(upgrade_tab)
         up_main.setContentsMargins(10, 10, 10, 10)
-        up_main.setSpacing(10)
+        up_main.setSpacing(8)
 
         # Sol Panel: Giydiğim Eşyalarım
         left_card = QFrame()
         left_card.setObjectName("SurfaceCard")
-        left_card.setFixedWidth(244)
+        left_card.setMinimumWidth(180)
         left_lay = QVBoxLayout(left_card)
         left_lay.setContentsMargins(10, 10, 10, 10)
         left_lay.setSpacing(8)
@@ -429,8 +487,7 @@ class DashboardWindow(QMainWindow):
         self.gear_list_table.verticalHeader().setVisible(False)
         self.gear_list_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.gear_list_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.gear_list_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self.gear_list_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._configure_resizable_table("gear_list", self.gear_list_table)
         self.gear_list_table.verticalHeader().setDefaultSectionSize(42)
         self.gear_list_table.cellClicked.connect(self._on_gear_table_clicked)
         left_lay.addWidget(self.gear_list_table, 1)
@@ -452,10 +509,11 @@ class DashboardWindow(QMainWindow):
         left_sub_btns.addWidget(self.upg_remove_btn)
         left_lay.addLayout(left_sub_btns)
 
-        up_main.addWidget(left_card)
-
         # Sağ Panel: Bütçe & Kriter + Sonuçlar
-        right_col = QVBoxLayout()
+        right_panel = QWidget()
+        right_panel.setMinimumWidth(460)
+        right_col = QVBoxLayout(right_panel)
+        right_col.setContentsMargins(0, 0, 0, 0)
         right_col.setSpacing(8)
 
         crit_card = QFrame()
@@ -474,7 +532,7 @@ class DashboardWindow(QMainWindow):
         self.upg_budget_spin.setRange(0.0, 100000.0)
         self.upg_budget_spin.setDecimals(1)
         self.upg_budget_spin.setValue(20.0)
-        self.upg_budget_spin.setFixedWidth(76)
+        self.upg_budget_spin.setFixedWidth(84)
         row1.addWidget(self.upg_budget_spin)
 
         self.upg_currency_combo = QComboBox()
@@ -491,7 +549,7 @@ class DashboardWindow(QMainWindow):
         self.upg_max_lvl_spin = QSpinBox()
         self.upg_max_lvl_spin.setRange(0, 100)
         self.upg_max_lvl_spin.setSpecialValueText("Sınırsız")
-        self.upg_max_lvl_spin.setFixedWidth(78)
+        self.upg_max_lvl_spin.setFixedWidth(98)
         self.upg_max_lvl_spin.setToolTip("Karakter seviyenizi yazarsanız yalnızca giyebileceğiniz eşyaları getirir (0 = sınırsız)")
         self.upg_max_lvl_spin.valueChanged.connect(self._sync_upg_lvl_to_settings)
         row1.addWidget(self.upg_max_lvl_spin)
@@ -579,11 +637,11 @@ class DashboardWindow(QMainWindow):
         usb_lay.addWidget(self.upg_status_lbl)
         right_col.addWidget(self.upg_status_banner)
 
-        # Seçili kriter filtreleri (tweak edilebilir)
+        # Seçili kriter filtreleri ve Bulunan Yükseltmeler (Dikey & Yatay Splitter ile Boyutlandırılabilir)
         self.upg_filters_scroll = QScrollArea()
         self.upg_filters_scroll.setObjectName("UpgradeFiltersScroll")
         self.upg_filters_scroll.setWidgetResizable(True)
-        self.upg_filters_scroll.setFixedHeight(88)
+        self.upg_filters_scroll.setMinimumHeight(56)
         self.upg_filters_scroll.setStyleSheet(
             "QScrollArea#UpgradeFiltersScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
         )
@@ -594,7 +652,6 @@ class DashboardWindow(QMainWindow):
         self.upg_filters_layout.setContentsMargins(2, 2, 2, 2)
         self.upg_filters_layout.setSpacing(2)
         self.upg_filters_scroll.setWidget(self.upg_filters_container)
-        right_col.addWidget(self.upg_filters_scroll)
 
         # Bulunan Yükseltmeler Tablosu
         self.upg_results_table = QTableWidget(0, 7)
@@ -606,14 +663,16 @@ class DashboardWindow(QMainWindow):
         self.upg_results_table.verticalHeader().setDefaultSectionSize(40)
         self.upg_results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.upg_results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        for col in (0, 1, 3, 5, 6):
-            self.upg_results_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
-        self.upg_results_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        self.upg_results_table.setColumnWidth(2, 165)
-        self.upg_results_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self._configure_resizable_table("upg_results", self.upg_results_table)
+        self.upg_results_table.setMinimumHeight(140)
         self.upg_results_table.cellClicked.connect(self._on_upgrade_row_clicked)
         self.upg_results_table.cellDoubleClicked.connect(self._on_upgrade_row_double_clicked)
-        right_col.addWidget(self.upg_results_table, 1)
+
+        self.upg_v_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.upg_v_splitter.addWidget(self.upg_filters_scroll)
+        self.upg_v_splitter.addWidget(self.upg_results_table)
+        self._register_splitter("upg_v", self.upg_v_splitter)
+        right_col.addWidget(self.upg_v_splitter, 1)
 
         # Alt Kıyaslama Çubuğu
         diff_card = QFrame()
@@ -630,7 +689,11 @@ class DashboardWindow(QMainWindow):
         diff_lay.addWidget(self.upg_open_listing_btn)
         right_col.addWidget(diff_card)
 
-        up_main.addLayout(right_col, 1)
+        self.upg_h_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.upg_h_splitter.addWidget(left_card)
+        self.upg_h_splitter.addWidget(right_panel)
+        self._register_splitter("upg_h", self.upg_h_splitter)
+        up_main.addWidget(self.upg_h_splitter, 1)
         self.tabs.addTab(upgrade_tab, "Yükseltme Bul (Ekipmanım)")
 
         # --- Sekme 4: Test & Pano Sorgula ---
@@ -682,9 +745,7 @@ class DashboardWindow(QMainWindow):
         self.hist_table.verticalHeader().setVisible(False)
         self.hist_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.hist_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.hist_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for col in (0, 2, 3, 4):
-            self.hist_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self._configure_resizable_table("history", self.hist_table)
         self.hist_table.cellDoubleClicked.connect(self._on_history_double_click)
         h_lay.addWidget(self.hist_table, 1)
 
@@ -763,12 +824,17 @@ class DashboardWindow(QMainWindow):
         s_lay.addLayout(form)
 
         save_row = QHBoxLayout()
+        save_row.setSpacing(8)
         self.save_btn = QPushButton("Ayarları Kaydet")
         self.save_btn.setObjectName("GoldButton")
         self.save_btn.clicked.connect(self._save_settings)
+        self.settings_reset_layout_btn = QPushButton("Görünüm Düzenini Sıfırla")
+        self.settings_reset_layout_btn.setToolTip("Tüm tablo sütun genişliklerini, panel bölmelerini ve pencere boyutunu sıfırlar")
+        self.settings_reset_layout_btn.clicked.connect(self.reset_ui_layout)
         self.save_status_lbl = QLabel("")
         self.save_status_lbl.setStyleSheet("color:#3DDC84;background:transparent;")
         save_row.addWidget(self.save_btn)
+        save_row.addWidget(self.settings_reset_layout_btn)
         save_row.addWidget(self.save_status_lbl)
         save_row.addStretch(1)
         s_lay.addLayout(save_row)
@@ -1398,3 +1464,142 @@ class DashboardWindow(QMainWindow):
         }
         self.settings_saved.emit(payload)
         self.save_status_lbl.setText("Ayarlar kaydedildi ✓")
+
+    def _configure_resizable_table(self, key: str, table: QTableWidget) -> None:
+        header = table.horizontalHeader()
+        header.setMinimumSectionSize(36)
+        header.setStretchLastSection(False)
+        for col in range(table.columnCount()):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
+        widths = self._DEFAULT_TABLE_WIDTHS.get(key, [])
+        for col in range(min(len(widths), table.columnCount())):
+            table.setColumnWidth(col, widths[col])
+        header.sectionResized.connect(self._on_section_resized)
+        self._managed_tables[key] = table
+
+    def _register_splitter(self, key: str, splitter: QSplitter) -> None:
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(6)
+        sizes = self._DEFAULT_SPLITTER_SIZES.get(key)
+        if sizes:
+            splitter.setSizes(list(sizes))
+        splitter.splitterMoved.connect(self._on_splitter_moved)
+        self._managed_splitters[key] = splitter
+
+    def _on_section_resized(self, _index: int, _old_size: int, _new_size: int) -> None:
+        self._schedule_layout_save()
+
+    def _on_splitter_moved(self, _pos: int, _index: int) -> None:
+        self._schedule_layout_save()
+
+    def _schedule_layout_save(self) -> None:
+        if self._restoring_layout:
+            return
+        self._layout_save_timer.start()
+
+    def _emit_layout_changed(self) -> None:
+        payload = self.capture_ui_layout()
+        self.config.ui_layout = payload
+        self.layout_changed.emit(payload)
+
+    def capture_ui_layout(self) -> dict[str, Any]:
+        prev_splitters = dict((self.config.ui_layout or {}).get("splitters") or {})
+        splitters_out: dict[str, list[int]] = {}
+        for key, sp in self._managed_splitters.items():
+            sizes = [int(s) for s in sp.sizes()]
+            if len(sizes) == sp.count() and sum(sizes) > 0 and all(s > 0 for s in sizes):
+                splitters_out[key] = sizes
+            elif isinstance(prev_splitters.get(key), list) and len(prev_splitters[key]) == sp.count():
+                splitters_out[key] = [max(40, int(x)) for x in prev_splitters[key]]
+        return {
+            "window_size": [max(720, int(self.width())), max(480, int(self.height()))],
+            "maximized": bool(self.isMaximized()),
+            "splitters": splitters_out,
+            "tables": {
+                key: [max(36, int(tbl.columnWidth(c))) for c in range(tbl.columnCount())]
+                for key, tbl in self._managed_tables.items()
+            },
+        }
+
+    def apply_ui_layout(self, layout: dict[str, Any] | None) -> None:
+        data = layout if isinstance(layout, dict) else {}
+        prev = self._restoring_layout
+        self._restoring_layout = True
+        try:
+            win_sz = data.get("window_size")
+            if isinstance(win_sz, (list, tuple)) and len(win_sz) == 2:
+                try:
+                    w = max(720, int(win_sz[0]))
+                    h = max(480, int(win_sz[1]))
+                    self.resize(w, h)
+                except (TypeError, ValueError):
+                    self.resize(*self._DEFAULT_WINDOW_SIZE)
+            else:
+                self.resize(*self._DEFAULT_WINDOW_SIZE)
+
+            if data.get("maximized"):
+                self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
+
+            splitters_cfg = data.get("splitters") if isinstance(data.get("splitters"), dict) else {}
+            for key, sp in self._managed_splitters.items():
+                raw_sizes = splitters_cfg.get(key)
+                if (
+                    isinstance(raw_sizes, (list, tuple))
+                    and len(raw_sizes) == sp.count()
+                    and all(isinstance(x, (int, float)) and int(x) > 0 for x in raw_sizes)
+                ):
+                    sp.setSizes([max(40, int(x)) for x in raw_sizes])
+                else:
+                    default_sizes = self._DEFAULT_SPLITTER_SIZES.get(key)
+                    if default_sizes:
+                        sp.setSizes(list(default_sizes))
+
+            tables_cfg = data.get("tables") if isinstance(data.get("tables"), dict) else {}
+            for key, tbl in self._managed_tables.items():
+                header = tbl.horizontalHeader()
+                for col in range(tbl.columnCount()):
+                    header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
+                raw_widths = tables_cfg.get(key)
+                widths = (
+                    raw_widths
+                    if isinstance(raw_widths, (list, tuple)) and len(raw_widths) == tbl.columnCount()
+                    else self._DEFAULT_TABLE_WIDTHS.get(key, [])
+                )
+                for col in range(min(len(widths), tbl.columnCount())):
+                    try:
+                        tbl.setColumnWidth(col, max(36, int(widths[col])))
+                    except (TypeError, ValueError):
+                        pass
+        finally:
+            self._restoring_layout = prev
+
+    def flush_ui_layout(self) -> None:
+        if self._layout_save_timer.isActive():
+            self._layout_save_timer.stop()
+            self._emit_layout_changed()
+
+    def reset_ui_layout(self) -> None:
+        self._layout_save_timer.stop()
+        prev = self._restoring_layout
+        self._restoring_layout = True
+        try:
+            if self.isMaximized():
+                self.showNormal()
+            self.config.ui_layout = {}
+            self.apply_ui_layout({})
+        finally:
+            self._restoring_layout = prev
+        self.layout_changed.emit({})
+        self.reset_layout_btn.setText("Sıfırlandı ✓")
+        QTimer.singleShot(1800, lambda: self.reset_layout_btn.setText("Düzeni Sıfırla"))
+        self.save_status_lbl.setText("Görünüm düzeni sıfırlandı ✓")
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if not self._restoring_layout and self.isVisible():
+            self._schedule_layout_save()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self.flush_ui_layout()
+        super().closeEvent(event)
+

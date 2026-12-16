@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QHeaderView
 
 from poe2_exalt_overlay.config import AppConfig
 from poe2_exalt_overlay.economy_client import EconomyClient
@@ -469,5 +469,92 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     app.processEvents()
     assert dash.gear_list_table.rowCount() == 3
     assert dash.upg_results_table.rowCount() == 3
+    assert len(dash._upgrade_filter_widgets) >= 2
+    assert dash._upgrade_filter_widgets[1].row.label == "Grants Skill: Parry"
+    assert dash._upgrade_filter_widgets[1].row.origin_tag == "SKILL"
+    assert dash._upgrade_filter_widgets[1].checkbox.isEnabled()
+    assert dash._upgrade_filter_widgets[1].checkbox.isChecked()
     dash.grab().save(str(out_dir / "upgrade_tab_preview.png"))
     dash.close()
+
+
+def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
+    app = _get_app()
+    cfg_path = tmp_path / "config.json"
+    cfg = AppConfig()
+    dash = DashboardWindow(cfg)
+
+    emitted_layouts: list[dict] = []
+    dash.layout_changed.connect(emitted_layouts.append)
+
+    # 1. Tüm tablo sütunları kullanıcı tarafından sürüklenebilir (Interactive) olmalı
+    managed_tables = [
+        dash.market_table,
+        dash.shop_table,
+        dash.sold_table,
+        dash.gear_list_table,
+        dash.upg_results_table,
+        dash.hist_table,
+    ]
+    for tbl in managed_tables:
+        hdr = tbl.horizontalHeader()
+        for col in range(tbl.columnCount()):
+            assert hdr.sectionResizeMode(col) == QHeaderView.ResizeMode.Interactive
+
+    # 2. Kolon genişlikleri, splitter ve pencere boyutunu değiştir
+    dash.show()
+    dash.open_upgrade_tab()
+    app.processEvents()
+    app.processEvents()
+
+    dash.resize(1240, 820)
+    app.processEvents()
+    dash.upg_results_table.setColumnWidth(2, 235)
+    dash.upg_results_table.setColumnWidth(4, 290)
+    dash.upg_h_splitter.setSizes([310, 900])
+    dash.upg_v_splitter.setSizes([185, 420])
+    app.processEvents()
+
+    expected_h0 = dash.upg_h_splitter.sizes()[0]
+    expected_v0 = dash.upg_v_splitter.sizes()[0]
+
+    # Bekleyen timer'ı hemen yazdır ve config.json'a kaydet
+    dash.flush_ui_layout()
+    assert len(emitted_layouts) >= 1
+    saved_layout = emitted_layouts[-1]
+    assert saved_layout["window_size"] == [1240, 820]
+    assert saved_layout["tables"]["upg_results"][2] == 235
+    assert saved_layout["tables"]["upg_results"][4] == 290
+
+    cfg.ui_layout = saved_layout
+    cfg.save(cfg_path)
+    dash.close()
+
+    # 3. Yeniden yüklemede son durum geri gelmeli
+    reloaded_cfg = AppConfig.load(cfg_path)
+    dash2 = DashboardWindow(reloaded_cfg)
+    dash2.show()
+    dash2.open_upgrade_tab()
+    app.processEvents()
+    app.processEvents()
+
+    assert dash2.width() == 1240
+    assert dash2.height() == 820
+    assert dash2.upg_results_table.columnWidth(2) == 235
+    assert dash2.upg_results_table.columnWidth(4) == 290
+    assert abs(dash2.upg_h_splitter.sizes()[0] - expected_h0) <= 12
+    assert abs(dash2.upg_v_splitter.sizes()[0] - expected_v0) <= 12
+
+    # 4. Düzeni Sıfırla eski varsayılanlara döndürmeli ve boş layout yayınlamalı
+    reset_events: list[dict] = []
+    dash2.layout_changed.connect(reset_events.append)
+    dash2.reset_ui_layout()
+    app.processEvents()
+
+    assert reset_events and reset_events[-1] == {}
+    assert (dash2.width(), dash2.height()) == DashboardWindow._DEFAULT_WINDOW_SIZE
+    assert dash2.upg_results_table.columnWidth(2) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][2]
+    assert dash2.upg_results_table.columnWidth(4) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][4]
+    assert dash2.reset_layout_btn.text() == "Sıfırlandı ✓"
+    dash2.close()
+

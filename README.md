@@ -15,8 +15,10 @@ Silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Essence, Omen 
 - **Oyun İçi Overlay & Kontrol Paneli**:
   - **Windowed Fullscreen** modunda oyun üstünde açılan, sürüklenebilir, yarı saydam, koyu obsidian + Exalted Altın temalı arayüz.
   - Sistem tepsisi (Tray) simgesinden erişilen Kontrol Paneli: **Piyasa Gezgini**, **Dükkanım (Satış Takibi)**, **Yükseltme Bul (Ekipmanım)**, **Test & Pano Sorgula**, **Geçmiş** ve **Ayarlar**.
-- **Yükseltme Bul (Ekipmanım — Bütçeye & Seviyeye Göre Geliştirme) (`v1.2.0`)**:
+  - **Özelleştirilebilir Arayüz (`v1.3.0`)**: Tüm tablo sütun genişlikleri, panel bölücüleri (*splitter*) ve pencere boyutu sürüklenerek ayarlanabilir, otomatik kaydedilir ve üstteki **"Düzeni Sıfırla"** butonuyla tek tıkla varsayılana döner.
+- **Yükseltme Bul (Ekipmanım — Bütçeye & Seviyeye Göre Geliştirme) (`v1.2.0` – `v1.3.0`)**:
   - **Kullandığın Eşyaları Kaydet**: Oyun içinde kılıç, zırh, yüzük veya herhangi bir ekipmanın üzerinde `Ctrl+C` yapıp **Panodan Ekle** butonuna basarak ya da `Ctrl+D` fiyat penceresindeki **"Daha İyisini Bul"** butonuyla slot bazlı (`Silah`, `Zırh`, `Kask`, `Yüzük 1/2` vb.) ekipman profilini oluşturun.
+  - **`Grants Skill: Parry` & Beceri Eşleştirme (`v1.3.0`)**: Silah/kalkan üzerindeki `Grants Skill: Parry` ve 210+ PoE 2 `skill.*` yeteneği (`SKILL` rozeti) artık doğrudan tanınır ve seçilebilir; ayrıca `{ Fractured Prefix Modifier ... }` gibi çok kelimeli başlıklar eksiksiz ayrıştırılır.
   - **Bütçe & Karakter Seviyesi Sınırı**: Maksimum harcamak istediğiniz tutarı (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını (kullanamayacağınız yüksek seviye silahları gizler) ve istediğiniz minimum artışı (`+10%`, `+20%`, `+35%`) seçin.
   - **Artı / Eksi Kıyaslama Tablosu**: Trade2'deki canlı adayları `+58% Büyük Yükseltme`, `+28% Yükseltme` gibi skorlarla sıralar; DPS, Armour/Evasion/ES, Maks. Can ve Elemental Direnç değişimlerini satır satır karşılaştırır ve tek tıkla satıcının Trade2 sayfasını açar.
 - **Dükkanım (Merchant Shop) Satış Takibi & Kendi Fiyatını Kıyaslama (`v1.1.0`)**:

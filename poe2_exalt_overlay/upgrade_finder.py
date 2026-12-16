@@ -373,6 +373,13 @@ class UpgradeFinder:
                     rows.append(row)
                 continue
 
+            if row.origin_tag == "SKILL" or row.label.strip().lower().startswith("grants skill:"):
+                row.origin_tag = "SKILL"
+                row.is_key_mod = True
+                row.enabled = bool(row.stat_id)
+                rows.append(row)
+                continue
+
             # Saldırı silahında yerel modlar zaten DPS'e dahil, yükseltmede kilitlenmez
             if is_attack_weapon:
                 row.enabled = False
@@ -414,6 +421,18 @@ class UpgradeFinder:
                     note="Direnç koruması",
                 ))
 
+        def _row_priority(r: TradeFilterRow) -> int:
+            if r.filter_kind in ("dps", "pdps", "edps", "ar", "ev", "es", "spirit", "crit"):
+                return 0
+            if r.origin_tag == "SKILL":
+                return 1
+            if r.enabled:
+                return 2
+            if (r.stat_id or r.filter_kind) and r.origin_tag != "RUNE" and not r.note:
+                return 3
+            return 4
+
+        rows.sort(key=_row_priority)
         return rows
 
     def build_upgrade_query(

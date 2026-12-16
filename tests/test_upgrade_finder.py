@@ -9,7 +9,7 @@ import httpx
 from poe2_exalt_overlay.config import AppConfig
 from poe2_exalt_overlay.economy_client import EconomyClient
 from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
-from poe2_exalt_overlay.models import CurrencyRates, UpgradeSearchOptions
+from poe2_exalt_overlay.models import CurrencyRates, ModOrigin, UpgradeSearchOptions
 from poe2_exalt_overlay.samples import SAMPLE_LEVELING_SWORD, SAMPLE_RARE_BODY_ARMOUR
 from poe2_exalt_overlay.stat_matcher import StatMatcher, build_seller_trade_url
 from poe2_exalt_overlay.trade_client import Trade2Client
@@ -294,3 +294,112 @@ def test_equipped_gear_store_roundtrip_and_ring_slots(tmp_path: Path) -> None:
     loaded2 = store.load_all()
     assert "Zırh" not in loaded2
     assert "Silah (Ana El)" in loaded2
+
+
+def test_grants_skill_parry_and_fractured_prefix_header(tmp_path: Path) -> None:
+    adv_sword_text = """Item Class: Two Hand Swords
+Rarity: Rare
+Eagle Skewer
+Flourished Longsword
+--------
+Physical Damage: 85-113 (augmented)
+Elemental Damage: 15-26 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.42 (augmented)
+--------
+Requires:
+Level: 33
+Str: 39
+Dex: 29
+--------
+Sockets: S S
+--------
+Item Level: 35
+--------
+16% increased Physical Damage (rune)
+Leeches 5% of Physical Damage as Life (rune)
+--------
+Grants Skill: Parry
+--------
+{ Fractured Prefix Modifier "Journeyman's" (Tier: 7) — Damage, Physical, Attack }
+22(18-24)% increased Physical Damage
++28(20-35) to Accuracy Rating
+{ Prefix Modifier "Smouldering" (Tier: 4) — Damage, Elemental, Fire, Attack }
+Adds 15(12-18) to 26(22-30) Fire Damage
+{ Suffix Modifier "of Quickness" (Tier: 2) — Attack, Speed }
+18(16-19)% increased Attack Speed
+"""
+    item = parse_item_text(adv_sword_text)
+    mod_texts = [m.clean_text for m in item.mods]
+    assert not any("{" in t or "Modifier" in t for t in mod_texts)
+
+    frac_phys = next(m for m in item.mods if m.clean_text == "22% increased Physical Damage")
+    assert frac_phys.origin == ModOrigin.FRACTURED
+    assert frac_phys.tier == 7
+
+    parry_mod = next(m for m in item.mods if m.clean_text == "Grants Skill: Parry")
+    assert parry_mod is not None
+
+    cfg = AppConfig()
+    matcher = StatMatcher(cache_dir=tmp_path)
+    econ = EconomyClient(cache_dir=tmp_path)
+    trade = Trade2Client()
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+    try:
+        rows = finder.build_upgrade_filter_rows(item, min_gain_pct=10.0)
+        assert rows[0].filter_kind == "dps"
+        assert rows[1].origin_tag == "SKILL"
+        assert rows[1].label == "Grants Skill: Parry"
+        assert rows[1].stat_id == "skill.parry"
+        assert rows[1].enabled is True
+        assert rows[1].min_val is None
+
+        query = finder.build_upgrade_query(item, rows, UpgradeSearchOptions(max_budget=50.0, max_level=45))
+        stat_filters = query["query"]["stats"][0]["filters"]
+        assert {"id": "skill.parry"} in stat_filters
+    finally:
+        econ.close()
+        trade.close()
+
+
+def test_grants_skill_with_level_and_api_granted_skills(tmp_path: Path) -> None:
+    sceptre_text = """Item Class: Sceptres
+Rarity: Rare
+Lightweaver
+Shrine Sceptre
+--------
+Spirit: 100
+--------
+Requires:
+Level: 36
+--------
+Item Level: 39
+--------
+Grants Skill: Level 10 Purity of Fire
+--------
++32 to maximum Mana
+"""
+    sceptre = parse_item_text(sceptre_text)
+    matcher = StatMatcher(cache_dir=tmp_path)
+    rows = matcher.build_filter_rows(sceptre)
+    skill_row = next(r for r in rows if r.origin_tag == "SKILL")
+    assert skill_row.stat_id == "skill.purity_of_fire"
+    assert skill_row.enabled is True
+    assert skill_row.min_val == 10.0
+
+    q = matcher.build_trade_query(sceptre, rows)
+    assert {"id": "skill.purity_of_fire", "value": {"min": 10.0}} in q["query"]["stats"][0]["filters"]
+
+    api_item = {
+        "name": "Warden's Edge",
+        "typeLine": "Flourished Longsword",
+        "baseType": "Flourished Longsword",
+        "frameType": 2,
+        "ilvl": 40,
+        "properties": [{"name": "Two Handed Sword"}],
+        "grantedSkills": [{"name": "Parry", "values": []}],
+        "explicitMods": ["90% increased Physical Damage"],
+    }
+    parsed = parse_trade_api_item(api_item)
+    assert any(m.clean_text == "Grants Skill: Parry" for m in parsed.mods)
+

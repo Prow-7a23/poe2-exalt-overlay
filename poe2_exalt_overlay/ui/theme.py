@@ -278,9 +278,18 @@ QCheckBox::indicator {
     background-color: #131721;
 }
 
+QCheckBox::indicator:hover {
+    border-color: #C89B3C;
+}
+
 QCheckBox::indicator:checked {
     background-color: #D4A43C;
     border-color: #F3CA63;
+}
+
+QCheckBox::indicator:disabled {
+    background-color: #10131B;
+    border-color: #252C3D;
 }
 
 QScrollArea {
@@ -304,6 +313,22 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
 }
 
+QScrollBar:horizontal {
+    background: #11151E;
+    height: 8px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #303950;
+    border-radius: 4px;
+    min-width: 24px;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+
 QTableWidget {
     background-color: #121620;
     alternate-background-color: #161B27;
@@ -318,10 +343,30 @@ QHeaderView::section {
     background-color: #191E2B;
     color: #9DA7BE;
     border: none;
+    border-right: 1px solid #262E42;
     border-bottom: 1px solid #2D3548;
     padding: 5px 8px;
     font-weight: 600;
     font-size: 11px;
+}
+
+QSplitter::handle {
+    background-color: #1C2232;
+    border-radius: 2px;
+}
+
+QSplitter::handle:horizontal {
+    width: 6px;
+    margin: 2px 1px;
+}
+
+QSplitter::handle:vertical {
+    height: 6px;
+    margin: 1px 2px;
+}
+
+QSplitter::handle:hover {
+    background-color: #C89B3C;
 }
 
 QTabWidget::pane {

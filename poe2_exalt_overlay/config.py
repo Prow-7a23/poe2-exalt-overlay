@@ -46,6 +46,7 @@ class AppConfig:
     upgrade_budget_currency: str = "exalted_eq"
     show_dashboard_on_start: bool = True
     history: list[dict[str, Any]] = field(default_factory=list)
+    ui_layout: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def config_path(cls) -> Path:
@@ -88,6 +89,8 @@ class AppConfig:
                     val = default_val
             elif k == "history" and not isinstance(val, list):
                 val = []
+            elif k == "ui_layout" and not isinstance(val, dict):
+                val = {}
             merged[k] = val
         return cls(**merged)
 

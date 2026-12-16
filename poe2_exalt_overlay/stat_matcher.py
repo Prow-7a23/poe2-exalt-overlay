@@ -138,6 +138,14 @@ def _lookup_variants(template: str) -> list[str]:
         variants.append(base[1:])
     elif base.startswith("#"):
         variants.append("+" + base)
+    if base.startswith("grants skill: level # "):
+        skill_name = base[len("grants skill: level # "):].strip()
+        if skill_name:
+            variants.append(f"grants skill: {skill_name}")
+    elif base.startswith("grants skill:"):
+        skill_name = base[len("grants skill:"):].strip()
+        if skill_name and not skill_name.startswith("level # "):
+            variants.append(f"grants skill: level # {skill_name}")
     return variants
 
 
@@ -270,6 +278,7 @@ class StatMatcher:
         is_weapon = item_class in WEAPON_CLASSES
         is_armour = item_class in ARMOUR_CLASSES
         origin_key = mod.origin.value
+        is_granted_skill = mod.clean_text.strip().lower().startswith("grants skill:")
 
         def _score(cand: dict[str, Any]) -> tuple[int, int]:
             scope = cand.get("scope", "any")
@@ -295,12 +304,22 @@ class StatMatcher:
                 else:
                     scope_score = 0
 
-            origin_score = 2 if origin_key in ids else (1 if "explicit" in ids else 0)
+            if is_granted_skill and "skill" in ids:
+                origin_score = 3
+            elif origin_key in ids:
+                origin_score = 2
+            elif "explicit" in ids:
+                origin_score = 1
+            else:
+                origin_score = 0
             return (scope_score, origin_score)
 
         best = max(candidates, key=_score)
         ids = best["ids"]
-        stat_id = ids.get(origin_key) or ids.get("explicit") or next(iter(ids.values()), None)
+        if is_granted_skill and "skill" in ids:
+            stat_id = ids["skill"]
+        else:
+            stat_id = ids.get(origin_key) or ids.get("explicit") or next(iter(ids.values()), None)
         return stat_id, bool(best.get("negate")), best.get("fixed_value")
 
     def build_filter_rows(
@@ -429,15 +448,18 @@ class StatMatcher:
         for mod in item.mods:
             stat_id, invert, fixed_val = self.match_mod(mod, item.item_class)
             tmpl_lower = normalize_mod_template(mod.clean_text).lower().lstrip("+")
-            is_low = any(pat in tmpl_lower for pat in _LOW_VALUE_PATTERNS)
+            is_granted_skill = mod.clean_text.strip().lower().startswith("grants skill:")
+            is_low = (not is_granted_skill) and any(pat in tmpl_lower for pat in _LOW_VALUE_PATTERNS)
 
             is_in_dps = (
-                item.weapon is not None
+                not is_granted_skill
+                and item.weapon is not None
                 and item.item_class in ATTACK_WEAPON_CLASSES
                 and any(pat in tmpl_lower for pat in _LOCAL_WEAPON_MODS)
             )
             is_in_def = (
-                item.armour is not None
+                not is_granted_skill
+                and item.armour is not None
                 and any(pat in tmpl_lower for pat in _LOCAL_ARMOUR_MODS)
             )
 
@@ -450,7 +472,9 @@ class StatMatcher:
                 val = round(sum(mod.values) / len(mod.values), 1)
 
             min_val: float | None = None
-            if val is not None:
+            if is_granted_skill:
+                min_val = float(int(val)) if val is not None else None
+            elif val is not None:
                 if is_unique:
                     min_val = val
                 elif fixed_val is not None:
@@ -458,10 +482,13 @@ class StatMatcher:
                 else:
                     min_val = _round_min_val(val, min_roll_ratio)
 
-            is_key = (not is_low) and (not is_in_dps) and (not is_in_def) and any(
-                hint in tmpl_lower for hint in key_hints
+            is_key = is_granted_skill or (
+                (not is_low)
+                and (not is_in_dps)
+                and (not is_in_def)
+                and any(hint in tmpl_lower for hint in key_hints)
             )
-            if mod.origin == ModOrigin.RUNE:
+            if mod.origin == ModOrigin.RUNE and not is_granted_skill:
                 is_key = False
 
             # Tagler
@@ -474,7 +501,7 @@ class StatMatcher:
                 ModOrigin.DESECRATED: "DES",
                 ModOrigin.CRAFTED: "CRFT",
             }
-            origin_tag = origin_map.get(mod.origin, "EXP")
+            origin_tag = "SKILL" if is_granted_skill else origin_map.get(mod.origin, "EXP")
             tier_tag = ""
             if mod.affix_type and mod.tier:
                 letter = mod.affix_type[0].upper()
@@ -487,7 +514,7 @@ class StatMatcher:
                 note = "DPS içinde"
             elif is_in_def:
                 note = "Savunma içinde"
-            elif mod.origin == ModOrigin.RUNE:
+            elif mod.origin == ModOrigin.RUNE and not is_granted_skill:
                 note = "Rune soketi"
             elif stat_id is None:
                 note = "Trade ID eşleşmedi"
@@ -501,11 +528,16 @@ class StatMatcher:
                 not is_unique
                 and not is_normal
                 and stat_id is not None
-                and not is_in_dps
-                and not is_in_def
-                and mod.origin != ModOrigin.RUNE
-                and is_key
-                and not (ele_res_count >= 2 and is_single_ele_res)
+                and (
+                    is_granted_skill
+                    or (
+                        not is_in_dps
+                        and not is_in_def
+                        and mod.origin != ModOrigin.RUNE
+                        and is_key
+                        and not (ele_res_count >= 2 and is_single_ele_res)
+                    )
+                )
             )
 
             rows.append(
