@@ -6,7 +6,7 @@ import html
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QColor, QResizeEvent
+from PySide6.QtGui import QCloseEvent, QColor, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -55,6 +55,7 @@ from ..models import (
 )
 from ..samples import SAMPLES
 from ..upgrade_finder import SLOT_ORDER, summarize_equipped_item
+from ..win_hook import IS_WINDOWS, set_window_topmost
 from .theme import create_exalt_icon, format_b_o, format_divine, format_exalted
 
 
@@ -157,7 +158,7 @@ class _UpgradeFilterRowWidget(QWidget):
 class DashboardWindow(QMainWindow):
     """Sistem tepsisinden veya başlangıçta açılan yönetim penceresi."""
 
-    _DEFAULT_WINDOW_SIZE = (1060, 725)
+    _DEFAULT_WINDOW_SIZE = (1180, 730)
     _DEFAULT_SPLITTER_SIZES: dict[str, list[int]] = {
         "upg_h": [232, 796],
         "upg_v": [118, 360],
@@ -205,9 +206,13 @@ class DashboardWindow(QMainWindow):
     craft_send_to_upgrade_requested = Signal(object)  # ParsedItem
     craft_refresh_prices_requested = Signal()
 
+    overlay_mode_toggled = Signal(bool)
+    hidden_to_game_requested = Signal()
+
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.config = config
+        self._overlay_mode: bool = bool(config.dashboard_overlay_mode)
         self._market_rows: list[EconomyQuote] = []
         self._history_entries: list[dict] = []
         self._shop_scan_result: ShopScanResult | None = None
@@ -266,11 +271,11 @@ class DashboardWindow(QMainWindow):
         hdr = QFrame()
         hdr.setObjectName("GoldCard")
         hdr_lay = QHBoxLayout(hdr)
-        hdr_lay.setContentsMargins(14, 10, 14, 10)
-        hdr_lay.setSpacing(12)
+        hdr_lay.setContentsMargins(12, 9, 12, 9)
+        hdr_lay.setSpacing(8)
 
         icon_lbl = QLabel()
-        icon_lbl.setPixmap(create_exalt_icon(36).pixmap(36, 36))
+        icon_lbl.setPixmap(create_exalt_icon(34).pixmap(34, 34))
         icon_lbl.setStyleSheet("background:transparent;")
         hdr_lay.addWidget(icon_lbl)
 
@@ -279,6 +284,7 @@ class DashboardWindow(QMainWindow):
         t_lbl = QLabel("PoE2 Exalt Overlay")
         t_lbl.setStyleSheet("font-size:16px;font-weight:700;color:#F3CA63;background:transparent;")
         self.ticker_lbl = QLabel("Piyasa verisi yükleniyor...")
+        self.ticker_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.ticker_lbl.setStyleSheet("color:#B5BED4;font-size:12px;background:transparent;")
         title_box.addWidget(t_lbl)
         title_box.addWidget(self.ticker_lbl)
@@ -287,6 +293,21 @@ class DashboardWindow(QMainWindow):
         self.league_badge = QLabel("Lig: —")
         self.league_badge.setObjectName("GoldPill")
         hdr_lay.addWidget(self.league_badge)
+
+        self.overlay_mode_btn = QPushButton("Oyun Üstü: AÇIK")
+        self.overlay_mode_btn.setObjectName("ChipButton")
+        self.overlay_mode_btn.setCheckable(True)
+        self.overlay_mode_btn.setChecked(self._overlay_mode)
+        self.overlay_mode_btn.setToolTip(
+            "Açıkken Kontrol Paneli Path of Exile 2 üzerinde üst katman (Always-on-Top) olarak açılır; Alt+Tab gerekmez. F9 veya Esc ile gizleyip oyuna dönün."
+        )
+        self.overlay_mode_btn.clicked.connect(self._on_overlay_mode_btn_clicked)
+        hdr_lay.addWidget(self.overlay_mode_btn)
+
+        self.hide_to_game_btn = QPushButton("Oyuna Dön (Esc)")
+        self.hide_to_game_btn.setToolTip("Paneli gizler ve odağı hemen Path of Exile 2'ye verir")
+        self.hide_to_game_btn.clicked.connect(self.hide_to_game)
+        hdr_lay.addWidget(self.hide_to_game_btn)
 
         self.refresh_btn = QPushButton("Verileri Yenile")
         self.refresh_btn.setObjectName("GoldButton")
@@ -1066,8 +1087,8 @@ class DashboardWindow(QMainWindow):
         wb_lay = QVBoxLayout(warn_box)
         wb_lay.setContentsMargins(10, 8, 10, 8)
         wb_lbl = QLabel(
-            "Önemli Windows Notu: Oyun içi overlay penceresinin Path of Exile 2 üzerinde görünebilmesi için "
-            "oyunu Graphics ayarlarından 'Windowed Fullscreen' (Kenarlıksız Tam Ekran) modunda çalıştırın."
+            "Önemli Windows Notu: Oyun içi overlay penceresinin (Ctrl+D), Hızlı Çubuğun ve Kontrol Panelinin (F9) Path of Exile 2 "
+            "üzerinde görünebilmesi için oyunu Graphics ayarlarından 'Windowed Fullscreen' (Kenarlıksız Tam Ekran) modunda çalıştırın."
         )
         wb_lbl.setWordWrap(True)
         wb_lbl.setStyleSheet("color:#F3CA63;background:transparent;")
@@ -1075,7 +1096,7 @@ class DashboardWindow(QMainWindow):
         s_lay.addWidget(warn_box)
 
         form = QFormLayout()
-        form.setSpacing(10)
+        form.setSpacing(9)
 
         self.league_combo = QComboBox()
         self.league_combo.addItem("Otomatik (Güncel Challenge Ligi)", "auto")
@@ -1084,9 +1105,11 @@ class DashboardWindow(QMainWindow):
         self.hk_check_edit = QLineEdit()
         self.hk_trade_edit = QLineEdit()
         self.hk_quick_edit = QLineEdit()
+        self.hk_dashboard_edit = QLineEdit()
         form.addRow("Fiyat Sorgulama Kısayolu:", self.hk_check_edit)
         form.addRow("Tarayıcıda Trade Aç Kısayolu:", self.hk_trade_edit)
         form.addRow("Hızlı Arama Kısayolu:", self.hk_quick_edit)
+        form.addRow("Kontrol Paneli (Oyun Üstü) Kısayolu:", self.hk_dashboard_edit)
 
         op_row = QHBoxLayout()
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
@@ -1095,7 +1118,26 @@ class DashboardWindow(QMainWindow):
         self.opacity_slider.valueChanged.connect(lambda v: self.opacity_val_lbl.setText(f"{v}%"))
         op_row.addWidget(self.opacity_slider, 1)
         op_row.addWidget(self.opacity_val_lbl)
-        form.addRow("Overlay Saydamlığı:", op_row)
+        form.addRow("Ctrl+D Overlay Saydamlığı:", op_row)
+
+        self.dash_overlay_chk = QCheckBox(
+            "Kontrol Panelini oyun üzerinde üst katman (Always-on-Top) olarak aç — Alt+Tab gerekmez"
+        )
+        form.addRow("Oyun Üstü Panel:", self.dash_overlay_chk)
+
+        dop_row = QHBoxLayout()
+        self.dash_opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.dash_opacity_slider.setRange(55, 100)
+        self.dash_opacity_val_lbl = QLabel("95%")
+        self.dash_opacity_slider.valueChanged.connect(lambda v: self.dash_opacity_val_lbl.setText(f"{v}%"))
+        dop_row.addWidget(self.dash_opacity_slider, 1)
+        dop_row.addWidget(self.dash_opacity_val_lbl)
+        form.addRow("Kontrol Paneli Saydamlığı:", dop_row)
+
+        self.ingame_dock_chk = QCheckBox(
+            "Oyun İçi Hızlı Çubuk (Mini Bar) göster — Piyasa / Dükkanım / Yükseltme / Craft tek tık"
+        )
+        form.addRow("Hızlı Çubuk:", self.ingame_dock_chk)
 
         self.instant_only_chk = QCheckBox("Trade2 aramalarında varsayılan olarak sadece Anında Alım (Instant Buyout) göster")
         form.addRow("Ticaret Tipi:", self.instant_only_chk)
@@ -1211,13 +1253,13 @@ class DashboardWindow(QMainWindow):
 
     def set_rates_header(self, rates: CurrencyRates) -> None:
         self.league_badge.setText(f"Lig: {rates.league}")
-        div_txt = f"1 Divine = {rates.exalted_per_divine:.1f} Exalted" if rates.exalted_per_divine > 0 else "Divine kuru yok"
-        chaos_txt = f"1 Chaos = {rates.exalted_per_chaos:.1f} Exalted" if rates.exalted_per_chaos > 0 else ""
+        div_txt = f"1 Div = {rates.exalted_per_divine:.1f} Ex" if rates.exalted_per_divine > 0 else "Divine kuru yok"
+        chaos_txt = f"1 Chaos = {rates.exalted_per_chaos:.1f} Ex" if rates.exalted_per_chaos > 0 else ""
         parts = [div_txt]
         if chaos_txt:
             parts.append(chaos_txt)
-        parts.append("Veri: poe.ninja + Trade2")
-        self.ticker_lbl.setText("  ·  ".join(parts))
+        parts.append("poe.ninja + Trade2")
+        self.ticker_lbl.setText(" · ".join(parts))
 
     def set_market_rows(self, quotes: list[EconomyQuote]) -> None:
         self._market_rows = list(quotes)
@@ -2016,12 +2058,53 @@ class DashboardWindow(QMainWindow):
             row = 0
         self._on_craft_row_double_clicked(row, 0)
 
+    def is_overlay_mode(self) -> bool:
+        return bool(self._overlay_mode)
+
+    def set_overlay_mode(self, enabled: bool, opacity: float | None = None) -> None:
+        self._overlay_mode = bool(enabled)
+        if opacity is not None:
+            target_opacity = max(0.55, min(1.0, float(opacity)))
+        else:
+            target_opacity = max(0.55, min(1.0, float(getattr(self.config, "dashboard_opacity", 0.95))))
+
+        flags = self.windowFlags()
+        has_top = bool(flags & Qt.WindowType.WindowStaysOnTopHint)
+        if has_top != self._overlay_mode:
+            was_visible = self.isVisible()
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self._overlay_mode)
+            if was_visible:
+                self.show()
+
+        if IS_WINDOWS and self.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+            set_window_topmost(int(self.winId()), self._overlay_mode)
+
+        self.setWindowOpacity(target_opacity if self._overlay_mode else 1.0)
+        self.overlay_mode_btn.blockSignals(True)
+        self.overlay_mode_btn.setChecked(self._overlay_mode)
+        self.overlay_mode_btn.setText("Oyun Üstü: AÇIK" if self._overlay_mode else "Oyun Üstü: KAPALI")
+        self.overlay_mode_btn.blockSignals(False)
+        self.hide_to_game_btn.setVisible(self._overlay_mode)
+
+    def _on_overlay_mode_btn_clicked(self, checked: bool) -> None:
+        self.set_overlay_mode(checked)
+        self.overlay_mode_toggled.emit(bool(checked))
+
+    def hide_to_game(self) -> None:
+        self.flush_ui_layout()
+        self.hide()
+        self.hidden_to_game_requested.emit()
+
     def load_config_into_ui(self, cfg: AppConfig) -> None:
         self.config = cfg
         self.hk_check_edit.setText(cfg.hotkey_price_check)
         self.hk_trade_edit.setText(cfg.hotkey_open_trade)
         self.hk_quick_edit.setText(cfg.hotkey_quick_search)
+        self.hk_dashboard_edit.setText(cfg.hotkey_toggle_dashboard)
         self.opacity_slider.setValue(int(round(cfg.overlay_opacity * 100)))
+        self.dash_overlay_chk.setChecked(cfg.dashboard_overlay_mode)
+        self.dash_opacity_slider.setValue(int(round(cfg.dashboard_opacity * 100)))
+        self.ingame_dock_chk.setChecked(cfg.show_ingame_dock)
         self.instant_only_chk.setChecked(cfg.instant_buyout_only)
         self.roll_ratio_spin.setValue(round(cfg.min_roll_ratio * 100))
         self.char_level_spin.setValue(cfg.character_level)
@@ -2035,6 +2118,7 @@ class DashboardWindow(QMainWindow):
         self.poesessid_edit.setText(cfg.poesessid)
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
         self.set_history(cfg.history)
+        self.set_overlay_mode(cfg.dashboard_overlay_mode, opacity=cfg.dashboard_opacity)
 
     def _emit_market_filter(self) -> None:
         cat = self.cat_combo.currentData() or "ALL"
@@ -2084,7 +2168,11 @@ class DashboardWindow(QMainWindow):
             "hotkey_price_check": self.hk_check_edit.text().strip() or "Ctrl+D",
             "hotkey_open_trade": self.hk_trade_edit.text().strip() or "Ctrl+Alt+D",
             "hotkey_quick_search": self.hk_quick_edit.text().strip() or "Ctrl+Shift+D",
+            "hotkey_toggle_dashboard": self.hk_dashboard_edit.text().strip() or "F9",
             "overlay_opacity": self.opacity_slider.value() / 100.0,
+            "dashboard_overlay_mode": self.dash_overlay_chk.isChecked(),
+            "dashboard_opacity": self.dash_opacity_slider.value() / 100.0,
+            "show_ingame_dock": self.ingame_dock_chk.isChecked(),
             "instant_buyout_only": self.instant_only_chk.isChecked(),
             "min_roll_ratio": self.roll_ratio_spin.value() / 100.0,
             "character_level": int(self.char_level_spin.value()),
@@ -2094,6 +2182,10 @@ class DashboardWindow(QMainWindow):
             "poesessid": self.poesessid_edit.text().strip(),
             "show_dashboard_on_start": self.show_start_chk.isChecked(),
         }
+        self.set_overlay_mode(
+            bool(payload["dashboard_overlay_mode"]),
+            opacity=float(payload["dashboard_opacity"]),
+        )
         self.settings_saved.emit(payload)
         self.save_status_lbl.setText("Ayarlar kaydedildi ✓")
 
@@ -2143,7 +2235,7 @@ class DashboardWindow(QMainWindow):
                 splitters_out[key] = sizes
             elif isinstance(prev_splitters.get(key), list) and len(prev_splitters[key]) == sp.count():
                 splitters_out[key] = [max(40, int(x)) for x in prev_splitters[key]]
-        return {
+        out: dict[str, Any] = {
             "window_size": [max(720, int(self.width())), max(480, int(self.height()))],
             "maximized": bool(self.isMaximized()),
             "splitters": splitters_out,
@@ -2152,6 +2244,10 @@ class DashboardWindow(QMainWindow):
                 for key, tbl in self._managed_tables.items()
             },
         }
+        prev_dock_pos = (self.config.ui_layout or {}).get("dock_pos")
+        if isinstance(prev_dock_pos, (list, tuple)) and len(prev_dock_pos) == 2:
+            out["dock_pos"] = [int(prev_dock_pos[0]), int(prev_dock_pos[1])]
+        return out
 
     def apply_ui_layout(self, layout: dict[str, Any] | None) -> None:
         data = layout if isinstance(layout, dict) else {}
@@ -2234,4 +2330,11 @@ class DashboardWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         self.flush_ui_layout()
         super().closeEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and self._overlay_mode:
+            event.accept()
+            self.hide_to_game()
+            return
+        super().keyPressEvent(event)
 

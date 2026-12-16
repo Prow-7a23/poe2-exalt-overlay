@@ -104,6 +104,16 @@
   <sub><b>Craft Önerisi Paneli:</b> Açık Prefix/Suffix sayısı, Quality/Soket eksiği, Well of Souls algılama, güvenli temel maliyet ve canlı currency önerileri.</sub>
 </div>
 
+### 7. Alt+Tab'sız Oyun Üstü Panel (`F9` / `Esc`) & Yüzer Hızlı Çubuk
+- **Oyun Üstü Kontrol Paneli (`Oyun Üstü: AÇIK`)**: PoE 2 (**Windowed Fullscreen** / **Windowed**) içindeyken **`F9`** tuşuna basarak tam Kontrol Panelini (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) Always-on-Top ve ayarlanabilir şeffaflıkla oyunun üzerine açabilirsiniz; **`Esc`** veya **`Oyuna Dön (Esc)`** butonu paneli gizleyip odağı doğrudan oyuna geri verir.
+- **Sürüklenebilir Oyun İçi Hızlı Çubuk (Mini Bar)**: PoE 2 ön plandayken ekranın üstünde otomatik görünür, tarayıcıya veya masaüstüne geçtiğinizde gizlenir; tek tıkla istediğiniz sekmeyi açabilir, tutup taşıyabilir veya **`« / »`** ile daraltabilirsiniz.
+
+<div align="center">
+  <img src="docs/images/ingame_dock.png" alt="Oyun İçi Yüzer Hızlı Çubuk Önizlemesi" width="520"/>
+  <br/>
+  <sub><b>Oyun İçi Hızlı Çubuk:</b> PoE 2 üzerindeyken otomatik belirir — tek tıkla <code>Piyasa</code>, <code>Dükkanım</code>, <code>Yükseltme</code>, <code>Craft</code> ve <code>F9</code> geçişi.</sub>
+</div>
+
 ---
 
 ## 🚀 Windows Kurulum ve Hızlı Başlangıç
@@ -114,7 +124,7 @@
 ### Seçenek 1: Tek Dosya `.exe` İle Çalıştırma (Önerilen)
 1. [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) sayfasından güncel **`PoE2-Exalt-Overlay.exe`** dosyasını indirin.
 2. Dosyaya çift tıklayın; Kontrol Paneli ve sistem tepsisi (tray) simgesi Python kurulumu gerektirmeden açılır.
-3. Oyun içinde bir eşyanın üzerine gelip **`Ctrl + D`** tuşlarına basın.
+3. Oyun içinde bir eşyanın üzerine gelip **`Ctrl + D`** tuşlarına veya tüm sekmeleri oyun üstünde açmak için **`F9`** tuşuna basın.
 
 ### Seçenek 2: Kaynak Koddan Çalıştırma veya Yerel `.exe` Üretme
 - **Gereksinimler**: Windows 10/11 ve [Python 3.11 veya 3.12+](https://www.python.org/downloads/) (*"Add Python to PATH"* işaretli olmalı).
@@ -130,7 +140,8 @@
 | **`Ctrl + D`** | Oyun içinde farenin altındaki eşyayı kopyalar ve fiyat overlay'ini açar. (Oyun odakta değilse panodaki son metni sorgular.) |
 | **`Ctrl + Alt + D`** | Oluşturulan filtrelerle resmi `pathofexile.com/trade2` aramasını doğrudan tarayıcıda açar. |
 | **`Ctrl + Shift + D`** | Oyundan çıkmadan Rune, Unique veya Currency aramak için **Hızlı Ara** modunda overlay'i açar. |
-| **`Esc`** | Açık overlay penceresini kapatır ve odağı oyuna geri verir. |
+| **`F9`** | Alt+Tab yapmadan tam Kontrol Panelini (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) oyun üzerinde açar / gizler. |
+| **`Esc`** | Açık fiyat overlay'ini veya Oyun Üstü Modundaki Kontrol Panelini kapatır ve odağı PoE 2'ye geri verir. |
 
 ---
 

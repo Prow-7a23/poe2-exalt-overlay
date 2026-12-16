@@ -8,7 +8,7 @@ import webbrowser
 from datetime import datetime
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from ..config import AppConfig
@@ -37,11 +37,17 @@ from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder
 from ..win_hook import (
     IS_WINDOWS,
     Win32HotkeyFilter,
+    bring_window_to_front,
+    find_poe2_hwnd,
+    get_foreground_window_info,
+    is_poe2_title,
     parse_hotkey,
     restore_window_focus,
+    set_window_topmost,
     trigger_poe2_copy,
 )
 from .dashboard_window import DashboardWindow
+from .ingame_dock import IngameDockWidget
 from .overlay_window import OverlayWindow
 from .theme import DARK_QSS, create_exalt_icon, format_exalted
 
@@ -139,6 +145,7 @@ class PoE2OverlayController(QObject):
     HK_PRICE_CHECK = 1
     HK_OPEN_TRADE = 2
     HK_QUICK_SEARCH = 3
+    HK_TOGGLE_DASHBOARD = 4
 
     def __init__(self, qt_app: QApplication, config: AppConfig | None = None) -> None:
         super().__init__()
@@ -162,6 +169,8 @@ class PoE2OverlayController(QObject):
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.dashboard = DashboardWindow(self.config)
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
+        self.dock = IngameDockWidget(hotkey_label=self.config.hotkey_toggle_dashboard)
+        self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
         self._hotkey_sink = QWidget()
         self._failed_hotkeys: list[str] = []
 
@@ -171,6 +180,11 @@ class PoE2OverlayController(QObject):
         self._shop_league: str = ""
         self._shop_rates: CurrencyRates | None = None
         self._current_craft_item: ParsedItem | None = None
+
+        self._dock_watch_timer = QTimer(self)
+        self._dock_watch_timer.setInterval(600)
+        self._dock_watch_timer.timeout.connect(self._sync_dock_visibility)
+        self._dock_watch_timer.start()
 
         self._wire_signals()
         self._setup_tray()
@@ -197,6 +211,12 @@ class PoE2OverlayController(QObject):
         self.dashboard.market_filter_changed.connect(self._update_dashboard_market)
         self.dashboard.settings_saved.connect(self._apply_settings)
         self.dashboard.layout_changed.connect(self._save_ui_layout)
+        self.dashboard.overlay_mode_toggled.connect(self._on_dashboard_overlay_mode_toggled)
+        self.dashboard.hidden_to_game_requested.connect(self._on_dashboard_hidden_to_game)
+
+        self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
+        self.dock.toggle_dashboard_requested.connect(self.toggle_dashboard_overlay)
+        self.dock.position_changed.connect(self._save_dock_position)
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
         self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)
@@ -225,17 +245,24 @@ class PoE2OverlayController(QObject):
         self.tray.setToolTip("PoE2 Exalt Overlay")
 
         menu = QMenu()
-        act_dash = menu.addAction("Kontrol Panelini Aç")
-        act_dash.triggered.connect(self.show_dashboard)
+        self._act_toggle_dash = menu.addAction(
+            f"Kontrol Panelini Aç / Gizle ({self.config.hotkey_toggle_dashboard})"
+        )
+        self._act_toggle_dash.triggered.connect(self.toggle_dashboard_overlay)
 
         act_shop = menu.addAction("Dükkanımı Kontrol Et")
-        act_shop.triggered.connect(self.dashboard.open_shop_tab)
+        act_shop.triggered.connect(lambda: self.show_dashboard(tab_index=1))
 
         act_upgrade = menu.addAction("Yükseltme Bul (Ekipmanım)")
-        act_upgrade.triggered.connect(self.dashboard.open_upgrade_tab)
+        act_upgrade.triggered.connect(lambda: self.show_dashboard(tab_index=2))
 
         act_craft = menu.addAction("Craft Önerisi (Silah / Zırh)")
-        act_craft.triggered.connect(self.dashboard.open_craft_tab)
+        act_craft.triggered.connect(lambda: self.show_dashboard(tab_index=3))
+
+        self._act_ingame_dock = menu.addAction("Oyun İçi Hızlı Çubuk (Mini Bar)")
+        self._act_ingame_dock.setCheckable(True)
+        self._act_ingame_dock.setChecked(self.config.show_ingame_dock)
+        self._act_ingame_dock.toggled.connect(self._toggle_ingame_dock)
 
         act_clip = menu.addAction("Panodaki Eşyayı Sorgula")
         act_clip.triggered.connect(self._check_current_clipboard)
@@ -267,7 +294,13 @@ class PoE2OverlayController(QObject):
             self.HK_PRICE_CHECK: self.config.hotkey_price_check,
             self.HK_OPEN_TRADE: self.config.hotkey_open_trade,
             self.HK_QUICK_SEARCH: self.config.hotkey_quick_search,
+            self.HK_TOGGLE_DASHBOARD: self.config.hotkey_toggle_dashboard,
         }
+        self.dock.set_hotkey_label(self.config.hotkey_toggle_dashboard)
+        if hasattr(self, "_act_toggle_dash"):
+            self._act_toggle_dash.setText(
+                f"Kontrol Panelini Aç / Gizle ({self.config.hotkey_toggle_dashboard})"
+            )
         hwnd = int(self._hotkey_sink.winId()) if IS_WINDOWS else None
         results = self.hotkey_filter.register_all(bindings, hwnd=hwnd)
         self._failed_hotkeys = [bindings[hid] for hid, ok in results.items() if not ok]
@@ -296,18 +329,117 @@ class PoE2OverlayController(QObject):
         worker.signals.failed.connect(_cleanup_err)
         QThreadPool.globalInstance().start(worker)
 
+    def _known_overlay_hwnds(self) -> set[int]:
+        hwnds: set[int] = set()
+        for win in (self.overlay, self.dashboard, self.dock):
+            if win.windowHandle() is not None or win is self.overlay:
+                hwnds.add(int(win.winId()))
+        return hwnds
+
     def start(self, show_dashboard: bool | None = None, demo_text: str | None = None) -> None:
         should_show = self.config.show_dashboard_on_start if show_dashboard is None else show_dashboard
         if should_show:
             self.show_dashboard()
+        self._sync_dock_visibility()
         self.refresh_economy(force=False, include_all=False)
         if demo_text:
             self.check_clipboard_text(demo_text, None)
 
-    def show_dashboard(self) -> None:
+    def show_dashboard(self, tab_index: int | None = None) -> None:
+        if tab_index is not None and 0 <= tab_index < self.dashboard.tabs.count():
+            self.dashboard.tabs.setCurrentIndex(tab_index)
+
+        if self.dashboard.is_overlay_mode() and IS_WINDOWS:
+            fg_hwnd, fg_title = get_foreground_window_info()
+            my_hwnds = self._known_overlay_hwnds()
+            if fg_hwnd and fg_hwnd not in my_hwnds and is_poe2_title(fg_title):
+                self._game_hwnd_to_restore = fg_hwnd
+            elif not self._game_hwnd_to_restore:
+                poe_hwnd = find_poe2_hwnd()
+                if poe_hwnd:
+                    self._game_hwnd_to_restore = poe_hwnd
+
         self.dashboard.show()
         self.dashboard.raise_()
         self.dashboard.activateWindow()
+        if self.dashboard.is_overlay_mode() and IS_WINDOWS:
+            bring_window_to_front(int(self.dashboard.winId()), topmost=True)
+        self._sync_dock_visibility()
+
+    def toggle_dashboard_overlay(self) -> None:
+        if self.dashboard.isVisible() and not self.dashboard.isMinimized():
+            if self.dashboard.is_overlay_mode():
+                self.dashboard.hide_to_game()
+            else:
+                self.dashboard.hide()
+                self._sync_dock_visibility()
+        else:
+            if not self.dashboard.is_overlay_mode() and self.config.dashboard_overlay_mode:
+                self.dashboard.set_overlay_mode(True, opacity=self.config.dashboard_opacity)
+            self.show_dashboard()
+
+    def _open_dashboard_tab_overlay(self, tab_index: int) -> None:
+        if not self.dashboard.is_overlay_mode() and self.config.dashboard_overlay_mode:
+            self.dashboard.set_overlay_mode(True, opacity=self.config.dashboard_opacity)
+        self.show_dashboard(tab_index=tab_index)
+
+    def _on_dashboard_overlay_mode_toggled(self, enabled: bool) -> None:
+        self.config.dashboard_overlay_mode = bool(enabled)
+        self.dashboard.dash_overlay_chk.blockSignals(True)
+        self.dashboard.dash_overlay_chk.setChecked(self.config.dashboard_overlay_mode)
+        self.dashboard.dash_overlay_chk.blockSignals(False)
+        self.config.save()
+        if enabled and self.dashboard.isVisible() and IS_WINDOWS:
+            bring_window_to_front(int(self.dashboard.winId()), topmost=True)
+
+    def _on_dashboard_hidden_to_game(self) -> None:
+        self._restore_game_focus(fallback_poe2=True)
+        self._sync_dock_visibility()
+
+    def _toggle_ingame_dock(self, checked: bool) -> None:
+        self.config.show_ingame_dock = bool(checked)
+        self.dashboard.ingame_dock_chk.blockSignals(True)
+        self.dashboard.ingame_dock_chk.setChecked(self.config.show_ingame_dock)
+        self.dashboard.ingame_dock_chk.blockSignals(False)
+        self.config.save()
+        self._sync_dock_visibility()
+
+    def _save_dock_position(self, x: int, y: int) -> None:
+        layout = dict(self.config.ui_layout) if isinstance(self.config.ui_layout, dict) else {}
+        layout["dock_pos"] = [int(x), int(y)]
+        self.config.ui_layout = layout
+        self.config.save()
+
+    def _sync_dock_visibility(self) -> None:
+        if not self.config.show_ingame_dock:
+            if self.dock.isVisible():
+                self.dock.hide()
+            return
+
+        if self.dashboard.isVisible() and not self.dashboard.isMinimized():
+            if self.dock.isVisible():
+                self.dock.hide()
+            return
+
+        if not IS_WINDOWS:
+            return
+
+        fg_hwnd, fg_title = get_foreground_window_info()
+        my_hwnds = self._known_overlay_hwnds()
+        should_show = False
+        if fg_hwnd and fg_hwnd not in my_hwnds and is_poe2_title(fg_title):
+            self._game_hwnd_to_restore = fg_hwnd
+            should_show = True
+        elif fg_hwnd in my_hwnds and find_poe2_hwnd():
+            should_show = True
+
+        if should_show:
+            if not self.dock.isVisible():
+                self.dock.show()
+                set_window_topmost(int(self.dock.winId()), True)
+        else:
+            if self.dock.isVisible():
+                self.dock.hide()
 
     def refresh_economy(self, force: bool = False, include_all: bool = False) -> None:
         def _task():
@@ -661,16 +793,21 @@ class PoE2OverlayController(QObject):
             self.HK_PRICE_CHECK: self.config.hotkey_price_check,
             self.HK_OPEN_TRADE: self.config.hotkey_open_trade,
             self.HK_QUICK_SEARCH: self.config.hotkey_quick_search,
+            self.HK_TOGGLE_DASHBOARD: self.config.hotkey_toggle_dashboard,
         }
         parsed = parse_hotkey(hk_map.get(hotkey_id, ""))
         return parsed[1] if parsed else None
 
     def _on_win32_hotkey(self, hotkey_id: int) -> None:
+        if hotkey_id == self.HK_TOGGLE_DASHBOARD:
+            self.toggle_dashboard_overlay()
+            return
+
         if hotkey_id == self.HK_QUICK_SEARCH:
             self.overlay.open_quick_search()
             return
 
-        overlay_hwnds = {int(self.overlay.winId())}
+        overlay_hwnds = self._known_overlay_hwnds()
         trigger_vk = self._hotkey_vk(hotkey_id)
         _copied, game_hwnd, cursor = trigger_poe2_copy(overlay_hwnds, trigger_vk=trigger_vk)
         self._game_hwnd_to_restore = game_hwnd
@@ -768,7 +905,18 @@ class PoE2OverlayController(QObject):
         self.config.hotkey_price_check = str(payload.get("hotkey_price_check", "Ctrl+D"))
         self.config.hotkey_open_trade = str(payload.get("hotkey_open_trade", "Ctrl+Alt+D"))
         self.config.hotkey_quick_search = str(payload.get("hotkey_quick_search", "Ctrl+Shift+D"))
+        self.config.hotkey_toggle_dashboard = str(
+            payload.get("hotkey_toggle_dashboard", self.config.hotkey_toggle_dashboard) or "F9"
+        ).strip()
         self.config.overlay_opacity = float(payload.get("overlay_opacity", 0.94))
+        self.config.dashboard_overlay_mode = bool(
+            payload.get("dashboard_overlay_mode", self.config.dashboard_overlay_mode)
+        )
+        self.config.dashboard_opacity = max(
+            0.55,
+            min(1.0, float(payload.get("dashboard_opacity", self.config.dashboard_opacity))),
+        )
+        self.config.show_ingame_dock = bool(payload.get("show_ingame_dock", self.config.show_ingame_dock))
         self.config.instant_buyout_only = bool(payload.get("instant_buyout_only", True))
         self.config.min_roll_ratio = float(payload.get("min_roll_ratio", 0.85))
         self.config.character_level = max(0, min(100, int(payload.get("character_level", self.config.character_level))))
@@ -782,25 +930,52 @@ class PoE2OverlayController(QObject):
 
         self.dashboard.upg_max_lvl_spin.setValue(self.config.character_level)
         self.dashboard.shop_account_edit.setText(self.config.account_name)
+        self.dashboard.set_overlay_mode(
+            self.config.dashboard_overlay_mode,
+            opacity=self.config.dashboard_opacity,
+        )
+        if hasattr(self, "_act_ingame_dock"):
+            self._act_ingame_dock.blockSignals(True)
+            self._act_ingame_dock.setChecked(self.config.show_ingame_dock)
+            self._act_ingame_dock.blockSignals(False)
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.trade.set_poesessid(self.config.poesessid)
         self._register_hotkeys()
+        self._sync_dock_visibility()
         self.refresh_economy(force=False, include_all=False)
 
     def _save_ui_layout(self, layout: dict[str, Any]) -> None:
-        self.config.ui_layout = dict(layout) if isinstance(layout, dict) else {}
+        if isinstance(layout, dict) and layout:
+            merged = dict(layout)
+            prev_dock = (self.config.ui_layout or {}).get("dock_pos")
+            if "dock_pos" not in merged and isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2:
+                merged["dock_pos"] = [int(prev_dock[0]), int(prev_dock[1])]
+            self.config.ui_layout = merged
+        else:
+            self.config.ui_layout = {}
+            self.dock.position_default()
         self.config.save()
 
     def _open_url(self, url: str) -> None:
-        if url:
-            webbrowser.open(url)
+        if not url:
+            return
+        if self.dashboard.isVisible() and self.dashboard.is_overlay_mode():
+            self.dashboard.flush_ui_layout()
+            self.dashboard.hide()
+            self._sync_dock_visibility()
+        webbrowser.open(url)
 
-    def _restore_game_focus(self) -> None:
-        if self._game_hwnd_to_restore:
-            restore_window_focus(self._game_hwnd_to_restore)
+    def _restore_game_focus(self, fallback_poe2: bool = False) -> None:
+        target = self._game_hwnd_to_restore
+        if not target and fallback_poe2 and IS_WINDOWS:
+            target = find_poe2_hwnd()
+        if target:
+            restore_window_focus(target)
             self._game_hwnd_to_restore = 0
 
     def _cleanup(self) -> None:
+        self._dock_watch_timer.stop()
+        self.dock.hide()
         self.dashboard.flush_ui_layout()
         self._batch_cancel.set()
         self.hotkey_filter.unregister_all()

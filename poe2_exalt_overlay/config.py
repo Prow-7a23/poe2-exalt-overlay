@@ -36,7 +36,11 @@ class AppConfig:
     hotkey_price_check: str = "Ctrl+D"
     hotkey_open_trade: str = "Ctrl+Alt+D"
     hotkey_quick_search: str = "Ctrl+Shift+D"
+    hotkey_toggle_dashboard: str = "F9"
     overlay_opacity: float = 0.94
+    dashboard_overlay_mode: bool = True
+    dashboard_opacity: float = 0.95
+    show_ingame_dock: bool = True
     instant_buyout_only: bool = True
     min_roll_ratio: float = 0.85
     poesessid: str = ""
@@ -72,6 +76,13 @@ class AppConfig:
                     val = max(0.45, min(1.0, float(val)))
                 except (TypeError, ValueError):
                     val = default_val
+            elif k == "dashboard_opacity":
+                try:
+                    val = max(0.55, min(1.0, float(val)))
+                except (TypeError, ValueError):
+                    val = default_val
+            elif k in ("dashboard_overlay_mode", "show_ingame_dock"):
+                val = bool(val)
             elif k == "min_roll_ratio":
                 try:
                     val = max(0.5, min(1.0, float(val)))

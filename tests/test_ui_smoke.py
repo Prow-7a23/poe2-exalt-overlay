@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QHeaderView
 
 from poe2_exalt_overlay.config import AppConfig
@@ -31,6 +33,7 @@ from poe2_exalt_overlay.samples import (
 from poe2_exalt_overlay.stat_matcher import StatMatcher, build_trade_site_url
 from poe2_exalt_overlay.trade_client import Trade2Client
 from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
+from poe2_exalt_overlay.ui.ingame_dock import IngameDockWidget
 from poe2_exalt_overlay.ui.overlay_window import OverlayWindow
 from poe2_exalt_overlay.ui.theme import DARK_QSS
 from poe2_exalt_overlay.upgrade_finder import UpgradeFinder
@@ -696,4 +699,134 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     assert dash2.upg_results_table.columnWidth(4) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][4]
     assert dash2.reset_layout_btn.text() == "Sıfırlandı ✓"
     dash2.close()
+
+
+def test_dashboard_overlay_mode_and_ingame_dock(tmp_path: Path) -> None:
+    app = _get_app()
+    cfg_path = tmp_path / "overlay_cfg.json"
+
+    # 1. AppConfig clamp & roundtrip
+    raw_cfg = AppConfig(
+        hotkey_toggle_dashboard="F10",
+        dashboard_overlay_mode=True,
+        dashboard_opacity=0.2,
+        show_ingame_dock=False,
+        ui_layout={"dock_pos": [240, 12]},
+    )
+    raw_cfg.save(cfg_path)
+    loaded = AppConfig.load(cfg_path)
+    assert loaded.hotkey_toggle_dashboard == "F10"
+    assert loaded.dashboard_overlay_mode is True
+    assert loaded.dashboard_opacity == pytest.approx(0.55)
+    assert loaded.show_ingame_dock is False
+
+    hi_cfg = AppConfig(dashboard_opacity=1.8)
+    hi_path = tmp_path / "hi_cfg.json"
+    hi_cfg.save(hi_path)
+    assert AppConfig.load(hi_path).dashboard_opacity == pytest.approx(1.0)
+
+    # 2. DashboardWindow Oyun Üstü Modu + Esc + Settings payload + dock_pos koruma
+    dash = DashboardWindow(loaded)
+    assert dash.is_overlay_mode() is True
+    assert bool(dash.windowFlags() & Qt.WindowType.WindowStaysOnTopHint) is True
+    assert dash.overlay_mode_btn.isChecked() is True
+    assert dash.overlay_mode_btn.text() == "Oyun Üstü: AÇIK"
+
+    dash.show()
+    app.processEvents()
+    assert dash.hide_to_game_btn.isVisible() is True
+    assert dash.capture_ui_layout().get("dock_pos") == [240, 12]
+
+    hidden_events: list[bool] = []
+    dash.hidden_to_game_requested.connect(lambda: hidden_events.append(True))
+    QTest.keyClick(dash, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert len(hidden_events) == 1
+    assert dash.isVisible() is False
+
+    # Tekrar açıp Oyun Üstü Modunu kapat
+    dash.show()
+    app.processEvents()
+    toggled_events: list[bool] = []
+    dash.overlay_mode_toggled.connect(toggled_events.append)
+    dash.overlay_mode_btn.click()
+    app.processEvents()
+    assert toggled_events == [False]
+    assert dash.is_overlay_mode() is False
+    assert bool(dash.windowFlags() & Qt.WindowType.WindowStaysOnTopHint) is False
+    assert dash.overlay_mode_btn.text() == "Oyun Üstü: KAPALI"
+    assert dash.hide_to_game_btn.isVisible() is False
+
+    # Oyun Üstü Modu kapalıyken Esc pencereyi gizlememeli
+    QTest.keyClick(dash, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert len(hidden_events) == 1
+    assert dash.isVisible() is True
+
+    # Ayarları Kaydet yeni anahtarları içermeli
+    saved_payloads: list[dict] = []
+    dash.settings_saved.connect(saved_payloads.append)
+    dash.hk_dashboard_edit.setText("F9")
+    dash.dash_overlay_chk.setChecked(True)
+    dash.dash_opacity_slider.setValue(90)
+    dash.ingame_dock_chk.setChecked(True)
+    dash._save_settings()
+    app.processEvents()
+    assert saved_payloads
+    last_payload = saved_payloads[-1]
+    assert last_payload["hotkey_toggle_dashboard"] == "F9"
+    assert last_payload["dashboard_overlay_mode"] is True
+    assert last_payload["dashboard_opacity"] == pytest.approx(0.90)
+    assert last_payload["show_ingame_dock"] is True
+    assert dash.is_overlay_mode() is True
+    dash.close()
+
+    # 3. IngameDockWidget sinyaller, daraltma, konumlandırma ve önizleme görüntüsü
+    dock = IngameDockWidget(hotkey_label="F9")
+    dock.show()
+    dock.position_default()
+    app.processEvents()
+    app.processEvents()
+
+    assert dock.btn_toggle_panel.text() == "F9"
+    out_dir = ARTIFACT_DIR if ARTIFACT_DIR.exists() else tmp_path
+    dock.grab().save(str(out_dir / "ingame_dock_preview.png"))
+
+    dock.set_hotkey_label("F10")
+    assert dock.btn_toggle_panel.text() == "F10"
+
+    tab_clicks: list[int] = []
+    toggle_clicks: list[bool] = []
+    dock.tab_requested.connect(tab_clicks.append)
+    dock.toggle_dashboard_requested.connect(lambda: toggle_clicks.append(True))
+
+    dock.btn_market.click()
+    dock.btn_shop.click()
+    dock.btn_upgrade.click()
+    dock.btn_craft.click()
+    dock.btn_toggle_panel.click()
+    app.processEvents()
+    assert tab_clicks == [0, 1, 2, 3]
+    assert len(toggle_clicks) == 1
+
+    # Daralt / Genişlet
+    assert dock.is_collapsed() is False
+    dock.btn_collapse.click()
+    app.processEvents()
+    assert dock.is_collapsed() is True
+    assert dock.btn_collapse.text() == "»"
+    assert dock.buttons_wrap.isHidden() is True
+
+    dock.btn_collapse.click()
+    app.processEvents()
+    assert dock.is_collapsed() is False
+    assert dock.btn_collapse.text() == "«"
+    assert dock.buttons_wrap.isHidden() is False
+
+    dock.restore_position([200, 150])
+    app.processEvents()
+    dock.restore_position(None)
+    app.processEvents()
+    dock.close()
+
 

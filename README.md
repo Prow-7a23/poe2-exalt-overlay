@@ -113,6 +113,16 @@
   <sub><b>Craft Advisor:</b> Prefix/Suffix slot count, Quality/Socket deficit, Well of Souls detection, safe total cost, and live currency/omen recommendations.</sub>
 </div>
 
+#### 7. Alt+Tab-Free In-Game Dashboard Overlay (`F9` / `Esc`) & Floating Mini Bar
+- **In-Game Dashboard Overlay (`Oyun Üstü: AÇIK`)**: While playing PoE 2 (**Windowed Fullscreen** or **Windowed**), press **`F9`** to toggle the full Dashboard (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) directly over the game as an Always-on-Top window with configurable opacity; press **`Esc`** or click **`Oyuna Dön (Esc)`** to hide the panel and immediately return focus to Path of Exile 2.
+- **Draggable Floating Mini Bar**: Automatically appears near the top of the screen whenever PoE 2 is focused and hides when you switch to a browser or desktop app; open any tab with one click, drag to reposition, or collapse with **`« / »`**.
+
+<div align="center">
+  <img src="docs/images/ingame_dock.png" alt="Floating In-Game Mini Bar Preview" width="520"/>
+  <br/>
+  <sub><b>Floating In-Game Mini Bar:</b> Auto-appears over PoE 2 — instant 1-click access to <code>Piyasa</code>, <code>Dükkanım</code>, <code>Yükseltme</code>, <code>Craft</code>, and <code>F9</code> panel toggle.</sub>
+</div>
+
 ---
 
 ### 🚀 Quick Start (Windows 10 / 11)
@@ -123,7 +133,7 @@
 #### Option 1: Standalone Single-File `.exe` (Recommended)
 1. Download **`PoE2-Exalt-Overlay.exe`** from the [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) page.
 2. Run `PoE2-Exalt-Overlay.exe` — the Dashboard and system tray icon launch automatically (no Python installation required).
-3. Hover over any item in PoE 2 and press **`Ctrl + D`**.
+3. Hover over any item in PoE 2 and press **`Ctrl + D`**, or press **`F9`** anytime to bring up the full Dashboard over the game.
 
 #### Option 2: Run from Source / Build `.exe` Locally
 - **Requirements**: Windows 10/11 and [Python 3.11 or 3.12+](https://www.python.org/downloads/) (*check "Add Python to PATH"*).
@@ -139,7 +149,8 @@
 | **`Ctrl + D`** | Copies the hovered item inside PoE 2 and opens the price-check overlay. (Falls back to current clipboard text when PoE 2 is unfocused.) |
 | **`Ctrl + Alt + D`** | Opens the official `pathofexile.com/trade2` search directly in your browser with the generated filters. |
 | **`Ctrl + Shift + D`** | Opens the overlay in **Quick Search** mode to look up any Rune, Unique, or Currency without leaving the game. |
-| **`Esc`** | Closes the overlay and returns focus to the game. |
+| **`F9`** | Toggles the full Dashboard (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) directly over PoE 2 without Alt+Tab. |
+| **`Esc`** | Closes the price-check overlay or hides the In-Game Overlay Dashboard and returns focus to PoE 2. |
 
 ---
 
@@ -249,6 +260,16 @@ pytest -v
   <sub><b>Craft Önerisi Paneli:</b> Açık Prefix/Suffix sayısı, Quality/Soket eksiği, Well of Souls algılama, güvenli temel maliyet ve canlı currency önerileri.</sub>
 </div>
 
+#### 7. Alt+Tab'sız Oyun Üstü Panel (`F9` / `Esc`) & Yüzer Hızlı Çubuk
+- **Oyun Üstü Kontrol Paneli (`Oyun Üstü: AÇIK`)**: PoE 2 (**Windowed Fullscreen** / **Windowed**) içindeyken **`F9`** tuşuna basarak tam Kontrol Panelini (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) Always-on-Top ve ayarlanabilir şeffaflıkla oyunun üzerine açabilirsiniz; **`Esc`** veya **`Oyuna Dön (Esc)`** butonu paneli gizleyip odağı doğrudan oyuna geri verir.
+- **Sürüklenebilir Oyun İçi Hızlı Çubuk (Mini Bar)**: PoE 2 ön plandayken ekranın üstünde otomatik görünür, tarayıcıya veya masaüstüne geçtiğinizde gizlenir; tek tıkla istediğiniz sekmeyi açabilir, tutup taşıyabilir veya **`« / »`** ile daraltabilirsiniz.
+
+<div align="center">
+  <img src="docs/images/ingame_dock.png" alt="Oyun İçi Yüzer Hızlı Çubuk Önizlemesi" width="520"/>
+  <br/>
+  <sub><b>Oyun İçi Hızlı Çubuk:</b> PoE 2 üzerindeyken otomatik belirir — tek tıkla <code>Piyasa</code>, <code>Dükkanım</code>, <code>Yükseltme</code>, <code>Craft</code> ve <code>F9</code> geçişi.</sub>
+</div>
+
 ---
 
 ### 🚀 Windows Kurulum ve Hızlı Başlangıç
@@ -259,7 +280,7 @@ pytest -v
 #### Seçenek 1: Tek Dosya `.exe` İle Çalıştırma (Önerilen)
 1. [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) sayfasından güncel **`PoE2-Exalt-Overlay.exe`** dosyasını indirin.
 2. Dosyaya çift tıklayın; Kontrol Paneli ve sistem tepsisi (tray) simgesi Python kurulumu gerektirmeden açılır.
-3. Oyun içinde bir eşyanın üzerine gelip **`Ctrl + D`** tuşlarına basın.
+3. Oyun içinde bir eşyanın üzerine gelip **`Ctrl + D`** tuşlarına veya tüm sekmeleri oyun üstünde açmak için **`F9`** tuşuna basın.
 
 #### Seçenek 2: Kaynak Koddan Çalıştırma veya Yerel `.exe` Üretme
 - **Gereksinimler**: Windows 10/11 ve [Python 3.11 veya 3.12+](https://www.python.org/downloads/) (*"Add Python to PATH"* işaretli olmalı).
@@ -275,7 +296,8 @@ pytest -v
 | **`Ctrl + D`** | Oyun içinde farenin altındaki eşyayı kopyalar ve fiyat overlay'ini açar. (Oyun odakta değilse panodaki son metni sorgular.) |
 | **`Ctrl + Alt + D`** | Oluşturulan filtrelerle resmi `pathofexile.com/trade2` aramasını doğrudan tarayıcıda açar. |
 | **`Ctrl + Shift + D`** | Oyundan çıkmadan Rune, Unique veya Currency aramak için **Hızlı Ara** modunda overlay'i açar. |
-| **`Esc`** | Açık overlay penceresini kapatır ve odağı oyuna geri verir. |
+| **`F9`** | Alt+Tab yapmadan tam Kontrol Panelini (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) oyun üzerinde açar / gizler. |
+| **`Esc`** | Açık fiyat overlay'ini veya Oyun Üstü Modundaki Kontrol Panelini kapatır ve odağı PoE 2'ye geri verir. |
 
 ---
 
@@ -386,6 +408,16 @@ pytest -v
   <sub><b>制作建议面板：</b>前后缀空位统计、品质与插槽缺口、灵魂之井检测、安全基础成本及实时通货/预兆推荐表。</sub>
 </div>
 
+#### 7. 免 Alt+Tab 游戏内覆盖控制面板 (`F9` / `Esc`) 与悬浮快捷工具条
+- **游戏内覆盖模式 (`Oyun Üstü: AÇIK`)**：在《流放之路 2》（**无边框窗口** / **窗口模式**）中按下 **`F9`** 即可直接在游戏画面上方置顶弹出完整主控面板（我的商店、装备提升、制作建议、市集浏览器），支持在设置页调节透明度；按 **`Esc`** 或点击 **`Oyuna Dön (Esc)`** 可隐藏面板并将焦点立即交还游戏窗口。
+- **可拖动悬浮快捷条 (Floating Mini Bar)**：当《流放之路 2》处于前台时自动浮现在屏幕上方，切到浏览器或其他桌面软件时自动隐藏；可单手点击直达各个功能页，支持拖动定位以及 **`« / »`** 折叠收起。
+
+<div align="center">
+  <img src="docs/images/ingame_dock.png" alt="游戏内悬浮快捷条预览" width="520"/>
+  <br/>
+  <sub><b>游戏内悬浮快捷条：</b>仅在 PoE 2 处于前台时自动显示 — 一键呼出 <code>Piyasa</code>、<code>Dükkanım</code>、<code>Yükseltme</code>、<code>Craft</code> 与 <code>F9</code> 面板开关。</sub>
+</div>
+
 ---
 
 ### 🚀 快速开始 (Windows 10 / 11)
@@ -396,7 +428,7 @@ pytest -v
 #### 方案 1：直接运行单文件 `.exe`（推荐）
 1. 前往 [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) 下载最新的 **`PoE2-Exalt-Overlay.exe`**。
 2. 双击运行即可启动主控面板与系统托盘图标（无需安装 Python 环境）。
-3. 在游戏中将鼠标悬停在任意物品上并按 **`Ctrl + D`**。
+3. 在游戏中将鼠标悬停在任意物品上按 **`Ctrl + D`** 查价，或按 **`F9`** 在游戏上方随时开关完整控制面板。
 
 #### 方案 2：从源码运行或本地打包 `.exe`
 - **环境要求**：Windows 10/11 与 [Python 3.11 或 3.12+](https://www.python.org/downloads/)（安装时勾选 *"Add Python to PATH"*）。
@@ -412,7 +444,8 @@ pytest -v
 | **`Ctrl + D`** | 在游戏内复制鼠标悬停物品文本并弹出查价悬浮窗（若游戏未处于前台，则直接查询剪贴板文本）。 |
 | **`Ctrl + Alt + D`** | 根据当前勾选的词缀条件，直接在浏览器打开官方 `pathofexile.com/trade2` 搜索页面。 |
 | **`Ctrl + Shift + D`** | 打开**快速搜索**模式悬浮窗，无需切出游戏即可查询符文、暗金或通货价格。 |
-| **`Esc`** | 关闭当前悬浮窗并将焦点返回给游戏窗口。 |
+| **`F9`** | 免切出游戏直接置顶展开或隐藏完整主控面板（商店监控、装备提升、制作建议、市集浏览器）。 |
+| **`Esc`** | 关闭当前查价悬浮窗或隐藏游戏内覆盖主控面板，并将焦点返回给 PoE 2 窗口。 |
 
 ---
 

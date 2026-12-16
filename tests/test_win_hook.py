@@ -5,14 +5,19 @@ import ctypes
 from poe2_exalt_overlay.win_hook import (
     HARDWAREINPUT,
     INPUT,
+    IS_WINDOWS,
     KEYBDINPUT,
     MOD_ALT,
     MOD_CONTROL,
     MOD_NOREPEAT,
     MOD_SHIFT,
     MOUSEINPUT,
+    bring_window_to_front,
+    find_poe2_hwnd,
+    get_foreground_window_info,
     is_poe2_title,
     parse_hotkey,
+    set_window_topmost,
 )
 
 
@@ -34,8 +39,20 @@ def test_parse_hotkey_and_poe2_title() -> None:
     assert parse_hotkey("Ctrl+D") == (MOD_NOREPEAT | MOD_CONTROL, ord("D"))
     assert parse_hotkey("Ctrl+Alt+D") == (MOD_NOREPEAT | MOD_CONTROL | MOD_ALT, ord("D"))
     assert parse_hotkey("Ctrl+Shift+F4") == (MOD_NOREPEAT | MOD_CONTROL | MOD_SHIFT, 0x73)
+    assert parse_hotkey("F9") == (MOD_NOREPEAT, 0x78)
     assert parse_hotkey("") is None
 
     assert is_poe2_title("Path of Exile 2") is True
     assert is_poe2_title("Path of Exile 2 - DirectX 12") is True
     assert is_poe2_title("Notepad") is False
+
+    # HWND=0 / Linux no-op safety checks
+    set_window_topmost(0, True)
+    bring_window_to_front(0, True)
+    fg_hwnd, fg_title = get_foreground_window_info()
+    assert isinstance(fg_hwnd, int) and isinstance(fg_title, str)
+    poe_hwnd = find_poe2_hwnd()
+    assert isinstance(poe_hwnd, int)
+    if not IS_WINDOWS:
+        assert (fg_hwnd, fg_title) == (0, "")
+        assert poe_hwnd == 0

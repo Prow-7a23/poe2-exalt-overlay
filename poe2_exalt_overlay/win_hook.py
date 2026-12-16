@@ -118,6 +118,7 @@ if IS_WINDOWS:
     from ctypes import wintypes
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
     INPUT_KEYBOARD = 1
     KEYEVENTF_KEYUP = 0x0002
@@ -134,8 +135,34 @@ if IS_WINDOWS:
     VK_C = 0x43
     SW_RESTORE = 9
 
+    HWND_TOPMOST = wintypes.HWND(-1)
+    HWND_NOTOPMOST = wintypes.HWND(-2)
+    SWP_NOSIZE = 0x0001
+    SWP_NOMOVE = 0x0002
+    SWP_NOACTIVATE = 0x0010
+    SWP_SHOWWINDOW = 0x0040
+
+    kernel32.GetCurrentThreadId.argtypes = []
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
     user32.GetForegroundWindow.argtypes = []
     user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    user32.AttachThreadInput.restype = wintypes.BOOL
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.BringWindowToTop.restype = wintypes.BOOL
+    user32.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    user32.SetWindowPos.restype = wintypes.BOOL
     user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.GetWindowTextW.restype = ctypes.c_int
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
@@ -207,15 +234,78 @@ if IS_WINDOWS:
             return int(pt.x), int(pt.y)
         return None
 
-    def restore_window_focus(hwnd: int) -> None:
+    def set_window_topmost(hwnd: int, topmost: bool) -> None:
         if not hwnd:
             return
         try:
-            if user32.IsIconic(hwnd):
-                user32.ShowWindow(hwnd, SW_RESTORE)
-            user32.SetForegroundWindow(hwnd)
+            insert_after = HWND_TOPMOST if topmost else HWND_NOTOPMOST
+            user32.SetWindowPos(
+                int(hwnd),
+                insert_after,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )
         except Exception:
             pass
+
+    def bring_window_to_front(hwnd: int, topmost: bool = True) -> None:
+        if not hwnd:
+            return
+        fg_hwnd = int(user32.GetForegroundWindow() or 0)
+        fg_tid = int(user32.GetWindowThreadProcessId(fg_hwnd, None) or 0) if fg_hwnd else 0
+        cur_tid = int(kernel32.GetCurrentThreadId() or 0)
+        attached = False
+        try:
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, SW_RESTORE)
+            if topmost:
+                user32.SetWindowPos(
+                    int(hwnd),
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+                )
+            if fg_tid and cur_tid and fg_tid != cur_tid:
+                attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+            user32.BringWindowToTop(int(hwnd))
+            user32.SetForegroundWindow(int(hwnd))
+        except Exception:
+            pass
+        finally:
+            if attached:
+                try:
+                    user32.AttachThreadInput(fg_tid, cur_tid, False)
+                except Exception:
+                    pass
+
+    def restore_window_focus(hwnd: int) -> None:
+        if not hwnd:
+            return
+        fg_hwnd = int(user32.GetForegroundWindow() or 0)
+        fg_tid = int(user32.GetWindowThreadProcessId(fg_hwnd, None) or 0) if fg_hwnd else 0
+        cur_tid = int(kernel32.GetCurrentThreadId() or 0)
+        attached = False
+        try:
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, SW_RESTORE)
+            if fg_tid and cur_tid and fg_tid != cur_tid:
+                attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+            user32.BringWindowToTop(int(hwnd))
+            user32.SetForegroundWindow(int(hwnd))
+        except Exception:
+            pass
+        finally:
+            if attached:
+                try:
+                    user32.AttachThreadInput(fg_tid, cur_tid, False)
+                except Exception:
+                    pass
 
     def trigger_poe2_copy(
         overlay_hwnds: set[int] | None = None,
@@ -309,6 +399,12 @@ else:
         return 0
 
     def get_cursor_pos() -> tuple[int, int] | None:
+        return None
+
+    def set_window_topmost(hwnd: int, topmost: bool) -> None:
+        return None
+
+    def bring_window_to_front(hwnd: int, topmost: bool = True) -> None:
         return None
 
     def restore_window_focus(hwnd: int) -> None:
