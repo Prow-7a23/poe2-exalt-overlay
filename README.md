@@ -14,7 +14,11 @@ Silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Essence, Omen 
   - **Tanımsız (Unidentified) Unique'ler**: Aynı taban eşyaya sahip olası tüm Unique'leri ve Exalted fiyat aralıklarını listeler.
 - **Oyun İçi Overlay & Kontrol Paneli**:
   - **Windowed Fullscreen** modunda oyun üstünde açılan, sürüklenebilir, yarı saydam, koyu obsidian + Exalted Altın temalı arayüz.
-  - Sistem tepsisi (Tray) simgesinden erişilen Kontrol Paneli: **Piyasa Gezgini**, **Test & Pano Sorgula**, **Geçmiş** ve **Ayarlar**.
+  - Sistem tepsisi (Tray) simgesinden erişilen Kontrol Paneli: **Piyasa Gezgini**, **Dükkanım (Satış Takibi)**, **Test & Pano Sorgula**, **Geçmiş** ve **Ayarlar**.
+- **Dükkanım (Merchant Shop) Satış Takibi & Kendi Fiyatını Kıyaslama (`v1.1.0`)**:
+  - **Oyun İçi Anlık Kıyaslama (`Ctrl+D`)**: Oyun içindeki Merchant Shop veya Public Stash sekmenizde satışa koyduğunuz bir eşyanın üzerinde `Ctrl+D` yaptığınızda, eşyanın `Note: ~price / ~b/o` fiyatını okur ve piyasa medyanına göre **Çok Düşük / Düşük / İdeal / Biraz Pahalı / Çok Pahalı** şeridini önerilen Exalted fiyatıyla birlikte anında gösterir.
+  - **Toplu Dükkan Denetimi**: **Dükkanım (Satış Takibi)** sekmesine PoE hesap adınızı (`OyuncuAdi#1234`) girerek tüm aktif ilanlarınızı sekme bazında (`thx`, `6` vb.) çekebilir; Unique/Rune/Currency/Tablet fiyatlarını anında `poe.ninja` üzerinden, Rare eşyaları ise hız limitine saygılı şekilde Trade2 üzerinden kendi ilanınızı hariç tutarak kıyaslayabilirsiniz.
+  - **Bayat İlan & Satış Hızı Takibi**: 48 saatten uzun süredir satılmayan ilanları bayat olarak işaretler; önceki taramaya göre dükkanınızdan kalkan eşyaları tespit edip çok hızlı satılanları (*"ucuza koymuş olabilirsin"*) uyarır.
 - **Akıllı Hız Limiti (Rate Limit) Koruması**: GGG Trade2 API limit başlıklarını (`X-Rate-Limit-Ip`) okur, her pencerede güvenlik payı bırakır ve ban/engel riskine karşı beklenmesi gereken süreyi Türkçe bildirir.
 
 ---

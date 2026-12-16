@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from typing import Any, Iterable
 
 from .models import ArmourStats, ItemMod, ModOrigin, ParsedItem, WeaponStats
 
@@ -28,6 +28,239 @@ _ORIGIN_TAG_RE = re.compile(
     re.IGNORECASE,
 )
 _SCALAR_VAL_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
+_PRICE_NOTE_RE = re.compile(
+    r"^(?:Note:\s*)?~(price|b/o|exact)\s+(\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?)?)\s+(.+?)\s*$",
+    re.IGNORECASE,
+)
+_TRADE_MARKUP_RE = re.compile(r"\[(?:[^|\]]+\|)?([^\]]+)\]")
+_TEMPLATE_ARG_RE = re.compile(r"\{(\d+)\}")
+
+_CURRENCY_ALIASES: dict[str, str] = {
+    "ex": "exalted",
+    "exa": "exalted",
+    "exalt": "exalted",
+    "exalted": "exalted",
+    "exalted orb": "exalted",
+    "exalted orbs": "exalted",
+    "exalted-orb": "exalted",
+    "div": "divine",
+    "divine": "divine",
+    "divine orb": "divine",
+    "divine orbs": "divine",
+    "divine-orb": "divine",
+    "c": "chaos",
+    "chaos": "chaos",
+    "chaos orb": "chaos",
+    "chaos orbs": "chaos",
+    "chaos-orb": "chaos",
+    "alch": "alch",
+    "alchemy": "alch",
+    "orb of alchemy": "alch",
+    "orb-of-alchemy": "alch",
+    "annul": "annul",
+    "annulment": "annul",
+    "orb of annulment": "annul",
+    "orb-of-annulment": "annul",
+    "vaal": "vaal",
+    "vaal orb": "vaal",
+    "vaal-orb": "vaal",
+    "regal": "regal",
+    "regal orb": "regal",
+    "regal-orb": "regal",
+    "chance": "chance",
+    "orb of chance": "chance",
+    "orb-of-chance": "chance",
+    "mirror": "mirror",
+    "mirror of kalandra": "mirror",
+    "mirror-of-kalandra": "mirror",
+    "gcp": "gcp",
+    "gemcutters-prism": "gcp",
+    "gemcutter's prism": "gcp",
+    "artificer": "artificer",
+    "artificers-orb": "artificer",
+    "artificer's orb": "artificer",
+    "aug": "aug",
+    "orb-of-augmentation": "aug",
+    "transmute": "transmute",
+    "orb-of-transmutation": "transmute",
+    "bauble": "bauble",
+    "scrap": "scrap",
+    "whetstone": "whetstone",
+}
+
+_FRAME_TYPE_RARITY: dict[int, str] = {
+    0: "Normal",
+    1: "Magic",
+    2: "Rare",
+    3: "Unique",
+    4: "Gem",
+    5: "Currency",
+}
+
+_API_CLASS_MAP: dict[str, str] = {
+    "bow": "Bows",
+    "bows": "Bows",
+    "crossbow": "Crossbows",
+    "crossbows": "Crossbows",
+    "wand": "Wands",
+    "wands": "Wands",
+    "sceptre": "Sceptres",
+    "sceptres": "Sceptres",
+    "staff": "Staves",
+    "staves": "Staves",
+    "quarterstaff": "Quarterstaves",
+    "quarterstaves": "Quarterstaves",
+    "warstaff": "Quarterstaves",
+    "claw": "Claws",
+    "claws": "Claws",
+    "dagger": "Daggers",
+    "daggers": "Daggers",
+    "one hand sword": "One Hand Swords",
+    "one hand swords": "One Hand Swords",
+    "one hand axe": "One Hand Axes",
+    "one hand axes": "One Hand Axes",
+    "one hand mace": "One Hand Maces",
+    "one hand maces": "One Hand Maces",
+    "spear": "Spears",
+    "spears": "Spears",
+    "flail": "Flails",
+    "flails": "Flails",
+    "two hand sword": "Two Hand Swords",
+    "two hand swords": "Two Hand Swords",
+    "two hand axe": "Two Hand Axes",
+    "two hand axes": "Two Hand Axes",
+    "two hand mace": "Two Hand Maces",
+    "two hand maces": "Two Hand Maces",
+    "talisman": "Talismans",
+    "talismans": "Talismans",
+    "gloves": "Gloves",
+    "boots": "Boots",
+    "helmet": "Helmets",
+    "helmets": "Helmets",
+    "body armour": "Body Armours",
+    "body armours": "Body Armours",
+    "shield": "Shields",
+    "shields": "Shields",
+    "focus": "Foci",
+    "foci": "Foci",
+    "buckler": "Bucklers",
+    "bucklers": "Bucklers",
+    "quiver": "Quivers",
+    "quivers": "Quivers",
+    "ring": "Rings",
+    "rings": "Rings",
+    "amulet": "Amulets",
+    "amulets": "Amulets",
+    "belt": "Belts",
+    "belts": "Belts",
+    "jewel": "Jewels",
+    "jewels": "Jewels",
+    "life flask": "Life Flasks",
+    "life flasks": "Life Flasks",
+    "mana flask": "Mana Flasks",
+    "mana flasks": "Mana Flasks",
+    "charm": "Charms",
+    "charms": "Charms",
+    "waystone": "Waystones",
+    "waystones": "Waystones",
+    "tablet": "Precursor Tablets",
+    "precursor tablet": "Precursor Tablets",
+    "precursor tablets": "Precursor Tablets",
+    "rune": "Runes",
+    "runes": "Runes",
+    "soul core": "Soul Cores",
+    "soul cores": "Soul Cores",
+    "socketable": "Socketable",
+    "stackable currency": "Stackable Currency",
+    "currency": "Stackable Currency",
+}
+
+_ICON_SEGMENT_CLASS_MAP: tuple[tuple[str, str], ...] = (
+    ("/armours/bodyarmours/", "Body Armours"),
+    ("/armours/boots/", "Boots"),
+    ("/armours/gloves/", "Gloves"),
+    ("/armours/helmets/", "Helmets"),
+    ("/armours/shields/", "Shields"),
+    ("/armours/bucklers/", "Bucklers"),
+    ("/armours/foci/", "Foci"),
+    ("/quivers/", "Quivers"),
+    ("/rings/", "Rings"),
+    ("/amulets/", "Amulets"),
+    ("/belts/", "Belts"),
+    ("/weapons/twohandweapons/bows/", "Bows"),
+    ("/weapons/twohandweapons/crossbows/", "Crossbows"),
+    ("/weapons/twohandweapons/quarterstaves/", "Quarterstaves"),
+    ("/weapons/twohandweapons/warstaves/", "Quarterstaves"),
+    ("/weapons/twohandweapons/twohandswords/", "Two Hand Swords"),
+    ("/weapons/twohandweapons/twohandaxes/", "Two Hand Axes"),
+    ("/weapons/twohandweapons/twohandmaces/", "Two Hand Maces"),
+    ("/weapons/twohandweapons/staves/", "Staves"),
+    ("/weapons/onehandweapons/onehandswords/", "One Hand Swords"),
+    ("/weapons/onehandweapons/onehandaxes/", "One Hand Axes"),
+    ("/weapons/onehandweapons/onehandmaces/", "One Hand Maces"),
+    ("/weapons/onehandweapons/spears/", "Spears"),
+    ("/weapons/onehandweapons/wands/", "Wands"),
+    ("/weapons/onehandweapons/sceptres/", "Sceptres"),
+    ("/weapons/onehandweapons/daggers/", "Daggers"),
+    ("/weapons/onehandweapons/claws/", "Claws"),
+    ("/weapons/onehandweapons/flails/", "Flails"),
+    ("/weapons/twohandweapons/talismans/", "Talismans"),
+    ("/bows/", "Bows"),
+    ("/crossbows/", "Crossbows"),
+    ("/quarterstaves/", "Quarterstaves"),
+    ("/spears/", "Spears"),
+    ("/wands/", "Wands"),
+    ("/sceptres/", "Sceptres"),
+    ("/staves/", "Staves"),
+    ("/jewels/", "Jewels"),
+    ("/charms/", "Charms"),
+    ("/runes/", "Runes"),
+    ("/soulcores/", "Soul Cores"),
+    ("/tablets/", "Precursor Tablets"),
+    ("/waystones/", "Waystones"),
+    ("/maps/", "Waystones"),
+    ("/currency/", "Stackable Currency"),
+)
+
+
+def normalize_currency_alias(raw: str) -> str:
+    cleaned = " ".join(str(raw or "").strip().lower().replace("_", " ").split())
+    if cleaned in _CURRENCY_ALIASES:
+        return _CURRENCY_ALIASES[cleaned]
+    hyphened = cleaned.replace(" ", "-")
+    return _CURRENCY_ALIASES.get(hyphened, cleaned)
+
+
+def clean_trade_markup(text: str) -> str:
+    """Trade2 API yanıtındaki [Key|Görünür Metin] etiketlerini temizler."""
+    return _TRADE_MARKUP_RE.sub(r"\1", str(text or "")).strip()
+
+
+def _parse_price_note(line: str) -> tuple[float, str, str] | None:
+    """'Note: ~price 25 exalted' / 'Note: ~b/o 1.5 divine' satırını ayrıştırır."""
+    m = _PRICE_NOTE_RE.match(line.strip())
+    if not m:
+        return None
+    note_kind = m.group(1).lower()
+    note_type = "b/o" if note_kind == "b/o" else "price"
+    amt_str = m.group(2).strip()
+    try:
+        if "/" in amt_str:
+            num_s, den_s = amt_str.split("/", 1)
+            den = float(den_s)
+            if den <= 0:
+                return None
+            amount = round(float(num_s) / den, 4)
+        else:
+            amount = float(amt_str)
+    except ValueError:
+        return None
+    if amount <= 0:
+        return None
+    cur = normalize_currency_alias(m.group(3))
+    if not cur:
+        return None
+    return amount, cur, note_type
 
 _SKIP_BLOCK_PREFIXES = (
     "Requirements:",
@@ -335,7 +568,7 @@ def parse_item_text(raw_text: str) -> ParsedItem:
         else:
             header_lines.append(line)
 
-    # Durum bayraklarını önceden tara
+    # Durum bayraklarını ve satış fiyatı notunu önceden tara
     for block in blocks[1:]:
         for line in block:
             if line == "Corrupted":
@@ -344,6 +577,10 @@ def parse_item_text(raw_text: str) -> ParsedItem:
                 item.unidentified = True
             elif line == "Mirrored":
                 item.mirrored = True
+            elif line.startswith("Note:"):
+                parsed_note = _parse_price_note(line)
+                if parsed_note:
+                    item.listed_price, item.listed_currency, item.listed_note_type = parsed_note
 
     if item.rarity in ("Rare", "Unique"):
         if len(header_lines) >= 2 and not item.unidentified:
@@ -388,7 +625,9 @@ def parse_item_text(raw_text: str) -> ParsedItem:
         # Özellik satırlarını işle
         non_prop_lines: list[str] = []
         for line in block:
-            if line.startswith("Quality:"):
+            if line.startswith("Note:"):
+                continue
+            elif line.startswith("Quality:"):
                 item.quality = int(round(_first_float(line)))
             elif line.startswith("Item Level:"):
                 item.item_level = int(round(_first_float(line)))
@@ -577,3 +816,355 @@ def parse_item_text(raw_text: str) -> ParsedItem:
     # 5. Pseudo toplamlar
     item.pseudo_totals = _compute_pseudo_totals(item.mods)
     return item
+
+
+def _infer_api_item_class(item_obj: dict[str, Any], base_type: str, rarity: str) -> str:
+    """Trade2 /fetch item JSON'ından canonical item_class tahmin eder."""
+    # 1. Boş values içeren properties başlığı (ör. Bow, One Hand Sword, Body Armour)
+    for prop in item_obj.get("properties") or []:
+        if not isinstance(prop, dict):
+            continue
+        if prop.get("values"):
+            continue
+        pname = clean_trade_markup(prop.get("name") or "").lower().rstrip(":")
+        if pname in _API_CLASS_MAP:
+            return _API_CLASS_MAP[pname]
+
+    # 2. İkon URL segmenti
+    icon = str(item_obj.get("icon") or "").lower()
+    if icon:
+        for seg, cls_name in _ICON_SEGMENT_CLASS_MAP:
+            if seg in icon:
+                return cls_name
+        if "/flasks/" in icon:
+            return "Mana Flasks" if "mana" in base_type.lower() else "Life Flasks"
+
+    # 3. Taban isim sezgisi
+    bt = base_type.lower()
+    if "soul core" in bt:
+        return "Soul Cores"
+    if "rune" in bt:
+        return "Runes"
+    if "waystone" in bt:
+        return "Waystones"
+    if "tablet" in bt:
+        return "Precursor Tablets"
+    if "quiver" in bt:
+        return "Quivers"
+    if bt.endswith(" ring") or bt == "ring":
+        return "Rings"
+    if bt.endswith(" amulet") or bt == "amulet":
+        return "Amulets"
+    if bt.endswith(" belt") or bt.endswith(" sash") or bt == "belt":
+        return "Belts"
+    if "charm" in bt:
+        return "Charms"
+    if "life flask" in bt:
+        return "Life Flasks"
+    if "mana flask" in bt:
+        return "Mana Flasks"
+    if "jewel" in bt or bt in ("emerald", "ruby", "sapphire", "diamond"):
+        return "Jewels"
+    if "buckler" in bt:
+        return "Bucklers"
+    if bt.endswith(" focus") or bt == "focus":
+        return "Foci"
+    if bt.endswith(" shield"):
+        return "Shields"
+    if "crossbow" in bt:
+        return "Crossbows"
+    if bt.endswith(" bow"):
+        return "Bows"
+    if "quarterstaff" in bt:
+        return "Quarterstaves"
+    if "spear" in bt:
+        return "Spears"
+    if "wand" in bt:
+        return "Wands"
+    if "sceptre" in bt:
+        return "Sceptres"
+    if bt.endswith(" staff") or bt == "staff":
+        return "Staves"
+    if rarity == "Currency":
+        return "Stackable Currency"
+    if rarity == "Gem":
+        return "Skill Gems"
+    return ""
+
+
+def parse_trade_api_item(
+    item_obj: dict[str, Any],
+    listing_obj: dict[str, Any] | None = None,
+) -> ParsedItem:
+    """Resmi GGG /api/trade2/fetch yanıtındaki 'item' (+ 'listing') JSON'ını ParsedItem'e çevirir."""
+    raw_rarity = item_obj.get("rarity")
+    if isinstance(raw_rarity, str) and raw_rarity.strip():
+        rarity = raw_rarity.strip().title()
+    else:
+        rarity = _FRAME_TYPE_RARITY.get(int(item_obj.get("frameType") or 0), "Rare")
+
+    name = clean_trade_markup(item_obj.get("name") or "")
+    base_type = clean_trade_markup(item_obj.get("baseType") or item_obj.get("typeLine") or "")
+    if not name and rarity in ("Currency", "Gem"):
+        name = base_type
+
+    item_class = _infer_api_item_class(item_obj, base_type, rarity)
+
+    item = ParsedItem(
+        raw_text="",
+        item_class=item_class,
+        rarity=rarity,
+        name=name,
+        base_type=base_type,
+        item_level=int(item_obj["ilvl"]) if item_obj.get("ilvl") is not None else None,
+        corrupted=bool(item_obj.get("corrupted", False)),
+        unidentified=(item_obj.get("identified") is False),
+        mirrored=bool(item_obj.get("duplicated", False)),
+        stack_size=int(item_obj.get("stackSize") or 1),
+        max_stack=int(item_obj.get("maxStackSize") or 1),
+        rune_sockets=len(item_obj.get("sockets") or []),
+    )
+
+    if listing_obj and isinstance(listing_obj.get("price"), dict):
+        p_obj = listing_obj["price"]
+        try:
+            amt = float(p_obj.get("amount") or 0.0)
+        except (TypeError, ValueError):
+            amt = 0.0
+        if amt > 0:
+            item.listed_price = amt
+            item.listed_currency = normalize_currency_alias(str(p_obj.get("currency") or "exalted"))
+            item.listed_note_type = "price" if p_obj.get("type") == "~price" else "b/o"
+
+    # Özellikler (Properties)
+    phys_avg = 0.0
+    fire_avg = 0.0
+    cold_avg = 0.0
+    light_avg = 0.0
+    ele_avg = 0.0
+    chaos_avg = 0.0
+    aps = 0.0
+    crit = 0.0
+
+    armour_val = 0.0
+    evasion_val = 0.0
+    es_val = 0.0
+    block_val = 0.0
+    spirit_val = 0.0
+    has_armour_stats = False
+    prop_lines: list[str] = []
+
+    for prop in item_obj.get("properties") or []:
+        if not isinstance(prop, dict):
+            continue
+        pname = clean_trade_markup(prop.get("name") or "").rstrip(":").strip()
+        raw_vals = prop.get("values") or []
+        val_strs = [
+            clean_trade_markup(v[0])
+            for v in raw_vals
+            if isinstance(v, (list, tuple)) and len(v) >= 1 and v[0] is not None
+        ]
+        if not pname or not val_strs:
+            continue
+
+        if _TEMPLATE_ARG_RE.search(pname):
+            formatted = _TEMPLATE_ARG_RE.sub(
+                lambda m: val_strs[int(m.group(1))] if int(m.group(1)) < len(val_strs) else "",
+                pname,
+            )
+            prop_lines.append(formatted)
+        else:
+            prop_lines.append(f"{pname}: {', '.join(val_strs)}")
+
+        nl = pname.lower()
+        first_val = val_strs[0]
+        if nl == "quality":
+            item.quality = int(round(_first_float(first_val)))
+        elif nl == "level" and (rarity == "Gem" or "Gem" in item_class):
+            item.gem_level = int(round(_first_float(first_val)))
+        elif nl == "physical damage":
+            phys_avg = _avg_range(first_val)
+        elif nl == "elemental damage":
+            for v_entry in raw_vals:
+                if not isinstance(v_entry, (list, tuple)) or not v_entry:
+                    continue
+                s = clean_trade_markup(v_entry[0])
+                avg = _avg_range(s)
+                if avg <= 0:
+                    continue
+                ele_avg += avg
+                vtype = int(v_entry[1]) if len(v_entry) > 1 and isinstance(v_entry[1], (int, float)) else 0
+                if vtype == 4:
+                    fire_avg += avg
+                elif vtype == 5:
+                    cold_avg += avg
+                elif vtype == 6:
+                    light_avg += avg
+        elif nl == "fire damage":
+            avg = _avg_range(first_val)
+            fire_avg += avg
+            ele_avg += avg
+        elif nl == "cold damage":
+            avg = _avg_range(first_val)
+            cold_avg += avg
+            ele_avg += avg
+        elif nl == "lightning damage":
+            avg = _avg_range(first_val)
+            light_avg += avg
+            ele_avg += avg
+        elif nl == "chaos damage":
+            chaos_avg += _avg_range(first_val)
+        elif nl in ("critical hit chance", "critical strike chance"):
+            crit = _first_float(first_val)
+        elif nl == "attacks per second":
+            aps = _first_float(first_val)
+        elif nl == "armour":
+            armour_val = _first_float(first_val)
+            has_armour_stats = True
+        elif nl in ("evasion rating", "evasion"):
+            evasion_val = _first_float(first_val)
+            has_armour_stats = True
+        elif nl == "energy shield":
+            es_val = _first_float(first_val)
+            has_armour_stats = True
+        elif nl in ("chance to block", "block chance"):
+            block_val = _first_float(first_val)
+            has_armour_stats = True
+        elif nl == "spirit":
+            spirit_val = _first_float(first_val)
+            has_armour_stats = True
+
+    extended = item_obj.get("extended") if isinstance(item_obj.get("extended"), dict) else {}
+
+    # Silah DPS
+    if aps > 0 and (phys_avg > 0 or ele_avg > 0 or chaos_avg > 0):
+        phys_dps = round(phys_avg * aps, 1)
+        ele_dps = round(ele_avg * aps, 1)
+        fire_dps = round(fire_avg * aps, 1)
+        cold_dps = round(cold_avg * aps, 1)
+        light_dps = round(light_avg * aps, 1)
+        chaos_dps = round(chaos_avg * aps, 1)
+        total_dps = round(phys_dps + ele_dps + chaos_dps, 1)
+    elif extended and float(extended.get("dps") or 0.0) > 0:
+        phys_dps = round(float(extended.get("pdps") or 0.0), 1)
+        ele_dps = round(float(extended.get("edps") or 0.0), 1)
+        chaos_dps = 0.0
+        total_dps = round(float(extended.get("dps") or (phys_dps + ele_dps)), 1)
+        fire_dps = cold_dps = light_dps = 0.0
+    else:
+        total_dps = 0.0
+        phys_dps = ele_dps = fire_dps = cold_dps = light_dps = chaos_dps = 0.0
+
+    if total_dps > 0:
+        if item.quality < 20 and phys_dps > 0:
+            q_scale = 1.20 / (1.0 + (item.quality / 100.0))
+            pdps_q20 = round(phys_dps * q_scale, 1)
+        else:
+            pdps_q20 = phys_dps
+        total_dps_q20 = round(pdps_q20 + ele_dps + chaos_dps, 1)
+        item.weapon = WeaponStats(
+            phys_dps=phys_dps,
+            ele_dps=ele_dps,
+            fire_dps=fire_dps,
+            cold_dps=cold_dps,
+            lightning_dps=light_dps,
+            chaos_dps=chaos_dps,
+            total_dps=total_dps,
+            pdps_q20=pdps_q20,
+            total_dps_q20=total_dps_q20,
+            aps=round(aps, 2),
+            crit_chance=round(crit, 2),
+        )
+
+    # Zırh / Savunma (extended fallback dahil)
+    if extended:
+        if armour_val <= 0 and float(extended.get("ar") or 0.0) > 0:
+            armour_val = float(extended["ar"])
+            has_armour_stats = True
+        if evasion_val <= 0 and float(extended.get("ev") or 0.0) > 0:
+            evasion_val = float(extended["ev"])
+            has_armour_stats = True
+        if es_val <= 0 and float(extended.get("es") or 0.0) > 0:
+            es_val = float(extended["es"])
+            has_armour_stats = True
+
+    if has_armour_stats:
+        item.armour = ArmourStats(
+            armour=round(armour_val, 1),
+            evasion=round(evasion_val, 1),
+            energy_shield=round(es_val, 1),
+            block_chance=round(block_val, 1),
+            spirit=round(spirit_val, 1),
+        )
+
+    # Mod dizileri
+    mod_fields: tuple[tuple[str, ModOrigin], ...] = (
+        ("enchantMods", ModOrigin.ENCHANT),
+        ("runeMods", ModOrigin.RUNE),
+        ("implicitMods", ModOrigin.IMPLICIT),
+        ("fracturedMods", ModOrigin.FRACTURED),
+        ("explicitMods", ModOrigin.EXPLICIT),
+        ("desecratedMods", ModOrigin.DESECRATED),
+        ("craftedMods", ModOrigin.CRAFTED),
+    )
+    raw_mod_lines: list[str] = []
+    for field_name, origin in mod_fields:
+        entries = item_obj.get(field_name)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if isinstance(entry, str):
+                txt = clean_trade_markup(entry)
+            elif isinstance(entry, dict):
+                txt = clean_trade_markup(str(entry.get("description") or entry.get("text") or ""))
+            else:
+                continue
+            if not txt:
+                continue
+            stripped, detected_origin = _detect_origin(txt, None)
+            final_origin = detected_origin if detected_origin != ModOrigin.EXPLICIT else origin
+            clean_text, r_min, r_max = _strip_roll_ranges(stripped)
+            values = [float(v) for v in _SCALAR_VAL_RE.findall(clean_text)]
+            item.mods.append(
+                ItemMod(
+                    raw_text=txt,
+                    clean_text=clean_text,
+                    values=values,
+                    origin=final_origin,
+                    roll_min=r_min,
+                    roll_max=r_max,
+                )
+            )
+            raw_mod_lines.append(clean_text)
+
+    item.pseudo_totals = _compute_pseudo_totals(item.mods)
+
+    # Pano/Geçmiş uyumlu sentetik raw_text üret
+    synth: list[str] = [
+        f"Item Class: {item.item_class or 'Unknown'}",
+        f"Rarity: {item.rarity}",
+    ]
+    if item.name and item.name != item.base_type:
+        synth.append(item.name)
+    if item.base_type:
+        synth.append(item.base_type)
+    if prop_lines:
+        synth.append("--------")
+        synth.extend(prop_lines)
+    if item.item_level is not None:
+        synth.append("--------")
+        synth.append(f"Item Level: {item.item_level}")
+    if raw_mod_lines:
+        synth.append("--------")
+        synth.extend(raw_mod_lines)
+    if item.corrupted:
+        synth.append("--------")
+        synth.append("Corrupted")
+    if item.listed_price is not None and item.listed_currency:
+        synth.append("--------")
+        amt_fmt = int(item.listed_price) if item.listed_price == int(item.listed_price) else item.listed_price
+        synth.append(f"Note: ~{item.listed_note_type or 'price'} {amt_fmt} {item.listed_currency}")
+
+    item.raw_text = "\n".join(synth)
+    return item
+

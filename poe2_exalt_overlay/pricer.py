@@ -7,6 +7,7 @@ from .economy_client import EconomyClient
 from .item_parser import _CURRENCY_ITEM_CLASSES, parse_item_text
 from .models import (
     EconomyQuote,
+    ParsedItem,
     PriceCheckContext,
     TradeFilterRow,
     TradeSearchResult,
@@ -52,6 +53,8 @@ class PriceChecker:
             "Map Fragments",
             "Pinnacle Keys",
             "Expedition Currency",
+            "Precursor Tablets",
+            "Waystones",
         ):
             return True
         if rarity == "Normal" and ("Rune" in base_type or "Soul Core" in base_type):
@@ -60,6 +63,9 @@ class PriceChecker:
 
     def prepare_check(self, raw_text: str) -> PriceCheckContext:
         item = parse_item_text(raw_text)
+        return self.prepare_check_item(item)
+
+    def prepare_check_item(self, item: ParsedItem) -> PriceCheckContext:
         league = self.economy.resolve_league(self.config.league)
         rates = self.economy.get_rates(league)
 
@@ -140,4 +146,9 @@ class PriceChecker:
             match_all=match_all,
             instant_only=instant_only,
         )
-        return self.trade.search_and_fetch(ctx.league, payload, ctx.rates)
+        return self.trade.search_and_fetch(
+            ctx.league,
+            payload,
+            ctx.rates,
+            exclude_account=self.config.account_name,
+        )

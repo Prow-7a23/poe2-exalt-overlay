@@ -40,6 +40,7 @@ class AppConfig:
     instant_buyout_only: bool = True
     min_roll_ratio: float = 0.85
     poesessid: str = ""
+    account_name: str = ""
     show_dashboard_on_start: bool = True
     history: list[dict[str, Any]] = field(default_factory=list)
 

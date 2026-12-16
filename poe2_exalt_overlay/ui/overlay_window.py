@@ -33,6 +33,8 @@ from ..models import (
     TradeListing,
     TradeSearchResult,
 )
+from ..shop_tracker import evaluate_pricing_verdict
+from ..trade_client import convert_to_exalted
 from .sparkline import SparklineWidget
 from .theme import (
     format_b_o,
@@ -321,6 +323,25 @@ class OverlayWindow(QWidget):
 
         price_lay.addWidget(self.hero_card)
 
+        # Dükkan Kendi Fiyat Kıyaslama Bannerı (Note: ~price / ~b/o varsa)
+        self.my_price_banner = QFrame()
+        self.my_price_banner.setObjectName("MyPriceBanner")
+        self.my_price_banner.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        mp_lay = QHBoxLayout(self.my_price_banner)
+        mp_lay.setContentsMargins(10, 7, 10, 7)
+        mp_lay.setSpacing(8)
+        self.my_price_lbl = QLabel("")
+        self.my_price_lbl.setWordWrap(True)
+        self.my_price_lbl.setStyleSheet("background:transparent;font-size:12px;font-weight:600;color:#E7EAF2;")
+        mp_lay.addWidget(self.my_price_lbl, 1)
+        self.my_verdict_pill = QLabel("")
+        self.my_verdict_pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.my_verdict_pill.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.my_verdict_pill.setMinimumHeight(24)
+        mp_lay.addWidget(self.my_verdict_pill)
+        self.my_price_banner.hide()
+        price_lay.addWidget(self.my_price_banner)
+
         # Tanımsız Unique Adayları Kartı
         self.unid_card = QFrame()
         self.unid_card.setObjectName("SurfaceCard")
@@ -501,6 +522,7 @@ class OverlayWindow(QWidget):
         self.filter_card.setMinimumHeight(0)
         for w in (
             self.hero_card,
+            self.my_price_banner,
             self.unid_card,
             self.filter_card,
             self.status_banner,
@@ -534,6 +556,73 @@ class OverlayWindow(QWidget):
         self._switch_page(1)
         self.show_near_cursor(None)
 
+    def _update_my_price_banner(self, market_exalted: float | None) -> None:
+        if not self._ctx or self._ctx.item.listed_price is None or self._ctx.item.listed_price <= 0:
+            self.my_price_banner.hide()
+            return
+
+        item = self._ctx.item
+        listed_cur = item.listed_currency or "exalted"
+        listed_ex = convert_to_exalted(item.listed_price, listed_cur, self._ctx.rates)
+        if listed_ex > 0:
+            listed_str = format_exalted(listed_ex)
+        else:
+            amt = int(item.listed_price) if item.listed_price == int(item.listed_price) else item.listed_price
+            listed_str = f"{amt} {listed_cur}"
+
+        if market_exalted is None or market_exalted <= 0 or listed_ex <= 0:
+            self.my_price_banner.setStyleSheet(
+                "QFrame#MyPriceBanner { background-color: #181E2B; border: 1px solid #4E5D7E; border-radius: 6px; }"
+            )
+            self.my_price_lbl.setText(f"Senin İlan Fiyatın: {listed_str}  ·  Kıyaslamak için canlı arama yapın")
+            self.my_verdict_pill.setText("BEKLİYOR")
+            self.my_verdict_pill.setStyleSheet(
+                "background-color:#263147;color:#CFD6E6;border-radius:4px;padding:3px 9px;font-size:11px;font-weight:700;"
+            )
+            self.my_price_banner.show()
+            return
+
+        verdict, _lbl, diff_pct, suggested, _stale = evaluate_pricing_verdict(listed_ex, market_exalted)
+        styles = {
+            "very_low": ("#35161A", "#E05252", "#E05252", "#FFFFFF", "ÇOK DÜŞÜK!", f"Önerilen: {format_exalted(suggested)}"),
+            "low": ("#322212", "#E59A35", "#E59A35", "#111111", "DÜŞÜK", f"Önerilen: {format_exalted(suggested)}"),
+            "fair": ("#13291E", "#3DDC84", "#3DDC84", "#0C1510", "İDEAL", "Piyasaya uygun fiyat"),
+            "high": ("#182336", "#6EA8FE", "#6EA8FE", "#0C121D", "BİRAZ PAHALI", f"Önerilen: {format_exalted(suggested)}"),
+            "very_high": ("#2C1930", "#D17CF2", "#D17CF2", "#140B17", "ÇOK PAHALI", f"Önerilen: {format_exalted(suggested)}"),
+        }
+        bg, brd, p_bg, p_fg, badge_txt, hint = styles.get(
+            verdict,
+            ("#181E2B", "#4E5D7E", "#4E5D7E", "#FFFFFF", "BİLGİ", ""),
+        )
+        sign = "+" if diff_pct is not None and diff_pct > 0 else ""
+        diff_txt = f"({sign}{diff_pct:.0f}%)" if diff_pct is not None else ""
+        self.my_price_banner.setStyleSheet(
+            f"QFrame#MyPriceBanner {{ background-color: {bg}; border: 1px solid {brd}; border-radius: 6px; }}"
+        )
+        self.my_price_lbl.setText(
+            f"Senin Fiyatın: {listed_str}  vs  Piyasa: {format_exalted(market_exalted)} {diff_txt}  ·  {hint}"
+        )
+        self.my_verdict_pill.setText(badge_txt)
+        self.my_verdict_pill.setStyleSheet(
+            f"background-color:{p_bg};color:{p_fg};border-radius:4px;padding:3px 9px;font-size:11px;font-weight:700;"
+        )
+        self.my_price_banner.show()
+
+    def show_shop_market_hint(self, market_exalted: float | None, sample_size: int = 0) -> None:
+        """Dükkanım sekmesinden açılan eşyada bilinen Trade2 piyasa medyanını gösterir."""
+        if not self._ctx:
+            return
+        if market_exalted and market_exalted > 0 and not self._ctx.economy_quote:
+            self.hero_caption_lbl.setText(
+                f"Son Dükkan Kıyaslaması ({sample_size} rakip satıcı)" if sample_size > 0 else "Son Dükkan Kıyaslaması"
+            )
+            self.hero_value_lbl.setText(f"~{format_exalted_full(market_exalted)}")
+            self._last_bo_text = format_b_o(market_exalted, self._ctx.rates)
+            self.copy_bo_btn.setText(f"Kopyala ({self._last_bo_text})")
+            self.copy_bo_btn.show()
+        self._update_my_price_banner(market_exalted)
+        self._resize_to_content()
+
     def set_context(self, ctx: PriceCheckContext, instant_buyout_default: bool = True) -> None:
         self._ctx = ctx
         self._current_listings.clear()
@@ -541,6 +630,7 @@ class OverlayWindow(QWidget):
         self.listings_card.hide()
         self.status_banner.hide()
         self.unid_card.hide()
+        self.my_price_banner.hide()
         self.search_live_btn.setEnabled(True)
         self.search_live_btn.setText("Canlı Exalted İlanlarını Ara")
         self._switch_page(0)
@@ -683,6 +773,8 @@ class OverlayWindow(QWidget):
                 instant_only=instant_buyout_default,
             )
 
+        initial_market = ctx.economy_quote.exalted_value if ctx.economy_quote else None
+        self._update_my_price_banner(initial_market)
         self._resize_to_content()
 
     def set_economy_quote_preview(self, quote_obj: EconomyQuote, rates: CurrencyRates) -> None:
@@ -836,6 +928,8 @@ class OverlayWindow(QWidget):
             self.listings_card.show()
         else:
             self.listings_card.hide()
+
+        self._update_my_price_banner(result.median_exalted)
         self._resize_to_content()
 
     def set_quick_results(self, quotes: list[EconomyQuote]) -> None:

@@ -74,6 +74,9 @@ class ParsedItem:
     armour: ArmourStats | None = None
     mods: list[ItemMod] = field(default_factory=list)
     pseudo_totals: dict[str, float] = field(default_factory=dict)
+    listed_price: float | None = None
+    listed_currency: str = ""
+    listed_note_type: str = ""
 
     @property
     def display_title(self) -> str:
@@ -169,3 +172,57 @@ class PriceCheckContext:
     filter_rows: list[TradeFilterRow] = field(default_factory=list)
     trade_url: str = ""
     mode: Literal["economy", "unique", "trade_rare", "unidentified_unique"] = "trade_rare"
+
+
+@dataclass
+class ShopItemAudit:
+    listing_id: str
+    tab_name: str
+    item: ParsedItem
+    listed_amount: float
+    listed_currency: str
+    listed_exalted: float
+    stash_x: int | None = None
+    stash_y: int | None = None
+    indexed: str = ""
+    age_hours: float | None = None
+    age_text: str = "?"
+    sale_type: Literal["securable", "whisper"] = "securable"
+    gold_fee: int | None = None
+    market_exalted: float | None = None
+    market_source: str = "pending"
+    market_sample_size: int = 0
+    diff_pct: float | None = None
+    verdict: Literal["very_low", "low", "fair", "high", "very_high", "stale", "pending"] = "pending"
+    verdict_label: str = "Kıyasla"
+    suggested_exalted: float | None = None
+    trade_url: str = ""
+    stale: bool = False
+    note: str = ""
+
+
+@dataclass
+class SoldShopEvent:
+    listing_id: str
+    title: str
+    tab_name: str
+    listed_exalted: float
+    listed_raw: str
+    first_seen: str
+    sold_detected_at: str
+    duration_hours: float | None = None
+    duration_text: str = "?"
+    speed_hint: str = ""
+
+
+@dataclass
+class ShopScanResult:
+    account_name: str
+    league: str
+    total_listed: int = 0
+    items: list[ShopItemAudit] = field(default_factory=list)
+    sold_events: list[SoldShopEvent] = field(default_factory=list)
+    tabs: list[str] = field(default_factory=list)
+    shop_trade_url: str = ""
+    error: str | None = None
+    warning: str | None = None

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+import time
 import webbrowser
 from datetime import datetime
 from typing import Any, Callable
@@ -11,10 +13,19 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from ..config import AppConfig
 from ..economy_client import EconomyClient
-from ..models import EconomyQuote, PriceCheckContext, TradeFilterRow, TradeSearchResult
+from ..models import (
+    CurrencyRates,
+    EconomyQuote,
+    PriceCheckContext,
+    ShopItemAudit,
+    ShopScanResult,
+    TradeFilterRow,
+    TradeSearchResult,
+)
 from ..pricer import PriceChecker
-from ..stat_matcher import StatMatcher
-from ..trade_client import Trade2Client
+from ..shop_tracker import ShopTracker
+from ..stat_matcher import StatMatcher, build_trade_site_url
+from ..trade_client import Trade2Client, build_account_shop_query
 from ..win_hook import (
     IS_WINDOWS,
     Win32HotkeyFilter,
@@ -46,6 +57,74 @@ class _AsyncWorker(QRunnable):
             self.signals.failed.emit(str(exc))
 
 
+class _ShopBatchSignals(QObject):
+    item_updated = Signal(object)
+    progress = Signal(str)
+    finished = Signal(str)
+
+
+class _ShopBatchWorker(QRunnable):
+    """Dükkan eşyalarını Trade2 hız limitine saygı duyarak sırayla kıyaslar."""
+
+    def __init__(
+        self,
+        tracker: ShopTracker,
+        audits: list[ShopItemAudit],
+        league: str,
+        rates: CurrencyRates,
+        account_name: str,
+        cancel_event: threading.Event,
+    ) -> None:
+        super().__init__()
+        self.tracker = tracker
+        self.audits = audits
+        self.league = league
+        self.rates = rates
+        self.account_name = account_name
+        self.cancel_event = cancel_event
+        self.signals = _ShopBatchSignals()
+
+    def run(self) -> None:
+        done_cnt = 0
+        total = min(len(self.audits), 12)
+        for idx, audit in enumerate(self.audits[:12], start=1):
+            if self.cancel_event.is_set():
+                self.signals.finished.emit(f"Sıralı kıyaslama durduruldu ({done_cnt}/{total} tamamlandı).")
+                return
+
+            self.signals.progress.emit(f"[{idx}/{total}] '{audit.item.display_title}' Trade2'de kıyaslanıyor...")
+            updated = self.tracker.audit_item_live(audit, self.league, self.rates, account_name=self.account_name)
+            note_low = (updated.note or "").lower()
+
+            if "403" in note_low:
+                self.signals.item_updated.emit(updated)
+                self.signals.finished.emit(updated.note)
+                return
+
+            if ("hız limiti" in note_low or "429" in note_low) and not self.cancel_event.is_set():
+                for sec_left in range(12, 0, -1):
+                    if self.cancel_event.is_set():
+                        self.signals.finished.emit(f"Sıralı kıyaslama durduruldu ({done_cnt}/{total} tamamlandı).")
+                        return
+                    self.signals.progress.emit(f"GGG API hız limiti koruması: {sec_left} sn bekleniyor...")
+                    time.sleep(1.0)
+                updated = self.tracker.audit_item_live(audit, self.league, self.rates, account_name=self.account_name)
+
+            self.signals.item_updated.emit(updated)
+            done_cnt += 1
+
+            # İstekler arasında kısa bekleme
+            for _ in range(4):
+                if self.cancel_event.is_set():
+                    break
+                time.sleep(0.2)
+
+        msg = f"Tamamlandı: {done_cnt}/{total} eşya canlı Trade2 ile kıyaslandı."
+        if len(self.audits) > total:
+            msg += f" (Kalan {len(self.audits) - total} eşya için tekrar 'Rare'ları Kıyasla'ya basabilirsiniz.)"
+        self.signals.finished.emit(msg)
+
+
 class PoE2OverlayController(QObject):
     """Overlay, Dashboard, Tray ve Win32 kısayollarını koordine eder."""
 
@@ -65,6 +144,7 @@ class PoE2OverlayController(QObject):
         self.matcher = StatMatcher()
         self.trade = Trade2Client(poesessid=self.config.poesessid)
         self.pricer = PriceChecker(self.config, self.economy, self.matcher, self.trade)
+        self.shop_tracker = ShopTracker(self.config, self.economy, self.matcher, self.trade)
 
         self.overlay = OverlayWindow()
         self.overlay.url_builder = self.pricer.build_trade_url
@@ -74,7 +154,10 @@ class PoE2OverlayController(QObject):
         self._failed_hotkeys: list[str] = []
 
         self._game_hwnd_to_restore: int = 0
-        self._active_workers: set[_AsyncWorker] = set()
+        self._active_workers: set[QRunnable] = set()
+        self._batch_cancel = threading.Event()
+        self._shop_league: str = ""
+        self._shop_rates: CurrencyRates | None = None
 
         self._wire_signals()
         self._setup_tray()
@@ -98,6 +181,13 @@ class PoE2OverlayController(QObject):
         self.dashboard.market_filter_changed.connect(self._update_dashboard_market)
         self.dashboard.settings_saved.connect(self._apply_settings)
 
+        self.dashboard.shop_scan_requested.connect(self._scan_shop)
+        self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)
+        self.dashboard.shop_batch_audit_requested.connect(self._start_batch_shop_audit)
+        self.dashboard.shop_batch_stop_requested.connect(self._stop_batch_shop_audit)
+        self.dashboard.shop_open_overlay_requested.connect(self._open_shop_item_in_overlay)
+        self.dashboard.shop_open_site_requested.connect(self._open_shop_in_browser)
+
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(create_exalt_icon(), self.app)
         self.tray.setToolTip("PoE2 Exalt Overlay")
@@ -105,6 +195,9 @@ class PoE2OverlayController(QObject):
         menu = QMenu()
         act_dash = menu.addAction("Kontrol Panelini Aç")
         act_dash.triggered.connect(self.show_dashboard)
+
+        act_shop = menu.addAction("Dükkanımı Kontrol Et")
+        act_shop.triggered.connect(self.dashboard.open_shop_tab)
 
         act_clip = menu.addAction("Panodaki Eşyayı Sorgula")
         act_clip.triggered.connect(self._check_current_clipboard)
@@ -191,6 +284,8 @@ class PoE2OverlayController(QObject):
 
         def _done(res: tuple) -> None:
             leagues, active, rates, quotes = res
+            self._shop_league = active
+            self._shop_rates = rates
             self.dashboard.set_leagues(leagues, active)
             self.dashboard.set_rates_header(rates)
             if IS_WINDOWS and self._failed_hotkeys:
@@ -220,6 +315,113 @@ class PoE2OverlayController(QObject):
         rates = self.economy.get_rates(active)
         self.overlay.set_economy_quote_preview(quote_obj, rates)
         self.overlay.show_near_cursor(None)
+
+    def _scan_shop(self, account_name: str) -> None:
+        cleaned = account_name.strip()
+        if cleaned != self.config.account_name:
+            self.config.account_name = cleaned
+            self.config.save()
+
+        self.dashboard.set_shop_scan_busy(True, "Trade2 API'den dükkan ilanlarınız çekiliyor...")
+
+        def _task() -> ShopScanResult:
+            return self.shop_tracker.scan_shop(cleaned)
+
+        def _done(res: ShopScanResult) -> None:
+            self._shop_league = res.league
+            self._shop_rates = self.economy.get_rates(res.league)
+            self.dashboard.set_shop_result(res)
+
+        def _err(msg: str) -> None:
+            self.dashboard.set_shop_scan_busy(False)
+            self.dashboard.set_shop_status(f"Dükkan tarama hatası: {msg}", kind="error")
+
+        self._spawn(_task, _done, _err)
+
+    def _audit_single_shop_item(self, audit: ShopItemAudit) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        rates = self._shop_rates or self.economy.get_rates(league)
+        acct = self.config.account_name
+
+        def _task() -> ShopItemAudit:
+            return self.shop_tracker.audit_item_live(audit, league, rates, account_name=acct)
+
+        def _done(updated: ShopItemAudit) -> None:
+            self.dashboard.update_shop_audit_row(updated)
+            if updated.market_exalted:
+                self.dashboard.set_shop_status(
+                    f"'{updated.item.display_title}' → Piyasa: {format_exalted(updated.market_exalted)} ({updated.verdict_label})",
+                    kind="warning",
+                )
+            elif updated.note:
+                kind = "error" if "403" in updated.note or "hız limiti" in updated.note.lower() else "warning"
+                self.dashboard.set_shop_status(updated.note, kind=kind)
+
+        def _err(msg: str) -> None:
+            self.dashboard.set_shop_status(f"Kıyaslama hatası: {msg}", kind="error")
+
+        self._spawn(_task, _done, _err)
+
+    def _start_batch_shop_audit(self, audits: list[ShopItemAudit]) -> None:
+        if not audits:
+            return
+        self._batch_cancel.clear()
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        rates = self._shop_rates or self.economy.get_rates(league)
+        acct = self.config.account_name
+
+        self.dashboard.set_shop_batch_busy(True, "Sıralı Rare piyasa kıyaslaması başlatılıyor...")
+        worker = _ShopBatchWorker(
+            tracker=self.shop_tracker,
+            audits=audits,
+            league=league,
+            rates=rates,
+            account_name=acct,
+            cancel_event=self._batch_cancel,
+        )
+        self._active_workers.add(worker)
+
+        def _on_item(updated: ShopItemAudit) -> None:
+            self.dashboard.update_shop_audit_row(updated)
+
+        def _on_prog(msg: str) -> None:
+            self.dashboard.set_shop_status(msg, kind="warning")
+
+        def _on_done(msg: str) -> None:
+            self._active_workers.discard(worker)
+            kind = "error" if "403" in msg else "warning"
+            self.dashboard.set_shop_batch_busy(False)
+            self.dashboard.set_shop_status(msg, kind=kind)
+
+        worker.signals.item_updated.connect(_on_item)
+        worker.signals.progress.connect(_on_prog)
+        worker.signals.finished.connect(_on_done)
+        QThreadPool.globalInstance().start(worker)
+
+    def _stop_batch_shop_audit(self) -> None:
+        self._batch_cancel.set()
+        self.dashboard.set_shop_status("Durduruluyor...", kind="warning")
+
+    def _open_shop_item_in_overlay(self, audit: ShopItemAudit) -> None:
+        def _task() -> PriceCheckContext:
+            return self.pricer.prepare_check_item(audit.item)
+
+        def _done(ctx: PriceCheckContext) -> None:
+            self.overlay.set_context(ctx, instant_buyout_default=self.config.instant_buyout_only)
+            if audit.market_exalted and audit.market_exalted > 0:
+                self.overlay.show_shop_market_hint(audit.market_exalted, sample_size=audit.market_sample_size)
+            self.overlay.show_near_cursor(None)
+
+        self._spawn(_task, _done)
+
+    def _open_shop_in_browser(self, account_name: str) -> None:
+        acct = account_name.strip() or self.config.account_name
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        if acct:
+            url = build_trade_site_url(league, build_account_shop_query(acct, status="any"))
+        else:
+            url = f"https://www.pathofexile.com/trade2/search/poe2/{league}"
+        self._open_url(url)
 
     def _hotkey_vk(self, hotkey_id: int) -> int | None:
         hk_map = {
@@ -336,6 +538,7 @@ class PoE2OverlayController(QObject):
         self.config.overlay_opacity = float(payload.get("overlay_opacity", 0.94))
         self.config.instant_buyout_only = bool(payload.get("instant_buyout_only", True))
         self.config.min_roll_ratio = float(payload.get("min_roll_ratio", 0.85))
+        self.config.account_name = str(payload.get("account_name", ""))
         self.config.poesessid = str(payload.get("poesessid", ""))
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
         self.config.save()
@@ -355,6 +558,7 @@ class PoE2OverlayController(QObject):
             self._game_hwnd_to_restore = 0
 
     def _cleanup(self) -> None:
+        self._batch_cancel.set()
         self.hotkey_filter.unregister_all()
         self.economy.close()
         self.trade.close()
