@@ -70,7 +70,7 @@
 
 #### 3. Equipment Upgrade Finder (`Yükseltme Bul`)
 - **Per-Slot Gear Profile**: Copy your equipped Weapon, Offhand, Body Armour, Helmet, Gloves, Boots, Rings, Amulet, or Belt with `Ctrl + C` (or click **Daha İyisini Bul** directly inside the overlay) to save it into your gear profile.
-- **Budget & Level Constrained Search**: Filter live Trade2 upgrades by **Max Budget** (`Exalted Eq.`, `Exalted Only`, `Divine`, or `Chaos`), **Max Character Level**, **Minimum Gain %** (`+10%`, `+20%`, `+35%`), and **Granted Skills** (`Grants Skill: Parry`).
+- **Budget, Level & Weapon/Item Name Search**: Filter live Trade2 upgrades by **Max Budget** (`Exalted Eq.`, `Exalted Only`, `Divine`, or `Chaos`), **Max Character Level**, **Minimum Gain %** (`+10%`, `+20%`, `+35%`), **Weapon/Item Name** (`Flourished Longsword`, `Balanced Longsword`, Uniques, or partial names like `Longsword` via PoE 2 1.0 autocomplete), and **Granted Skills**.
 - **Pros & Cons Ranking Table**: Ranks candidates (`+58% Big Upgrade`) and compares DPS, defences, Life, and Elemental Resistances line by line with direct seller Trade2 links.
 
 <div align="center">
@@ -196,7 +196,7 @@ pytest -v
 
 #### 3. Yükseltme Bul — Bütçeye ve Seviyeye Göre Ekipman Geliştirme
 - **Slot Bazlı Ekipman Profili**: Oyun içinde kullandığınız silah, kalkan, zırh, kask, eldiven, bot veya takı üzerinde `Ctrl + C` yapıp **Panodan Ekle** butonuna basarak (ya da overlay içindeki **Daha İyisini Bul** butonuyla) profilinize kaydedin.
-- **Bütçe, Seviye & Beceri Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`) ve `Grants Skill: Parry` gibi zorunlu becerileri seçin.
+- **Bütçe, Seviye & Eşya/Silah Adı Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`), **Eşya / Silah Adı** kutusunu (`Flourished Longsword`, `Balanced Longsword`, Unique veya kısmi `Longsword` aramaları için PoE 2 1.0 otomatik tamamlama) ve seviyeli beceri modlarını seçin.
 - **Artı / Eksi Kıyaslama Tablosu**: Trade2'deki adayları `+58% Büyük Yükseltme` gibi skorlarla sıralar; DPS, savunma, Maks. Can ve Elemental Direnç değişimlerini satır satır kıyaslayıp tek tıkla satıcı sayfasını açar.
 
 <div align="center">
@@ -323,7 +323,7 @@ pytest -v
 
 #### 3. 装备提升搜索 (`Yükseltme Bul`)
 - **分部位保存当前装备**：在游戏中对着身上的武器、副手、胸甲、头盔、手套、鞋子、戒指或护身符按 `Ctrl + C` 粘贴导入（或在悬浮窗点击 **Daha İyisini Bul**）。
-- **按预算与角色等级筛选**：自由设定 **最大预算**（崇高石等价 / 仅崇高石 / 神圣石 / 混沌石）、**最高角色等级限制**、**最小提升幅度**（`+10%` / `+20%` / `+35%`）并锁定 `Grants Skill: Parry` 等核心技能词缀。
+- **按预算、等级与武器/物品名称筛选**：自由设定 **最大预算**（崇高石等价 / 仅崇高石 / 神圣石 / 混沌石）、**最高角色等级限制**、**最小提升幅度**（`+10%` / `+20%` / `+35%`），并可通过 **物品 / 武器名称 (`Eşya / Silah Adı`)** 自动补全直接检索 `Flourished Longsword`、`Balanced Longsword`、暗金名称或模糊关键字（如 `Longsword`）以及带等级的赋予技能词缀。
 - **优缺点直观对比表**：自动按性价比排序候选装备（如 `+58% 大幅提升`），逐行对比 DPS、防御属性、最大生命和元素抗性增减，支持一键跳转 Trade2 卖家页面。
 
 <div align="center">

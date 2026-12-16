@@ -158,6 +158,7 @@ class PoE2OverlayController(QObject):
         self.overlay.url_builder = self.pricer.build_trade_url
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.dashboard = DashboardWindow(self.config)
+        self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
         self._hotkey_sink = QWidget()
         self._failed_hotkeys: list[str] = []
 
@@ -463,7 +464,8 @@ class PoE2OverlayController(QObject):
             min_gain_pct=min_gain_pct,
             primary_metric=primary_metric,
         )
-        self.dashboard.set_upgrade_item_context(item, rows)
+        suggestions = self.matcher.suggest_base_names_for_item(item)
+        self.dashboard.set_upgrade_item_context(item, rows, suggested_names=suggestions)
 
     def _send_overlay_item_to_upgrade(self, item: ParsedItem) -> None:
         slot = self.gear_store.save_item(item)

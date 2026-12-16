@@ -252,6 +252,7 @@ class UpgradeSearchOptions:
     instant_only: bool = True
     include_uniques: bool = True
     same_base_only: bool = False
+    name_query: str = ""
 
 
 @dataclass

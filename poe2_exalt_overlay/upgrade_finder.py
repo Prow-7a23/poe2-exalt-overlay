@@ -455,6 +455,7 @@ class UpgradeFinder:
             sort_order=sort_order,
             include_uniques=options.include_uniques,
             upgrade_search=True,
+            name_query=options.name_query,
         )
 
     def compare_candidate(

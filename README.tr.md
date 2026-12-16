@@ -61,7 +61,7 @@
 
 ### 3. Yükseltme Bul — Bütçeye ve Seviyeye Göre Ekipman Geliştirme
 - **Slot Bazlı Ekipman Profili**: Oyun içinde kullandığınız silah, kalkan, zırh, kask, eldiven, bot veya takı üzerinde `Ctrl + C` yapıp **Panodan Ekle** butonuna basarak (ya da overlay içindeki **Daha İyisini Bul** butonuyla) profilinize kaydedin.
-- **Bütçe, Seviye & Beceri Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`) ve `Grants Skill: Parry` gibi zorunlu becerileri seçin.
+- **Bütçe, Seviye & Eşya/Silah Adı Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`), **Eşya / Silah Adı** kutusunu (`Flourished Longsword`, `Balanced Longsword`, Unique veya kısmi `Longsword` aramaları için PoE 2 1.0 otomatik tamamlama) ve seviyeli beceri modlarını seçin.
 - **Artı / Eksi Kıyaslama Tablosu**: Trade2'deki adayları `+58% Büyük Yükseltme` gibi skorlarla sıralar; DPS, savunma, Maks. Can ve Elemental Direnç değişimlerini satır satır kıyaslayıp tek tıkla satıcı sayfasını açar.
 
 <div align="center">

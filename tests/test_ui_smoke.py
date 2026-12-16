@@ -416,8 +416,17 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     dummy_trade = Trade2Client()
     try:
         finder = UpgradeFinder(cfg, dummy_econ, matcher, dummy_trade)
+        dash.set_item_name_catalog(matcher.all_item_names())
         upg_rows = finder.build_upgrade_filter_rows(sword, min_gain_pct=10.0)
-        dash.set_upgrade_item_context(sword, upg_rows)
+        suggestions = matcher.suggest_base_names_for_item(sword)
+        dash.set_upgrade_item_context(sword, upg_rows, suggested_names=suggestions)
+        assert dash.upg_name_combo.count() >= 2
+        assert any(
+            dash.upg_name_combo.itemText(i) == "Balanced Longsword"
+            for i in range(dash.upg_name_combo.count())
+        )
+        dash.upg_name_combo.setCurrentText("Flourished Longsword")
+        assert dash.current_upgrade_options().name_query == "Flourished Longsword"
 
         mock_listings = [
             TradeListing(
@@ -531,8 +540,9 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     assert len(dash._upgrade_filter_widgets) >= 2
     assert dash._upgrade_filter_widgets[1].row.label == "Grants Skill: Parry"
     assert dash._upgrade_filter_widgets[1].row.origin_tag == "SKILL"
-    assert dash._upgrade_filter_widgets[1].checkbox.isEnabled()
-    assert dash._upgrade_filter_widgets[1].checkbox.isChecked()
+    assert "Eşya/Silah Adı" in dash._upgrade_filter_widgets[1].row.note
+    assert not dash._upgrade_filter_widgets[1].checkbox.isEnabled()
+    assert not dash._upgrade_filter_widgets[1].checkbox.isChecked()
     dash.grab().save(str(out_dir / "upgrade_tab_preview.png"))
     dash.close()
 

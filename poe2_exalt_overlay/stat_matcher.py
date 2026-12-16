@@ -134,6 +134,47 @@ _LOCAL_ARMOUR_MODS = (
 )
 
 
+_INTRINSIC_NO_TRADE_SKILLS = frozenset({
+    "grants skill: parry",
+    "grants skill: raise shield",
+    "grants skill: spear throw",
+})
+
+_ITEM_CLASS_TO_CATALOG_CATEGORY: dict[str, str] = {
+    "Two Hand Swords": "Two Hand Sword",
+    "One Hand Swords": "One Hand Sword",
+    "Two Hand Axes": "Two Hand Axe",
+    "One Hand Axes": "One Hand Axe",
+    "Two Hand Maces": "Two Hand Mace",
+    "One Hand Maces": "One Hand Mace",
+    "Body Armours": "Body Armour",
+    "Bows": "Bow",
+    "Crossbows": "Crossbow",
+    "Wands": "Wand",
+    "Sceptres": "Sceptre",
+    "Staves": "Staff",
+    "Quarterstaves": "Quarterstaff",
+    "Spears": "Spear",
+    "Flails": "Flail",
+    "Claws": "Claw",
+    "Daggers": "Dagger",
+    "Talismans": "Talisman",
+    "Rings": "Ring",
+    "Amulets": "Amulet",
+    "Belts": "Belt",
+    "Boots": "Boots",
+    "Gloves": "Gloves",
+    "Helmets": "Helmet",
+    "Bucklers": "Buckler",
+    "Targes": "Targe",
+    "Shields": "Shield",
+    "Tower Shields": "Shield",
+    "Crest Shields": "Shield",
+    "Foci": "Focus",
+    "Quivers": "Quiver",
+}
+
+
 def _bundled_stats_path() -> Path:
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
@@ -141,6 +182,15 @@ def _bundled_stats_path() -> Path:
         if candidate.exists():
             return candidate
     return Path(__file__).resolve().parent / "data" / "core_stats.json"
+
+
+def _bundled_item_names_path() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidate = Path(meipass) / "poe2_exalt_overlay" / "data" / "item_names.json"
+        if candidate.exists():
+            return candidate
+    return Path(__file__).resolve().parent / "data" / "item_names.json"
 
 
 def normalize_mod_template(text: str) -> str:
@@ -152,6 +202,8 @@ def normalize_mod_template(text: str) -> str:
 
 def _lookup_variants(template: str) -> list[str]:
     base = template.strip().lower()
+    if base in _INTRINSIC_NO_TRADE_SKILLS:
+        return [base]
     variants = [base]
     if base.startswith("+#"):
         variants.append(base[1:])
@@ -199,7 +251,74 @@ class StatMatcher:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         # template_lower -> list of entry dicts {ids, scope, negate, value, ref}
         self._index: dict[str, list[dict[str, Any]]] = {}
+        self._base_items: dict[str, str] = {}
+        self._unique_items: dict[str, str] = {}
+        self._base_lower: dict[str, str] = {}
+        self._unique_lower: dict[str, str] = {}
         self._load_bundled_catalog()
+        self._load_item_names_catalog()
+
+    def _load_item_names_catalog(self) -> None:
+        path = _bundled_item_names_path()
+        if not path.exists():
+            return
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        bases = data.get("bases")
+        if isinstance(bases, dict):
+            self._base_items = {str(k): str(v) for k, v in bases.items() if k}
+            self._base_lower = {k.lower(): k for k in self._base_items}
+        uniques = data.get("uniques")
+        if isinstance(uniques, dict):
+            self._unique_items = {str(k): str(v) for k, v in uniques.items() if k}
+            self._unique_lower = {k.lower(): k for k in self._unique_items}
+
+    def all_item_names(self) -> list[str]:
+        return sorted(set(self._base_items.keys()) | set(self._unique_items.keys()))
+
+    def resolve_item_name_query(self, raw_query: str, fallback_base_type: str = "") -> tuple[str, str]:
+        q = raw_query.strip()
+        if not q:
+            return "", ""
+        ql = q.lower()
+        if ql in self._unique_lower:
+            return "unique", self._unique_lower[ql]
+        if ql in self._base_lower:
+            return "base", self._base_lower[ql]
+        fb = fallback_base_type.strip()
+        if fb and fb.lower() == ql:
+            return "base", fb
+        return "term", q
+
+    def suggest_base_names_for_item(self, item: ParsedItem) -> list[str]:
+        suggestions: list[str] = []
+        seen: set[str] = set()
+
+        def _add(name: str) -> None:
+            clean = name.strip()
+            if clean and clean.lower() not in seen:
+                seen.add(clean.lower())
+                suggestions.append(clean)
+
+        if item.base_type:
+            _add(item.base_type)
+
+        has_parry = any(
+            m.clean_text.strip().lower() == "grants skill: parry"
+            for m in item.mods
+        )
+        if item.item_class == "Two Hand Swords" and has_parry:
+            _add("Flourished Longsword")
+            _add("Balanced Longsword")
+
+        cat = _ITEM_CLASS_TO_CATALOG_CATEGORY.get(item.item_class)
+        if cat:
+            for base_name, base_cat in sorted(self._base_items.items()):
+                if base_cat == cat:
+                    _add(base_name)
+        return suggestions
 
     def _register_entry(
         self,
@@ -285,8 +404,10 @@ class StatMatcher:
         return True
 
     def match_mod(self, mod: ItemMod, item_class: str) -> tuple[str | None, bool, float | None]:
-        """Mod satırını uygun Trade2 stat_id ile eşleştirir -> (stat_id, invert, fixed_value)."""
+        """Mod satırını uygun Trade2 stat ID'lerine eşler -> (stat_id, invert, fixed_value)."""
         tmpl = normalize_mod_template(mod.clean_text)
+        if tmpl.strip().lower() in _INTRINSIC_NO_TRADE_SKILLS:
+            return None, False, None
         candidates: list[dict[str, Any]] = []
         for key in _lookup_variants(tmpl):
             candidates.extend(self._index.get(key, []))
@@ -616,6 +737,8 @@ class StatMatcher:
                 note = "Savunma içinde"
             elif mod.origin == ModOrigin.RUNE and not is_granted_skill:
                 note = "Rune soketi"
+            elif mod.clean_text.strip().lower() in _INTRINSIC_NO_TRADE_SKILLS:
+                note = "Taban özelliği — Eşya/Silah Adı ile arayın"
             elif stat_id is None:
                 note = "Trade ID eşleşmedi"
 
@@ -757,6 +880,7 @@ class StatMatcher:
         sort_order: dict[str, str] | None = None,
         include_uniques: bool = False,
         upgrade_search: bool = False,
+        name_query: str = "",
     ) -> dict[str, Any]:
         """GGG /api/trade2/search/poe2/{league} JSON sorgu gövdesini üretir."""
         is_unique = (not upgrade_search) and item.rarity == "Unique" and bool(item.name) and not item.unidentified
@@ -792,6 +916,20 @@ class StatMatcher:
         ) and safe_base_for_query
         if not by_base and category:
             type_filters["category"] = {"option": category}
+
+        resolved_name_kind, resolved_name_val = self.resolve_item_name_query(
+            name_query,
+            fallback_base_type=item.base_type,
+        )
+        if resolved_name_kind == "unique":
+            if type_filters.get("rarity", {}).get("option") == "nonunique":
+                type_filters.pop("rarity", None)
+            type_filters.pop("category", None)
+        elif resolved_name_kind == "base":
+            type_filters.pop("category", None)
+        elif resolved_name_kind == "term":
+            if category:
+                type_filters["category"] = {"option": category}
 
         map_filter_kinds = {
             "map_tier",
@@ -863,10 +1001,17 @@ class StatMatcher:
                 "type_filters": {"filters": type_filters},
             },
         }
-        if is_unique:
-            query_obj["name"] = item.name
-        if by_base and item.base_type and safe_base_for_query:
-            query_obj["type"] = item.base_type
+        if resolved_name_kind == "unique":
+            query_obj["name"] = resolved_name_val
+        elif resolved_name_kind == "base":
+            query_obj["type"] = resolved_name_val
+        elif resolved_name_kind == "term":
+            query_obj["term"] = resolved_name_val
+        else:
+            if is_unique:
+                query_obj["name"] = item.name
+            if by_base and item.base_type and safe_base_for_query:
+                query_obj["type"] = item.base_type
         if equipment_filters:
             query_obj["filters"]["equipment_filters"] = {"filters": equipment_filters}
         if misc_filters:

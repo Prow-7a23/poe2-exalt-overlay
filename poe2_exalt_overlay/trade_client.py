@@ -157,7 +157,7 @@ class Trade2Client:
         self.http = http_client or httpx.Client(
             timeout=12.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.3.1 (desktop-price-checker)",
+                "User-Agent": "PoE2-Exalt-Overlay/1.3.2 (desktop-price-checker)",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },

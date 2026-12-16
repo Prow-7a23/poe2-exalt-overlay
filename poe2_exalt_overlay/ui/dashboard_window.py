@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QCompleter,
     QDoubleSpinBox,
     QFormLayout,
     QFrame,
@@ -605,9 +606,39 @@ class DashboardWindow(QMainWindow):
         row2.addWidget(self.upg_uniques_chk)
 
         self.upg_same_base_chk = QCheckBox("Aynı Taban")
+        self.upg_same_base_chk.toggled.connect(self._on_same_base_toggled)
         row2.addWidget(self.upg_same_base_chk)
         row2.addStretch(1)
         crit_lay.addLayout(row2)
+
+        row_name = QHBoxLayout()
+        row_name.setSpacing(8)
+        n_lbl = QLabel("Eşya / Silah Adı:")
+        n_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row_name.addWidget(n_lbl)
+
+        self.upg_name_combo = QComboBox()
+        self.upg_name_combo.setEditable(True)
+        self.upg_name_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.upg_name_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.upg_name_combo.setMinimumWidth(220)
+        name_edit = self.upg_name_combo.lineEdit()
+        if name_edit is not None:
+            name_edit.setPlaceholderText("Boş = tüm kategori (örn: Flourished Longsword, Balanced Longsword, Longsword...)")
+            name_edit.setClearButtonEnabled(True)
+        self._upg_catalog_names: list[str] = []
+        self._upg_name_completer = QCompleter([], self)
+        self._upg_name_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self._upg_name_completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self._upg_name_completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.upg_name_combo.setCompleter(self._upg_name_completer)
+        row_name.addWidget(self.upg_name_combo, 1)
+
+        self.upg_fill_base_btn = QPushButton("Mevcut Adı Yaz")
+        self.upg_fill_base_btn.setToolTip("Seçili eşyanın taban adını arama kutusuna yazar")
+        self.upg_fill_base_btn.clicked.connect(self._on_fill_base_name_clicked)
+        row_name.addWidget(self.upg_fill_base_btn)
+        crit_lay.addLayout(row_name)
 
         row3 = QHBoxLayout()
         row3.setSpacing(8)
@@ -1210,6 +1241,31 @@ class DashboardWindow(QMainWindow):
         if status_msg:
             self.set_upgrade_status(status_msg, kind="warning")
 
+    def set_item_name_catalog(self, names: list[str]) -> None:
+        self._upg_catalog_names = list(names)
+        comp = QCompleter(self._upg_catalog_names, self)
+        comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        comp.setFilterMode(Qt.MatchFlag.MatchContains)
+        comp.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self._upg_name_completer = comp
+        if hasattr(self, "upg_name_combo"):
+            self.upg_name_combo.setCompleter(comp)
+
+    def _on_fill_base_name_clicked(self) -> None:
+        if self._upgrade_current_item and self._upgrade_current_item.base_type:
+            self.upg_name_combo.setCurrentText(self._upgrade_current_item.base_type)
+
+    def _on_same_base_toggled(self, checked: bool) -> None:
+        if not self._upgrade_current_item or not self._upgrade_current_item.base_type:
+            return
+        cur_txt = self.upg_name_combo.currentText().strip()
+        base = self._upgrade_current_item.base_type
+        if checked and not cur_txt:
+            self.upg_name_combo.setCurrentText(base)
+        elif not checked and cur_txt.lower() == base.lower():
+            self.upg_name_combo.setCurrentIndex(-1)
+            self.upg_name_combo.setEditText("")
+
     def current_upgrade_options(self) -> UpgradeSearchOptions:
         max_lvl = int(self.upg_max_lvl_spin.value())
         return UpgradeSearchOptions(
@@ -1222,6 +1278,7 @@ class DashboardWindow(QMainWindow):
             instant_only=self.upg_instant_chk.isChecked(),
             include_uniques=self.upg_uniques_chk.isChecked(),
             same_base_only=self.upg_same_base_chk.isChecked(),
+            name_query=self.upg_name_combo.currentText().strip(),
         )
 
     def set_equipped_gear(self, gear_map: dict[str, ParsedItem], selected_slot: str = "") -> None:
@@ -1249,12 +1306,48 @@ class DashboardWindow(QMainWindow):
             self._selected_gear_slot = ""
             self._upgrade_current_item = None
             self.upg_item_summary_lbl.setText("Soldan bir ekipman seçin veya oyunda eşyanın üzerinde Ctrl+C yapıp ekleyin.")
+            self.upg_name_combo.clear()
+            self.upg_name_combo.setCurrentIndex(-1)
+            self.upg_name_combo.setEditText("")
             self._clear_upgrade_filters()
 
-    def set_upgrade_item_context(self, item: ParsedItem, filter_rows: list[TradeFilterRow]) -> None:
+    def set_upgrade_item_context(
+        self,
+        item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        suggested_names: list[str] | None = None,
+    ) -> None:
+        prev_item = self._upgrade_current_item
+        same_item = (
+            prev_item is not None
+            and prev_item.base_type == item.base_type
+            and prev_item.name == item.name
+        )
         self._upgrade_current_item = item
         sum_str = summarize_equipped_item(item)
         self.upg_item_summary_lbl.setText(f"Seçili: {item.display_title} · {sum_str}")
+
+        self.upg_name_combo.blockSignals(True)
+        prev_text = self.upg_name_combo.currentText().strip()
+        self.upg_name_combo.clear()
+        if suggested_names:
+            self.upg_name_combo.addItems(suggested_names)
+            if not self._upg_catalog_names:
+                comp = QCompleter(list(suggested_names), self)
+                comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+                comp.setFilterMode(Qt.MatchFlag.MatchContains)
+                comp.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+                self._upg_name_completer = comp
+                self.upg_name_combo.setCompleter(comp)
+        if self.upg_same_base_chk.isChecked() and item.base_type:
+            self.upg_name_combo.setCurrentText(item.base_type)
+        elif same_item and prev_text:
+            self.upg_name_combo.setCurrentText(prev_text)
+        else:
+            self.upg_name_combo.setCurrentIndex(-1)
+            self.upg_name_combo.setEditText("")
+        self.upg_name_combo.blockSignals(False)
+
         self._clear_upgrade_filters()
         for row in filter_rows:
             fw = _UpgradeFilterRowWidget(row, self.upg_filters_container)
@@ -1265,8 +1358,11 @@ class DashboardWindow(QMainWindow):
     def _clear_upgrade_filters(self) -> None:
         while self.upg_filters_layout.count():
             child = self.upg_filters_layout.takeAt(0)
-            if child.widget() is not None:
-                child.widget().deleteLater()
+            w = child.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         self._upgrade_filter_widgets.clear()
 
     def set_upgrade_result(self, result: UpgradeSearchResult) -> None:

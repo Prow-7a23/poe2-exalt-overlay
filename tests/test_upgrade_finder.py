@@ -350,13 +350,66 @@ Adds 15(12-18) to 26(22-30) Fire Damage
         assert rows[0].filter_kind == "dps"
         assert rows[1].origin_tag == "SKILL"
         assert rows[1].label == "Grants Skill: Parry"
-        assert rows[1].stat_id == "skill.parry"
-        assert rows[1].enabled is True
-        assert rows[1].min_val is None
+        assert rows[1].stat_id is None
+        assert rows[1].enabled is False
+        assert "Eşya/Silah Adı" in rows[1].note
 
         query = finder.build_upgrade_query(item, rows, UpgradeSearchOptions(max_budget=50.0, max_level=45))
         stat_filters = query["query"]["stats"][0]["filters"]
-        assert {"id": "skill.parry"} in stat_filters
+        assert {"id": "skill.parry"} not in stat_filters
+
+        # Seviyeli Grants Skill: Level 12 Parry hâlâ skill.parry ID'si ile eşleşmeli
+        leveled_parry = parse_item_text(adv_sword_text.replace("Grants Skill: Parry", "Grants Skill: Level 12 Parry"))
+        leveled_rows = finder.build_upgrade_filter_rows(leveled_parry, min_gain_pct=10.0)
+        assert leveled_rows[1].origin_tag == "SKILL"
+        assert leveled_rows[1].stat_id == "skill.parry"
+        assert leveled_rows[1].enabled is True
+        assert leveled_rows[1].min_val == 12.0
+        leveled_query = finder.build_upgrade_query(leveled_parry, leveled_rows, UpgradeSearchOptions(max_budget=50.0, max_level=45))
+        assert {"id": "skill.parry", "value": {"min": 12.0}} in leveled_query["query"]["stats"][0]["filters"]
+    finally:
+        econ.close()
+        trade.close()
+
+
+def test_upgrade_name_query_base_unique_and_partial_term(tmp_path: Path) -> None:
+    cfg = AppConfig()
+    matcher = StatMatcher(cache_dir=tmp_path)
+    econ = EconomyClient(cache_dir=tmp_path)
+    trade = Trade2Client()
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+    try:
+        sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+        suggestions = matcher.suggest_base_names_for_item(sword)
+        assert suggestions[:2] == ["Flourished Longsword", "Balanced Longsword"]
+
+        rows = finder.build_upgrade_filter_rows(sword, min_gain_pct=10.0)
+
+        q_exact = finder.build_upgrade_query(
+            sword, rows, UpgradeSearchOptions(max_budget=25.0, name_query="Flourished Longsword")
+        )
+        assert q_exact["query"]["type"] == "Flourished Longsword"
+        assert "term" not in q_exact["query"]
+        assert "category" not in q_exact["query"]["filters"]["type_filters"]["filters"]
+
+        q_case = finder.build_upgrade_query(
+            sword, rows, UpgradeSearchOptions(max_budget=25.0, name_query="balanced longsword")
+        )
+        assert q_case["query"]["type"] == "Balanced Longsword"
+
+        q_unique = finder.build_upgrade_query(
+            sword, rows, UpgradeSearchOptions(max_budget=50.0, include_uniques=False, name_query="Agnar")
+        )
+        assert q_unique["query"]["name"] == "Agnar"
+        assert "type" not in q_unique["query"]
+        assert "rarity" not in q_unique["query"]["filters"]["type_filters"]["filters"]
+
+        q_term = finder.build_upgrade_query(
+            sword, rows, UpgradeSearchOptions(max_budget=25.0, same_base_only=True, name_query="Longsword")
+        )
+        assert q_term["query"]["term"] == "Longsword"
+        assert "type" not in q_term["query"]
+        assert q_term["query"]["filters"]["type_filters"]["filters"]["category"] == {"option": "weapon.twosword"}
     finally:
         econ.close()
         trade.close()
