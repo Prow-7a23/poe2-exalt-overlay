@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSlider,
     QSpinBox,
     QSplitter,
@@ -378,6 +379,7 @@ class DashboardWindow(QMainWindow):
             "eşyasının üzerinde Ctrl+D yaparak 'Senin Fiyatın vs Piyasa' kıyaslamasını anında görün."
         )
         self.shop_status_lbl.setWordWrap(True)
+        self.shop_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.shop_status_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
         ssb_lay.addWidget(self.shop_status_lbl)
         sh_lay.addWidget(self.shop_status_banner)
@@ -435,6 +437,7 @@ class DashboardWindow(QMainWindow):
         sold_bottom_lay.setSpacing(6)
 
         sold_hdr = QLabel("Son Satılan / Dükkanınızdan Kalkan Eşyalar (Tarama Karşılaştırması)")
+        sold_hdr.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         sold_hdr.setStyleSheet("color:#CFD6E6;font-size:12px;font-weight:700;background:transparent;padding-top:2px;")
         sold_bottom_lay.addWidget(sold_hdr)
 
@@ -511,7 +514,7 @@ class DashboardWindow(QMainWindow):
 
         # Sağ Panel: Bütçe & Kriter + Sonuçlar
         right_panel = QWidget()
-        right_panel.setMinimumWidth(460)
+        right_panel.setMinimumWidth(380)
         right_col = QVBoxLayout(right_panel)
         right_col.setContentsMargins(0, 0, 0, 0)
         right_col.setSpacing(8)
@@ -609,6 +612,9 @@ class DashboardWindow(QMainWindow):
         row3 = QHBoxLayout()
         row3.setSpacing(8)
         self.upg_item_summary_lbl = QLabel("Soldan bir ekipman seçin veya oyunda eşyanın üzerinde Ctrl+C yapıp ekleyin.")
+        self.upg_item_summary_lbl.setWordWrap(True)
+        self.upg_item_summary_lbl.setMinimumWidth(120)
+        self.upg_item_summary_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_item_summary_lbl.setStyleSheet("color:#F5E8C4;font-size:12px;font-weight:600;background:transparent;")
         row3.addWidget(self.upg_item_summary_lbl, 1)
 
@@ -633,6 +639,7 @@ class DashboardWindow(QMainWindow):
             "(ya da Ctrl+D ile açılan pencerede 'Daha İyisini Bul' butonuna basın)."
         )
         self.upg_status_lbl.setWordWrap(True)
+        self.upg_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_status_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
         usb_lay.addWidget(self.upg_status_lbl)
         right_col.addWidget(self.upg_status_banner)
@@ -682,6 +689,7 @@ class DashboardWindow(QMainWindow):
         diff_lay.setSpacing(8)
         self.upg_diff_lbl = QLabel("Kıyaslama: Tablodan bir aday eşyaya tıklayarak tüm stat farklarını görün; çift tıkla Trade2'de açın.")
         self.upg_diff_lbl.setWordWrap(True)
+        self.upg_diff_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_diff_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;background:transparent;")
         diff_lay.addWidget(self.upg_diff_lbl, 1)
         self.upg_open_listing_btn = QPushButton("Seçili İlanı Sitede Aç ↗")
@@ -703,6 +711,8 @@ class DashboardWindow(QMainWindow):
         t_lay.setSpacing(8)
 
         sample_info = QLabel("Örnek Path of Exile 2 eşyalarından birini seçin veya oyundan Ctrl+C metni yapıştırın:")
+        sample_info.setWordWrap(True)
+        sample_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         sample_info.setStyleSheet("color:#B5BED4;background:transparent;")
         t_lay.addWidget(sample_info)
 

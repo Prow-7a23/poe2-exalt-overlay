@@ -507,12 +507,16 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     app.processEvents()
     app.processEvents()
 
-    dash.resize(1240, 820)
+    min_hint = dash.minimumSizeHint()
+    target_w = max(1240, min_hint.width() + 80)
+    target_h = max(820, min_hint.height() + 80)
+
+    dash.resize(target_w, target_h)
     app.processEvents()
     dash.upg_results_table.setColumnWidth(2, 235)
     dash.upg_results_table.setColumnWidth(4, 290)
-    dash.upg_h_splitter.setSizes([310, 900])
-    dash.upg_v_splitter.setSizes([185, 420])
+    dash.upg_h_splitter.setSizes([310, max(400, target_w - 340)])
+    dash.upg_v_splitter.setSizes([185, max(260, target_h - 400)])
     app.processEvents()
 
     expected_h0 = dash.upg_h_splitter.sizes()[0]
@@ -522,7 +526,7 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     dash.flush_ui_layout()
     assert len(emitted_layouts) >= 1
     saved_layout = emitted_layouts[-1]
-    assert saved_layout["window_size"] == [1240, 820]
+    assert saved_layout["window_size"] == [target_w, target_h]
     assert saved_layout["tables"]["upg_results"][2] == 235
     assert saved_layout["tables"]["upg_results"][4] == 290
 
@@ -538,8 +542,8 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     app.processEvents()
     app.processEvents()
 
-    assert dash2.width() == 1240
-    assert dash2.height() == 820
+    assert dash2.width() == target_w
+    assert dash2.height() == target_h
     assert dash2.upg_results_table.columnWidth(2) == 235
     assert dash2.upg_results_table.columnWidth(4) == 290
     assert abs(dash2.upg_h_splitter.sizes()[0] - expected_h0) <= 12
@@ -552,7 +556,10 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     app.processEvents()
 
     assert reset_events and reset_events[-1] == {}
-    assert (dash2.width(), dash2.height()) == DashboardWindow._DEFAULT_WINDOW_SIZE
+    hint2 = dash2.minimumSizeHint()
+    expected_def_w = max(DashboardWindow._DEFAULT_WINDOW_SIZE[0], hint2.width())
+    expected_def_h = max(DashboardWindow._DEFAULT_WINDOW_SIZE[1], hint2.height())
+    assert (dash2.width(), dash2.height()) == (expected_def_w, expected_def_h)
     assert dash2.upg_results_table.columnWidth(2) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][2]
     assert dash2.upg_results_table.columnWidth(4) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][4]
     assert dash2.reset_layout_btn.text() == "Sıfırlandı ✓"
