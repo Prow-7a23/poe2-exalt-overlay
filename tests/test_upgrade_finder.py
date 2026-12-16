@@ -101,12 +101,21 @@ def test_upgrade_filter_rows_and_query_building(tmp_path: Path) -> None:
         )
         q1 = finder.build_upgrade_query(sword, rows, opts_best)
         tf = q1["query"]["filters"]["type_filters"]["filters"]
-        assert tf["category"] == {"option": "weapon.twosword"}
+        assert q1["query"]["type"] == "Flourished Longsword"
+        assert "category" not in tf
         assert "rarity" not in tf
         assert q1["query"]["filters"]["equipment_filters"]["filters"]["dps"]["min"] >= 186.6
         assert q1["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 25.0}
         assert q1["query"]["filters"]["req_filters"]["filters"]["lvl"] == {"max": 40}
         assert q1["sort"] == {"price": "desc"}
+
+        # Parry işareti kaldırılırsa tüm Two Hand Swords kategorisinde aramalı
+        parry_row = next(r for r in rows if r.filter_kind == "intrinsic_skill")
+        parry_row.enabled = False
+        q_all = finder.build_upgrade_query(sword, rows, opts_best)
+        assert "type" not in q_all["query"]
+        assert q_all["query"]["filters"]["type_filters"]["filters"]["category"] == {"option": "weapon.twosword"}
+        parry_row.enabled = True
 
         # build_seller_trade_url mevcut price bütçesini ezmemeli
         seller_url = build_seller_trade_url("Standard", q1, "FastSeller#999")
@@ -350,11 +359,14 @@ Adds 15(12-18) to 26(22-30) Fire Damage
         assert rows[0].filter_kind == "dps"
         assert rows[1].origin_tag == "SKILL"
         assert rows[1].label == "Grants Skill: Parry"
+        assert rows[1].filter_kind == "intrinsic_skill"
         assert rows[1].stat_id is None
-        assert rows[1].enabled is False
-        assert "Eşya/Silah Adı" in rows[1].note
+        assert rows[1].enabled is True
+        assert "Parry" in rows[1].note
 
         query = finder.build_upgrade_query(item, rows, UpgradeSearchOptions(max_budget=50.0, max_level=45))
+        assert query["query"]["type"] == "Flourished Longsword"
+        assert "intrinsic_skill" not in query["query"]["filters"].get("equipment_filters", {}).get("filters", {})
         stat_filters = query["query"]["stats"][0]["filters"]
         assert {"id": "skill.parry"} not in stat_filters
 
@@ -367,6 +379,112 @@ Adds 15(12-18) to 26(22-30) Fire Damage
         assert leveled_rows[1].min_val == 12.0
         leveled_query = finder.build_upgrade_query(leveled_parry, leveled_rows, UpgradeSearchOptions(max_budget=50.0, max_level=45))
         assert {"id": "skill.parry", "value": {"min": 12.0}} in leveled_query["query"]["stats"][0]["filters"]
+    finally:
+        econ.close()
+        trade.close()
+
+
+def test_upgrade_search_2h_parry_searches_both_longsword_bases_above_lv79(tmp_path: Path) -> None:
+    searched_types: list[str | None] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and "/api/trade2/search/poe2/" in request.url.path:
+            body = json.loads(request.content.decode("utf-8"))
+            q_type = body["query"].get("type")
+            searched_types.append(q_type)
+            if q_type == "Balanced Longsword":
+                return httpx.Response(200, json={"id": "Q_BAL", "total": 1, "result": ["id_bal"]})
+            return httpx.Response(200, json={"id": "Q_FLO", "total": 1, "result": ["id_flo"]})
+        if request.method == "GET" and "/api/trade2/fetch/id_bal" in request.url.path:
+            return httpx.Response(
+                200,
+                json={
+                    "result": [{
+                        "id": "id_bal",
+                        "listing": {
+                            "indexed": "2026-12-16T10:00:00Z",
+                            "price": {"amount": 20, "currency": "exalted"},
+                            "account": {"name": "BalSeller#111"},
+                        },
+                        "item": {
+                            "name": "Apex Blade",
+                            "typeLine": "Balanced Longsword",
+                            "baseType": "Balanced Longsword",
+                            "frameType": 2,
+                            "ilvl": 82,
+                            "properties": [
+                                {"name": "Two Handed Sword"},
+                                {"name": "Physical Damage", "values": [["210-290", 1]]},
+                                {"name": "Attacks per Second", "values": [["1.40", 1]]},
+                            ],
+                            "requirements": [{"name": "Level", "values": [["79", 0]]}],
+                            "grantedSkills": [{"name": "Parry", "values": []}],
+                        },
+                    }]
+                },
+            )
+        if request.method == "GET" and "/api/trade2/fetch/id_flo" in request.url.path:
+            return httpx.Response(
+                200,
+                json={
+                    "result": [{
+                        "id": "id_flo",
+                        "listing": {
+                            "indexed": "2026-12-16T10:05:00Z",
+                            "price": {"amount": 8, "currency": "exalted"},
+                            "account": {"name": "FloSeller#222"},
+                        },
+                        "item": {
+                            "name": "Tempest Edge",
+                            "typeLine": "Flourished Longsword",
+                            "baseType": "Flourished Longsword",
+                            "frameType": 2,
+                            "ilvl": 70,
+                            "properties": [
+                                {"name": "Two Handed Sword"},
+                                {"name": "Physical Damage", "values": [["150-210", 1]]},
+                                {"name": "Attacks per Second", "values": [["1.38", 1]]},
+                            ],
+                            "requirements": [{"name": "Level", "values": [["55", 0]]}],
+                            "grantedSkills": [{"name": "Parry", "values": []}],
+                        },
+                    }]
+                },
+            )
+        return httpx.Response(404)
+
+    cfg = AppConfig(account_name="Me#1")
+    matcher = StatMatcher(cache_dir=tmp_path)
+    econ = EconomyClient(cache_dir=tmp_path)
+    trade = Trade2Client(http_client=httpx.Client(transport=httpx.MockTransport(_handler)))
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+    try:
+        sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+        rows = finder.build_upgrade_filter_rows(sword, min_gain_pct=10.0)
+
+        res85 = finder.search_upgrades(
+            sword,
+            rows,
+            UpgradeSearchOptions(max_budget=50.0, max_level=85, name_query=""),
+            league="Standard",
+            rates=_rates(),
+        )
+        assert res85.error is None
+        assert searched_types == ["Balanced Longsword", "Flourished Longsword"]
+        assert res85.total == 2
+        assert [c.item.base_type for c in res85.candidates] == ["Balanced Longsword", "Flourished Longsword"]
+
+        searched_types.clear()
+        res65 = finder.search_upgrades(
+            sword,
+            rows,
+            UpgradeSearchOptions(max_budget=50.0, max_level=65, name_query=""),
+            league="Standard",
+            rates=_rates(),
+        )
+        assert res65.error is None
+        assert searched_types == ["Flourished Longsword"]
+        assert [c.item.base_type for c in res65.candidates] == ["Flourished Longsword"]
     finally:
         econ.close()
         trade.close()

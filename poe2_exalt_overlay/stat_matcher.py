@@ -730,6 +730,13 @@ class StatMatcher:
             elif mod.tier:
                 tier_tag = f"T{mod.tier}"
 
+            mod_low = mod.clean_text.strip().lower()
+            is_intrinsic_skill = mod_low in _INTRINSIC_NO_TRADE_SKILLS
+            row_filter_kind = "intrinsic_skill" if is_intrinsic_skill else ""
+            if is_intrinsic_skill:
+                is_key = True
+                stat_id = None
+
             note = ""
             if is_in_dps:
                 note = "DPS içinde"
@@ -737,8 +744,13 @@ class StatMatcher:
                 note = "Savunma içinde"
             elif mod.origin == ModOrigin.RUNE and not is_granted_skill:
                 note = "Rune soketi"
-            elif mod.clean_text.strip().lower() in _INTRINSIC_NO_TRADE_SKILLS:
-                note = "Taban özelliği — Eşya/Silah Adı ile arayın"
+            elif is_intrinsic_skill:
+                if mod_low == "grants skill: parry" and item.item_class == "Two Hand Swords":
+                    note = "Parry tabanları (Flourished / Balanced Longsword)"
+                elif mod_low == "grants skill: parry" and item.item_class == "Targes":
+                    note = "Targe kalkan tabanları"
+                else:
+                    note = "Taban/kategori becerisi"
             elif stat_id is None:
                 note = "Trade ID eşleşmedi"
 
@@ -750,7 +762,7 @@ class StatMatcher:
             enabled = (
                 not is_unique
                 and not is_normal
-                and stat_id is not None
+                and (stat_id is not None or is_intrinsic_skill)
                 and (
                     is_granted_skill
                     or (
@@ -767,6 +779,7 @@ class StatMatcher:
                 TradeFilterRow(
                     label=mod.clean_text,
                     stat_id=stat_id,
+                    filter_kind=row_filter_kind,
                     value=val,
                     min_val=min_val,
                     invert=invert,
@@ -931,6 +944,27 @@ class StatMatcher:
             if category:
                 type_filters["category"] = {"option": category}
 
+        want_intrinsic_parry = any(
+            r.enabled
+            and r.filter_kind == "intrinsic_skill"
+            and r.label.strip().lower() == "grants skill: parry"
+            for r in filter_rows
+        )
+        if not resolved_name_kind and want_intrinsic_parry:
+            if item.item_class == "Two Hand Swords":
+                if max_req_level is not None and max_req_level < 79:
+                    target_parry_base = "Flourished Longsword"
+                elif item.base_type in ("Flourished Longsword", "Balanced Longsword"):
+                    target_parry_base = item.base_type
+                else:
+                    target_parry_base = "Flourished Longsword"
+                resolved_name_kind = "base"
+                resolved_name_val = target_parry_base
+                type_filters.pop("category", None)
+            elif item.item_class == "Targes":
+                resolved_name_kind = "term"
+                resolved_name_val = "Targe"
+
         map_filter_kinds = {
             "map_tier",
             "map_revives",
@@ -945,6 +979,8 @@ class StatMatcher:
             if not row.enabled:
                 continue
             if row.filter_kind:
+                if row.filter_kind == "intrinsic_skill":
+                    continue
                 if row.filter_kind == "corrupted":
                     misc_filters["corrupted"] = {"option": "true" if item.corrupted else "false"}
                     continue

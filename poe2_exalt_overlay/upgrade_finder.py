@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -376,7 +377,7 @@ class UpgradeFinder:
             if row.origin_tag == "SKILL" or row.label.strip().lower().startswith("grants skill:"):
                 row.origin_tag = "SKILL"
                 row.is_key_mod = True
-                row.enabled = bool(row.stat_id)
+                row.enabled = bool(row.stat_id or row.filter_kind == "intrinsic_skill")
                 rows.append(row)
                 continue
 
@@ -580,6 +581,85 @@ class UpgradeFinder:
     ) -> UpgradeSearchResult:
         """Trade2 üzerinden bütçe içindeki daha iyi adayları çeker ve kıyaslayıp sıralar."""
         self.trade.set_poesessid(self.config.poesessid)
+
+        want_2h_parry_multi = (
+            current_item.item_class == "Two Hand Swords"
+            and not options.name_query.strip()
+            and not options.same_base_only
+            and any(
+                r.enabled
+                and r.filter_kind == "intrinsic_skill"
+                and r.label.strip().lower() == "grants skill: parry"
+                for r in filter_rows
+            )
+            and (options.max_level is None or options.max_level >= 79)
+        )
+
+        if want_2h_parry_multi:
+            merged_listings: list[TradeListing] = []
+            seen_ids: set[str] = set()
+            total_sum = 0
+            first_qid = ""
+            first_url = ""
+            warnings: list[str] = []
+            last_error: str | None = None
+
+            for base_name in ("Balanced Longsword", "Flourished Longsword"):
+                sub_opts = replace(options, name_query=base_name)
+                sub_payload = self.build_upgrade_query(current_item, filter_rows, sub_opts)
+                sub_res = self.trade.search_and_fetch(
+                    league=league,
+                    query_payload=sub_payload,
+                    rates=rates,
+                    max_listings=12,
+                    exclude_account=self.config.account_name,
+                )
+                if not first_url and sub_res.trade_url:
+                    first_url = sub_res.trade_url
+                if sub_res.error:
+                    last_error = f"{base_name}: {sub_res.error}"
+                    continue
+                if not first_qid and sub_res.query_id:
+                    first_qid = sub_res.query_id
+                    first_url = sub_res.trade_url
+                total_sum += sub_res.total
+                if sub_res.warning:
+                    warnings.append(sub_res.warning)
+                for lst in sub_res.listings:
+                    if lst.listing_id not in seen_ids:
+                        seen_ids.add(lst.listing_id)
+                        merged_listings.append(lst)
+
+            if not merged_listings and last_error and total_sum == 0:
+                return UpgradeSearchResult(
+                    current_item=current_item,
+                    league=league,
+                    query_id=first_qid,
+                    total=0,
+                    trade_url=first_url,
+                    error=last_error,
+                )
+            if last_error:
+                warnings.append(last_error)
+
+            candidates = [
+                self.compare_candidate(current_item, lst, primary_metric=options.primary_metric)
+                for lst in merged_listings
+            ]
+            if options.sort_mode == "cheapest_upgrade":
+                candidates.sort(key=lambda c: (0 if (c.primary_gain_pct or 0.0) >= 0 else 1, c.listing.exalted_value, -c.score))
+            else:
+                candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
+            return UpgradeSearchResult(
+                current_item=current_item,
+                league=league,
+                query_id=first_qid,
+                total=total_sum,
+                trade_url=first_url,
+                candidates=candidates,
+                warning=" · ".join(warnings) if warnings else None,
+            )
+
         payload = self.build_upgrade_query(current_item, filter_rows, options)
         res = self.trade.search_and_fetch(
             league=league,

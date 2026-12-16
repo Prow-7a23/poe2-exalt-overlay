@@ -538,11 +538,19 @@ def test_ui_render_and_capture_previews(tmp_path: Path) -> None:
     assert dash.gear_list_table.rowCount() == 3
     assert dash.upg_results_table.rowCount() == 3
     assert len(dash._upgrade_filter_widgets) >= 2
-    assert dash._upgrade_filter_widgets[1].row.label == "Grants Skill: Parry"
-    assert dash._upgrade_filter_widgets[1].row.origin_tag == "SKILL"
-    assert "Eşya/Silah Adı" in dash._upgrade_filter_widgets[1].row.note
-    assert not dash._upgrade_filter_widgets[1].checkbox.isEnabled()
-    assert not dash._upgrade_filter_widgets[1].checkbox.isChecked()
+    parry_fw = dash._upgrade_filter_widgets[1]
+    assert parry_fw.row.label == "Grants Skill: Parry"
+    assert parry_fw.row.origin_tag == "SKILL"
+    assert parry_fw.row.filter_kind == "intrinsic_skill"
+    assert "Parry" in parry_fw.row.note
+    assert parry_fw.checkbox.isEnabled()
+    assert parry_fw.checkbox.isChecked()
+    parry_fw.checkbox.setChecked(False)
+    app.processEvents()
+    assert not parry_fw.row.enabled
+    parry_fw.checkbox.setChecked(True)
+    app.processEvents()
+    assert parry_fw.row.enabled
     dash.grab().save(str(out_dir / "upgrade_tab_preview.png"))
     dash.close()
 

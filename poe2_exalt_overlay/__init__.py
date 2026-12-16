@@ -1,4 +1,4 @@
 """PoE2 Exalt Overlay paketi."""
 
-__version__ = "1.3.2"
+__version__ = "1.3.3"
 __app_name__ = "PoE2 Exalt Overlay"
