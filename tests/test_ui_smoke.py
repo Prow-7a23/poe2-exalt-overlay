@@ -1259,3 +1259,181 @@ def test_hover_item_preview_popup_and_trade_hideout_actions(tmp_path: Path) -> N
         dash.close()
 
 
+def test_overlay_card_resize_splitter_persist_and_reset(tmp_path: Path) -> None:
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QGuiApplication
+
+    app = _get_app()
+    matcher = StatMatcher(cache_dir=tmp_path)
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_divine=200.0,
+        exalted_per_chaos=6.0,
+        currency_to_exalted={"exalted": 1.0, "divine": 200.0, "chaos": 6.0},
+    )
+
+    bow = parse_item_text(SAMPLE_RARE_BOW)
+    rows = matcher.build_filter_rows(bow, min_roll_ratio=0.85)
+    payload = matcher.build_trade_query(bow, rows)
+    ctx_rare = PriceCheckContext(
+        item=bow,
+        league="Conquerors of Wraeclast",
+        rates=rates,
+        filter_rows=rows,
+        trade_url=build_trade_site_url("Conquerors of Wraeclast", payload),
+        mode="trade_rare",
+    )
+    trade_res = TradeSearchResult(
+        query_id="OV_RESIZE_1",
+        total=10,
+        trade_url=ctx_rare.trade_url,
+        listings=[
+            TradeListing(
+                listing_id="r1",
+                seller="MerchantAlpha#1111",
+                indexed="",
+                age_text="12dk",
+                original_amount=15,
+                original_currency="exalted",
+                exalted_value=15.0,
+                divine_value=0.075,
+                sale_type="securable",
+            ),
+            TradeListing(
+                listing_id="r2",
+                seller="MerchantBeta#2222",
+                indexed="",
+                age_text="1sa",
+                original_amount=22,
+                original_currency="exalted",
+                exalted_value=22.0,
+                divine_value=0.11,
+                sale_type="whisper",
+            ),
+        ],
+        unique_seller_count=2,
+        min_exalted=15.0,
+        median_exalted=18.5,
+        max_exalted=22.0,
+        suggested_exalted=19.0,
+    )
+
+    overlay = OverlayWindow()
+    emitted: list[dict] = []
+    overlay.layout_changed.connect(emitted.append)
+    try:
+        # 1. Kart sabit genişlikte olmamalı; tablolar sürüklenebilir olmalı
+        assert overlay.minimumWidth() == OverlayWindow._MIN_WIDTH == 480
+        assert overlay.maximumWidth() >= 760
+        for tbl in (overlay.listings_table, overlay.quick_table, overlay.unid_table):
+            hdr = tbl.horizontalHeader()
+            for c in range(tbl.columnCount()):
+                assert hdr.sectionResizeMode(c) == QHeaderView.ResizeMode.Interactive
+
+        overlay.set_context(ctx_rare)
+        overlay.set_trade_result(trade_res)
+        overlay.show()
+        app.processEvents()
+        app.processEvents()
+
+        # 2. Kenar ve köşe hit-test doğrulaması
+        w, h = overlay.width(), overlay.height()
+        assert overlay._hit_test_edges(QPoint(2, h // 2)) == OverlayWindow._EDGE_LEFT
+        assert overlay._hit_test_edges(QPoint(w - 2, h // 2)) == OverlayWindow._EDGE_RIGHT
+        assert overlay._hit_test_edges(QPoint(w // 2, 2)) == OverlayWindow._EDGE_TOP
+        assert overlay._hit_test_edges(QPoint(w // 2, h - 2)) == OverlayWindow._EDGE_BOTTOM
+        assert overlay._hit_test_edges(QPoint(w - 2, h - 2)) == (
+            OverlayWindow._EDGE_RIGHT | OverlayWindow._EDGE_BOTTOM
+        )
+        assert overlay._hit_test_edges(QPoint(w // 2, h // 2)) == 0
+
+        # 3. Kart boyutunu, iç splitter oranını ve tablo sütun genişliğini değiştir
+        avail = QGuiApplication.primaryScreen().availableGeometry()
+        target_w = min(760, max(540, avail.width() - 32))
+        target_h = min(740, max(560, avail.height() - 32))
+        overlay.resize(target_w, target_h)
+        app.processEvents()
+
+        sp_total = max(280, sum(overlay.content_splitter.sizes()))
+        want_flt = max(150, int(sp_total * 0.56))
+        want_lst = max(130, sp_total - want_flt)
+        overlay.content_splitter.setSizes([want_flt, want_lst])
+        overlay.listings_table.setColumnWidth(4, 240)
+        app.processEvents()
+
+        expected_flt, expected_lst = overlay.content_splitter.sizes()
+        overlay.flush_ui_layout()
+        assert emitted and emitted[-1]["width"] == target_w
+        assert emitted[-1]["filter_height"] == expected_flt
+        assert emitted[-1]["listings_height"] == expected_lst
+        assert emitted[-1]["tables"]["listings"][4] == 240
+
+        # 4. Diske kaydet, yeniden yükle ve yeni OverlayWindow üzerinde geri yükle
+        cfg_path = tmp_path / "overlay_layout_cfg.json"
+        cfg = AppConfig(ui_layout={"overlay": emitted[-1]})
+        cfg.save(cfg_path)
+        reloaded = AppConfig.load(cfg_path)
+        assert reloaded.ui_layout.get("overlay", {}).get("width") == target_w
+
+        overlay2 = OverlayWindow()
+        overlay2.apply_ui_layout(reloaded.ui_layout.get("overlay"))
+        overlay2.set_context(ctx_rare)
+        overlay2.set_trade_result(trade_res)
+        overlay2.show()
+        app.processEvents()
+        app.processEvents()
+
+        assert overlay2.width() == target_w
+        restored_flt, restored_lst = overlay2.content_splitter.sizes()
+        assert abs(restored_flt - expected_flt) <= 16
+        assert abs(restored_lst - expected_lst) <= 16
+        assert overlay2.listings_table.columnWidth(4) == 240
+
+        # 5. Economy modu kullanıcının genişliğini korumalı ama yüksekliği kompakt bırakmalı
+        rune = parse_item_text(SAMPLE_ADEPT_RUNE)
+        rune_quote = EconomyQuote(
+            name="Adept Rune",
+            base_type="Adept Rune",
+            category="Runes",
+            exalted_value=6.34,
+            divine_value=0.032,
+            chaos_value=1.0,
+            change_7d=12.5,
+            sparkline=[5.0, 5.5, 6.0, 6.34],
+        )
+        ctx_eco = PriceCheckContext(
+            item=rune,
+            league="Conquerors of Wraeclast",
+            rates=rates,
+            economy_quote=rune_quote,
+            trade_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast",
+            mode="economy",
+        )
+        overlay2.set_context(ctx_eco)
+        app.processEvents()
+        assert overlay2.width() == target_w
+        assert overlay2.height() < 340
+
+        # 6. Sıfırlama (↺) tüm değerleri varsayılana döndürmeli
+        reset_payloads: list[dict] = []
+        overlay2.layout_changed.connect(reset_payloads.append)
+        overlay2.set_context(ctx_rare)
+        overlay2.set_trade_result(trade_res)
+        overlay2.reset_ui_layout()
+        app.processEvents()
+
+        assert reset_payloads and reset_payloads[-1] == {}
+        assert overlay2.width() == OverlayWindow._DEFAULT_WIDTH
+        assert overlay2.listings_table.columnWidth(4) == OverlayWindow._DEFAULT_TABLE_WIDTHS["listings"][4]
+        assert overlay2.reset_layout_btn.text() == "✓"
+
+        # 7. DashboardWindow.capture_ui_layout overlay ayarını korumalı
+        dash = DashboardWindow(reloaded)
+        assert dash.capture_ui_layout().get("overlay", {}).get("width") == target_w
+        dash.close()
+        overlay2.close()
+    finally:
+        overlay.close()
+
+
+

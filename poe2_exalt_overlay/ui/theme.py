@@ -251,6 +251,22 @@ QPushButton#IconCloseBtn:hover {
     border-radius: 4px;
 }
 
+QPushButton#IconActionBtn {
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: #8E97AD;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+QPushButton#IconActionBtn:hover {
+    color: #F3CA63;
+    background-color: #222838;
+    border-color: #5F4A20;
+}
+
 QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit {
     background-color: #141822;
     border: 1px solid #2D3548;
@@ -367,6 +383,19 @@ QSplitter::handle:vertical {
 
 QSplitter::handle:hover {
     background-color: #C89B3C;
+}
+
+QSplitter#OverlaySplitter::handle:vertical {
+    height: 8px;
+    margin: 2px 36px;
+    background-color: #252C3E;
+    border: 1px solid #35405A;
+    border-radius: 4px;
+}
+
+QSplitter#OverlaySplitter::handle:vertical:hover {
+    background-color: #C89B3C;
+    border-color: #F3CA63;
 }
 
 QTabWidget::pane {

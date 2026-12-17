@@ -171,6 +171,7 @@ class PoE2OverlayController(QObject):
         self.craft_advisor = CraftAdvisor(self.economy)
 
         self.overlay = OverlayWindow()
+        self.overlay.apply_ui_layout((self.config.ui_layout or {}).get("overlay"))
         self.overlay.url_builder = self.pricer.build_trade_url
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.dashboard = DashboardWindow(self.config)
@@ -210,6 +211,7 @@ class PoE2OverlayController(QObject):
         self.overlay.find_upgrade_requested.connect(self._send_overlay_item_to_upgrade)
         self.overlay.craft_advice_requested.connect(self._send_item_to_craft)
         self.overlay.closed_requested.connect(self._restore_game_focus)
+        self.overlay.layout_changed.connect(self._save_overlay_layout)
 
         self.dashboard.refresh_requested.connect(lambda all_cats: self.refresh_economy(force=True, include_all=all_cats))
         self.dashboard.check_text_requested.connect(lambda txt: self.check_clipboard_text(txt, None))
@@ -1010,10 +1012,23 @@ class PoE2OverlayController(QObject):
             prev_dock = (self.config.ui_layout or {}).get("dock_pos")
             if "dock_pos" not in merged and isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2:
                 merged["dock_pos"] = [int(prev_dock[0]), int(prev_dock[1])]
+            prev_overlay = (self.config.ui_layout or {}).get("overlay")
+            if "overlay" not in merged and isinstance(prev_overlay, dict) and prev_overlay:
+                merged["overlay"] = dict(prev_overlay)
             self.config.ui_layout = merged
         else:
             self.config.ui_layout = {}
             self.dock.position_default()
+            self.overlay.reset_ui_layout(emit_signal=False)
+        self.config.save()
+
+    def _save_overlay_layout(self, overlay_layout: dict[str, Any]) -> None:
+        current = dict(self.config.ui_layout) if isinstance(self.config.ui_layout, dict) else {}
+        if isinstance(overlay_layout, dict) and overlay_layout:
+            current["overlay"] = dict(overlay_layout)
+        else:
+            current.pop("overlay", None)
+        self.config.ui_layout = current
         self.config.save()
 
     def _travel_to_hideout(self, listing: TradeListing, source: str = "overlay") -> None:
@@ -1077,6 +1092,7 @@ class PoE2OverlayController(QObject):
         self._dock_watch_timer.stop()
         self.dock.hide()
         self.dashboard.flush_ui_layout()
+        self.overlay.flush_ui_layout()
         self._batch_cancel.set()
         self.hotkey_filter.unregister_all()
         self.economy.close()

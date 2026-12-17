@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeyEvent
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeyEvent, QPainter, QPen, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -17,6 +19,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSplitter,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -150,6 +153,67 @@ class _FilterRowWidget(QWidget):
         self.changed.emit()
 
 
+class _CornerResizeGrip(QWidget):
+    """Overlay kartının sağ alt köşesinde tutamak ve imleç geri bildirimi sağlar."""
+
+    def __init__(self, owner: "OverlayWindow", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._owner = owner
+        self._hovered = False
+        self.setFixedSize(16, 16)
+        self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setMouseTracking(True)
+
+    def enterEvent(self, event) -> None:
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event) -> None:
+        del event
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        color = QColor("#F3CA63") if self._hovered else QColor("#7A6228")
+        pen = QPen(color, 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        w = self.width()
+        h = self.height()
+        for offset in (4, 8, 12):
+            painter.drawLine(w - offset, h - 2, w - 2, h - offset)
+        painter.end()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._owner._begin_edge_resize(
+                OverlayWindow._EDGE_RIGHT | OverlayWindow._EDGE_BOTTOM,
+                event.globalPosition().toPoint(),
+            )
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._owner._resize_edges and (event.buttons() & Qt.MouseButton.LeftButton):
+            self._owner._update_edge_resize(event.globalPosition().toPoint())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._owner._resize_edges:
+            self._owner._end_edge_resize()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
 class OverlayWindow(QWidget):
     """Path of Exile 2 üzerinde açılan frameless fiyat sorgulama overlay penceresi."""
 
@@ -161,6 +225,29 @@ class OverlayWindow(QWidget):
     craft_advice_requested = Signal(object)
     hideout_travel_requested = Signal(object)
     closed_requested = Signal()
+    layout_changed = Signal(dict)
+
+    _EDGE_LEFT = 1
+    _EDGE_RIGHT = 2
+    _EDGE_TOP = 4
+    _EDGE_BOTTOM = 8
+    _RESIZE_MARGIN = 10
+
+    _MIN_WIDTH = 480
+    _MAX_WIDTH = 1280
+    _MIN_HEIGHT = 220
+    _MAX_HEIGHT = 1100
+    _DEFAULT_WIDTH = 680
+    _DEFAULT_FILTER_HEIGHT = 235
+    _DEFAULT_LISTINGS_HEIGHT = 195
+    _DEFAULT_UNID_HEIGHT = 185
+    _DEFAULT_QUICK_HEIGHT = 360
+
+    _DEFAULT_TABLE_WIDTHS: dict[str, list[int]] = {
+        "listings": [78, 76, 86, 52, 170, 154],
+        "quick": [270, 160, 105, 75],
+        "unid": [360, 135, 115],
+    }
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -171,9 +258,10 @@ class OverlayWindow(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedWidth(620)
-        self.setMinimumHeight(260)
-        self.setMaximumHeight(820)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setMouseTracking(True)
+        self.setMinimumSize(self._MIN_WIDTH, self._MIN_HEIGHT)
+        self.setMaximumSize(self._MAX_WIDTH, self._MAX_HEIGHT)
 
         self._ctx: PriceCheckContext | None = None
         self._last_trade_result: TradeSearchResult | None = None
@@ -189,6 +277,24 @@ class OverlayWindow(QWidget):
         self._drag_offset: QPoint | None = None
         self.url_builder = None
 
+        self._pref_width = self._DEFAULT_WIDTH
+        self._pref_filter_h = self._DEFAULT_FILTER_HEIGHT
+        self._pref_listings_h = self._DEFAULT_LISTINGS_HEIGHT
+        self._pref_unid_h = self._DEFAULT_UNID_HEIGHT
+        self._pref_quick_h = self._DEFAULT_QUICK_HEIGHT
+        self._managed_tables: dict[str, QTableWidget] = {}
+        self._restoring_layout = False
+        self._syncing_geometry = False
+        self._resize_edges = 0
+        self._is_user_resizing = False
+        self._resize_start_global = QPoint()
+        self._resize_start_geom = QRect()
+
+        self._layout_save_timer = QTimer(self)
+        self._layout_save_timer.setSingleShot(True)
+        self._layout_save_timer.setInterval(250)
+        self._layout_save_timer.timeout.connect(self._emit_layout_changed)
+
         self._build_ui()
         self.retranslate_ui()
 
@@ -198,6 +304,8 @@ class OverlayWindow(QWidget):
 
         self.root = QFrame()
         self.root.setObjectName("OverlayRoot")
+        self.root.setMouseTracking(True)
+        self.root.installEventFilter(self)
         outer.addWidget(self.root)
 
         root_lay = QVBoxLayout(self.root)
@@ -224,7 +332,7 @@ class OverlayWindow(QWidget):
 
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
-        top_row.setSpacing(8)
+        top_row.setSpacing(6)
 
         self.title_lbl = QLabel("PoE2 Exalt Overlay")
         self.title_lbl.setStyleSheet("font-size:15px;font-weight:700;color:#F3CA63;background:transparent;")
@@ -244,6 +352,13 @@ class OverlayWindow(QWidget):
         self.tab_quick_btn.setMinimumHeight(24)
         self.tab_quick_btn.clicked.connect(lambda: self._switch_page(1))
         top_row.addWidget(self.tab_quick_btn)
+
+        self.reset_layout_btn = QPushButton("↺")
+        self.reset_layout_btn.setObjectName("IconActionBtn")
+        self.reset_layout_btn.setFixedSize(24, 24)
+        self.reset_layout_btn.setToolTip(t("overlay.tip.reset_layout"))
+        self.reset_layout_btn.clicked.connect(lambda: self.reset_ui_layout(emit_signal=True))
+        top_row.addWidget(self.reset_layout_btn)
 
         self.close_btn = QPushButton("✕")
         self.close_btn.setObjectName("IconCloseBtn")
@@ -270,7 +385,7 @@ class OverlayWindow(QWidget):
 
         root_lay.addWidget(self.header_bar)
 
-        # 2. Görünümler: price_page ve quick_page (QStackedWidget yükseklik şişmesini önler)
+        # 2. Görünümler: price_page ve quick_page
         self.root_lay = root_lay
 
         # --- SAYFA 0: Fiyat ---
@@ -398,10 +513,24 @@ class OverlayWindow(QWidget):
         self.my_price_banner.hide()
         price_lay.addWidget(self.my_price_banner)
 
+        # Uyarı / Hata Bannerı (splitter üstünde sabit şerit)
+        self.status_banner = QFrame()
+        self.status_banner.setObjectName("WarningBanner")
+        self.status_banner.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        sb_lay = QHBoxLayout(self.status_banner)
+        sb_lay.setContentsMargins(10, 6, 10, 6)
+        self.status_banner_lbl = QLabel("")
+        self.status_banner_lbl.setWordWrap(True)
+        self.status_banner_lbl.setStyleSheet("background:transparent;font-size:11px;")
+        sb_lay.addWidget(self.status_banner_lbl)
+        self.status_banner.hide()
+        price_lay.addWidget(self.status_banner)
+
         # Tanımsız Unique Adayları Kartı
         self.unid_card = QFrame()
         self.unid_card.setObjectName("SurfaceCard")
-        self.unid_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.unid_card.setMinimumHeight(120)
+        self.unid_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         unid_lay = QVBoxLayout(self.unid_card)
         unid_lay.setContentsMargins(10, 8, 10, 8)
         unid_lay.setSpacing(4)
@@ -410,21 +539,28 @@ class OverlayWindow(QWidget):
         unid_lay.addWidget(self.unid_hdr_lbl)
         self.unid_table = QTableWidget(0, 3)
         self.unid_table.setHorizontalHeaderLabels(["Unique Adı", "Exalted", "Divine"])
-        self.unid_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.unid_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.unid_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.unid_table.verticalHeader().setVisible(False)
         self.unid_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.unid_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.unid_table.setFixedHeight(150)
-        unid_lay.addWidget(self.unid_table)
+        self.unid_table.setMinimumHeight(90)
+        self.unid_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._configure_resizable_table("unid", self.unid_table)
+        unid_lay.addWidget(self.unid_table, 1)
         self.unid_card.hide()
-        price_lay.addWidget(self.unid_card)
+        price_lay.addWidget(self.unid_card, 1)
+
+        # İç Alan Bölücü (Mod Filtresi ↔ Canlı İlanlar)
+        self.content_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.content_splitter.setObjectName("OverlaySplitter")
+        self.content_splitter.setChildrenCollapsible(False)
+        self.content_splitter.setHandleWidth(8)
+        self.content_splitter.splitterMoved.connect(self._on_splitter_moved)
 
         # Filtre & Mod Paneli (Rare / Unique için)
         self.filter_card = QFrame()
         self.filter_card.setObjectName("SurfaceCard")
-        self.filter_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.filter_card.setMinimumHeight(140)
+        self.filter_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         flt_lay = QVBoxLayout(self.filter_card)
         flt_lay.setContentsMargins(10, 8, 10, 8)
         flt_lay.setSpacing(6)
@@ -458,7 +594,8 @@ class OverlayWindow(QWidget):
         self.mods_scroll = QScrollArea()
         self.mods_scroll.setObjectName("ModsScroll")
         self.mods_scroll.setWidgetResizable(True)
-        self.mods_scroll.setFixedHeight(155)
+        self.mods_scroll.setMinimumHeight(70)
+        self.mods_scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.mods_scroll.setStyleSheet(
             "QScrollArea#ModsScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
         )
@@ -469,7 +606,7 @@ class OverlayWindow(QWidget):
         self.mods_layout.setContentsMargins(0, 0, 0, 0)
         self.mods_layout.setSpacing(3)
         self.mods_scroll.setWidget(self.mods_container)
-        flt_lay.addWidget(self.mods_scroll)
+        flt_lay.addWidget(self.mods_scroll, 1)
 
         search_row = QHBoxLayout()
         search_row.setSpacing(6)
@@ -490,25 +627,13 @@ class OverlayWindow(QWidget):
         search_row.addWidget(self.open_trade_flt_btn)
         flt_lay.addLayout(search_row)
 
-        price_lay.addWidget(self.filter_card)
-
-        # Uyarı / Hata Bannerı
-        self.status_banner = QFrame()
-        self.status_banner.setObjectName("WarningBanner")
-        self.status_banner.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
-        sb_lay = QHBoxLayout(self.status_banner)
-        sb_lay.setContentsMargins(10, 6, 10, 6)
-        self.status_banner_lbl = QLabel("")
-        self.status_banner_lbl.setWordWrap(True)
-        self.status_banner_lbl.setStyleSheet("background:transparent;font-size:11px;")
-        sb_lay.addWidget(self.status_banner_lbl)
-        self.status_banner.hide()
-        price_lay.addWidget(self.status_banner)
+        self.content_splitter.addWidget(self.filter_card)
 
         # Canlı İlanlar Tablosu
         self.listings_card = QFrame()
         self.listings_card.setObjectName("SurfaceCard")
-        self.listings_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.listings_card.setMinimumHeight(125)
+        self.listings_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         lst_lay = QVBoxLayout(self.listings_card)
         lst_lay.setContentsMargins(8, 6, 8, 8)
         lst_lay.setSpacing(4)
@@ -529,27 +654,30 @@ class OverlayWindow(QWidget):
         self.listings_table.setMouseTracking(True)
         self.listings_table.viewport().setMouseTracking(True)
         self.listings_table.viewport().installEventFilter(self)
-        self.listings_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self.listings_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.listings_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self.listings_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        self.listings_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        self.listings_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
-        self.listings_table.setColumnWidth(5, 150)
-        self.listings_table.setFixedHeight(140)
+        self.listings_table.setMinimumHeight(82)
+        self.listings_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._configure_resizable_table("listings", self.listings_table)
         self.listings_table.cellEntered.connect(self._on_listing_cell_entered)
         self.listings_table.cellDoubleClicked.connect(self._on_listing_clicked)
-        lst_lay.addWidget(self.listings_table)
+        lst_lay.addWidget(self.listings_table, 1)
         self.listings_card.hide()
-        price_lay.addWidget(self.listings_card)
+        self.content_splitter.addWidget(self.listings_card)
+
+        self.content_splitter.setStretchFactor(0, 1)
+        self.content_splitter.setStretchFactor(1, 1)
+        handle = self.content_splitter.handle(1)
+        if handle is not None:
+            handle.setToolTip(t("overlay.tip.splitter_handle"))
+        price_lay.addWidget(self.content_splitter, 1)
 
         self.price_page = price_page
-        self.root_lay.addWidget(price_page)
+        self.root_lay.addWidget(price_page, 1)
 
         # --- SAYFA 1: Hızlı Arama ---
         quick_page = QWidget()
         quick_page.setStyleSheet("background:transparent;")
-        quick_page.setFixedHeight(360)
+        quick_page.setMinimumHeight(220)
+        quick_page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         q_lay = QVBoxLayout(quick_page)
         q_lay.setContentsMargins(0, 0, 0, 0)
         q_lay.setSpacing(8)
@@ -576,16 +704,167 @@ class OverlayWindow(QWidget):
         self.quick_table.verticalHeader().setVisible(False)
         self.quick_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.quick_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.quick_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.quick_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.quick_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self.quick_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self._configure_resizable_table("quick", self.quick_table)
         self.quick_table.cellClicked.connect(self._on_quick_row_clicked)
         q_lay.addWidget(self.quick_table, 1)
 
         quick_page.hide()
         self.quick_page = quick_page
-        self.root_lay.addWidget(quick_page)
+        self.root_lay.addWidget(quick_page, 1)
+
+        # Sağ-alt köşe boyutlandırma tutamacı
+        self._corner_grip = _CornerResizeGrip(self, self.root)
+        self._corner_grip.setToolTip(t("overlay.tip.resize_grip"))
+        self._position_corner_grip()
+
+    def _configure_resizable_table(self, key: str, table: QTableWidget) -> None:
+        header = table.horizontalHeader()
+        header.setMinimumSectionSize(40)
+        header.setStretchLastSection(False)
+        for col in range(table.columnCount()):
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
+        widths = self._DEFAULT_TABLE_WIDTHS.get(key, [])
+        for col in range(min(len(widths), table.columnCount())):
+            table.setColumnWidth(col, widths[col])
+        header.sectionResized.connect(self._on_table_resized)
+        self._managed_tables[key] = table
+
+    def _position_corner_grip(self) -> None:
+        if hasattr(self, "_corner_grip") and hasattr(self, "root"):
+            rx = max(0, self.root.width() - self._corner_grip.width() - 3)
+            ry = max(0, self.root.height() - self._corner_grip.height() - 3)
+            self._corner_grip.move(rx, ry)
+            self._corner_grip.raise_()
+
+    def _on_table_resized(self, _index: int, _old_size: int, _new_size: int) -> None:
+        self._schedule_layout_save()
+
+    def _on_splitter_moved(self, _pos: int, _index: int) -> None:
+        self._hide_item_preview()
+        if self._restoring_layout or self._syncing_geometry:
+            return
+        sizes = self.content_splitter.sizes()
+        if len(sizes) == 2 and sizes[0] > 0 and sizes[1] > 0:
+            self._pref_filter_h = max(140, min(680, int(sizes[0])))
+            self._pref_listings_h = max(125, min(680, int(sizes[1])))
+        self._schedule_layout_save()
+
+    def _schedule_layout_save(self) -> None:
+        if self._restoring_layout or self._syncing_geometry:
+            return
+        self._layout_save_timer.start()
+
+    def _emit_layout_changed(self) -> None:
+        payload = self.capture_ui_layout()
+        self.layout_changed.emit(payload)
+
+    def _record_current_section_prefs(self) -> None:
+        self._pref_width = max(self._MIN_WIDTH, min(self._MAX_WIDTH, int(self.width())))
+        if not self.quick_page.isHidden() and self.quick_page.height() > 0:
+            self._pref_quick_h = max(220, min(760, int(self.quick_page.height())))
+            return
+        if not self.unid_card.isHidden() and self.unid_card.height() > 0:
+            self._pref_unid_h = max(120, min(600, int(self.unid_card.height())))
+            return
+        has_flt = not self.filter_card.isHidden()
+        has_lst = not self.listings_card.isHidden()
+        if has_flt and has_lst:
+            sizes = self.content_splitter.sizes()
+            if len(sizes) == 2 and sizes[0] > 0 and sizes[1] > 0:
+                self._pref_filter_h = max(140, min(680, int(sizes[0])))
+                self._pref_listings_h = max(125, min(680, int(sizes[1])))
+        elif has_flt and self.filter_card.height() > 0:
+            self._pref_filter_h = max(140, min(680, int(self.filter_card.height())))
+        elif has_lst and self.listings_card.height() > 0:
+            self._pref_listings_h = max(125, min(680, int(self.listings_card.height())))
+
+    def capture_ui_layout(self) -> dict[str, Any]:
+        filter_h = self._pref_filter_h
+        listings_h = self._pref_listings_h
+        unid_h = self._pref_unid_h
+        quick_h = self._pref_quick_h
+
+        if not self.quick_page.isHidden() and self.quick_page.height() > 0:
+            quick_h = max(220, min(760, int(self.quick_page.height())))
+        else:
+            if not self.unid_card.isHidden() and self.unid_card.height() > 0:
+                unid_h = max(120, min(600, int(self.unid_card.height())))
+            has_flt = not self.filter_card.isHidden()
+            has_lst = not self.listings_card.isHidden()
+            if has_flt and has_lst:
+                sizes = self.content_splitter.sizes()
+                if len(sizes) == 2 and sizes[0] > 0 and sizes[1] > 0:
+                    filter_h = max(140, min(680, int(sizes[0])))
+                    listings_h = max(125, min(680, int(sizes[1])))
+            elif has_flt and self.filter_card.height() > 0:
+                filter_h = max(140, min(680, int(self.filter_card.height())))
+            elif has_lst and self.listings_card.height() > 0:
+                listings_h = max(125, min(680, int(self.listings_card.height())))
+
+        return {
+            "width": max(self._MIN_WIDTH, min(self._MAX_WIDTH, int(self._pref_width))),
+            "filter_height": int(filter_h),
+            "listings_height": int(listings_h),
+            "unid_height": int(unid_h),
+            "quick_height": int(quick_h),
+            "tables": {
+                key: [max(40, int(tbl.columnWidth(c))) for c in range(tbl.columnCount())]
+                for key, tbl in self._managed_tables.items()
+            },
+        }
+
+    def apply_ui_layout(self, layout: dict[str, Any] | None) -> None:
+        data = layout if isinstance(layout, dict) else {}
+        prev = self._restoring_layout
+        self._restoring_layout = True
+        try:
+            def _clamp_int(key: str, default: int, lo: int, hi: int) -> int:
+                raw = data.get(key)
+                try:
+                    return max(lo, min(hi, int(raw))) if raw is not None else default
+                except (TypeError, ValueError):
+                    return default
+
+            self._pref_width = _clamp_int("width", self._DEFAULT_WIDTH, self._MIN_WIDTH, self._MAX_WIDTH)
+            self._pref_filter_h = _clamp_int("filter_height", self._DEFAULT_FILTER_HEIGHT, 140, 680)
+            self._pref_listings_h = _clamp_int("listings_height", self._DEFAULT_LISTINGS_HEIGHT, 125, 680)
+            self._pref_unid_h = _clamp_int("unid_height", self._DEFAULT_UNID_HEIGHT, 120, 600)
+            self._pref_quick_h = _clamp_int("quick_height", self._DEFAULT_QUICK_HEIGHT, 220, 760)
+
+            tables_cfg = data.get("tables") if isinstance(data.get("tables"), dict) else {}
+            for key, tbl in self._managed_tables.items():
+                header = tbl.horizontalHeader()
+                for col in range(tbl.columnCount()):
+                    header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
+                raw_widths = tables_cfg.get(key)
+                widths = (
+                    raw_widths
+                    if isinstance(raw_widths, (list, tuple)) and len(raw_widths) == tbl.columnCount()
+                    else self._DEFAULT_TABLE_WIDTHS.get(key, [])
+                )
+                for col in range(min(len(widths), tbl.columnCount())):
+                    try:
+                        tbl.setColumnWidth(col, max(40, int(widths[col])))
+                    except (TypeError, ValueError):
+                        pass
+
+            self._resize_to_content()
+        finally:
+            self._restoring_layout = prev
+
+    def flush_ui_layout(self) -> None:
+        if self._layout_save_timer.isActive():
+            self._layout_save_timer.stop()
+            self._emit_layout_changed()
+
+    def reset_ui_layout(self, emit_signal: bool = True) -> None:
+        self._layout_save_timer.stop()
+        self.apply_ui_layout({})
+        if emit_signal:
+            self.layout_changed.emit({})
+        if hasattr(self, "reset_layout_btn"):
+            self.reset_layout_btn.setText("✓")
+            QTimer.singleShot(1400, lambda: self.reset_layout_btn.setText("↺"))
 
     def retranslate_ui(self) -> None:
         was_quick = self.quick_page.isVisible()
@@ -597,7 +876,13 @@ class OverlayWindow(QWidget):
 
         self.tab_price_btn.setText(t("overlay.tab.price"))
         self.tab_quick_btn.setText(t("overlay.tab.quick"))
+        self.reset_layout_btn.setToolTip(t("overlay.tip.reset_layout"))
         self.close_btn.setToolTip(t("overlay.close_tip"))
+        self._corner_grip.setToolTip(t("overlay.tip.resize_grip"))
+        handle = self.content_splitter.handle(1)
+        if handle is not None:
+            handle.setToolTip(t("overlay.tip.splitter_handle"))
+
         self.open_trade_hero_btn.setText(t("overlay.btn.open_trade"))
         self.open_trade_hero_btn.setToolTip(t("overlay.tip.open_trade"))
         self.find_upgrade_btn.setText(t("overlay.btn.find_upgrade"))
@@ -665,32 +950,121 @@ class OverlayWindow(QWidget):
         else:
             self._resize_to_content()
 
+    def _screen_bounds(self, global_pos: QPoint | None = None) -> tuple[int, int]:
+        screen = None
+        if global_pos is not None:
+            screen = QGuiApplication.screenAt(global_pos)
+        if screen is None and self.isVisible():
+            screen = QGuiApplication.screenAt(self.frameGeometry().center())
+        if screen is None:
+            screen = QGuiApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            return (
+                min(self._MAX_WIDTH, max(self._MIN_WIDTH, avail.width() - 24)),
+                min(self._MAX_HEIGHT, max(self._MIN_HEIGHT, avail.height() - 24)),
+            )
+        return self._MAX_WIDTH, self._MAX_HEIGHT
+
     def _resize_to_content(self) -> None:
-        self.setMinimumHeight(0)
-        self.setMaximumHeight(860)
-        self.hero_card.setMinimumHeight(0)
-        self.filter_card.setMinimumHeight(0)
-        for w in (
-            self.hero_card,
-            self.my_price_banner,
-            self.unid_card,
-            self.filter_card,
-            self.status_banner,
-            self.listings_card,
-            self.price_page,
-            self.quick_page,
-            self.root,
-            self,
-        ):
-            lay = w.layout()
-            if lay is not None:
-                lay.invalidate()
-                lay.activate()
-        outer = self.layout()
-        w_avail = self.width()
-        h_for_w = outer.heightForWidth(w_avail) if outer.hasHeightForWidth() else 0
-        target_h = max(outer.sizeHint().height(), outer.minimumSize().height(), h_for_w) + 6
-        self.resize(w_avail, max(190, min(840, target_h)))
+        self._syncing_geometry = True
+        try:
+            max_w, max_h = self._screen_bounds()
+            self.setMinimumSize(self._MIN_WIDTH, self._MIN_HEIGHT)
+            self.setMaximumSize(max_w, max_h)
+
+            is_quick = not self.quick_page.isHidden()
+            has_unid = (not is_quick) and (not self.unid_card.isHidden())
+            has_flt = (not is_quick) and (not self.filter_card.isHidden())
+            has_lst = (not is_quick) and (not self.listings_card.isHidden())
+            self.content_splitter.setVisible((not is_quick) and (has_flt or has_lst))
+
+            target_w = max(self._MIN_WIDTH, min(max_w, int(self._pref_width)))
+            if self.width() != target_w:
+                self.resize(target_w, max(self._MIN_HEIGHT, self.height()))
+
+            for w in (
+                self.hero_card,
+                self.my_price_banner,
+                self.status_banner,
+                self.unid_card,
+                self.filter_card,
+                self.listings_card,
+                self.content_splitter,
+                self.price_page,
+                self.quick_page,
+                self.root,
+                self,
+            ):
+                lay = w.layout()
+                if lay is not None:
+                    lay.invalidate()
+                    lay.activate()
+
+            outer_m = self.layout().contentsMargins()
+            root_m = self.root_lay.contentsMargins()
+            inner_w = max(240, target_w - outer_m.left() - outer_m.right() - root_m.left() - root_m.right())
+
+            base_chrome = (
+                outer_m.top()
+                + outer_m.bottom()
+                + root_m.top()
+                + root_m.bottom()
+                + self.header_bar.sizeHint().height()
+                + self.root_lay.spacing()
+                + 6
+            )
+
+            price_chrome = base_chrome
+            if is_quick:
+                target_h = base_chrome + self._pref_quick_h
+            else:
+                price_lay = self.price_page.layout()
+                sp = price_lay.spacing() if price_lay is not None else 8
+                for w in (self.hero_card, self.my_price_banner, self.status_banner):
+                    if not w.isHidden():
+                        h_w = w.heightForWidth(inner_w) if w.hasHeightForWidth() else 0
+                        w_h = max(w.sizeHint().height(), w.minimumSizeHint().height(), h_w)
+                        price_chrome += w_h + sp
+
+                if has_unid:
+                    target_h = price_chrome + self._pref_unid_h
+                elif has_flt and has_lst:
+                    handle_h = max(6, self.content_splitter.handleWidth())
+                    target_h = price_chrome + self._pref_filter_h + self._pref_listings_h + handle_h
+                elif has_flt:
+                    target_h = price_chrome + self._pref_filter_h
+                elif has_lst:
+                    target_h = price_chrome + self._pref_listings_h
+                else:
+                    target_h = price_chrome - sp
+
+            min_allowed = max(190, self.minimumSizeHint().height())
+            target_h = max(min_allowed, min(max_h, int(target_h)))
+            self.resize(target_w, target_h)
+
+            if (not is_quick) and has_flt and has_lst:
+                handle_h = max(6, self.content_splitter.handleWidth())
+                avail_sp = max(265, target_h - price_chrome - handle_h)
+                pref_sum = self._pref_filter_h + self._pref_listings_h
+                if pref_sum > avail_sp:
+                    f_h = max(140, int(round(avail_sp * (self._pref_filter_h / pref_sum))))
+                    l_h = max(125, avail_sp - f_h)
+                    if l_h < 125:
+                        l_h = 125
+                        f_h = max(140, avail_sp - l_h)
+                else:
+                    f_h = self._pref_filter_h
+                    l_h = max(125, avail_sp - f_h)
+                self.content_splitter.setSizes([f_h, l_h])
+
+            for w in (self.content_splitter, self.price_page, self.quick_page, self.root, self):
+                lay = w.layout()
+                if lay is not None:
+                    lay.activate()
+            self._position_corner_grip()
+        finally:
+            self._syncing_geometry = False
 
     def _switch_page(self, idx: int) -> None:
         self.price_page.setVisible(idx == 0)
@@ -1288,9 +1662,116 @@ class OverlayWindow(QWidget):
         if hasattr(self, "_preview_popup"):
             self._preview_popup.hide_preview()
 
+    def _hit_test_edges(self, pos: QPoint) -> int:
+        r = self.rect()
+        m = self._RESIZE_MARGIN
+        edges = 0
+        if pos.x() <= r.left() + m:
+            edges |= self._EDGE_LEFT
+        elif pos.x() >= r.right() - m:
+            edges |= self._EDGE_RIGHT
+        if pos.y() <= r.top() + m:
+            edges |= self._EDGE_TOP
+        elif pos.y() >= r.bottom() - m:
+            edges |= self._EDGE_BOTTOM
+        return edges
+
+    def _cursor_for_edges(self, edges: int) -> Qt.CursorShape | None:
+        if edges in (self._EDGE_LEFT | self._EDGE_TOP, self._EDGE_RIGHT | self._EDGE_BOTTOM):
+            return Qt.CursorShape.SizeFDiagCursor
+        if edges in (self._EDGE_RIGHT | self._EDGE_TOP, self._EDGE_LEFT | self._EDGE_BOTTOM):
+            return Qt.CursorShape.SizeBDiagCursor
+        if edges in (self._EDGE_LEFT, self._EDGE_RIGHT):
+            return Qt.CursorShape.SizeHorCursor
+        if edges in (self._EDGE_TOP, self._EDGE_BOTTOM):
+            return Qt.CursorShape.SizeVerCursor
+        return None
+
+    def _update_hover_cursor(self, pos: QPoint) -> None:
+        shape = self._cursor_for_edges(self._hit_test_edges(pos))
+        if shape is not None:
+            self.setCursor(shape)
+        else:
+            self.unsetCursor()
+
+    def _begin_edge_resize(self, edges: int, global_pos: QPoint) -> None:
+        self._hide_item_preview()
+        self._resize_edges = edges
+        self._is_user_resizing = True
+        self._drag_offset = None
+        self._resize_start_global = global_pos
+        self._resize_start_geom = QRect(self.geometry())
+        shape = self._cursor_for_edges(edges)
+        if shape is not None:
+            self.setCursor(shape)
+
+    def _update_edge_resize(self, global_pos: QPoint) -> None:
+        if not self._resize_edges:
+            return
+        max_w, max_h = self._screen_bounds(global_pos)
+        g = self._resize_start_geom
+        dx = global_pos.x() - self._resize_start_global.x()
+        dy = global_pos.y() - self._resize_start_global.y()
+
+        left = g.left()
+        right = g.right()
+        top = g.top()
+        bottom = g.bottom()
+
+        if self._resize_edges & self._EDGE_RIGHT:
+            new_w = max(self._MIN_WIDTH, min(max_w, g.width() + dx))
+            right = left + new_w - 1
+        elif self._resize_edges & self._EDGE_LEFT:
+            new_w = max(self._MIN_WIDTH, min(max_w, g.width() - dx))
+            left = right - new_w + 1
+
+        min_h = max(self._MIN_HEIGHT, self.minimumSizeHint().height())
+        if self._resize_edges & self._EDGE_BOTTOM:
+            new_h = max(min_h, min(max_h, g.height() + dy))
+            bottom = top + new_h - 1
+        elif self._resize_edges & self._EDGE_TOP:
+            new_h = max(min_h, min(max_h, g.height() - dy))
+            top = bottom - new_h + 1
+
+        self.setGeometry(QRect(QPoint(left, top), QPoint(right, bottom)))
+
+    def _end_edge_resize(self) -> None:
+        if not self._resize_edges:
+            return
+        self._resize_edges = 0
+        self._record_current_section_prefs()
+        self._is_user_resizing = False
+        self._schedule_layout_save()
+        self.unsetCursor()
+
+    def event(self, event) -> bool:
+        etype = event.type()
+        if etype == QEvent.Type.HoverMove and self._resize_edges == 0 and self._drag_offset is None:
+            self._update_hover_cursor(event.position().toPoint())
+        elif etype == QEvent.Type.HoverLeave and self._resize_edges == 0:
+            self.unsetCursor()
+        return super().event(event)
+
     def eventFilter(self, watched, event) -> bool:
         etype = event.type()
-        if watched is self.listings_table.viewport():
+        if watched is self.root:
+            if etype == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                win_pos = self.root.mapTo(self, event.position().toPoint())
+                edges = self._hit_test_edges(win_pos)
+                if edges != 0:
+                    self._begin_edge_resize(edges, event.globalPosition().toPoint())
+                    return True
+            elif etype == QEvent.Type.MouseMove:
+                if self._resize_edges != 0 and (event.buttons() & Qt.MouseButton.LeftButton):
+                    self._update_edge_resize(event.globalPosition().toPoint())
+                    return True
+                if not (event.buttons() & Qt.MouseButton.LeftButton) and self._drag_offset is None:
+                    win_pos = self.root.mapTo(self, event.position().toPoint())
+                    self._update_hover_cursor(win_pos)
+            elif etype == QEvent.Type.MouseButtonRelease and self._resize_edges != 0:
+                self._end_edge_resize()
+                return True
+        elif watched is self.listings_table.viewport():
             if etype == QEvent.Type.MouseMove:
                 idx = self.listings_table.indexAt(event.position().toPoint())
                 if idx.isValid():
@@ -1402,10 +1883,20 @@ class OverlayWindow(QWidget):
 
     def hideEvent(self, event) -> None:
         self._hide_item_preview()
+        self.flush_ui_layout()
         super().hideEvent(event)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._position_corner_grip()
+        if not self._restoring_layout and not self._syncing_geometry and (self.isVisible() or self._is_user_resizing):
+            self._record_current_section_prefs()
+            self._schedule_layout_save()
 
     def leaveEvent(self, event) -> None:
         self._hide_item_preview()
+        if self._resize_edges == 0:
+            self.unsetCursor()
         super().leaveEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
@@ -1416,19 +1907,35 @@ class OverlayWindow(QWidget):
         super().keyPressEvent(event)
 
     def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and event.position().y() <= 56:
-            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-            event.accept()
-            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            edges = self._hit_test_edges(pos)
+            if edges != 0:
+                self._begin_edge_resize(edges, event.globalPosition().toPoint())
+                event.accept()
+                return
+            if pos.y() <= 62:
+                self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+                event.accept()
+                return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
+        if self._resize_edges != 0 and (event.buttons() & Qt.MouseButton.LeftButton):
+            self._update_edge_resize(event.globalPosition().toPoint())
+            event.accept()
+            return
         if self._drag_offset is not None and (event.buttons() & Qt.MouseButton.LeftButton):
             self.move(event.globalPosition().toPoint() - self._drag_offset)
             event.accept()
             return
+        self._update_hover_cursor(event.position().toPoint())
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
+        if self._resize_edges != 0:
+            self._end_edge_resize()
+            event.accept()
+            return
         self._drag_offset = None
         super().mouseReleaseEvent(event)

@@ -2903,6 +2903,9 @@ class DashboardWindow(QMainWindow):
         prev_dock_pos = (self.config.ui_layout or {}).get("dock_pos")
         if isinstance(prev_dock_pos, (list, tuple)) and len(prev_dock_pos) == 2:
             out["dock_pos"] = [int(prev_dock_pos[0]), int(prev_dock_pos[1])]
+        prev_overlay = (self.config.ui_layout or {}).get("overlay")
+        if isinstance(prev_overlay, dict) and prev_overlay:
+            out["overlay"] = dict(prev_overlay)
         return out
 
     def apply_ui_layout(self, layout: dict[str, Any] | None) -> None:
