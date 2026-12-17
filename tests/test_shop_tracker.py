@@ -1,5 +1,7 @@
 """Merchant Shop / Dükkanım, Note fiyat ayrıştırma ve Trade2 API dönüşüm testleri."""
 
+import base64
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -10,7 +12,7 @@ from poe2_exalt_overlay.config import AppConfig
 from poe2_exalt_overlay.economy_client import EconomyClient
 from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
 from poe2_exalt_overlay.models import CurrencyRates
-from poe2_exalt_overlay.samples import SAMPLE_RARE_BOW
+from poe2_exalt_overlay.samples import SAMPLE_LEVELING_SWORD, SAMPLE_RARE_BOW
 from poe2_exalt_overlay.shop_tracker import ShopTracker, evaluate_pricing_verdict
 from poe2_exalt_overlay.stat_matcher import StatMatcher
 from poe2_exalt_overlay.trade_client import Trade2Client
@@ -344,3 +346,206 @@ def test_shop_tracker_scan_and_sold_snapshot_diff(tmp_path: Path) -> None:
     assert sold.listing_id == "u1"
     assert "Goldrim" in sold.title
     assert "ucuza" in sold.speed_hint.lower()
+
+
+def _encode_poecdn_icon(asset_path: str) -> str:
+    payload = [25, 14, {"f": asset_path, "w": 2, "h": 4, "scale": 1}]
+    token = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
+    return f"https://web.poecdn.com/gen/image/{token}/abc123/Item.png"
+
+
+def test_trade_api_vs_clipboard_parity_leveling_sword(tmp_path: Path) -> None:
+    matcher = StatMatcher(cache_dir=tmp_path)
+    clip_item = parse_item_text(SAMPLE_LEVELING_SWORD)
+
+    api_sword = {
+        "frameType": 2,
+        "name": "Eagle Skewer",
+        "baseType": "Flourished Longsword",
+        "ilvl": 35,
+        "corrupted": False,
+        "icon": _encode_poecdn_icon("2DItems/Weapons/TwoHandWeapons/TwoHandSwords/TwoHandSword13"),
+        "properties": [
+            {"name": "Two Handed Sword", "values": [], "displayMode": 0},
+            {"name": "Physical Damage", "values": [["85-113", 1]], "displayMode": 0, "type": 9},
+            {"name": "Elemental Damage", "values": [["15-26", 4]], "displayMode": 0, "type": 10},
+            {"name": "Critical Hit Chance", "values": [["5.00%", 0]], "displayMode": 0, "type": 12},
+            {"name": "Attacks per Second", "values": [["1.42", 1]], "displayMode": 0, "type": 13},
+        ],
+        "requirements": [
+            {"name": "Level", "values": [["33", 0]]},
+            {"name": "Str", "values": [["39", 0]]},
+            {"name": "Dex", "values": [["29", 0]]},
+        ],
+        "sockets": [{"group": 0, "type": "rune"}, {"group": 0, "type": "rune"}],
+        "runeMods": [
+            "16% increased Physical Damage",
+            "Leeches 5% of Physical Damage as Life",
+        ],
+        "grantedSkills": [
+            {"name": "Grants Skill", "values": [["Parry", 0]], "displayMode": 0},
+        ],
+        "fracturedMods": [
+            "22% increased Physical Damage",
+            "+28 to Accuracy Rating",
+        ],
+        "explicitMods": [
+            "51% increased Physical Damage",
+            "Adds 15 to 26 Fire Damage",
+            "18% increased Attack Speed",
+            "Gain 26 Life per enemy killed",
+        ],
+        "desecratedMods": [
+            "Leeches 5.03% of Physical Damage as Mana",
+        ],
+    }
+    api_item = parse_trade_api_item(
+        api_sword,
+        {"price": {"type": "~price", "amount": 30, "currency": "exalted"}},
+    )
+
+    assert api_item.item_class == clip_item.item_class == "Two Hand Swords"
+    assert api_item.weapon is not None and clip_item.weapon is not None
+    assert api_item.weapon.total_dps_q20 == pytest.approx(clip_item.weapon.total_dps_q20)
+
+    mod_texts = [m.clean_text for m in api_item.mods]
+    assert "Grants Skill: Parry" in mod_texts
+    assert all("Grants Skill: Grants Skill" not in m for m in mod_texts)
+
+    clip_rows = matcher.build_filter_rows(clip_item, min_roll_ratio=0.85)
+    api_rows = matcher.build_filter_rows(api_item, min_roll_ratio=0.85)
+
+    clip_enabled = [(r.filter_kind, r.stat_id, r.min_val) for r in clip_rows if r.enabled]
+    api_enabled = [(r.filter_kind, r.stat_id, r.min_val) for r in api_rows if r.enabled]
+    assert api_enabled == clip_enabled
+
+    clip_query = matcher.build_trade_query(clip_item, clip_rows, use_base_type=False, instant_only=True)
+    api_query = matcher.build_trade_query(api_item, api_rows, use_base_type=False, instant_only=True)
+    assert api_query == clip_query
+    assert api_query["query"]["type"] == "Flourished Longsword"
+    assert api_query["query"]["filters"]["equipment_filters"]["filters"]["dps"]["min"] == 178.0
+    assert api_query["query"]["filters"]["misc_filters"]["filters"]["corrupted"]["option"] == "false"
+
+
+def test_trade_api_vs_clipboard_parity_colosseum_plate(tmp_path: Path) -> None:
+    matcher = StatMatcher(cache_dir=tmp_path)
+    plate_text = """Item Class: Body Armours
+Rarity: Rare
+Foe Mantle
+Colosseum Plate
+--------
+Armour: 520 (augmented)
+--------
+Requirements:
+Level: 65
+Str: 112
+--------
+Item Level: 68
+--------
++92 to maximum Life
++38% to Fire Resistance
++35% to Cold Resistance
+"""
+    clip_item = parse_item_text(plate_text)
+
+    api_plate = {
+        "frameType": 2,
+        "name": "Foe Mantle",
+        "baseType": "Colosseum Plate",
+        "ilvl": 68,
+        "corrupted": False,
+        "icon": _encode_poecdn_icon("2DItems/Armours/BodyArmours/StrBody11"),
+        "properties": [
+            {"name": "Armour", "values": [["520", 1]], "displayMode": 0, "type": 16},
+        ],
+        "explicitMods": [
+            "+92 to maximum Life",
+            "+38% to Fire Resistance",
+            "+35% to Cold Resistance",
+        ],
+    }
+    api_item = parse_trade_api_item(
+        api_plate,
+        {"price": {"type": "~price", "amount": 10, "currency": "alch"}},
+    )
+
+    assert api_item.item_class == clip_item.item_class == "Body Armours"
+    assert api_item.armour is not None and clip_item.armour is not None
+    assert api_item.armour.armour == pytest.approx(520.0)
+
+    clip_rows = matcher.build_filter_rows(clip_item, min_roll_ratio=0.85)
+    api_rows = matcher.build_filter_rows(api_item, min_roll_ratio=0.85)
+
+    clip_enabled = [(r.filter_kind, r.stat_id, r.min_val) for r in clip_rows if r.enabled]
+    api_enabled = [(r.filter_kind, r.stat_id, r.min_val) for r in api_rows if r.enabled]
+    assert api_enabled == clip_enabled
+    assert len(api_enabled) >= 3  # Armour + Life + Total Ele Res
+
+    clip_query = matcher.build_trade_query(clip_item, clip_rows, use_base_type=False, instant_only=True)
+    api_query = matcher.build_trade_query(api_item, api_rows, use_base_type=False, instant_only=True)
+    assert api_query == clip_query
+    assert api_query["query"]["filters"]["type_filters"]["filters"]["category"]["option"] == "armour.chest"
+    assert api_query["query"]["filters"]["equipment_filters"]["filters"]["ar"]["min"] > 0
+    assert api_query["query"]["stats"][0]["filters"]
+
+
+def test_parse_trade_api_edge_cases() -> None:
+    # 1. Base64 icon-only fallback with unknown baseType
+    unknown_sword = {
+        "frameType": 2,
+        "name": "Proto Edge",
+        "baseType": "Unknown Prototype Blade",
+        "ilvl": 50,
+        "icon": _encode_poecdn_icon("2DItems/Weapons/TwoHandWeapons/TwoHandSwords/Test"),
+    }
+    parsed_unknown = parse_trade_api_item(unknown_sword)
+    assert parsed_unknown.item_class == "Two Hand Swords"
+
+    # 2. grantedSkills edge cases
+    skill_variants = {
+        "frameType": 2,
+        "name": "Skill Blade",
+        "baseType": "Flourished Longsword",
+        "grantedSkills": [
+            {"name": "Grants Skill:", "values": [["Level 14 Parry", 0]]},
+            {"name": "Grants Skill:", "values": []},
+            {"name": "Lightning Bolt", "values": [["12", 0]]},
+        ],
+    }
+    parsed_skills = parse_trade_api_item(skill_variants)
+    skill_texts = [m.clean_text for m in parsed_skills.mods]
+    assert "Grants Skill: Level 14 Parry" in skill_texts
+    assert "Grants Skill: Level 12 Lightning Bolt" in skill_texts
+    assert "Grants Skill:" not in skill_texts
+    assert "Grants Skill: Grants Skill" not in skill_texts
+
+    # 3. extended.dps fallback without Attacks per Second must not double-scale Q20
+    ext_sword = {
+        "frameType": 2,
+        "name": "Extended Sword",
+        "baseType": "Flourished Longsword",
+        "extended": {"dps": 240.0, "pdps": 180.0, "edps": 60.0},
+    }
+    parsed_ext = parse_trade_api_item(ext_sword)
+    assert parsed_ext.weapon is not None
+    assert parsed_ext.weapon.pdps_q20 == pytest.approx(180.0)
+    assert parsed_ext.weapon.total_dps_q20 == pytest.approx(240.0)
+
+    # 4. v2 FetchResultMod inner 'mods' list tier extraction
+    v2_item = {
+        "frameType": 2,
+        "name": "Tier Sword",
+        "baseType": "Flourished Longsword",
+        "explicitMods": [
+            {
+                "description": "165% increased Physical Damage",
+                "mods": [{"name": "Tyrannical", "tier": "P1"}],
+            }
+        ],
+    }
+    parsed_v2 = parse_trade_api_item(v2_item)
+    assert len(parsed_v2.mods) == 1
+    assert parsed_v2.mods[0].tier == 1
+    assert parsed_v2.mods[0].affix_type == "prefix"
+    assert parsed_v2.mods[0].mod_name == "Tyrannical"
+

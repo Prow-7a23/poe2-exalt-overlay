@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import re
+import sys
+from pathlib import Path
 from typing import Any, Iterable
 
 from .i18n import t
@@ -112,26 +116,51 @@ _API_CLASS_MAP: dict[str, str] = {
     "quarterstaff": "Quarterstaves",
     "quarterstaves": "Quarterstaves",
     "warstaff": "Quarterstaves",
+    "warstaves": "Quarterstaves",
     "claw": "Claws",
     "claws": "Claws",
     "dagger": "Daggers",
     "daggers": "Daggers",
     "one hand sword": "One Hand Swords",
     "one hand swords": "One Hand Swords",
+    "one handed sword": "One Hand Swords",
+    "one-handed sword": "One Hand Swords",
+    "one handed swords": "One Hand Swords",
+    "one-handed swords": "One Hand Swords",
     "one hand axe": "One Hand Axes",
     "one hand axes": "One Hand Axes",
+    "one handed axe": "One Hand Axes",
+    "one-handed axe": "One Hand Axes",
+    "one handed axes": "One Hand Axes",
+    "one-handed axes": "One Hand Axes",
     "one hand mace": "One Hand Maces",
     "one hand maces": "One Hand Maces",
+    "one handed mace": "One Hand Maces",
+    "one-handed mace": "One Hand Maces",
+    "one handed maces": "One Hand Maces",
+    "one-handed maces": "One Hand Maces",
     "spear": "Spears",
     "spears": "Spears",
     "flail": "Flails",
     "flails": "Flails",
     "two hand sword": "Two Hand Swords",
     "two hand swords": "Two Hand Swords",
+    "two handed sword": "Two Hand Swords",
+    "two-handed sword": "Two Hand Swords",
+    "two handed swords": "Two Hand Swords",
+    "two-handed swords": "Two Hand Swords",
     "two hand axe": "Two Hand Axes",
     "two hand axes": "Two Hand Axes",
+    "two handed axe": "Two Hand Axes",
+    "two-handed axe": "Two Hand Axes",
+    "two handed axes": "Two Hand Axes",
+    "two-handed axes": "Two Hand Axes",
     "two hand mace": "Two Hand Maces",
     "two hand maces": "Two Hand Maces",
+    "two handed mace": "Two Hand Maces",
+    "two-handed mace": "Two Hand Maces",
+    "two handed maces": "Two Hand Maces",
+    "two-handed maces": "Two Hand Maces",
     "talisman": "Talismans",
     "talismans": "Talismans",
     "gloves": "Gloves",
@@ -142,6 +171,12 @@ _API_CLASS_MAP: dict[str, str] = {
     "body armours": "Body Armours",
     "shield": "Shields",
     "shields": "Shields",
+    "tower shield": "Shields",
+    "tower shields": "Shields",
+    "crest shield": "Shields",
+    "crest shields": "Shields",
+    "targe": "Targes",
+    "targes": "Targes",
     "focus": "Foci",
     "foci": "Foci",
     "buckler": "Bucklers",
@@ -182,6 +217,7 @@ _ICON_SEGMENT_CLASS_MAP: tuple[tuple[str, str], ...] = (
     ("/armours/gloves/", "Gloves"),
     ("/armours/helmets/", "Helmets"),
     ("/armours/shields/", "Shields"),
+    ("/armours/targes/", "Targes"),
     ("/armours/bucklers/", "Bucklers"),
     ("/armours/foci/", "Foci"),
     ("/quivers/", "Quivers"),
@@ -206,13 +242,32 @@ _ICON_SEGMENT_CLASS_MAP: tuple[tuple[str, str], ...] = (
     ("/weapons/onehandweapons/claws/", "Claws"),
     ("/weapons/onehandweapons/flails/", "Flails"),
     ("/weapons/twohandweapons/talismans/", "Talismans"),
+    ("/bodyarmours/", "Body Armours"),
+    ("/helmets/", "Helmets"),
+    ("/gloves/", "Gloves"),
+    ("/boots/", "Boots"),
+    ("/shields/", "Shields"),
+    ("/targes/", "Targes"),
+    ("/bucklers/", "Bucklers"),
+    ("/foci/", "Foci"),
+    ("/twohandswords/", "Two Hand Swords"),
+    ("/onehandswords/", "One Hand Swords"),
+    ("/twohandaxes/", "Two Hand Axes"),
+    ("/onehandaxes/", "One Hand Axes"),
+    ("/twohandmaces/", "Two Hand Maces"),
+    ("/onehandmaces/", "One Hand Maces"),
     ("/bows/", "Bows"),
     ("/crossbows/", "Crossbows"),
     ("/quarterstaves/", "Quarterstaves"),
+    ("/warstaves/", "Quarterstaves"),
     ("/spears/", "Spears"),
     ("/wands/", "Wands"),
     ("/sceptres/", "Sceptres"),
     ("/staves/", "Staves"),
+    ("/daggers/", "Daggers"),
+    ("/claws/", "Claws"),
+    ("/flails/", "Flails"),
+    ("/talismans/", "Talismans"),
     ("/jewels/", "Jewels"),
     ("/charms/", "Charms"),
     ("/runes/", "Runes"),
@@ -931,9 +986,128 @@ def parse_item_text(raw_text: str) -> ParsedItem:
     return item
 
 
+_CATALOG_CATEGORY_TO_ITEM_CLASS: dict[str, str] = {
+    "Amulet": "Amulets",
+    "Belt": "Belts",
+    "Body Armour": "Body Armours",
+    "Boots": "Boots",
+    "Bow": "Bows",
+    "Breachstone": "Map Fragments",
+    "Buckler": "Bucklers",
+    "Charm": "Charms",
+    "Claw": "Claws",
+    "Crossbow": "Crossbows",
+    "Currency": "Stackable Currency",
+    "Dagger": "Daggers",
+    "Flail": "Flails",
+    "Focus": "Foci",
+    "Gloves": "Gloves",
+    "Helmet": "Helmets",
+    "Jewel": "Jewels",
+    "MapFragment": "Map Fragments",
+    "Omen": "Omen",
+    "One Hand Axe": "One Hand Axes",
+    "One Hand Mace": "One Hand Maces",
+    "One Hand Sword": "One Hand Swords",
+    "PinnacleKey": "Map Fragments",
+    "Quiver": "Quivers",
+    "Relic": "Relics",
+    "Ring": "Rings",
+    "Sceptre": "Sceptres",
+    "Shield": "Shields",
+    "Spear": "Spears",
+    "Staff": "Staves",
+    "Talisman": "Talismans",
+    "Targe": "Targes",
+    "TowerAugment": "Precursor Tablets",
+    "Two Hand Axe": "Two Hand Axes",
+    "Two Hand Mace": "Two Hand Maces",
+    "Two Hand Sword": "Two Hand Swords",
+    "Wand": "Wands",
+    "Warstaff": "Quarterstaves",
+}
+
+_BASE_CLASS_CACHE: dict[str, str] | None = None
+
+
+def _get_base_item_class_map() -> dict[str, str]:
+    """Paketli item_names.json kataloğundan taban eşya -> Item Class haritasını yükler."""
+    global _BASE_CLASS_CACHE
+    if _BASE_CLASS_CACHE is not None:
+        return _BASE_CLASS_CACHE
+
+    meipass = getattr(sys, "_MEIPASS", None)
+    path: Path | None = None
+    if meipass:
+        candidate = Path(meipass) / "poe2_exalt_overlay" / "data" / "item_names.json"
+        if candidate.exists():
+            path = candidate
+    if path is None:
+        path = Path(__file__).resolve().parent / "data" / "item_names.json"
+
+    mapping: dict[str, str] = {}
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            bases = data.get("bases") if isinstance(data, dict) else None
+            if isinstance(bases, dict):
+                for raw_base, raw_cat in bases.items():
+                    bname = str(raw_base or "").strip()
+                    cat = str(raw_cat or "").strip()
+                    if not bname or not cat:
+                        continue
+                    bl = bname.lower()
+                    if cat == "SoulCore":
+                        cls_name = "Runes" if "rune" in bl else "Soul Cores"
+                    elif cat == "Flask":
+                        cls_name = "Mana Flasks" if "mana" in bl else "Life Flasks"
+                    elif cat == "Map":
+                        cls_name = "Waystones" if "waystone" in bl else "Maps"
+                    elif cat == "UncutSkillGem":
+                        if "support" in bl:
+                            cls_name = "Uncut Support Gems"
+                        elif "spirit" in bl:
+                            cls_name = "Uncut Spirit Gems"
+                        else:
+                            cls_name = "Uncut Skill Gems"
+                    else:
+                        cls_name = _CATALOG_CATEGORY_TO_ITEM_CLASS.get(cat, "")
+                    if cls_name:
+                        mapping[bl] = cls_name
+    except Exception:
+        pass
+
+    _BASE_CLASS_CACHE = mapping
+    return mapping
+
+
+def _decode_poecdn_icon_path(icon_url: str) -> str:
+    """PoECDN '/gen/image/<b64>/...' adresindeki base64 JSON içinden sanal dosya yolunu ('f') çözer."""
+    m = re.search(r"/gen/image/([A-Za-z0-9_+=-]+)/", str(icon_url or ""))
+    if not m:
+        return ""
+    token = m.group(1)
+    if not token:
+        return ""
+    try:
+        norm = token.replace("+", "-").replace("/", "_")
+        pad = (-len(norm)) % 4
+        raw = base64.urlsafe_b64decode(norm + ("=" * pad))
+        payload = json.loads(raw.decode("utf-8"))
+        if isinstance(payload, list):
+            for elem in payload:
+                if isinstance(elem, dict) and isinstance(elem.get("f"), str):
+                    fpath = elem["f"].strip()
+                    if fpath:
+                        return "/" + fpath.lstrip("/")
+    except Exception:
+        return ""
+    return ""
+
+
 def _infer_api_item_class(item_obj: dict[str, Any], base_type: str, rarity: str) -> str:
     """Trade2 /fetch item JSON'ından canonical item_class tahmin eder."""
-    # 1. Boş values içeren properties başlığı (ör. Bow, One Hand Sword, Body Armour)
+    # 1. Boş values içeren properties başlığı (ör. Bow, Two Handed Sword, Body Armour)
     for prop in item_obj.get("properties") or []:
         if not isinstance(prop, dict):
             continue
@@ -943,17 +1117,32 @@ def _infer_api_item_class(item_obj: dict[str, Any], base_type: str, rarity: str)
         if pname in _API_CLASS_MAP:
             return _API_CLASS_MAP[pname]
 
-    # 2. İkon URL segmenti
-    icon = str(item_obj.get("icon") or "").lower()
-    if icon:
-        for seg, cls_name in _ICON_SEGMENT_CLASS_MAP:
-            if seg in icon:
-                return cls_name
-        if "/flasks/" in icon:
-            return "Mana Flasks" if "mana" in base_type.lower() else "Life Flasks"
+    # 2. Paketli item_names.json kataloğundan tam taban eşya adı araması
+    bt = base_type.strip().lower()
+    if bt:
+        base_map = _get_base_item_class_map()
+        if bt in base_map:
+            return base_map[bt]
+        for prefix in ("superior ", "exceptional "):
+            if bt.startswith(prefix):
+                stripped_bt = bt[len(prefix) :].strip()
+                if stripped_bt in base_map:
+                    return base_map[stripped_bt]
 
-    # 3. Taban isim sezgisi
-    bt = base_type.lower()
+    # 3. İkon URL segmenti (ham URL + Base64 /gen/image/<b64> içindeki sanal yol)
+    icon_raw = str(item_obj.get("icon") or "")
+    if icon_raw:
+        decoded_icon = _decode_poecdn_icon_path(icon_raw)
+        for icon_cand in (icon_raw.lower(), decoded_icon.lower()):
+            if not icon_cand:
+                continue
+            for seg, cls_name in _ICON_SEGMENT_CLASS_MAP:
+                if seg in icon_cand:
+                    return cls_name
+            if "/flasks/" in icon_cand:
+                return "Mana Flasks" if "mana" in bt else "Life Flasks"
+
+    # 4. Taban isim sezgisi
     if "soul core" in bt:
         return "Soul Cores"
     if "rune" in bt:
@@ -980,10 +1169,16 @@ def _infer_api_item_class(item_obj: dict[str, Any], base_type: str, rarity: str)
         return "Jewels"
     if "buckler" in bt:
         return "Bucklers"
+    if "targe" in bt:
+        return "Targes"
     if bt.endswith(" focus") or bt == "focus":
         return "Foci"
     if bt.endswith(" shield"):
         return "Shields"
+    if "longsword" in bt or "greatsword" in bt:
+        return "Two Hand Swords"
+    if "greataxe" in bt:
+        return "Two Hand Axes"
     if "crossbow" in bt:
         return "Crossbows"
     if bt.endswith(" bow"):
@@ -1138,14 +1333,27 @@ def parse_trade_api_item(
             prop_lines.append(f"{pname}: {', '.join(val_strs)}")
 
         nl = pname.lower()
+        ptype = prop.get("type") if isinstance(prop.get("type"), int) else None
         first_val = val_strs[0]
-        if nl == "quality":
+        if nl == "quality" or ptype == 6:
             item.quality = int(round(_first_float(first_val)))
-        elif nl == "level" and (rarity == "Gem" or "Gem" in item_class):
+        elif (nl == "level" or ptype == 5) and (rarity == "Gem" or "Gem" in item_class):
             item.gem_level = int(round(_first_float(first_val)))
-        elif nl == "physical damage":
+        elif nl == "physical damage" or ptype == 9:
             phys_avg = _avg_range(first_val)
-        elif nl == "elemental damage":
+        elif nl == "fire damage":
+            avg = _avg_range(first_val)
+            fire_avg += avg
+            ele_avg += avg
+        elif nl == "cold damage":
+            avg = _avg_range(first_val)
+            cold_avg += avg
+            ele_avg += avg
+        elif nl == "lightning damage":
+            avg = _avg_range(first_val)
+            light_avg += avg
+            ele_avg += avg
+        elif nl == "elemental damage" or ptype == 10:
             for v_entry in raw_vals:
                 if not isinstance(v_entry, (list, tuple)) or not v_entry:
                     continue
@@ -1161,46 +1369,34 @@ def parse_trade_api_item(
                     cold_avg += avg
                 elif vtype == 6:
                     light_avg += avg
-        elif nl == "fire damage":
-            avg = _avg_range(first_val)
-            fire_avg += avg
-            ele_avg += avg
-        elif nl == "cold damage":
-            avg = _avg_range(first_val)
-            cold_avg += avg
-            ele_avg += avg
-        elif nl == "lightning damage":
-            avg = _avg_range(first_val)
-            light_avg += avg
-            ele_avg += avg
-        elif nl == "chaos damage":
+        elif nl == "chaos damage" or ptype == 11:
             chaos_avg += _avg_range(first_val)
-        elif nl in ("critical hit chance", "critical strike chance"):
+        elif nl in ("critical hit chance", "critical strike chance") or ptype == 12:
             crit = _first_float(first_val)
-        elif nl == "attacks per second":
+        elif nl == "attacks per second" or ptype == 13:
             aps = _first_float(first_val)
-        elif nl == "armour":
+        elif nl == "armour" or ptype == 16:
             armour_val = _first_float(first_val)
             has_armour_stats = True
-        elif nl in ("evasion rating", "evasion"):
+        elif nl in ("evasion rating", "evasion") or ptype == 17:
             evasion_val = _first_float(first_val)
             has_armour_stats = True
-        elif nl == "energy shield":
+        elif nl == "energy shield" or ptype == 18:
             es_val = _first_float(first_val)
             has_armour_stats = True
-        elif nl in ("chance to block", "block chance"):
+        elif nl in ("chance to block", "block chance") or ptype == 15:
             block_val = _first_float(first_val)
             has_armour_stats = True
-        elif nl == "spirit":
+        elif nl == "spirit" or ptype == 25:
             spirit_val = _first_float(first_val)
             has_armour_stats = True
-        elif nl == "waystone tier":
+        elif nl == "waystone tier" or ptype == 1:
             item.waystone_tier = int(round(_first_float(first_val)))
-        elif nl == "monster level":
+        elif nl == "monster level" or ptype == 30:
             item.monster_level = int(round(_first_float(first_val)))
         elif nl == "revives available":
             item.waystone_revives = int(round(_first_float(first_val)))
-        elif nl in ("pack size", "monster pack size"):
+        elif nl in ("pack size", "monster pack size") or ptype == 4:
             item.waystone_pack_size = int(round(_first_float(first_val)))
         elif nl == "waystone drop chance":
             item.waystone_drop_chance = int(round(_first_float(first_val)))
@@ -1208,7 +1404,7 @@ def parse_trade_api_item(
             item.waystone_magic_monsters = int(round(_first_float(first_val)))
         elif nl == "rare monsters":
             item.waystone_rare_monsters = int(round(_first_float(first_val)))
-        elif nl == "item rarity":
+        elif nl == "item rarity" or ptype == 3:
             item.waystone_rarity = int(round(_first_float(first_val)))
 
     if item.waystone_tier is None and (
@@ -1221,6 +1417,7 @@ def parse_trade_api_item(
     extended = item_obj.get("extended") if isinstance(item_obj.get("extended"), dict) else {}
 
     # Silah DPS
+    used_extended_dps = False
     if aps > 0 and (phys_avg > 0 or ele_avg > 0 or chaos_avg > 0):
         phys_dps = round(phys_avg * aps, 1)
         ele_dps = round(ele_avg * aps, 1)
@@ -1230,6 +1427,7 @@ def parse_trade_api_item(
         chaos_dps = round(chaos_avg * aps, 1)
         total_dps = round(phys_dps + ele_dps + chaos_dps, 1)
     elif extended and float(extended.get("dps") or 0.0) > 0:
+        used_extended_dps = True
         phys_dps = round(float(extended.get("pdps") or 0.0), 1)
         ele_dps = round(float(extended.get("edps") or 0.0), 1)
         chaos_dps = 0.0
@@ -1240,12 +1438,13 @@ def parse_trade_api_item(
         phys_dps = ele_dps = fire_dps = cold_dps = light_dps = chaos_dps = 0.0
 
     if total_dps > 0:
-        if item.quality < 20 and phys_dps > 0:
+        if not used_extended_dps and item.quality < 20 and phys_dps > 0:
             q_scale = 1.20 / (1.0 + (item.quality / 100.0))
             pdps_q20 = round(phys_dps * q_scale, 1)
+            total_dps_q20 = round(pdps_q20 + ele_dps + chaos_dps, 1)
         else:
             pdps_q20 = phys_dps
-        total_dps_q20 = round(pdps_q20 + ele_dps + chaos_dps, 1)
+            total_dps_q20 = total_dps if used_extended_dps else round(pdps_q20 + ele_dps + chaos_dps, 1)
         item.weapon = WeaponStats(
             phys_dps=phys_dps,
             ele_dps=ele_dps,
@@ -1323,7 +1522,16 @@ def parse_trade_api_item(
             if meta is None and not h_list and isinstance(m_list, list) and 0 <= b_idx < len(m_list) and isinstance(m_list[b_idx], dict):
                 meta = m_list[b_idx]
                 break
-        src = meta or (entry_dict if isinstance(entry_dict, dict) else {})
+        if meta is not None:
+            src = meta
+        elif isinstance(entry_dict, dict):
+            inner_mods = entry_dict.get("mods")
+            if isinstance(inner_mods, list) and inner_mods and isinstance(inner_mods[0], dict):
+                src = inner_mods[0]
+            else:
+                src = entry_dict
+        else:
+            src = {}
         raw_tier = str(src.get("tier") or "").strip().upper()
         affix_type: str | None = None
         tier_num: int | None = None
@@ -1421,27 +1629,54 @@ def parse_trade_api_item(
     for g_entry in item_obj.get("grantedSkills") or []:
         if isinstance(g_entry, dict):
             gname = clean_trade_markup(g_entry.get("name") or "").strip()
+            gname_base = gname.rstrip(":").strip().lower()
             gvals_raw = g_entry.get("values") or []
             gvals = [
                 clean_trade_markup(v[0])
                 for v in gvals_raw
-                if isinstance(v, (list, tuple)) and v and v[0] is not None
+                if isinstance(v, (list, tuple)) and v and v[0] is not None and clean_trade_markup(v[0])
             ]
-            if not gname:
-                continue
             if _TEMPLATE_ARG_RE.search(gname):
-                g_txt = _TEMPLATE_ARG_RE.sub(
+                formatted = _TEMPLATE_ARG_RE.sub(
                     lambda m: gvals[int(m.group(1))] if int(m.group(1)) < len(gvals) else "",
                     gname,
                 ).strip()
+                if not formatted:
+                    continue
+                g_txt = formatted if formatted.lower().startswith("grants skill") else f"Grants Skill: {formatted}"
+            elif gname_base == "grants skill":
+                if not gvals:
+                    continue
+                if len(gvals) == 1:
+                    v0 = gvals[0].strip()
+                    g_txt = v0 if v0.lower().startswith("grants skill:") else f"Grants Skill: {v0}"
+                else:
+                    if gvals[0].isdigit():
+                        g_txt = f"Grants Skill: Level {gvals[0]} {gvals[1]}"
+                    elif gvals[1].isdigit():
+                        g_txt = f"Grants Skill: Level {gvals[1]} {gvals[0]}"
+                    else:
+                        g_txt = f"Grants Skill: {' '.join(gvals)}"
             elif gname.lower().startswith("grants skill:"):
-                g_txt = gname
+                remainder = gname[len("grants skill:") :].strip()
+                if remainder:
+                    g_txt = f"Grants Skill: {remainder}"
+                elif gvals:
+                    g_txt = f"Grants Skill: {' '.join(gvals)}"
+                else:
+                    continue
             elif gvals and gvals[0].isdigit():
+                if not gname:
+                    continue
                 g_txt = f"Grants Skill: Level {gvals[0]} {gname}"
-            else:
+            elif gname:
                 g_txt = f"Grants Skill: {gname}"
+            else:
+                continue
         elif isinstance(g_entry, str):
             g_txt = clean_trade_markup(g_entry).strip()
+            if g_txt and not g_txt.lower().startswith("grants skill"):
+                g_txt = f"Grants Skill: {g_txt}"
         else:
             continue
         if not g_txt or g_txt.lower() in existing_clean:

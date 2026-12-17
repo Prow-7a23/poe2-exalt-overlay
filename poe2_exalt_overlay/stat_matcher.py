@@ -79,7 +79,7 @@ WEAPON_CLASSES = {
 }
 
 ATTACK_WEAPON_CLASSES = WEAPON_CLASSES - {"Wands", "Sceptres", "Staves"}
-ARMOUR_CLASSES = {"Gloves", "Boots", "Helmets", "Body Armours", "Shields", "Foci", "Bucklers"}
+ARMOUR_CLASSES = {"Gloves", "Boots", "Helmets", "Body Armours", "Shields", "Targes", "Tower Shields", "Crest Shields", "Foci", "Bucklers"}
 
 _NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
 
