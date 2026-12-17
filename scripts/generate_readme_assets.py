@@ -25,6 +25,9 @@ from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
 from poe2_exalt_overlay.models import (
     CurrencyRates,
     EconomyQuote,
+    ItemMod,
+    ModOrigin,
+    ParsedItem,
     PriceCheckContext,
     ShopItemAudit,
     ShopScanResult,
@@ -32,6 +35,7 @@ from poe2_exalt_overlay.models import (
     TradeListing,
     TradeSearchResult,
     UpgradeSearchResult,
+    WeaponStats,
 )
 from poe2_exalt_overlay.samples import (
     SAMPLE_ADEPT_RUNE,
@@ -46,6 +50,7 @@ from poe2_exalt_overlay.stat_matcher import StatMatcher, build_trade_site_url
 from poe2_exalt_overlay.trade_client import Trade2Client
 from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
 from poe2_exalt_overlay.ui.ingame_dock import IngameDockWidget
+from poe2_exalt_overlay.ui.item_preview_popup import ItemPreviewPopup
 from poe2_exalt_overlay.ui.overlay_window import OverlayWindow
 from poe2_exalt_overlay.ui.theme import DARK_QSS
 from poe2_exalt_overlay.upgrade_finder import UpgradeFinder
@@ -259,6 +264,39 @@ def capture_screenshots_for_language(
                 exalted_value=145.0,
                 divine_value=round(145.0 / div_rate, 2),
                 sale_type="securable",
+                gold_fee=210,
+                item_name="Vortex Song (Gemini Bow)",
+                item_level=81,
+                seller_url=ctx_rare.trade_url,
+                hideout_token="demo_ho_1",
+                note="~b/o 145 exalted",
+                parsed_item=ParsedItem(
+                    raw_text="",
+                    item_class="Bows",
+                    rarity="Rare",
+                    name="Fate Weaver",
+                    base_type="Gemini Bow",
+                    item_level=81,
+                    rune_sockets=2,
+                    req_level=72,
+                    req_dex=168,
+                    weapon=WeaponStats(phys_dps=218.4, ele_dps=142.6, total_dps=361.0, aps=1.42, crit_chance=7.2),
+                    display_properties=[
+                        ("Bow", []),
+                        ("Physical Damage", [("128-194", 1)]),
+                        ("Elemental Damage", [("18-52", 4), ("4-86", 6)]),
+                        ("Critical Hit Chance", [("7.20%", 1)]),
+                        ("Attacks per Second", [("1.42", 0)]),
+                    ],
+                    mods=[
+                        ItemMod(raw_text="Adds 1 to 40 Lightning Damage", clean_text="Adds 1 to 40 Lightning Damage", origin=ModOrigin.RUNE),
+                        ItemMod(raw_text="Bow Attacks fire an additional Arrow", clean_text="Bow Attacks fire an additional Arrow", origin=ModOrigin.IMPLICIT),
+                        ItemMod(raw_text="142% increased Physical Damage", clean_text="142% increased Physical Damage", origin=ModOrigin.FRACTURED, tier=2, affix_type="prefix"),
+                        ItemMod(raw_text="+24% to Attack Speed", clean_text="+24% to Attack Speed", origin=ModOrigin.EXPLICIT, tier=1, affix_type="suffix"),
+                        ItemMod(raw_text="+36% to Critical Damage Bonus", clean_text="+36% to Critical Damage Bonus", origin=ModOrigin.DESECRATED, tier=2, affix_type="suffix"),
+                    ],
+                    note="~b/o 145 exalted",
+                ),
             ),
             TradeListing(
                 listing_id="2",
@@ -270,6 +308,9 @@ def capture_screenshots_for_language(
                 exalted_value=round(div_rate, 1),
                 divine_value=1.0,
                 sale_type="securable",
+                gold_fee=340,
+                hideout_token="demo_ho_2",
+                seller_url=ctx_rare.trade_url,
             ),
             TradeListing(
                 listing_id="3",
@@ -281,6 +322,8 @@ def capture_screenshots_for_language(
                 exalted_value=245.0,
                 divine_value=round(245.0 / div_rate, 2),
                 sale_type="whisper",
+                whisper_text="@AtlasRunner Hi, would like to buy Vortex Song for 245 exalted",
+                seller_url=ctx_rare.trade_url,
             ),
         ],
         unique_seller_count=3,
@@ -299,6 +342,18 @@ def capture_screenshots_for_language(
     p = out_dir / "overlay_rare.png"
     overlay.grab().save(str(p))
     saved.append(p)
+
+    # 1b. Hover Item Preview Popup screenshot
+    preview_popup = ItemPreviewPopup()
+    preview_popup.set_listing(trade_res_bow.listings[0])
+    preview_popup.adjustSize()
+    preview_popup.show()
+    app.processEvents()
+    app.processEvents()
+    p_prev = out_dir / "item_preview_popup.png"
+    preview_popup.grab().save(str(p_prev))
+    saved.append(p_prev)
+    preview_popup.close()
 
     # 2. Self-Listing Comparison Overlay
     bow_listed = parse_item_text(SAMPLE_RARE_BOW + "\n--------\nNote: ~price 95 exalted\n")

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QPoint, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -35,6 +35,7 @@ from ..models import (
 )
 from ..shop_tracker import evaluate_pricing_verdict
 from ..trade_client import convert_to_exalted
+from .item_preview_popup import ItemPreviewPopup
 from .sparkline import SparklineWidget
 from .theme import (
     format_b_o,
@@ -158,6 +159,7 @@ class OverlayWindow(QWidget):
     quick_item_selected = Signal(object)
     find_upgrade_requested = Signal(object)
     craft_advice_requested = Signal(object)
+    hideout_travel_requested = Signal(object)
     closed_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -169,7 +171,7 @@ class OverlayWindow(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedWidth(545)
+        self.setFixedWidth(620)
         self.setMinimumHeight(260)
         self.setMaximumHeight(820)
 
@@ -179,6 +181,9 @@ class OverlayWindow(QWidget):
         self._last_shop_hint: tuple[float | None, int] | None = None
         self._filter_widgets: list[_FilterRowWidget] = []
         self._current_listings: list[TradeListing] = []
+        self._row_hideout_buttons: list[tuple[TradeListing, QPushButton]] = []
+        self._preview_row: int = -1
+        self._preview_popup = ItemPreviewPopup()
         self._quick_results: list[EconomyQuote] = []
         self._last_bo_text: str = "~b/o 1 exalted"
         self._drag_offset: QPoint | None = None
@@ -512,19 +517,28 @@ class OverlayWindow(QWidget):
         self.listings_hdr_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;font-weight:600;background:transparent;")
         lst_lay.addWidget(self.listings_hdr_lbl)
 
-        self.listings_table = QTableWidget(0, 5)
-        self.listings_table.setHorizontalHeaderLabels(["Exalted", "Orijinal", "Tip", "Süre", "Satıcı"])
+        self.listings_table = QTableWidget(0, 6)
+        self.listings_table.setHorizontalHeaderLabels(
+            ["Exalted", "Orijinal", "Tip", "Süre", "Satıcı", "İşlem"]
+        )
         self.listings_table.setAlternatingRowColors(True)
         self.listings_table.verticalHeader().setVisible(False)
+        self.listings_table.verticalHeader().setDefaultSectionSize(30)
         self.listings_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.listings_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.listings_table.setMouseTracking(True)
+        self.listings_table.viewport().setMouseTracking(True)
+        self.listings_table.viewport().installEventFilter(self)
         self.listings_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.listings_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.listings_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.listings_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.listings_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        self.listings_table.setFixedHeight(128)
-        self.listings_table.cellClicked.connect(self._on_listing_clicked)
+        self.listings_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
+        self.listings_table.setColumnWidth(5, 150)
+        self.listings_table.setFixedHeight(140)
+        self.listings_table.cellEntered.connect(self._on_listing_cell_entered)
+        self.listings_table.cellDoubleClicked.connect(self._on_listing_clicked)
         lst_lay.addWidget(self.listings_table)
         self.listings_card.hide()
         price_lay.addWidget(self.listings_card)
@@ -610,6 +624,7 @@ class OverlayWindow(QWidget):
                 t("overlay.listings.col.type"),
                 t("overlay.listings.col.age"),
                 t("overlay.listings.col.seller"),
+                t("overlay.listings.col.actions"),
             ]
         )
         self.quick_info_lbl.setText(t("overlay.quick.info"))
@@ -1146,6 +1161,8 @@ class OverlayWindow(QWidget):
             self.copy_bo_btn.setText(self._compact_bo_btn_text())
             self.copy_bo_btn.show()
 
+        self._row_hideout_buttons.clear()
+        self._hide_item_preview()
         self.listings_table.setRowCount(len(result.listings))
         for r, lst in enumerate(result.listings):
             ex_item = QTableWidgetItem(format_exalted(lst.exalted_value))
@@ -1162,6 +1179,7 @@ class OverlayWindow(QWidget):
 
             self.listings_table.setItem(r, 3, QTableWidgetItem(lst.age_text))
             self.listings_table.setItem(r, 4, QTableWidgetItem(lst.seller))
+            self.listings_table.setCellWidget(r, 5, self._build_listing_actions_widget(r, lst))
 
         if result.listings:
             self.listings_card.show()
@@ -1170,6 +1188,129 @@ class OverlayWindow(QWidget):
 
         self._update_my_price_banner(result.median_exalted)
         self._resize_to_content()
+
+    def _build_listing_actions_widget(self, row: int, lst: TradeListing) -> QWidget:
+        wrap = QWidget()
+        wrap.setStyleSheet("background:transparent;")
+        wrap.setProperty("listing_row", row)
+        wrap.setMouseTracking(True)
+        wrap.installEventFilter(self)
+
+        lay = QHBoxLayout(wrap)
+        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setSpacing(4)
+
+        trade_btn = QPushButton(t("overlay.btn.row_trade"))
+        trade_btn.setObjectName("RowTradeBtn")
+        trade_btn.setFixedHeight(22)
+        trade_btn.setToolTip(t("overlay.tip.row_trade"))
+        trade_btn.setProperty("listing_row", row)
+        trade_btn.setMouseTracking(True)
+        trade_btn.installEventFilter(self)
+        trade_btn.clicked.connect(
+            lambda _=False, url=lst.seller_url: self.open_trade_url_requested.emit(url) if url else None
+        )
+        lay.addWidget(trade_btn)
+
+        is_securable = lst.sale_type == "securable" or bool(lst.hideout_token)
+        if lst.continue_token:
+            ho_txt = t("overlay.btn.row_confirm")
+            ho_tip = t("overlay.tip.row_hideout")
+            ho_obj = "RowHideoutBtn"
+        elif is_securable:
+            ho_txt = t("overlay.btn.row_hideout")
+            ho_tip = t("overlay.tip.row_hideout")
+            ho_obj = "RowHideoutBtn"
+        else:
+            ho_txt = t("overlay.btn.row_whisper")
+            ho_tip = t("overlay.tip.row_whisper")
+            ho_obj = "RowWhisperBtn"
+
+        ho_btn = QPushButton(ho_txt)
+        ho_btn.setObjectName(ho_obj)
+        ho_btn.setFixedHeight(22)
+        ho_btn.setToolTip(ho_tip)
+        ho_btn.setProperty("listing_row", row)
+        ho_btn.setMouseTracking(True)
+        ho_btn.installEventFilter(self)
+        ho_btn.clicked.connect(lambda _=False, target=lst, b=ho_btn: self._on_listing_hideout_clicked(target, b))
+        lay.addWidget(ho_btn)
+
+        self._row_hideout_buttons.append((lst, ho_btn))
+        return wrap
+
+    def _on_listing_hideout_clicked(self, listing: TradeListing, _btn: QPushButton) -> None:
+        self.status_banner.setObjectName("WarningBanner")
+        self.status_banner.style().unpolish(self.status_banner)
+        self.status_banner.style().polish(self.status_banner)
+        self.status_banner_lbl.setText(t("trade.action.sending", seller=listing.seller))
+        self.status_banner.show()
+        self._resize_to_content()
+        self.hideout_travel_requested.emit(listing)
+
+    def show_action_feedback(self, message: str, kind: str = "warning", listing: TradeListing | None = None) -> None:
+        obj = "SuccessBanner" if kind == "success" else ("ErrorBanner" if kind == "error" else "WarningBanner")
+        self.status_banner.setObjectName(obj)
+        self.status_banner.style().unpolish(self.status_banner)
+        self.status_banner.style().polish(self.status_banner)
+        self.status_banner_lbl.setText(message)
+        self.status_banner.show()
+        if listing is not None:
+            for item_lst, btn in self._row_hideout_buttons:
+                if item_lst is listing or (listing.listing_id and item_lst.listing_id == listing.listing_id):
+                    if item_lst.continue_token:
+                        btn.setText(t("overlay.btn.row_confirm"))
+                    else:
+                        is_sec = item_lst.sale_type == "securable" or bool(item_lst.hideout_token)
+                        btn.setText(t("overlay.btn.row_hideout") if is_sec else t("overlay.btn.row_whisper"))
+        self._resize_to_content()
+
+    def _on_listing_cell_entered(self, row: int, _col: int) -> None:
+        self._show_listing_preview(row)
+
+    def _show_listing_preview(self, row: int) -> None:
+        if not (0 <= row < len(self._current_listings)):
+            self._hide_item_preview()
+            return
+        if self._preview_row == row and self._preview_popup.isVisible():
+            return
+        self._preview_row = row
+        lst = self._current_listings[row]
+        vp = self.listings_table.viewport()
+        y_pos = self.listings_table.rowViewportPosition(row)
+        row_h = self.listings_table.rowHeight(row) or 30
+        global_y = vp.mapToGlobal(QPoint(0, y_pos)).y()
+        anchor_rect = QRect(self.frameGeometry().left(), global_y, self.frameGeometry().width(), row_h)
+        self._preview_popup.show_for_listing(lst, anchor_rect)
+
+    def _hide_item_preview(self) -> None:
+        self._preview_row = -1
+        if hasattr(self, "_preview_popup"):
+            self._preview_popup.hide_preview()
+
+    def eventFilter(self, watched, event) -> bool:
+        etype = event.type()
+        if watched is self.listings_table.viewport():
+            if etype == QEvent.Type.MouseMove:
+                idx = self.listings_table.indexAt(event.position().toPoint())
+                if idx.isValid():
+                    self._show_listing_preview(idx.row())
+                else:
+                    self._hide_item_preview()
+            elif etype in (QEvent.Type.Leave, QEvent.Type.HoverLeave):
+                vp = self.listings_table.viewport()
+                if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
+                    self._hide_item_preview()
+        elif watched is not None and watched.property("listing_row") is not None:
+            if etype in (QEvent.Type.Enter, QEvent.Type.MouseMove):
+                row_val = watched.property("listing_row")
+                if isinstance(row_val, int):
+                    self._show_listing_preview(row_val)
+            elif etype == QEvent.Type.Leave:
+                vp = self.listings_table.viewport()
+                if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
+                    self._hide_item_preview()
+        return super().eventFilter(watched, event)
 
     def set_quick_results(self, quotes: list[EconomyQuote]) -> None:
         self._quick_results = list(quotes[:25])
@@ -1225,10 +1366,12 @@ class OverlayWindow(QWidget):
             self.craft_advice_requested.emit(self._ctx.item)
 
     def _handle_close(self) -> None:
+        self._hide_item_preview()
         self.hide()
         self.closed_requested.emit()
 
     def show_near_cursor(self, cursor_pos: tuple[int, int] | None) -> None:
+        self._hide_item_preview()
         self._resize_to_content()
         screen = QGuiApplication.primaryScreen()
         if cursor_pos is not None:
@@ -1256,6 +1399,14 @@ class OverlayWindow(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._resize_to_content()
+
+    def hideEvent(self, event) -> None:
+        self._hide_item_preview()
+        super().hideEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hide_item_preview()
+        super().leaveEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:

@@ -91,6 +91,10 @@ class ParsedItem:
     waystone_magic_monsters: int | None = None
     waystone_rare_monsters: int | None = None
     waystone_rarity: int | None = None
+    icon_url: str = ""
+    socket_icons: list[str] = field(default_factory=list)
+    display_properties: list[tuple[str, list[tuple[str, int]]]] = field(default_factory=list)
+    note: str = ""
 
     @property
     def display_title(self) -> str:
@@ -161,6 +165,31 @@ class TradeListing:
     corrupted: bool = False
     seller_url: str = ""
     parsed_item: ParsedItem | None = None
+    hideout_token: str = ""
+    whisper_token: str = ""
+    whisper_text: str = ""
+    continue_token: str = ""
+    note: str = ""
+    icon_url: str = ""
+
+
+@dataclass
+class TradeActionResult:
+    status: Literal[
+        "success",
+        "in_demand",
+        "auth_required",
+        "token_expired",
+        "no_token",
+        "copied_whisper",
+        "error",
+        "failed",
+    ]
+    message: str = ""
+    continue_token: str = ""
+    whisper_text: str = ""
+    seller_url: str = ""
+    fallback_url: str = ""
 
 
 @dataclass

@@ -259,3 +259,190 @@ Item Level: 45
     assert "type" not in q_ring["query"]
     assert q_ring["query"]["filters"]["type_filters"]["filters"]["category"] == {"option": "accessory.ring"}
 
+
+def test_parse_trade_api_item_extended_tiers_colors_and_icons() -> None:
+    from poe2_exalt_overlay.item_parser import parse_trade_api_item
+
+    item_obj = {
+        "rarity": "Rare",
+        "name": "Fate Weaver",
+        "typeLine": "Laminated Crossbow",
+        "ilvl": 82,
+        "icon": "/image/Art/2DItems/Weapons/TwoHandWeapons/Crossbows/Crossbow10.png",
+        "socketedItems": [
+            {"icon": "/image/Art/2DItems/Currency/Runes/GreaterStormRune.png"},
+        ],
+        "properties": [
+            {"name": "Crossbow", "values": []},
+            {"name": "Physical Damage", "values": [["125-240", 1]]},
+            {"name": "Elemental Damage", "values": [["18-45", 4], ["1-78", 6]]},
+            {"name": "Attacks per Second", "values": [["1.75", 1]]},
+        ],
+        "requirements": [
+            {"name": "Level", "values": [["75", 0]]},
+            {"name": "Str", "values": [["92", 0]]},
+            {"name": "Dex", "values": [["92", 0]]},
+        ],
+        "runeMods": ["Adds 1 to 50 Lightning Damage"],
+        "fracturedMods": ["+140 to Accuracy Rating"],
+        "explicitMods": [
+            "120% increased Physical Damage",
+            "+18% to Attack Speed",
+            {"description": "+35% to Fire Resistance", "category": "desecrated"},
+        ],
+        "extended": {
+            "mods": {
+                "explicit": [
+                    {"name": "Tyrannical", "tier": "P2"},
+                    {"name": "of Quickness", "tier": "S1"},
+                ],
+                "fractured": [
+                    {"name": "Precision", "tier": "P4"},
+                ],
+                "desecrated": [
+                    {"name": "of the Abyss", "tier": "S3"},
+                ],
+            },
+            "hashes": {
+                "explicit": [
+                    ["explicit.stat_phys", [0]],
+                    ["explicit.stat_ias", [1]],
+                ],
+                "fractured": [
+                    ["fractured.stat_acc", [0]],
+                ],
+                "desecrated": [
+                    ["desecrated.stat_fire", [0]],
+                ],
+            },
+        },
+    }
+    listing_obj = {
+        "price": {"amount": 5, "currency": "divine"},
+        "fee": 350,
+        "note": "~b/o 5 divine",
+        "hideout_token": "tok_hideout_123",
+    }
+
+    parsed = parse_trade_api_item(item_obj, listing_obj)
+    assert parsed.icon_url == "https://web.poecdn.com/image/Art/2DItems/Weapons/TwoHandWeapons/Crossbows/Crossbow10.png"
+    assert parsed.socket_icons == ["https://web.poecdn.com/image/Art/2DItems/Currency/Runes/GreaterStormRune.png"]
+    assert parsed.note == "~b/o 5 divine"
+    assert ("Crossbow", []) in parsed.display_properties
+    assert ("Elemental Damage", [("18-45", 4), ("1-78", 6)]) in parsed.display_properties
+
+    by_txt = {m.clean_text: m for m in parsed.mods}
+    assert by_txt["120% increased Physical Damage"].affix_type == "prefix"
+    assert by_txt["120% increased Physical Damage"].tier == 2
+    assert by_txt["+18% to Attack Speed"].affix_type == "suffix"
+    assert by_txt["+18% to Attack Speed"].tier == 1
+    assert by_txt["+140 to Accuracy Rating"].origin == ModOrigin.FRACTURED
+    assert by_txt["+140 to Accuracy Rating"].tier == 4
+    assert by_txt["+35% to Fire Resistance"].origin == ModOrigin.DESECRATED
+    assert by_txt["+35% to Fire Resistance"].tier == 3
+
+
+def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
+    post_requests: list[tuple[str, dict, dict]] = []
+    whisper_plan: list[tuple[int, dict]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.startswith("/api/trade2/search/"):
+            return httpx.Response(200, json={"id": "q_tok", "total": 1, "result": ["id_1"]})
+        if req.url.path.startswith("/api/trade2/fetch/"):
+            return httpx.Response(
+                200,
+                json={
+                    "result": [
+                        {
+                            "id": "id_1",
+                            "listing": {
+                                "account": {"name": "Seller#777"},
+                                "indexed": "2026-12-17T10:00:00Z",
+                                "price": {"amount": 4, "currency": "exalted"},
+                                "fee": 120,
+                                "method": "securable",
+                                "hideout_token": "ht_abc",
+                                "whisper_token": "wt_def",
+                                "whisper": "@Seller Hi",
+                                "note": "~b/o 4 exalted",
+                            },
+                            "item": {
+                                "rarity": "Rare",
+                                "name": "Tempest Edge",
+                                "typeLine": "Broad Sword",
+                                "ilvl": 45,
+                                "icon": "/image/sword.png",
+                                "explicitMods": ["+20% increased Physical Damage"],
+                            },
+                        }
+                    ]
+                },
+            )
+        if req.url.path == "/api/trade2/whisper":
+            body = json.loads(req.content.decode("utf-8"))
+            post_requests.append((req.url.path, body, dict(req.headers)))
+            code, payload = whisper_plan.pop(0)
+            return httpx.Response(code, json=payload)
+        return httpx.Response(404)
+
+    rates = CurrencyRates(league="Standard", currency_to_exalted={"exalted": 1.0})
+    client = Trade2Client(poesessid="", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    res = client.search_and_fetch("Standard", {"query": {}}, rates)
+    assert len(res.listings) == 1
+    lst = res.listings[0]
+    assert lst.hideout_token == "ht_abc"
+    assert lst.whisper_token == "wt_def"
+    assert lst.whisper_text == "@Seller Hi"
+    assert lst.note == "~b/o 4 exalted"
+    assert lst.icon_url == "https://web.poecdn.com/image/sword.png"
+
+    # 1. POESESSID yoksa securable ilanda HTTP istegi atmadan auth_required doner
+    r_no_sess = client.travel_to_hideout(lst)
+    assert r_no_sess.status == "auth_required"
+    assert len(post_requests) == 0
+
+    # 2. Whisper ilani + POESESSID yok -> panoya kopyalanmak uzere whisper_text doner
+    lst_wh_only = Trade2Client(poesessid="").travel_to_hideout(
+        type(lst)(**{**lst.__dict__, "sale_type": "whisper", "hideout_token": ""})
+    )
+    assert lst_wh_only.status == "copied_whisper"
+    assert lst_wh_only.whisper_text == "@Seller Hi"
+    assert len(post_requests) == 0
+
+    # 3. Valid POESESSID -> success (yalnizca 1 POST, header kontrolu)
+    client.set_poesessid("secret_sess_123")
+    whisper_plan.append((200, {"success": True}))
+    r_ok = client.travel_to_hideout(lst)
+    assert r_ok.status == "success"
+    assert len(post_requests) == 1
+    _, body0, hdr0 = post_requests[0]
+    assert body0 == {"token": "ht_abc"}
+    assert hdr0.get("x-requested-with") == "XMLHttpRequest"
+    assert hdr0.get("origin") == "https://www.pathofexile.com"
+    assert "POESESSID=secret_sess_123" in (hdr0.get("cookie") or "")
+
+    # 4. In-demand continue akisi (ilk tik -> in_demand, ikinci tik -> continue ile success, oto-retry yok)
+    whisper_plan.append((200, {"continue": "cont_999"}))
+    r_dem1 = client.travel_to_hideout(lst)
+    assert r_dem1.status == "in_demand"
+    assert lst.continue_token == "cont_999"
+    assert len(post_requests) == 2
+
+    whisper_plan.append((200, {"success": True}))
+    r_dem2 = client.travel_to_hideout(lst)
+    assert r_dem2.status == "success"
+    assert not lst.continue_token
+    assert post_requests[2][1] == {"token": "ht_abc", "continue": "cont_999"}
+
+    # 5. Bayat jeton (error.code=6) -> token_expired
+    whisper_plan.append((400, {"error": {"code": 6, "message": "Resource not found"}}))
+    r_exp = client.travel_to_hideout(lst)
+    assert r_exp.status == "token_expired"
+
+    # 6. HTTP 401 -> auth_required
+    whisper_plan.append((401, {"error": {"message": "Unauthorized"}}))
+    r_401 = client.travel_to_hideout(lst)
+    assert r_401.status == "auth_required"
+
+

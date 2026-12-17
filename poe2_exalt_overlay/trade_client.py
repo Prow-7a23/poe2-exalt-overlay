@@ -12,7 +12,7 @@ import httpx
 
 from .i18n import format_duration_short, t
 from .item_parser import normalize_currency_alias, parse_trade_api_item
-from .models import CurrencyRates, TradeListing, TradeSearchResult
+from .models import CurrencyRates, TradeActionResult, TradeListing, TradeSearchResult
 from .stat_matcher import build_seller_trade_url, build_trade_site_url
 
 
@@ -152,7 +152,7 @@ class Trade2Client:
         self.http = http_client or httpx.Client(
             timeout=12.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.6.1 (desktop-price-checker)",
+                "User-Agent": "PoE2-Exalt-Overlay/1.7.0 (desktop-price-checker)",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },
@@ -328,8 +328,18 @@ class Trade2Client:
             fee = listing_obj.get("fee")
             method = str(listing_obj.get("method") or "")
             sale_type = "securable" if (fee is not None or method == "securable" or listing_obj.get("status") == "securable") else "whisper"
+            hideout_token = str(listing_obj.get("hideout_token") or "").strip()
+            whisper_token = str(listing_obj.get("whisper_token") or "").strip()
+            whisper_text = str(listing_obj.get("whisper") or "").strip()
 
             item_obj = entry.get("item") or {}
+            note_text = str(listing_obj.get("note") or item_obj.get("note") or "").strip()
+            raw_icon = str(item_obj.get("icon") or "").strip()
+            if raw_icon.startswith("//"):
+                raw_icon = f"https:{raw_icon}"
+            elif raw_icon.startswith("/"):
+                raw_icon = f"https://web.poecdn.com{raw_icon}"
+
             item_name = str(item_obj.get("name") or item_obj.get("typeLine") or "")
             if item_obj.get("name") and item_obj.get("typeLine"):
                 item_name = f"{item_obj['name']} ({item_obj['typeLine']})"
@@ -352,6 +362,11 @@ class Trade2Client:
                     corrupted=bool(item_obj.get("corrupted", False)),
                     seller_url=build_seller_trade_url(league, query_payload, seller),
                     parsed_item=parsed,
+                    hideout_token=hideout_token,
+                    whisper_token=whisper_token,
+                    whisper_text=whisper_text,
+                    note=note_text or (parsed.note if parsed else ""),
+                    icon_url=(parsed.icon_url if parsed and parsed.icon_url else raw_icon),
                 )
             )
 
@@ -389,6 +404,142 @@ class Trade2Client:
             max_exalted=max_ex,
             suggested_exalted=suggested,
             warning=warning,
+        )
+
+    def travel_to_hideout(self, listing: TradeListing) -> TradeActionResult:
+        """Satıcının Hideout'una git / whisper gönder isteğini yürütür (tek atış, auto-retry yok)."""
+        token = listing.hideout_token or listing.whisper_token
+        has_sess = bool(self.poesessid and self.poesessid.strip())
+        if not has_sess:
+            if listing.sale_type != "securable" and listing.whisper_text:
+                return TradeActionResult(
+                    status="copied_whisper",
+                    message=f"Copied whisper message for {listing.seller}.",
+                    whisper_text=listing.whisper_text,
+                    seller_url=listing.seller_url,
+                )
+            return TradeActionResult(
+                status="auth_required",
+                message="POESESSID is required for direct Hideout travel.",
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        if not token:
+            if listing.whisper_text:
+                return TradeActionResult(
+                    status="copied_whisper",
+                    message=f"Copied whisper message for {listing.seller}.",
+                    whisper_text=listing.whisper_text,
+                    seller_url=listing.seller_url,
+                )
+            return TradeActionResult(
+                status="token_expired",
+                message="Listing hideout token unavailable.",
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        try:
+            self.limiter.check("whisper")
+        except RateLimitWaitError as exc:
+            return TradeActionResult(
+                status="error",
+                message=str(exc),
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        headers = self._request_headers()
+        headers["Origin"] = "https://www.pathofexile.com"
+        headers["Referer"] = "https://www.pathofexile.com/trade2"
+        headers["X-Requested-With"] = "XMLHttpRequest"
+        headers["Accept"] = "application/json, text/plain, */*"
+        headers["Content-Type"] = "application/json"
+
+        payload: dict[str, Any] = {"token": token}
+        if listing.continue_token:
+            payload["continue"] = listing.continue_token
+
+        try:
+            resp = self.http.post(
+                "https://www.pathofexile.com/api/trade2/whisper",
+                json=payload,
+                headers=headers,
+            )
+            self.limiter.update_from_headers("whisper", resp.headers, resp.status_code)
+        except Exception as exc:
+            return TradeActionResult(
+                status="error",
+                message=str(exc),
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        try:
+            body = resp.json()
+        except Exception:
+            body = {}
+
+        if resp.status_code in (401, 403):
+            listing.continue_token = ""
+            return TradeActionResult(
+                status="auth_required",
+                message=f"HTTP {resp.status_code}: POESESSID invalid or expired.",
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        if isinstance(body, dict) and isinstance(body.get("error"), dict):
+            err = body["error"]
+            err_code = err.get("code")
+            err_msg = str(err.get("message") or f"HTTP {resp.status_code}")
+            if err_code in (2, 6, 8):
+                listing.continue_token = ""
+                return TradeActionResult(
+                    status="token_expired",
+                    message=err_msg,
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                )
+            return TradeActionResult(
+                status="error",
+                message=err_msg,
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        if resp.status_code == 429:
+            return TradeActionResult(
+                status="error",
+                message=t("trade.http_429"),
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        if resp.status_code >= 400:
+            return TradeActionResult(
+                status="error",
+                message=f"HTTP {resp.status_code}",
+                seller_url=listing.seller_url,
+                whisper_text=listing.whisper_text,
+            )
+
+        if isinstance(body, dict) and body.get("continue"):
+            cont = str(body["continue"])
+            listing.continue_token = cont
+            return TradeActionResult(
+                status="in_demand",
+                message="High demand item; click Hideout again to confirm.",
+                continue_token=cont,
+                seller_url=listing.seller_url,
+            )
+
+        listing.continue_token = ""
+        return TradeActionResult(
+            status="success",
+            message=f"Travel request sent for {listing.seller}.",
+            seller_url=listing.seller_url,
         )
 
     def fetch_account_listings(

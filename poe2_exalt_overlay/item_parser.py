@@ -1023,6 +1023,26 @@ def parse_trade_api_item(
 
     item_class = _infer_api_item_class(item_obj, base_type, rarity)
 
+    def _normalize_cdn_url(raw: Any) -> str:
+        u = str(raw or "").strip()
+        if not u:
+            return ""
+        if u.startswith("//"):
+            return f"https:{u}"
+        if u.startswith("/"):
+            return f"https://web.poecdn.com{u}"
+        return u
+
+    socket_icons = [
+        _normalize_cdn_url(s.get("icon"))
+        for s in (item_obj.get("socketedItems") or [])
+        if isinstance(s, dict) and s.get("icon")
+    ]
+    note_str = str(
+        item_obj.get("note")
+        or (listing_obj.get("note") if isinstance(listing_obj, dict) else "")
+        or ""
+    ).strip()
     item = ParsedItem(
         raw_text="",
         item_class=item_class,
@@ -1038,6 +1058,9 @@ def parse_trade_api_item(
         stack_size=int(item_obj.get("stackSize") or 1),
         max_stack=int(item_obj.get("maxStackSize") or 1),
         rune_sockets=len(item_obj.get("sockets") or []),
+        icon_url=_normalize_cdn_url(item_obj.get("icon")),
+        socket_icons=socket_icons,
+        note=note_str,
     )
 
     if listing_obj and isinstance(listing_obj.get("price"), dict):
@@ -1092,11 +1115,16 @@ def parse_trade_api_item(
             continue
         pname = clean_trade_markup(prop.get("name") or "").rstrip(":").strip()
         raw_vals = prop.get("values") or []
-        val_strs = [
-            clean_trade_markup(v[0])
-            for v in raw_vals
-            if isinstance(v, (list, tuple)) and len(v) >= 1 and v[0] is not None
-        ]
+        val_pairs: list[tuple[str, int]] = []
+        val_strs: list[str] = []
+        for v in raw_vals:
+            if isinstance(v, (list, tuple)) and len(v) >= 1 and v[0] is not None:
+                v_str = clean_trade_markup(v[0])
+                v_type = int(v[1]) if len(v) > 1 and isinstance(v[1], (int, float)) else 0
+                val_pairs.append((v_str, v_type))
+                val_strs.append(v_str)
+        if pname:
+            item.display_properties.append((pname, val_pairs))
         if not pname or not val_strs:
             continue
 
@@ -1253,26 +1281,99 @@ def parse_trade_api_item(
             spirit=round(spirit_val, 1),
         )
 
-    # Mod dizileri
-    mod_fields: tuple[tuple[str, ModOrigin], ...] = (
-        ("enchantMods", ModOrigin.ENCHANT),
-        ("runeMods", ModOrigin.RUNE),
-        ("implicitMods", ModOrigin.IMPLICIT),
-        ("fracturedMods", ModOrigin.FRACTURED),
-        ("explicitMods", ModOrigin.EXPLICIT),
-        ("desecratedMods", ModOrigin.DESECRATED),
-        ("craftedMods", ModOrigin.CRAFTED),
+    # Mod dizileri + extended.mods / extended.hashes üzerinden P#/S# tier bilgisi
+    ext_obj = item_obj.get("extended") if isinstance(item_obj.get("extended"), dict) else {}
+    ext_mods_map = ext_obj.get("mods") if isinstance(ext_obj.get("mods"), dict) else {}
+    ext_hashes_map = ext_obj.get("hashes") if isinstance(ext_obj.get("hashes"), dict) else {}
+
+    category_origin_map: dict[str, ModOrigin] = {
+        "enchant": ModOrigin.ENCHANT,
+        "rune": ModOrigin.RUNE,
+        "implicit": ModOrigin.IMPLICIT,
+        "fractured": ModOrigin.FRACTURED,
+        "explicit": ModOrigin.EXPLICIT,
+        "desecrated": ModOrigin.DESECRATED,
+        "crafted": ModOrigin.CRAFTED,
+    }
+
+    def _extract_tier_info(
+        bucket: str,
+        raw_idx: int,
+        entry_dict: dict | None = None,
+        alt_bucket: str | None = None,
+        alt_idx: int | None = None,
+    ) -> tuple[int | None, str | None, str | None]:
+        meta: dict | None = None
+        candidates: list[tuple[str | None, int | None]] = []
+        if alt_bucket and alt_bucket != bucket:
+            candidates.append((alt_bucket, alt_idx))
+        candidates.append((bucket, raw_idx))
+        for b_name, b_idx in candidates:
+            if not b_name or b_idx is None:
+                continue
+            h_list = ext_hashes_map.get(b_name)
+            m_list = ext_mods_map.get(b_name)
+            if isinstance(h_list, list) and isinstance(m_list, list) and 0 <= b_idx < len(h_list):
+                pair = h_list[b_idx]
+                if isinstance(pair, (list, tuple)) and len(pair) >= 2 and isinstance(pair[1], list) and pair[1]:
+                    m_idx = pair[1][0]
+                    if isinstance(m_idx, int) and 0 <= m_idx < len(m_list) and isinstance(m_list[m_idx], dict):
+                        meta = m_list[m_idx]
+                        break
+            if meta is None and not h_list and isinstance(m_list, list) and 0 <= b_idx < len(m_list) and isinstance(m_list[b_idx], dict):
+                meta = m_list[b_idx]
+                break
+        src = meta or (entry_dict if isinstance(entry_dict, dict) else {})
+        raw_tier = str(src.get("tier") or "").strip().upper()
+        affix_type: str | None = None
+        tier_num: int | None = None
+        if raw_tier:
+            if raw_tier.startswith("P"):
+                affix_type = "prefix"
+            elif raw_tier.startswith("S"):
+                affix_type = "suffix"
+            digits = "".join(ch for ch in raw_tier if ch.isdigit())
+            if digits:
+                try:
+                    tier_num = int(digits)
+                except ValueError:
+                    tier_num = None
+        if affix_type is None and isinstance(src.get("affix"), str):
+            aff = src["affix"].strip().lower()
+            if aff in ("prefix", "suffix"):
+                affix_type = aff
+        mod_name = str(src.get("name") or "").strip() or None
+        return tier_num, affix_type, mod_name
+
+    mod_fields: tuple[tuple[str, str, ModOrigin], ...] = (
+        ("enchantMods", "enchant", ModOrigin.ENCHANT),
+        ("runeMods", "rune", ModOrigin.RUNE),
+        ("implicitMods", "implicit", ModOrigin.IMPLICIT),
+        ("fracturedMods", "fractured", ModOrigin.FRACTURED),
+        ("explicitMods", "explicit", ModOrigin.EXPLICIT),
+        ("desecratedMods", "desecrated", ModOrigin.DESECRATED),
+        ("craftedMods", "crafted", ModOrigin.CRAFTED),
     )
     raw_mod_lines: list[str] = []
-    for field_name, origin in mod_fields:
+    alt_counters: dict[str, int] = {}
+    for field_name, bucket_key, origin in mod_fields:
         entries = item_obj.get(field_name)
         if not isinstance(entries, list):
             continue
-        for entry in entries:
+        for raw_idx, entry in enumerate(entries):
+            entry_dict: dict | None = None
+            cat_bucket: str | None = None
+            alt_idx: int | None = None
             if isinstance(entry, str):
                 txt = clean_trade_markup(entry)
             elif isinstance(entry, dict):
+                entry_dict = entry
                 txt = clean_trade_markup(str(entry.get("description") or entry.get("text") or ""))
+                raw_cat = str(entry.get("category") or "").strip().lower()
+                if raw_cat in category_origin_map:
+                    cat_bucket = raw_cat
+                    alt_idx = alt_counters.get(cat_bucket, 0)
+                    alt_counters[cat_bucket] = alt_idx + 1
             else:
                 continue
             if not txt:
@@ -1282,19 +1383,34 @@ def parse_trade_api_item(
                 item.unrevealed_desecrated = True
                 continue
             stripped, detected_origin = _detect_origin(txt, None)
-            final_origin = detected_origin if detected_origin != ModOrigin.EXPLICIT else origin
+            if cat_bucket and cat_bucket in category_origin_map:
+                final_origin = category_origin_map[cat_bucket]
+            elif detected_origin != ModOrigin.EXPLICIT:
+                final_origin = detected_origin
+            else:
+                final_origin = origin
             clean_text, r_min, r_max = _strip_roll_ranges(stripped)
             if not any(ch.isalnum() for ch in clean_text):
                 if final_origin == ModOrigin.DESECRATED:
                     item.unrevealed_desecrated = True
                 continue
             values = [float(v) for v in _SCALAR_VAL_RE.findall(clean_text)]
+            tier_num, affix_type, mod_name = _extract_tier_info(
+                bucket_key,
+                raw_idx,
+                entry_dict=entry_dict,
+                alt_bucket=cat_bucket,
+                alt_idx=alt_idx,
+            )
             item.mods.append(
                 ItemMod(
                     raw_text=txt,
                     clean_text=clean_text,
                     values=values,
                     origin=final_origin,
+                    tier=tier_num,
+                    affix_type=affix_type,
+                    mod_name=mod_name,
                     roll_min=r_min,
                     roll_max=r_max,
                 )

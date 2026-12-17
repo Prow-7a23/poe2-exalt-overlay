@@ -5,8 +5,8 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QColor, QKeyEvent, QResizeEvent
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QCloseEvent, QColor, QCursor, QGuiApplication, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -61,6 +61,7 @@ from ..models import (
     ShopScanResult,
     SoldShopEvent,
     TradeFilterRow,
+    TradeListing,
     UpgradeCandidate,
     UpgradeSearchOptions,
     UpgradeSearchResult,
@@ -68,6 +69,7 @@ from ..models import (
 from ..samples import SAMPLES
 from ..upgrade_finder import SLOT_ORDER, summarize_equipped_item
 from ..win_hook import IS_WINDOWS, set_window_topmost
+from .item_preview_popup import ItemPreviewPopup
 from .theme import create_exalt_icon, format_b_o, format_divine, format_exalted
 
 
@@ -183,7 +185,7 @@ class DashboardWindow(QMainWindow):
         "shop": [68, 290, 102, 102, 76, 128, 60, 118],
         "sold": [240, 78, 106, 66, 480],
         "gear_list": [76, 124],
-        "upg_results": [62, 122, 150, 130, 174, 40, 108],
+        "upg_results": [56, 104, 136, 116, 148, 38, 92, 148],
         "craft_steps": [34, 100, 155, 42, 114, 96, 178],
         "history": [76, 380, 96, 136, 260],
     }
@@ -209,6 +211,7 @@ class DashboardWindow(QMainWindow):
     upgrade_gear_selected = Signal(str, float, str)  # slot, min_gain_pct, primary_metric
     upgrade_search_requested = Signal(object, list, object)  # ParsedItem, rows, UpgradeSearchOptions
     upgrade_open_trade_requested = Signal(object, list, object)
+    upgrade_hideout_requested = Signal(object)  # TradeListing
     upgrade_send_to_craft_requested = Signal(object)  # ParsedItem
 
     craft_paste_requested = Signal()
@@ -247,6 +250,9 @@ class DashboardWindow(QMainWindow):
         self._upgrade_current_item: ParsedItem | None = None
         self._upgrade_filter_widgets: list[_UpgradeFilterRowWidget] = []
         self._upgrade_candidates: list[UpgradeCandidate] = []
+        self._upg_row_hideout_buttons: list[tuple[TradeListing, QPushButton]] = []
+        self._upg_preview_row: int = -1
+        self._upg_preview_popup = ItemPreviewPopup()
 
         self._craft_current_item: ParsedItem | None = None
         self._craft_plan: CraftPlanResult | None = None
@@ -265,6 +271,7 @@ class DashboardWindow(QMainWindow):
         self.resize(*self._DEFAULT_WINDOW_SIZE)
 
         self._build_ui()
+        self.tabs.currentChanged.connect(lambda _idx: self._hide_upgrade_preview())
         self.load_config_into_ui(config)
         self.apply_ui_layout(config.ui_layout)
         self._restoring_layout = False
@@ -792,7 +799,7 @@ class DashboardWindow(QMainWindow):
         self.upg_filters_scroll.setWidget(self.upg_filters_container)
 
         # Bulunan Yükseltmeler Tablosu
-        self.upg_results_table = QTableWidget(0, 7)
+        self.upg_results_table = QTableWidget(0, 8)
         self.upg_results_table.setHorizontalHeaderLabels([
             t("dash.upg.col.price"),
             t("dash.upg.col.gain"),
@@ -801,14 +808,19 @@ class DashboardWindow(QMainWindow):
             t("dash.upg.col.diff"),
             t("dash.upg.col.lvl"),
             t("dash.upg.col.seller"),
+            t("dash.upg.col.actions"),
         ])
         self.upg_results_table.setAlternatingRowColors(True)
         self.upg_results_table.verticalHeader().setVisible(False)
         self.upg_results_table.verticalHeader().setDefaultSectionSize(40)
         self.upg_results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.upg_results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.upg_results_table.setMouseTracking(True)
+        self.upg_results_table.viewport().setMouseTracking(True)
+        self.upg_results_table.viewport().installEventFilter(self)
         self._configure_resizable_table("upg_results", self.upg_results_table)
         self.upg_results_table.setMinimumHeight(140)
+        self.upg_results_table.cellEntered.connect(self._on_upgrade_cell_entered)
         self.upg_results_table.cellClicked.connect(self._on_upgrade_row_clicked)
         self.upg_results_table.cellDoubleClicked.connect(self._on_upgrade_row_double_clicked)
 
@@ -829,6 +841,15 @@ class DashboardWindow(QMainWindow):
         self.upg_diff_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_diff_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;background:transparent;")
         diff_lay.addWidget(self.upg_diff_lbl, 1)
+        self.upg_hideout_btn = QPushButton(t("dash.upg.hideout_btn"))
+        self.upg_hideout_btn.setToolTip(t("dash.upg.hideout_tip"))
+        self.upg_hideout_btn.setStyleSheet(
+            "QPushButton { background-color: #132C20; border: 1px solid #2F8A5B; border-radius: 5px; "
+            "padding: 5px 10px; color: #6EE7A8; font-weight: 700; }"
+            "QPushButton:hover { background-color: #1A3B2B; border-color: #3DDC84; color: #B4F8D2; }"
+        )
+        self.upg_hideout_btn.clicked.connect(self._hideout_selected_upgrade_listing)
+        diff_lay.addWidget(self.upg_hideout_btn)
         self.upg_open_listing_btn = QPushButton(t("dash.upg.open_listing_btn"))
         self.upg_open_listing_btn.clicked.connect(self._open_selected_upgrade_listing)
         diff_lay.addWidget(self.upg_open_listing_btn)
@@ -1479,8 +1500,11 @@ class DashboardWindow(QMainWindow):
             t("dash.upg.col.diff"),
             t("dash.upg.col.lvl"),
             t("dash.upg.col.seller"),
+            t("dash.upg.col.actions"),
         ])
         self.upg_open_listing_btn.setText(t("dash.upg.open_listing_btn"))
+        self.upg_hideout_btn.setText(t("dash.upg.hideout_btn"))
+        self.upg_hideout_btn.setToolTip(t("dash.upg.hideout_tip"))
         for fw in self._upgrade_filter_widgets:
             fw.checkbox.setToolTip(
                 fw.row.note if fw.row.note and not (fw.row.stat_id or fw.row.filter_kind) else t("dash.upg.flt_tip")
@@ -1974,11 +1998,15 @@ class DashboardWindow(QMainWindow):
         if not message:
             self.upg_status_banner.hide()
             return
-        obj = "ErrorBanner" if kind == "error" else "WarningBanner"
+        if kind == "error":
+            obj, color = "ErrorBanner", "#F48B8B"
+        elif kind == "success":
+            obj, color = "SuccessBanner", "#6EE7A8"
+        else:
+            obj, color = "WarningBanner", "#F3CA63"
         self.upg_status_banner.setObjectName(obj)
         self.upg_status_banner.style().unpolish(self.upg_status_banner)
         self.upg_status_banner.style().polish(self.upg_status_banner)
-        color = "#F48B8B" if kind == "error" else "#F3CA63"
         self.upg_status_lbl.setStyleSheet(f"color:{color};background:transparent;font-size:11px;")
         self.upg_status_lbl.setText(message)
         self.upg_status_banner.show()
@@ -2151,6 +2179,8 @@ class DashboardWindow(QMainWindow):
                 kind="warning",
             )
 
+        self._upg_row_hideout_buttons.clear()
+        self._hide_upgrade_preview()
         self.upg_results_table.setRowCount(len(result.candidates))
         for r, cand in enumerate(result.candidates):
             lst = cand.listing
@@ -2191,12 +2221,146 @@ class DashboardWindow(QMainWindow):
 
             s_item = QTableWidgetItem(f"{lst.seller} ({lst.age_text})")
             self.upg_results_table.setItem(r, 6, s_item)
+            self.upg_results_table.setCellWidget(r, 7, self._build_upgrade_actions_widget(r, lst))
 
         if result.candidates:
             self.upg_results_table.selectRow(0)
             self._on_upgrade_row_clicked(0, 0)
         else:
             self.upg_diff_lbl.setText(t("dash.upg.diff_none"))
+            if hasattr(self, "upg_hideout_btn"):
+                self.upg_hideout_btn.setText(t("dash.upg.hideout_btn"))
+
+    def _build_upgrade_actions_widget(self, row: int, lst: TradeListing) -> QWidget:
+        wrap = QWidget()
+        wrap.setStyleSheet("background:transparent;")
+        wrap.setProperty("upg_row", row)
+        wrap.setMouseTracking(True)
+        wrap.installEventFilter(self)
+
+        lay = QHBoxLayout(wrap)
+        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setSpacing(4)
+
+        trade_btn = QPushButton(t("overlay.btn.row_trade"))
+        trade_btn.setObjectName("RowTradeBtn")
+        trade_btn.setFixedHeight(24)
+        trade_btn.setToolTip(t("overlay.tip.row_trade"))
+        trade_btn.setProperty("upg_row", row)
+        trade_btn.setMouseTracking(True)
+        trade_btn.installEventFilter(self)
+        trade_btn.clicked.connect(
+            lambda _=False, url=lst.seller_url: self.open_trade_url_requested.emit(url) if url else None
+        )
+        lay.addWidget(trade_btn)
+
+        is_securable = lst.sale_type == "securable" or bool(lst.hideout_token)
+        if lst.continue_token:
+            ho_txt = t("overlay.btn.row_confirm")
+            ho_tip = t("overlay.tip.row_hideout")
+            ho_obj = "RowHideoutBtn"
+        elif is_securable:
+            ho_txt = t("overlay.btn.row_hideout")
+            ho_tip = t("overlay.tip.row_hideout")
+            ho_obj = "RowHideoutBtn"
+        else:
+            ho_txt = t("overlay.btn.row_whisper")
+            ho_tip = t("overlay.tip.row_whisper")
+            ho_obj = "RowWhisperBtn"
+
+        ho_btn = QPushButton(ho_txt)
+        ho_btn.setObjectName(ho_obj)
+        ho_btn.setFixedHeight(24)
+        ho_btn.setToolTip(ho_tip)
+        ho_btn.setProperty("upg_row", row)
+        ho_btn.setMouseTracking(True)
+        ho_btn.installEventFilter(self)
+        ho_btn.clicked.connect(lambda _=False, target=lst: self._on_upgrade_hideout_clicked(target))
+        lay.addWidget(ho_btn)
+
+        self._upg_row_hideout_buttons.append((lst, ho_btn))
+        return wrap
+
+    def _on_upgrade_hideout_clicked(self, listing: TradeListing) -> None:
+        self.set_upgrade_status(t("trade.action.sending", seller=listing.seller), kind="warning")
+        self.upgrade_hideout_requested.emit(listing)
+
+    def set_upgrade_action_feedback(self, message: str, kind: str = "warning", listing: TradeListing | None = None) -> None:
+        self.set_upgrade_status(message, kind=kind)
+        if listing is not None:
+            for item_lst, btn in self._upg_row_hideout_buttons:
+                if item_lst is listing or (listing.listing_id and item_lst.listing_id == listing.listing_id):
+                    if item_lst.continue_token:
+                        btn.setText(t("overlay.btn.row_confirm"))
+                    else:
+                        is_sec = item_lst.sale_type == "securable" or bool(item_lst.hideout_token)
+                        btn.setText(t("overlay.btn.row_hideout") if is_sec else t("overlay.btn.row_whisper"))
+        row = self.upg_results_table.currentRow()
+        if 0 <= row < len(self._upgrade_candidates) and hasattr(self, "upg_hideout_btn"):
+            sel = self._upgrade_candidates[row].listing
+            if sel.continue_token:
+                self.upg_hideout_btn.setText(t("overlay.btn.row_confirm"))
+            elif sel.sale_type == "securable" or bool(sel.hideout_token):
+                self.upg_hideout_btn.setText(t("dash.upg.hideout_btn"))
+            else:
+                self.upg_hideout_btn.setText(t("overlay.btn.row_whisper"))
+
+    def _on_upgrade_cell_entered(self, row: int, _col: int) -> None:
+        self._show_upgrade_preview(row)
+
+    def _show_upgrade_preview(self, row: int) -> None:
+        if not (0 <= row < len(self._upgrade_candidates)):
+            self._hide_upgrade_preview()
+            return
+        if self._upg_preview_row == row and self._upg_preview_popup.isVisible():
+            return
+        self._upg_preview_row = row
+        lst = self._upgrade_candidates[row].listing
+        vp = self.upg_results_table.viewport()
+        y_pos = self.upg_results_table.rowViewportPosition(row)
+        row_h = self.upg_results_table.rowHeight(row) or 40
+        g_tl = vp.mapToGlobal(QPoint(0, y_pos))
+        screen = QGuiApplication.screenAt(g_tl) or QGuiApplication.primaryScreen()
+        avail = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+        win_rect = self.frameGeometry()
+        if win_rect.right() + 490 <= avail.right() or win_rect.left() - 490 >= avail.left():
+            anchor_rect = QRect(win_rect.left(), g_tl.y(), win_rect.width(), row_h)
+        else:
+            cand_w = sum(
+                self.upg_results_table.columnWidth(c)
+                for c in range(min(3, self.upg_results_table.columnCount()))
+            )
+            anchor_rect = QRect(g_tl.x(), g_tl.y(), min(vp.width(), max(280, cand_w)), row_h)
+        self._upg_preview_popup.show_for_listing(lst, anchor_rect)
+
+    def _hide_upgrade_preview(self) -> None:
+        self._upg_preview_row = -1
+        if hasattr(self, "_upg_preview_popup"):
+            self._upg_preview_popup.hide_preview()
+
+    def eventFilter(self, watched, event) -> bool:
+        etype = event.type()
+        if hasattr(self, "upg_results_table") and watched is self.upg_results_table.viewport():
+            if etype == QEvent.Type.MouseMove:
+                idx = self.upg_results_table.indexAt(event.position().toPoint())
+                if idx.isValid():
+                    self._show_upgrade_preview(idx.row())
+                else:
+                    self._hide_upgrade_preview()
+            elif etype in (QEvent.Type.Leave, QEvent.Type.HoverLeave):
+                vp = self.upg_results_table.viewport()
+                if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
+                    self._hide_upgrade_preview()
+        elif watched is not None and watched.property("upg_row") is not None:
+            if etype in (QEvent.Type.Enter, QEvent.Type.MouseMove):
+                row_val = watched.property("upg_row")
+                if isinstance(row_val, int):
+                    self._show_upgrade_preview(row_val)
+            elif etype == QEvent.Type.Leave:
+                vp = self.upg_results_table.viewport()
+                if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
+                    self._hide_upgrade_preview()
+        return super().eventFilter(watched, event)
 
     def _on_gear_table_clicked(self, row: int, _col: int) -> None:
         item_cell = self.gear_list_table.item(row, 0)
@@ -2249,6 +2413,13 @@ class DashboardWindow(QMainWindow):
             f"[{tip}] {cand.item.display_title}:  "
             + ("  |  ".join(segs) or upgrade_verdict_label(cand.verdict))
         )
+        if hasattr(self, "upg_hideout_btn"):
+            if cand.listing.continue_token:
+                self.upg_hideout_btn.setText(t("overlay.btn.row_confirm"))
+            elif cand.listing.sale_type == "securable" or bool(cand.listing.hideout_token):
+                self.upg_hideout_btn.setText(t("dash.upg.hideout_btn"))
+            else:
+                self.upg_hideout_btn.setText(t("overlay.btn.row_whisper"))
 
     def _on_upgrade_row_double_clicked(self, row: int, _col: int) -> None:
         if 0 <= row < len(self._upgrade_candidates):
@@ -2261,6 +2432,13 @@ class DashboardWindow(QMainWindow):
         if row < 0 and self._upgrade_candidates:
             row = 0
         self._on_upgrade_row_double_clicked(row, 0)
+
+    def _hideout_selected_upgrade_listing(self) -> None:
+        row = self.upg_results_table.currentRow()
+        if row < 0 and self._upgrade_candidates:
+            row = 0
+        if 0 <= row < len(self._upgrade_candidates):
+            self._on_upgrade_hideout_clicked(self._upgrade_candidates[row].listing)
 
     def _on_upgrade_to_craft_clicked(self) -> None:
         if not self._upgrade_current_item:
@@ -2805,7 +2983,12 @@ class DashboardWindow(QMainWindow):
         if not self._restoring_layout and self.isVisible():
             self._schedule_layout_save()
 
+    def hideEvent(self, event) -> None:
+        self._hide_upgrade_preview()
+        super().hideEvent(event)
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._hide_upgrade_preview()
         self.flush_ui_layout()
         super().closeEvent(event)
 

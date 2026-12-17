@@ -392,4 +392,64 @@ QTabBar::tab:selected {
     color: #F3CA63;
     border-color: #6E5623;
 }
+
+QFrame#SuccessBanner {
+    background-color: #12281D;
+    border: 1px solid #2E8B57;
+    border-radius: 6px;
+}
+
+QPushButton#RowTradeBtn {
+    background-color: #1C2333;
+    border: 1px solid #35425E;
+    border-radius: 4px;
+    padding: 2px 6px;
+    color: #C7D4EE;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#RowTradeBtn:hover {
+    background-color: #252E42;
+    border-color: #C89B3C;
+    color: #F5CF76;
+}
+
+QPushButton#RowHideoutBtn {
+    background-color: #132C20;
+    border: 1px solid #2F8A5B;
+    border-radius: 4px;
+    padding: 2px 6px;
+    color: #6EE7A8;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QPushButton#RowHideoutBtn:hover {
+    background-color: #1A3B2B;
+    border-color: #3DDC84;
+    color: #B4F8D2;
+}
+
+QPushButton#RowHideoutBtn:disabled {
+    background-color: #151C1B;
+    border-color: #283532;
+    color: #5E736D;
+}
+
+QPushButton#RowWhisperBtn {
+    background-color: #262113;
+    border: 1px solid #7A5F26;
+    border-radius: 4px;
+    padding: 2px 6px;
+    color: #F3CA63;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#RowWhisperBtn:hover {
+    background-color: #332B18;
+    border-color: #C89B3C;
+    color: #FFE49E;
+}
 """

@@ -21,7 +21,7 @@
 **PoE2 Exalt Overlay**, **Path of Exile 2** için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
 
 > [!NOTE]
-> **Çoklu Dil Desteği (`v1.6.0+`) & Otomatik `poe2db.tw` Yedek Kaynağı (`v1.6.1+`):** Uygulamanın tüm arayüzü, analiz motorları ve bildirimleri **Türkçe (varsayılan)**, **English** ve **简体中文 (Basitleştirilmiş Çince)** dillerini destekler; **Ayarlar → `Dil / Language / 语言`** menüsünden oyunu kapatmadan anlık değiştirebilirsiniz. İngilizce PoE 2 istemcisinden kopyalanan eşya/mod/beceri metinleri yerel olarak eksiksiz çözümlenir. Ayrıca **`poe.ninja`** erişilemez veya ağ tarafından engelli olduğunda uygulama otomatik olarak **`poe2db.tw`** ekonomi tablolarına (`Currency`, `Runes`, `Soul Cores`, `Fragments`, `Essences`, `Omens`, `Abyss`, `Expedition`, `Uncut Gems`, `Idols`) geçer; böylece Piyasa Gezgini, Currency kurları, Craft Önerisi canlı maliyetleri ve `Ctrl + D` ekonomi sorguları kesintisiz çalışır.
+> **Çoklu Dil (`v1.6.0+`), `poe2db.tw` Yedek (`v1.6.1+`) & Eşya Önizleme + Tek Tık Hideout (`v1.7.0+`):** Tüm arayüz ve motorlar **Türkçe (varsayılan)**, **English** ve **简体中文** destekler; **Ayarlar → `Dil / Language / 语言`** üzerinden canlı değişir. Bulunan ilanların üzerine geldiğinizde odağı oyundan çalmayan PoE 2 tarzı **Eşya Önizleme Penceresi** (`P#`/`S#` tier'ları, renkli statlar, soketler & Gold ücret) açılır; satırdaki **`Trade ↗`** veya **`Hideout` / `Fısıltı`** butonlarıyla tek tıkla siteye gidebilir ya da doğrudan satıcının Hideout'una geçebilirsiniz. **`poe.ninja`** engellendiğinde ekonomi verileri otomatik olarak **`poe2db.tw`**'den çekilir.
 
 ---
 
@@ -32,6 +32,7 @@
 - **Detaylı Eşya & DPS Analizi**: **Q20 projeksiyonlu DPS** (`Total DPS`, `Q20`, `pDPS`, `eDPS`), Crit/APS, savunma değerleri (`Armour`, `Evasion`, `Energy Shield`, `Spirit`), Rune soketleri ve mod tier bilgilerini (`P T2`, `S T1`) otomatik çıkarır.
 - **`Grants Skill: Parry` ve Özel Modlar**: Silah/kalkan üzerindeki **`Grants Skill: Parry`** ve **210+ PoE 2 `skill.*` yeteneğini** (`SKILL` rozeti) ile `{ Fractured Prefix Modifier ... }` gibi çok kelimeli başlıkları eksiksiz tanır.
 - **Waystone (`Tier 1–16`) & Magic Eşya Desteği**: `Waystone (Tier 1) of Drought` gibi Magic ekli haritalarda `Monster Level`, `Revives Available`, `Pack Size` ve `Waystone Drop Chance` değerlerini **Harita Özeti** çubuğunda gösterir; Trade2 `map.waystone` kategorisi ve `map_filters` (`TIER` / `MAP` rozetleri + `T{n}` tam tier seçici) ile **HTTP 400** hatası olmadan arama yapar.
+- **Üzerine Gelince Önizleme, `Trade ↗` & Tek Tık `Hideout` (`v1.7.0+`)**: Canlı ilan satırlarının üzerine geldiğinizde eşya ikonu, soket rünleri, renkli hasar/savunma verileri, `P#`/`S#` mod tier'ları, Gold ücreti ve satıcı bilgisiyle PoE 2 tarzı önizleme açılır; **`Trade ↗`** butonuyla ilanı tarayıcıda görüntüleyin veya **`Hideout` / `Fısıltı`** butonuyla (Ayarlar'da `POESESSID` tanımlıysa doğrudan `/api/trade2/whisper` üzerinden) satıcının Hideout'una geçin.
 
 <div align="center">
 <table>
@@ -39,7 +40,7 @@
     <td align="center" width="50%">
       <img src="docs/images/tr/overlay_rare.png" alt="Rare Yay Fiyat Overlay Önizlemesi" width="400"/>
       <br/>
-      <sub><b>Nadir Eşya Overlay'i:</b> Q20 DPS özeti, mod tier'ları (<code>P T1</code>/<code>P T2</code>) ve canlı Trade2 Exalted ilan tablosu.</sub>
+      <sub><b>Nadir Eşya Overlay'i:</b> Q20 DPS özeti, mod tier'ları (<code>P T1</code>/<code>P T2</code>) ve satır içi <code>Trade ↗</code> / <code>Hideout</code> butonlu canlı ilan tablosu.</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/tr/overlay_waystone.png" alt="Magic Waystone Overlay Önizlemesi" width="400"/>
@@ -48,6 +49,10 @@
     </td>
   </tr>
 </table>
+<br/>
+<img src="docs/images/tr/item_preview_popup.png" alt="PoE 2 Eşya Önizleme Popup Görünümü" width="500"/>
+<br/>
+<sub><b>Üzerine Gelince Eşya Önizleme (v1.7.0+):</b> İlan satırının üzerine gelince açılan, odağı oyundan çalmayan PoE 2 tooltip önizlemesi (<code>P#</code>/<code>S#</code> tier, renkli statlar, soketler &amp; Gold ücret).</sub>
 </div>
 
 ### 2. Anlık Ekonomi Fiyatları & Stack Hesaplayıcı
@@ -63,12 +68,12 @@
 ### 3. Yükseltme Bul — Bütçeye ve Seviyeye Göre Ekipman Geliştirme
 - **Slot Bazlı Ekipman Profili**: Oyun içinde kullandığınız silah, kalkan, zırh, kask, eldiven, bot veya takı üzerinde `Ctrl + C` yapıp **Panodan Ekle (Ctrl+C)** butonuna basarak (ya da overlay içindeki **Daha İyisini Bul** butonuyla) profilinize kaydedin.
 - **Bütçe, Seviye & Eşya/Silah Adı Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`), **Eşya / Silah Adı** kutusunu (`Flourished Longsword`, `Balanced Longsword`, Unique veya kısmi `Longsword` aramaları için PoE 2 1.0 otomatik tamamlama) ve seviyeli beceri modlarını seçin.
-- **Artı / Eksi Kıyaslama Tablosu**: Trade2'deki adayları `+58% Büyük Yükseltme` gibi skorlarla sıralar; DPS, savunma, Maks. Can ve Elemental Direnç değişimlerini satır satır kıyaslayıp tek tıkla satıcı sayfasını açar.
+- **Artı / Eksi Kıyaslama Tablosu + Önizleme & Hideout**: Trade2'deki adayları `+58% Büyük Yükseltme` gibi skorlarla sıralar; satır üzerine gelince zengin eşya önizlemesi gösterir ve satır içi / alt panel **`Trade ↗`** ve **`Seçili Hideout'a Git`** butonlarıyla anında işlem yapmanızı sağlar.
 
 <div align="center">
   <img src="docs/images/tr/dashboard_upgrade.png" alt="Yükseltme Bul Sekmesi Önizlemesi" width="840"/>
   <br/>
-  <sub><b>Yükseltme Bul Paneli:</b> Bütçe ve seviye sınırı belirleyin, <code>Grants Skill: Parry</code> gibi becerileri koruyun ve adayları artı/eksileriyle kıyaslayın.</sub>
+  <sub><b>Yükseltme Bul Paneli:</b> Bütçe ve seviye sınırı belirleyin, <code>Grants Skill: Parry</code> gibi becerileri koruyun, adayları önizleyip tek tıkla <code>Trade ↗</code> veya <code>Hideout</code> butonlarını kullanın.</sub>
 </div>
 
 ### 4. Dükkanım (Merchant Shop) Satış Takibi & Kendi Fiyatını Kıyaslama

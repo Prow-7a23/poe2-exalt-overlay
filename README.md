@@ -19,7 +19,7 @@
 ---
 
 > [!NOTE]
-> **Multi-Language UI (`v1.6.0+`) & Automatic `poe2db.tw` Economy Fallback (`v1.6.1+`):** The entire desktop application (Dashboard, `Ctrl + D` Overlay, Floating Mini Bar, Tray Menu, Craft Advisor, Shop Tracker, and Upgrade Finder) supports **Turkish (`Türkçe`, default)**, **English**, and **Simplified Chinese (`简体中文`)**, switchable live anytime from **Settings → `Dil / Language / 语言`**. All item names, explicit/implicit mods, granted skills, runes, currency, and Waystones copied from the **English Path of Exile 2 client** are parsed natively. Whenever **`poe.ninja`** is unreachable or blocked by a network filter, the economy client automatically falls back to **`poe2db.tw`** (`Currency`, `Runes`, `Soul Cores`, `Fragments`, `Essences`, `Omens`, `Abyss`, `Expedition`, `Uncut Gems`, `Idols`) so Market Explorer, Divine/Chaos/Exalted rates, Craft Advisor live costs, and `Ctrl + D` economy lookups keep working seamlessly.
+> **Multi-Language UI (`v1.6.0+`), `poe2db.tw` Fallback (`v1.6.1+`) & Hover Preview + 1-Click Hideout (`v1.7.0+`):** The entire desktop application (Dashboard, `Ctrl + D` Overlay, Floating Mini Bar, Tray Menu, Craft Advisor, Shop Tracker, and Upgrade Finder) supports **Turkish (`Türkçe`, default)**, **English**, and **Simplified Chinese (`简体中文`)**, switchable live anytime from **Settings → `Dil / Language / 语言`**. Hovering any listing opens a full PoE 2-style **Item Preview Tooltip** (`P#`/`S#` tiers, colored properties, sockets & fees), with dedicated **`Trade ↗`** and **`Hideout` / `Whisper`** action buttons. Whenever **`poe.ninja`** is unreachable, the economy client automatically falls back to **`poe2db.tw`**.
 
 ---
 
@@ -30,6 +30,7 @@
 - **Deep Gear & Weapon Parsing**: Computes **Quality-20 projected DPS** (`Total DPS`, `Q20`, `pDPS`, `eDPS`), Crit/APS, Armour/Evasion/Energy Shield/Spirit, Rune sockets, and exact affix tiers (`P T2`, `S T1`).
 - **`Grants Skill` & Special Modifiers**: Automatically matches `Grants Skill: Parry` and **210+ PoE 2 `skill.*` abilities** (`SKILL` badge), fractured/desecrated prefixes (`FRAC`, `DESC`), and reduced-value mod inversions.
 - **Waystone (`Tier 1–16`) & Magic Item Support**: Parses `Monster Level`, `Revives Available`, `Pack Size`, and `Waystone Drop Chance` into the **Map Summary** bar and queries Trade2 cleanly using `map.waystone` and integer `map_filters` (`TIER` / `MAP` badges with exact `T{n}` selector) so decorated Magic names such as `Waystone (Tier 1) of Drought` never trigger HTTP 400 errors.
+- **Hover Item Preview, `Trade ↗` & 1-Click `Hideout` (`v1.7.0+`)**: Move the mouse over any listed item to display a non-focus-stealing PoE 2 **Item Preview Popup** with artwork, rune sockets, colored element stats, explicit/fractured/desecrated tiers (`P#`/`S#`), gold fee, and seller name; click **`Trade ↗`** to open that listing on the official Trade site or **`Hideout` / `Whisper`** to travel directly to the seller's Hideout (when `POESESSID` is configured in Settings) or copy the whisper text.
 
 <div align="center">
 <table>
@@ -37,15 +38,19 @@
     <td align="center" width="50%">
       <img src="docs/images/en/overlay_rare.png" alt="Rare Bow Price Check Overlay" width="400"/>
       <br/>
-      <sub><b>Rare Gear Overlay:</b> Q20 DPS summary, mod tiers (<code>P T1</code>/<code>P T2</code>), live Trade2 Exalted listings & instant seller links.</sub>
+      <sub><b>Rare Gear Overlay:</b> Q20 DPS summary, mod tiers (<code>P T1</code>/<code>P T2</code>), live Trade2 listings with dedicated <code>Trade ↗</code> &amp; <code>Hideout</code> buttons.</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/en/overlay_waystone.png" alt="Magic Waystone Price Check Overlay" width="400"/>
       <br/>
-      <sub><b>Magic Waystone Overlay:</b> Map Summary bar, exact <code>T1</code> tier filter (<code>map_filters</code>), optional <code>MAP</code> modifiers & clean matching.</sub>
+      <sub><b>Magic Waystone Overlay:</b> Map Summary bar, exact <code>T1</code> tier filter (<code>map_filters</code>), optional <code>MAP</code> modifiers &amp; clean matching.</sub>
     </td>
   </tr>
 </table>
+<br/>
+<img src="docs/images/en/item_preview_popup.png" alt="PoE 2 Hover Item Preview Tooltip" width="500"/>
+<br/>
+<sub><b>Hover Item Preview Tooltip (v1.7.0+):</b> Non-activating PoE 2 item inspection showing artwork, rune sockets, colored damage stats, <code>P#</code>/<code>S#</code> tiers, Gold fee, and seller tag.</sub>
 </div>
 
 ### 2. Instant Economy Pricing & Stack Calculator
@@ -61,12 +66,12 @@
 ### 3. Equipment Upgrade Finder (`Upgrade Finder`)
 - **Per-Slot Gear Profile**: Copy your equipped Weapon, Offhand, Body Armour, Helmet, Gloves, Boots, Rings, Amulet, or Belt with `Ctrl + C` (or click **Find Better** directly inside the overlay) to save it into your gear profile.
 - **Budget, Level & Item/Weapon Name Search**: Filter live Trade2 upgrades by **Max Budget** (`Exalted (Eq.)`, `Exalted Only`, `Divine`, or `Chaos`), **Max Lv**, **Min Gain** (`+10%`, `+20%`, `+35%`), **Item / Weapon Name** (`Flourished Longsword`, `Balanced Longsword`, Uniques, or partial keywords via PoE 2 1.0 autocomplete), and **Granted Skills**.
-- **Pros & Cons Ranking Table**: Ranks candidates (`+58% Big Upgrade`) and compares DPS, defences, Max Life, and Elemental Resistances line by line with one-click seller links.
+- **Pros & Cons Ranking + Hover Preview & Hideout**: Ranks candidates (`+58% Big Upgrade`), lets you hover any candidate row for its full item preview tooltip, and provides per-row & bottom **`Trade ↗`** and **`Travel to Hideout`** action buttons.
 
 <div align="center">
   <img src="docs/images/en/dashboard_upgrade.png" alt="Equipment Upgrade Finder Tab" width="840"/>
   <br/>
-  <sub><b>Upgrade Finder Dashboard:</b> Constrain by budget and level, preserve granted skills like <code>Grants Skill: Parry</code>, and compare stat gains.</sub>
+  <sub><b>Upgrade Finder Dashboard:</b> Constrain by budget and level, preserve granted skills like <code>Grants Skill: Parry</code>, inspect candidate previews, and jump straight to <code>Trade ↗</code> or <code>Hideout</code>.</sub>
 </div>
 
 ### 4. Merchant Shop Tracker & Instant Self-Listing Check (`My Shop`)

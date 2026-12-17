@@ -1008,3 +1008,254 @@ def test_ui_poe2db_fallback_source_display(tmp_path: Path) -> None:
         overlay.close()
         set_language("tr")
 
+
+def test_hover_item_preview_popup_and_trade_hideout_actions(tmp_path: Path) -> None:
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QLabel, QPushButton
+    from poe2_exalt_overlay.i18n import t
+    from poe2_exalt_overlay.models import (
+        ItemMod,
+        ModOrigin,
+        ParsedItem,
+        UpgradeCandidate,
+        WeaponStats,
+    )
+    from poe2_exalt_overlay.ui.item_preview_popup import ItemPreviewPopup
+
+    app = _get_app()
+    rates = CurrencyRates(
+        league="Standard",
+        exalted_per_divine=210.0,
+        currency_to_exalted={"exalted": 1.0, "divine": 210.0},
+    )
+
+    rich_item = ParsedItem(
+        raw_text="",
+        item_class="Crossbows",
+        rarity="Rare",
+        name="Fate Weaver",
+        base_type="Laminated Crossbow",
+        item_level=82,
+        corrupted=True,
+        rune_sockets=2,
+        req_level=75,
+        req_str=92,
+        req_dex=92,
+        weapon=WeaponStats(phys_dps=594.9, ele_dps=110.0, total_dps=704.9, aps=1.75, crit_chance=5.8),
+        display_properties=[
+            ("Crossbow", []),
+            ("Physical Damage", [("268-412", 1)]),
+            ("Elemental Damage", [("18-45", 4), ("1-78", 6)]),
+            ("Critical Hit Chance", [("5.80%", 1)]),
+            ("Attacks per Second", [("1.75", 0)]),
+        ],
+        mods=[
+            ItemMod(raw_text="Adds 1 to 50 Lightning Damage", clean_text="Adds 1 to 50 Lightning Damage", origin=ModOrigin.RUNE),
+            ItemMod(raw_text="Grants Skill: Level 14 Parry", clean_text="Grants Skill: Level 14 Parry", origin=ModOrigin.IMPLICIT),
+            ItemMod(raw_text="+140 to Accuracy Rating", clean_text="+140 to Accuracy Rating", origin=ModOrigin.FRACTURED, tier=4, affix_type="prefix"),
+            ItemMod(raw_text="120% increased Physical Damage", clean_text="120% increased Physical Damage", origin=ModOrigin.EXPLICIT, tier=2, affix_type="prefix"),
+            ItemMod(raw_text="+18% to Attack Speed", clean_text="+18% to Attack Speed", origin=ModOrigin.EXPLICIT, tier=1, affix_type="suffix"),
+            ItemMod(raw_text="+35% to Fire Resistance", clean_text="+35% to Fire Resistance", origin=ModOrigin.DESECRATED, tier=3, affix_type="suffix"),
+        ],
+        note="~b/o 5 divine",
+    )
+
+    lst0 = TradeListing(
+        listing_id="lst_ho_0",
+        seller="WraeclastSmith#777",
+        indexed="2026-12-17T10:00:00Z",
+        age_text="3m",
+        original_amount=5,
+        original_currency="divine",
+        exalted_value=1050.0,
+        divine_value=5.0,
+        sale_type="securable",
+        gold_fee=350,
+        item_name="Fate Weaver (Laminated Crossbow)",
+        item_level=82,
+        corrupted=True,
+        seller_url="https://www.pathofexile.com/trade2/search/poe2/Standard/q1?account=WraeclastSmith%23777",
+        parsed_item=rich_item,
+        hideout_token="tok_ho_0",
+        whisper_text="@WraeclastSmith Hi",
+        note="~b/o 5 divine",
+    )
+    lst1 = TradeListing(
+        listing_id="lst_wh_1",
+        seller="WhisperSeller#111",
+        indexed="2026-12-17T10:00:00Z",
+        age_text="12m",
+        original_amount=40,
+        original_currency="exalted",
+        exalted_value=40.0,
+        divine_value=0.19,
+        sale_type="whisper",
+        item_name="Tempest Edge (Broad Sword)",
+        item_level=50,
+        seller_url="https://www.pathofexile.com/trade2/search/poe2/Standard/q2?account=WhisperSeller%23111",
+        parsed_item=parse_item_text(SAMPLE_LEVELING_SWORD),
+        whisper_text="@WhisperSeller Hi, would like to buy Tempest Edge for 40 exalted",
+    )
+
+    # 1. ItemPreviewPopup görsel & öznitelik doğrulaması
+    popup = ItemPreviewPopup()
+    popup.setStyleSheet(DARK_QSS)
+    try:
+        assert popup.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating) is True
+        assert popup.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents) is True
+
+        popup.show_for_listing(lst0, QRect(120, 120, 580, 32))
+        app.processEvents()
+        app.processEvents()
+
+        all_txt = " ".join(lbl.text() for lbl in popup.findChildren(QLabel))
+        for expected in ("Fate Weaver", "Laminated Crossbow", "P2", "S1", "P4", "S3", "Parry", "350", "WraeclastSmith#777"):
+            assert expected in all_txt
+
+        out_dir = ARTIFACT_DIR if ARTIFACT_DIR.exists() else tmp_path
+        preview_img = out_dir / "item_preview_popup.png"
+        popup.grab().save(str(preview_img))
+        assert preview_img.exists() and preview_img.stat().st_size > 1500
+    finally:
+        popup.close()
+
+    # 2. OverlayWindow 6 sütun + satır Trade ↗ / Hideout / Fısıltı + hover önizleme
+    overlay = OverlayWindow()
+    overlay.setStyleSheet(DARK_QSS)
+    try:
+        bow = parse_item_text(SAMPLE_RARE_BOW)
+        ctx = PriceCheckContext(
+            item=bow,
+            league="Standard",
+            rates=rates,
+            filter_rows=[],
+            trade_url="https://www.pathofexile.com/trade2/search/poe2/Standard/base",
+            mode="trade_rare",
+        )
+        overlay.set_context(ctx)
+        overlay.set_trade_result(
+            TradeSearchResult(
+                query_id="q_ov",
+                total=2,
+                trade_url=ctx.trade_url,
+                listings=[lst0, lst1],
+                unique_seller_count=2,
+                min_exalted=40.0,
+                median_exalted=545.0,
+                max_exalted=1050.0,
+                suggested_exalted=545.0,
+            )
+        )
+        overlay.show()
+        app.processEvents()
+        assert overlay.listings_table.columnCount() == 6
+
+        trade_urls: list[str] = []
+        ho_reqs: list[TradeListing] = []
+        overlay.open_trade_url_requested.connect(trade_urls.append)
+        overlay.hideout_travel_requested.connect(ho_reqs.append)
+
+        w0 = overlay.listings_table.cellWidget(0, 5)
+        w1 = overlay.listings_table.cellWidget(1, 5)
+        assert w0 is not None and w1 is not None
+
+        t0 = w0.findChild(QPushButton, "RowTradeBtn")
+        h0 = w0.findChild(QPushButton, "RowHideoutBtn")
+        h1 = w1.findChild(QPushButton, "RowWhisperBtn")
+        assert t0 is not None and h0 is not None and h1 is not None
+
+        t0.click()
+        h0.click()
+        h1.click()
+        app.processEvents()
+        assert trade_urls == [lst0.seller_url]
+        assert ho_reqs == [lst0, lst1]
+
+        lst0.continue_token = "cont_xyz"
+        overlay.show_action_feedback("In demand!", kind="warning", listing=lst0)
+        assert h0.text() == t("overlay.btn.row_confirm")
+        lst0.continue_token = ""
+        overlay.show_action_feedback("Sent!", kind="success", listing=lst0)
+        assert overlay.status_banner.objectName() == "SuccessBanner"
+        assert h0.text() == t("overlay.btn.row_hideout")
+
+        overlay._show_listing_preview(0)
+        app.processEvents()
+        assert overlay._preview_popup.isVisible() is True
+        overlay._hide_item_preview()
+        assert overlay._preview_popup.isVisible() is False
+    finally:
+        overlay.close()
+
+    # 3. DashboardWindow Yükseltme 8 sütun + satır/alt butonlar + tab geçişinde önizleme gizleme
+    dash = DashboardWindow(AppConfig(language="tr"))
+    dash.setStyleSheet(DARK_QSS)
+    try:
+        dash.show()
+        dash.open_upgrade_tab()
+        assert dash.upg_results_table.columnCount() == 8
+
+        cur_sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+        c0 = UpgradeCandidate(
+            listing=lst0,
+            item=rich_item,
+            verdict="big_upgrade",
+            primary_label="DPS",
+            current_primary=170.0,
+            candidate_primary=704.9,
+            primary_gain_pct=314.6,
+            score=314.6,
+        )
+        c1 = UpgradeCandidate(
+            listing=lst1,
+            item=cur_sword,
+            verdict="sidegrade",
+            primary_label="DPS",
+            current_primary=170.0,
+            candidate_primary=175.0,
+            primary_gain_pct=2.9,
+            score=2.9,
+        )
+        dash.set_upgrade_result(
+            UpgradeSearchResult(
+                current_item=cur_sword,
+                league="Standard",
+                query_id="q_upg",
+                total=2,
+                trade_url="https://www.pathofexile.com/trade2/search/poe2/Standard/upg",
+                candidates=[c0, c1],
+            )
+        )
+        app.processEvents()
+
+        d_trade_urls: list[str] = []
+        d_ho_reqs: list[TradeListing] = []
+        dash.open_trade_url_requested.connect(d_trade_urls.append)
+        dash.upgrade_hideout_requested.connect(d_ho_reqs.append)
+
+        uw0 = dash.upg_results_table.cellWidget(0, 7)
+        assert uw0 is not None
+        ut0 = uw0.findChild(QPushButton, "RowTradeBtn")
+        uh0 = uw0.findChild(QPushButton, "RowHideoutBtn")
+        assert ut0 is not None and uh0 is not None
+
+        ut0.click()
+        uh0.click()
+        dash.upg_hideout_btn.click()
+        app.processEvents()
+        assert d_trade_urls == [lst0.seller_url]
+        assert d_ho_reqs == [lst0, lst0]
+
+        dash.set_upgrade_action_feedback("Hideout sent!", kind="success", listing=lst0)
+        assert dash.upg_status_banner.objectName() == "SuccessBanner"
+
+        dash._show_upgrade_preview(0)
+        app.processEvents()
+        assert dash._upg_preview_popup.isVisible() is True
+        dash.tabs.setCurrentIndex(0)
+        app.processEvents()
+        assert dash._upg_preview_popup.isVisible() is False
+    finally:
+        dash.close()
+
+

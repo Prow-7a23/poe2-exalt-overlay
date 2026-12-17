@@ -24,7 +24,9 @@ from ..models import (
     PriceCheckContext,
     ShopItemAudit,
     ShopScanResult,
+    TradeActionResult,
     TradeFilterRow,
+    TradeListing,
     TradeSearchResult,
     UpgradeSearchOptions,
     UpgradeSearchResult,
@@ -202,6 +204,7 @@ class PoE2OverlayController(QObject):
     def _wire_signals(self) -> None:
         self.overlay.trade_search_requested.connect(self._run_trade_search)
         self.overlay.open_trade_url_requested.connect(self._open_url)
+        self.overlay.hideout_travel_requested.connect(lambda lst: self._travel_to_hideout(lst, source="overlay"))
         self.overlay.quick_search_query_changed.connect(self._update_quick_search)
         self.overlay.quick_item_selected.connect(self._open_quote_in_overlay)
         self.overlay.find_upgrade_requested.connect(self._send_overlay_item_to_upgrade)
@@ -236,6 +239,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.upgrade_gear_selected.connect(self._select_equipped_gear)
         self.dashboard.upgrade_search_requested.connect(self._run_upgrade_search)
         self.dashboard.upgrade_open_trade_requested.connect(self._open_upgrade_in_browser)
+        self.dashboard.upgrade_hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="dashboard"))
         self.dashboard.upgrade_send_to_craft_requested.connect(self._send_item_to_craft)
 
         self.dashboard.craft_paste_requested.connect(self._paste_item_to_craft)
@@ -1011,6 +1015,46 @@ class PoE2OverlayController(QObject):
             self.config.ui_layout = {}
             self.dock.position_default()
         self.config.save()
+
+    def _travel_to_hideout(self, listing: TradeListing, source: str = "overlay") -> None:
+        if listing is None:
+            return
+
+        def _notify(msg: str, kind: str) -> None:
+            if source == "dashboard":
+                self.dashboard.set_upgrade_action_feedback(msg, kind=kind, listing=listing)
+            else:
+                self.overlay.show_action_feedback(msg, kind=kind, listing=listing)
+
+        def _task() -> TradeActionResult:
+            return self.trade.travel_to_hideout(listing)
+
+        def _done(res: TradeActionResult) -> None:
+            status = res.status
+            if status == "success":
+                _notify(t("trade.action.hideout_ok", seller=listing.seller), "success")
+                return
+            if status == "in_demand":
+                _notify(t("trade.action.in_demand", seller=listing.seller), "warning")
+                return
+            if status == "copied_whisper":
+                if res.whisper_text:
+                    self.app.clipboard().setText(res.whisper_text)
+                _notify(t("trade.action.whisper_copied", seller=listing.seller), "success")
+                return
+            if status in ("auth_required", "token_expired"):
+                key = "trade.action.auth_required" if status == "auth_required" else "trade.action.token_expired"
+                _notify(t(key), "warning")
+                target_url = res.seller_url or listing.seller_url
+                if target_url:
+                    self._open_url(target_url)
+                return
+            _notify(t("trade.action.failed", err=res.message or "Unknown"), "error")
+
+        def _err(err_msg: str) -> None:
+            _notify(t("trade.action.failed", err=err_msg), "error")
+
+        self._spawn(_task, _done, _err)
 
     def _open_url(self, url: str) -> None:
         if not url:
