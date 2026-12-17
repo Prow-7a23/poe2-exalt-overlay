@@ -82,7 +82,14 @@ from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, summarize_equipped_i
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
 from .paperdoll_widget import EquipmentPaperdollWidget
-from .theme import create_exalt_icon, format_b_o, format_divine, format_exalted
+from .theme import (
+    DarkDoubleSpinBox,
+    DarkSpinBox,
+    create_exalt_icon,
+    format_b_o,
+    format_divine,
+    format_exalted,
+)
 
 
 _VERDICT_COLORS: dict[str, str] = {
@@ -828,11 +835,11 @@ class DashboardWindow(QMainWindow):
         self.upg_budget_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
         row1.addWidget(self.upg_budget_lbl)
 
-        self.upg_budget_spin = QDoubleSpinBox()
+        self.upg_budget_spin = DarkDoubleSpinBox()
         self.upg_budget_spin.setRange(0.0, 100000.0)
         self.upg_budget_spin.setDecimals(1)
         self.upg_budget_spin.setValue(20.0)
-        self.upg_budget_spin.setFixedWidth(84)
+        self.upg_budget_spin.setFixedWidth(104)
         row1.addWidget(self.upg_budget_spin)
 
         self.upg_currency_combo = QComboBox()
@@ -846,10 +853,10 @@ class DashboardWindow(QMainWindow):
         self.upg_lvl_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
         row1.addWidget(self.upg_lvl_lbl)
 
-        self.upg_max_lvl_spin = QSpinBox()
+        self.upg_max_lvl_spin = DarkSpinBox()
         self.upg_max_lvl_spin.setRange(0, 100)
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
-        self.upg_max_lvl_spin.setFixedWidth(96)
+        self.upg_max_lvl_spin.setFixedWidth(114)
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
         self.upg_max_lvl_spin.valueChanged.connect(self._sync_upg_lvl_to_settings)
         row1.addWidget(self.upg_max_lvl_spin)
@@ -1571,13 +1578,13 @@ class DashboardWindow(QMainWindow):
         self.instant_only_chk = QCheckBox(t("dash.set.chk.instant"))
         _add_form_row("dash.set.lbl.instant", self.instant_only_chk)
 
-        self.roll_ratio_spin = QDoubleSpinBox()
+        self.roll_ratio_spin = DarkDoubleSpinBox()
         self.roll_ratio_spin.setRange(50.0, 100.0)
         self.roll_ratio_spin.setSuffix("%")
         self.roll_ratio_spin.setDecimals(0)
         _add_form_row("dash.set.lbl.roll", self.roll_ratio_spin)
 
-        self.char_level_spin = QSpinBox()
+        self.char_level_spin = DarkSpinBox()
         self.char_level_spin.setRange(0, 100)
         self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
         self.char_level_spin.valueChanged.connect(self._sync_settings_lvl_to_upg)

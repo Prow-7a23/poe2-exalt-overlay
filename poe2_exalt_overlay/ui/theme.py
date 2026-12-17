@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QPointF
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QDoubleSpinBox,
+    QSpinBox,
+    QStyle,
+    QStyleOptionSpinBox,
+    QWidget,
+)
 
 from ..models import CurrencyRates
 
@@ -113,6 +121,84 @@ def create_exalt_icon(size: int = 64) -> QIcon:
 
     painter.end()
     return QIcon(pm)
+
+
+def _paint_stepper_buttons(widget: QAbstractSpinBox) -> None:
+    """SpinBox sağında PoE 2 tarzı net eksi (−) ve artı (+) butonlarını çizer."""
+    if widget.buttonSymbols() == QAbstractSpinBox.ButtonSymbols.NoButtons:
+        return
+    opt = QStyleOptionSpinBox()
+    widget.initStyleOption(opt)
+    style = widget.style()
+    down_rect = style.subControlRect(QStyle.ComplexControl.CC_SpinBox, opt, QStyle.SubControl.SC_SpinBoxDown, widget)
+    up_rect = style.subControlRect(QStyle.ComplexControl.CC_SpinBox, opt, QStyle.SubControl.SC_SpinBoxUp, widget)
+
+    painter = QPainter(widget)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        specs = (
+            (down_rect, QStyle.SubControl.SC_SpinBoxDown, QAbstractSpinBox.StepEnabledFlag.StepDownEnabled, False),
+            (up_rect, QStyle.SubControl.SC_SpinBoxUp, QAbstractSpinBox.StepEnabledFlag.StepUpEnabled, True),
+        )
+        for rect, subctrl, step_flag, is_plus in specs:
+            if not rect.isValid() or rect.width() < 6 or rect.height() < 6:
+                continue
+            enabled = widget.isEnabled() and bool(opt.stepEnabled & step_flag)
+            is_active = bool(opt.activeSubControls & subctrl)
+            sunken = enabled and is_active and bool(opt.state & QStyle.StateFlag.State_Sunken)
+            hovered = enabled and is_active and bool(opt.state & QStyle.StateFlag.State_MouseOver)
+
+            if not enabled:
+                fill_hex, border_hex, glyph_hex = "#121620", "#242B3C", "#4D566C"
+            elif sunken:
+                fill_hex, border_hex, glyph_hex = "#141822", "#F3CA63", "#FFF2C2"
+            elif hovered:
+                fill_hex, border_hex, glyph_hex = "#2D2516", "#D4A43C", "#FFE69A"
+            else:
+                fill_hex, border_hex, glyph_hex = "#1D2333", "#384460", "#E8C872"
+
+            box = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5)
+            painter.setBrush(QColor(fill_hex))
+            painter.setPen(QPen(QColor(border_hex), 1.0))
+            painter.drawRoundedRect(box, 3.5, 3.5)
+
+            cx = box.center().x()
+            cy = box.center().y()
+            half = max(2.8, min(box.width(), box.height()) * 0.24)
+            glyph_pen = QPen(QColor(glyph_hex), 1.8)
+            glyph_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(glyph_pen)
+            painter.drawLine(QPointF(cx - half, cy), QPointF(cx + half, cy))
+            if is_plus:
+                painter.drawLine(QPointF(cx, cy - half), QPointF(cx, cy + half))
+    finally:
+        painter.end()
+
+
+class DarkSpinBox(QSpinBox):
+    """Koyu temada net görünür side-by-side (− / +) butonlu QSpinBox."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("StepperSpin")
+        self.setMouseTracking(True)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        _paint_stepper_buttons(self)
+
+
+class DarkDoubleSpinBox(QDoubleSpinBox):
+    """Koyu temada net görünür side-by-side (− / +) butonlu QDoubleSpinBox."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("StepperSpin")
+        self.setMouseTracking(True)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        _paint_stepper_buttons(self)
 
 
 DARK_QSS = """
@@ -277,8 +363,39 @@ QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit {
     selection-color: #0E1016;
 }
 
-QLineEdit:focus, QDoubleSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus {
+QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus {
     border-color: #C89B3C;
+}
+
+QSpinBox#StepperSpin, QDoubleSpinBox#StepperSpin {
+    padding: 4px 46px 4px 7px;
+}
+
+QSpinBox#StepperSpin::down-button, QDoubleSpinBox#StepperSpin::down-button {
+    subcontrol-origin: border;
+    subcontrol-position: center right;
+    right: 23px;
+    width: 20px;
+    height: 22px;
+    border: none;
+    background: transparent;
+}
+
+QSpinBox#StepperSpin::up-button, QDoubleSpinBox#StepperSpin::up-button {
+    subcontrol-origin: border;
+    subcontrol-position: center right;
+    right: 2px;
+    width: 20px;
+    height: 22px;
+    border: none;
+    background: transparent;
+}
+
+QSpinBox#StepperSpin::up-arrow, QSpinBox#StepperSpin::down-arrow,
+QDoubleSpinBox#StepperSpin::up-arrow, QDoubleSpinBox#StepperSpin::down-arrow {
+    image: none;
+    width: 0px;
+    height: 0px;
 }
 
 QCheckBox {

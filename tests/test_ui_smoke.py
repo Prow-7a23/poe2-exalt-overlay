@@ -1525,6 +1525,39 @@ def test_upgrade_paperdoll_and_custom_affix_studio(tmp_path: Path) -> None:
         dash.upg_class_combo.setCurrentIndex(cls_idx)
         dash.upg_max_lvl_spin.setValue(45)
         dash.upg_budget_spin.setValue(5.0)
+        app.processEvents()
+
+        from PySide6.QtWidgets import QStyle, QStyleOptionSpinBox
+
+        for sp in (dash.upg_budget_spin, dash.upg_max_lvl_spin):
+            opt = QStyleOptionSpinBox()
+            sp.initStyleOption(opt)
+            st = sp.style()
+            dr = st.subControlRect(QStyle.ComplexControl.CC_SpinBox, opt, QStyle.SubControl.SC_SpinBoxDown, sp)
+            ur = st.subControlRect(QStyle.ComplexControl.CC_SpinBox, opt, QStyle.SubControl.SC_SpinBoxUp, sp)
+            assert dr.isValid() and ur.isValid()
+            assert dr.right() < ur.left()
+
+        lvl_opt = QStyleOptionSpinBox()
+        dash.upg_max_lvl_spin.initStyleOption(lvl_opt)
+        lvl_st = dash.upg_max_lvl_spin.style()
+        lvl_down = lvl_st.subControlRect(
+            QStyle.ComplexControl.CC_SpinBox,
+            lvl_opt,
+            QStyle.SubControl.SC_SpinBoxDown,
+            dash.upg_max_lvl_spin,
+        )
+        lvl_up = lvl_st.subControlRect(
+            QStyle.ComplexControl.CC_SpinBox,
+            lvl_opt,
+            QStyle.SubControl.SC_SpinBoxUp,
+            dash.upg_max_lvl_spin,
+        )
+        QTest.mouseClick(dash.upg_max_lvl_spin, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, lvl_up.center())
+        assert dash.upg_max_lvl_spin.value() == 46
+        QTest.mouseClick(dash.upg_max_lvl_spin, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, lvl_down.center())
+        assert dash.upg_max_lvl_spin.value() == 45
+
         rare_idx = dash.upg_rarity_combo.findData("rare")
         assert rare_idx >= 0
         dash.upg_rarity_combo.setCurrentIndex(rare_idx)
