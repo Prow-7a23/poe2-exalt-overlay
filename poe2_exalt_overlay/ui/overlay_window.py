@@ -898,7 +898,7 @@ class OverlayWindow(QWidget):
         self.stack_pill.hide()
         if ctx.mode == "economy" and ctx.economy_quote:
             q = ctx.economy_quote
-            self.hero_caption_lbl.setText(t("overlay.eco.cap", cat=category_label(q.category)))
+            self.hero_caption_lbl.setText(t("overlay.eco.cap", src=q.source or "poe.ninja", cat=category_label(q.category)))
             self.hero_value_lbl.setText(format_exalted_full(q.exalted_value))
             if item.stack_size > 1:
                 tot = q.exalted_value * item.stack_size

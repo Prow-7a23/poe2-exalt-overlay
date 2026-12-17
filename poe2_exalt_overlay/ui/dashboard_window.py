@@ -1674,7 +1674,9 @@ class DashboardWindow(QMainWindow):
         parts = [div_txt]
         if chaos_txt:
             parts.append(chaos_txt)
-        parts.append("poe.ninja + Trade2")
+        src = getattr(rates, "source", "poe.ninja") or "poe.ninja"
+        src_label = t("dash.ticker.fallback_tag") if src == "poe2db.tw" else src
+        parts.append(f"{src_label} + Trade2")
         self.ticker_lbl.setText(" · ".join(parts))
 
     def set_market_rows(self, quotes: list[EconomyQuote]) -> None:

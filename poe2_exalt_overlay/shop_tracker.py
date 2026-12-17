@@ -209,17 +209,19 @@ class ShopTracker:
         league: str,
         audit: ShopItemAudit,
     ) -> tuple[float | None, str, str]:
-        """poe.ninja verisiyle Unique/Rune/Currency/Tablet eşyaları anında fiyatlar."""
+        """Ekonomi verisiyle (poe.ninja veya poe2db.tw) Unique/Rune/Currency/Tablet eşyaları anında fiyatlar."""
         item = audit.item
         if item.unidentified and item.rarity == "Unique":
             cands = self.economy.lookup_unidentified_unique(league, item.base_type)
             if len(cands) == 1:
-                return cands[0].exalted_value, "poe.ninja", t("shop.note.unid_single", name=cands[0].name)
+                src = cands[0].source or "poe.ninja"
+                return cands[0].exalted_value, src, t("shop.note.unid_single", name=cands[0].name)
             if len(cands) > 1:
                 vals = sorted(c.exalted_value for c in cands if c.exalted_value > 0)
                 if vals:
                     mid = round(vals[len(vals) // 2], 1)
-                    return mid, "poe.ninja", t("shop.note.unid_multi", count=len(cands), lo=vals[0], hi=vals[-1])
+                    src = cands[0].source or "poe.ninja"
+                    return mid, src, t("shop.note.unid_multi", count=len(cands), lo=vals[0], hi=vals[-1])
             return None, "pending", ""
 
         is_lookup_eligible = (
@@ -244,7 +246,8 @@ class ShopTracker:
         quote_obj = self.economy.lookup_item(league, item)
         if quote_obj and quote_obj.exalted_value > 0:
             note = t("shop.note.unique_avg") if item.rarity == "Unique" else ""
-            return round(quote_obj.exalted_value, 2), "poe.ninja", note
+            src = quote_obj.source or "poe.ninja"
+            return round(quote_obj.exalted_value, 2), src, note
         return None, "pending", ""
 
     def scan_shop(

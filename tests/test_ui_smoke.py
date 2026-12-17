@@ -955,3 +955,56 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         dock.close()
         set_language("tr")
 
+
+def test_ui_poe2db_fallback_source_display(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.i18n import set_language
+
+    app = _get_app()
+    fallback_rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_divine=211.0,
+        exalted_per_chaos=6.74,
+        currency_to_exalted={"exalted": 1.0, "divine": 211.0, "chaos": 6.74},
+        source="poe2db.tw",
+    )
+    fallback_quote = EconomyQuote(
+        name="Adept Rune",
+        base_type="Adept Rune",
+        category="Runes",
+        exalted_value=10.1,
+        divine_value=0.0479,
+        chaos_value=1.5,
+        change_7d=48.0,
+        sparkline=[1.0, 8.0, 19.0],
+        source="poe2db.tw",
+    )
+    rune = parse_item_text(SAMPLE_ADEPT_RUNE)
+    ctx_rune = PriceCheckContext(
+        item=rune,
+        league="Conquerors of Wraeclast",
+        rates=fallback_rates,
+        economy_quote=fallback_quote,
+        mode="economy",
+    )
+
+    dash = DashboardWindow(AppConfig(language="tr"))
+    overlay = OverlayWindow()
+    try:
+        for lang, expected_ticker, expected_caption in (
+            ("tr", "poe2db.tw (yedek) + Trade2", "poe2db.tw Piyasa Fiyatı"),
+            ("en", "poe2db.tw (fallback) + Trade2", "poe2db.tw Market Price"),
+            ("zh", "poe2db.tw (备用) + Trade2", "poe2db.tw 行情"),
+        ):
+            set_language(lang)
+            dash.retranslate_ui()
+            dash.set_rates_header(fallback_rates)
+            overlay.retranslate_ui()
+            overlay.set_context(ctx_rune)
+            app.processEvents()
+            assert expected_ticker in dash.ticker_lbl.text()
+            assert expected_caption in overlay.hero_caption_lbl.text()
+    finally:
+        dash.close()
+        overlay.close()
+        set_language("tr")
+

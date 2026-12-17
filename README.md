@@ -31,12 +31,12 @@
 ## 🇬🇧 English Documentation
 
 > [!NOTE]
-> **Multi-Language UI & Client Support (`v1.6.0+`):** The entire desktop application (Dashboard, Ctrl+D Overlay, In-Game Floating Mini Bar, Tray menu, Craft Advisor, Shop Tracker, and Upgrade Finder) supports **Turkish (`Türkçe`, default)**, **English**, and **Simplified Chinese (`简体中文`)**, switchable live at any time from **Settings → `Dil / Language / 语言`**. All item names, explicit/implicit mods, granted skills, runes, currency, and Waystones copied from the **English Path of Exile 2 client** are parsed and queried natively against `poe.ninja` and `/api/trade2`.
+> **Multi-Language UI (`v1.6.0+`) & Automatic `poe2db.tw` Economy Fallback (`v1.6.1+`):** The entire desktop application (Dashboard, Ctrl+D Overlay, In-Game Floating Mini Bar, Tray menu, Craft Advisor, Shop Tracker, and Upgrade Finder) supports **Turkish (`Türkçe`, default)**, **English**, and **Simplified Chinese (`简体中文`)**, switchable live at any time from **Settings → `Dil / Language / 语言`**. All item names, explicit/implicit mods, granted skills, runes, currency, and Waystones copied from the **English Path of Exile 2 client** are parsed and queried natively. Whenever **`poe.ninja`** is unreachable or blocked by a network filter, the economy client automatically falls back to **`poe2db.tw`** (`Currency`, `Runes`, `Soul Cores`, `Fragments`, `Essences`, `Omens`, `Abyss`, `Expedition`, `Uncut Gems`, `Idols`) so Market Explorer, Divine/Chaos/Exalted rates, Craft Advisor live costs, and `Ctrl+D` economy lookups keep working seamlessly.
 
 ### ✨ Key Features
 
 #### 1. In-Game Price Check Overlay (`Ctrl + D`)
-- **Hybrid Pricing Engine**: Instantly prices Runes, Soul Cores, Currency, Fragments, Essences, Omens, and Uniques via the live **`poe.ninja`** PoE 2 Economy API, while pricing Rare/Magic gear, skill gems, and Waystones against official **`/api/trade2`** listings in **Exalted Orbs** (with Divine & Chaos cross-rates).
+- **Hybrid Pricing Engine**: Instantly prices Runes, Soul Cores, Currency, Fragments, Essences, Omens, and Uniques via the live **`poe.ninja`** PoE 2 Economy API (with automatic **`poe2db.tw`** fallback for Exchange categories when `poe.ninja` is unavailable), while pricing Rare/Magic gear, skill gems, and Waystones against official **`/api/trade2`** listings in **Exalted Orbs** (with Divine & Chaos cross-rates).
 - **Deep Gear & Weapon Parsing**: Computes **Quality-20 projected DPS** (`Total DPS`, `Q20 DPS`, `pDPS`, `eDPS`), Crit/APS, Armour/Evasion/Energy Shield/Spirit, Rune sockets, and exact affix tiers (`P T2`, `S T1`).
 - **`Grants Skill` & Special Modifiers**: Automatically matches `Grants Skill: Parry` and **210+ PoE 2 `skill.*` abilities** (`SKILL` badge), fractured/desecrated prefixes (`FRAC`, `DESC`), and reduced-value mod inversions.
 - **Waystone (`Tier 1–16`) & Magic Item Support**: Parses `Monster Level`, `Revives Available`, `Pack Size`, and `Waystone Drop Chance` into a **Map Summary** bar (`Harita Özeti`) and queries Trade2 cleanly using the `map.waystone` category and integer `map_filters` (`TIER` / `MAP` badges with exact `T{n}` selector) so decorated Magic names such as `Waystone (Tier 1) of Drought` never fail with HTTP 400.
@@ -179,14 +179,14 @@ pytest -v
 > 💡 Türkçe tam sayfa görünümü için [README.tr.md](README.tr.md) dosyasını da açabilirsiniz.
 
 > [!NOTE]
-> **Çoklu Dil Desteği (`v1.6.0+`):** Uygulamanın tüm arayüzü, analiz motorları ve bildirimleri **Türkçe (varsayılan)**, **English** ve **简体中文 (Basitleştirilmiş Çince)** dillerini destekler; **Ayarlar → `Dil / Language / 语言`** menüsünden oyunu kapatmadan anlık değiştirebilirsiniz.
+> **Çoklu Dil Desteği (`v1.6.0+`) & Otomatik `poe2db.tw` Yedek Kaynağı (`v1.6.1+`):** Uygulamanın tüm arayüzü, analiz motorları ve bildirimleri **Türkçe (varsayılan)**, **English** ve **简体中文 (Basitleştirilmiş Çince)** dillerini destekler; **Ayarlar → `Dil / Language / 语言`** menüsünden oyunu kapatmadan anlık değiştirebilirsiniz. Ayrıca **`poe.ninja`** erişilemez veya ağ tarafından engelli olduğunda uygulama otomatik olarak **`poe2db.tw`** ekonomi tablolarına (`Currency`, `Runes`, `Soul Cores`, `Fragments`, `Essences`, `Omens`, `Abyss`) geçer; böylece Piyasa Gezgini, Currency kurları, Craft Önerisi canlı maliyetleri ve `Ctrl+D` ekonomi sorguları kesintisiz çalışır.
 
 **PoE2 Exalt Overlay**, **Path of Exile 2** oyuncuları için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
 
 ### ✨ Öne Çıkan Özellikler
 
 #### 1. Oyun İçi Anlık Fiyat Sorgulama Overlay'i (`Ctrl + D`)
-- **Hibrit Fiyatlandırma Motoru**: Rune, Soul Core, Currency, Fragment, Essence, Omen ve Unique eşyaları `poe.ninja` PoE 2 Economy API üzerinden anlık çeker; Rare/Magic ekipman, beceri taşları (Gem) ve Waystone'ları ise resmi **`/api/trade2`** ilanları üzerinden canlı Exalted fiyatlarıyla sorgular.
+- **Hibrit Fiyatlandırma Motoru**: Rune, Soul Core, Currency, Fragment, Essence, Omen ve Unique eşyaları **`poe.ninja`** PoE 2 Economy API (erişilemezse Currency/Exchange kategorileri için otomatik **`poe2db.tw`** yedeği) üzerinden anlık çeker; Rare/Magic ekipman, beceri taşları (Gem) ve Waystone'ları ise resmi **`/api/trade2`** ilanları üzerinden canlı Exalted fiyatlarıyla sorgular.
 - **Detaylı Eşya & DPS Analizi**: **Q20 projeksiyonlu DPS** (`Total DPS`, `Q20`, `pDPS`, `eDPS`), Crit/APS, savunma değerleri (`Armour`, `Evasion`, `Energy Shield`, `Spirit`), Rune soketleri ve mod tier bilgilerini (`P T2`, `S T1`) otomatik çıkarır.
 - **`Grants Skill: Parry` ve Özel Modlar**: Silah/kalkan üzerindeki **`Grants Skill: Parry`** ve **210+ PoE 2 `skill.*` yeteneğini** (`SKILL` rozeti) ile `{ Fractured Prefix Modifier ... }` gibi çok kelimeli başlıkları eksiksiz tanır.
 - **Waystone (`Tier 1–16`) & Magic Eşya Desteği**: `Waystone (Tier 1) of Drought` gibi Magic ekli haritalarda `Monster Level`, `Revives Available`, `Pack Size` ve `Waystone Drop Chance` değerlerini **Harita Özeti** çubuğunda gösterir; Trade2 `map.waystone` kategorisi ve `map_filters` (`TIER` / `MAP` rozetleri + `T{n}` tam tier seçici) ile **HTTP 400** hatası olmadan arama yapar.
@@ -329,12 +329,12 @@ pytest -v
 > 💡 如需独立完整中文页面，请访问 [README.zh-CN.md](README.zh-CN.md)。
 
 > [!NOTE]
-> **多语言界面与客户端支持 (`v1.6.0+`)：** 整个桌面端界面（主控面板、Ctrl+D 悬浮窗、游戏内悬浮快捷条、系统托盘菜单以及商店/提升/制作引擎）现已原生支持 **简体中文**、**English** 与 **Türkçe（土耳其语，默认）**，可随时在 **设置 → `Dil / Language / 语言`** 中实时切换。从**英语版《流放之路 2》(Path of Exile 2) 客户端**复制的物品名称、词缀、技能、符文与引路石均会被原生精准解析并对接 `poe.ninja` 与官方 `/api/trade2` 接口。
+> **多语言界面支持 (`v1.6.0+`) 与 `poe2db.tw` 自动备用数据源 (`v1.6.1+`)：** 整个桌面端界面（主控面板、Ctrl+D 悬浮窗、游戏内悬浮快捷条、系统托盘菜单以及商店/提升/制作引擎）原生支持 **简体中文**、**English** 与 **Türkçe（土耳其语，默认）**，可随时在 **设置 → `Dil / Language / 语言`** 中实时切换。当 **`poe.ninja`** 无法访问或被网络拦截时，应用会自动切换至 **`poe2db.tw`** 经济行情页作为备用数据源，确保崇高石/神圣石/混沌石汇率、通货/符文/精华/预兆/深渊骨头查价、制作建议实时成本与市集浏览正常运行。
 
 ### ✨ 核心功能
 
 #### 1. 游戏内实时查价悬浮窗 (`Ctrl + D`)
-- **混合精准估价引擎**：符文 (Rune)、灵魂核心 (Soul Core)、通货 (Currency)、碎片 (Fragment)、精华 (Essence)、预兆 (Omen) 与暗金装备通过 **`poe.ninja`** PoE 2 经济接口实时获取崇高石均价；稀有/魔法装备、技能宝石及 **引路石 (Waystone)** 直接请求官方 **`/api/trade2`** 实时挂单价格（同步显示神圣石与混沌石换算）。
+- **混合精准估价引擎**：符文 (Rune)、灵魂核心 (Soul Core)、通货 (Currency)、碎片 (Fragment)、精华 (Essence)、预兆 (Omen) 与暗金装备通过 **`poe.ninja`** PoE 2 经济接口实时获取崇高石均价（`poe.ninja` 不可用时通货及市集分类自动回退至 **`poe2db.tw`**）；稀有/魔法装备、技能宝石及 **引路石 (Waystone)** 直接请求官方 **`/api/trade2`** 实时挂单价格（同步显示神圣石与混沌石换算）。
 - **深度装备与 DPS 解析**：自动计算 **20% 品质投影 DPS** (`Total DPS`、`Q20`、`pDPS`、`eDPS`)、暴击率/攻速、护甲/闪避/能量护盾/精魂 (Spirit)、符文插槽以及精确词缀阶级 (`P T2`、`S T1`)。
 - **`Grants Skill` 与特殊词缀识别**：完整支持 `Grants Skill: Parry` 等 **210+ 种 PoE 2 `skill.*` 技能**（`SKILL` 标签）、破裂词缀 (`Fractured`) 及降低类词缀反向匹配。
 - **引路石 (`Waystone T1–16`) 与魔法物品支持**：自动解析 `Monster Level`、`Revives Available`、`Pack Size`、`Waystone Drop Chance` 并展示在 **地图摘要栏 (`Harita Özeti`)** 中；查询 Trade2 时自动归类至 `map.waystone` 与整数 `map_filters`（`TIER` / `MAP` 标签与 `T{n}` 精确阶级选择），彻底解决如 `Waystone (Tier 1) of Drought` 触发 HTTP 400 的问题。

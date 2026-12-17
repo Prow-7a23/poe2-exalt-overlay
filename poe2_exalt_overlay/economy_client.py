@@ -1,8 +1,10 @@
-"""Path of Exile 2 ekonomi API istemcisi (poe.ninja + poe2scout fallback)."""
+"""Path of Exile 2 ekonomi API istemcisi (poe.ninja + poe2db.tw yedek + poe2scout)."""
 
 from __future__ import annotations
 
+import html
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -15,7 +17,23 @@ from .i18n import category_label
 from .models import CurrencyRates, EconomyQuote, ParsedItem
 
 POE_NINJA_BASE = "https://poe.ninja/poe2/api/economy"
+POE2DB_BASE = "https://poe2db.tw/us"
 POE2SCOUT_BASE = "https://api.poe2scout.com/poe2"
+
+POE2DB_CATEGORY_SLUGS: dict[str, str] = {
+    "Currency": "Economy_Currency",
+    "Runes": "Economy_Runes",
+    "SoulCores": "Economy_Soul_Cores",
+    "Fragments": "Economy_Fragments",
+    "Essences": "Economy_Essences",
+    "Ritual": "Economy_Ritual",
+    "Breach": "Economy_Breach",
+    "Delirium": "Economy_Delirium",
+    "Abyss": "Economy_Abyss",
+    "Expedition": "Economy_Expedition",
+    "UncutGems": "Economy_Uncut_Gems",
+    "Idols": "Economy_Idols",
+}
 
 CORE_EXCHANGE_CATEGORIES: tuple[str, ...] = (
     "Currency",
@@ -84,6 +102,7 @@ CATEGORY_LABELS_TR: dict[str, str] = {
 def get_category_label(category: str, lang: str | None = None) -> str:
     return category_label(category, lang=lang)
 
+
 _TRADE_CURRENCY_ALIASES: dict[str, list[str]] = {
     "exalted": ["exalted", "exalt", "exa", "exalted-orb"],
     "divine": ["divine", "div", "divine-orb"],
@@ -95,7 +114,7 @@ _TRADE_CURRENCY_ALIASES: dict[str, list[str]] = {
     "orb-of-chance": ["chance", "orb-of-chance"],
     "mirror-of-kalandra": ["mirror", "mirror-of-kalandra"],
     "gemcutters-prism": ["gcp", "gemcutters-prism"],
-    "artificers-orb": ["artificer", "artificers-orb"],
+    "artificers-orb": ["artificer", "artificers", "artificers-orb"],
     "orb-of-augmentation": ["aug", "orb-of-augmentation"],
     "orb-of-transmutation": ["transmute", "orb-of-transmutation"],
     "glassblowers-bauble": ["bauble", "glassblowers-bauble"],
@@ -109,7 +128,7 @@ def _norm_key(text: str) -> str:
 
 
 class EconomyClient:
-    """PoE 2 ekonomi fiyatlarını poe.ninja üzerinden çeker ve Exalted Orb'a normalize eder."""
+    """PoE 2 ekonomi fiyatlarını poe.ninja (ve erişilemezse poe2db.tw yedeği) üzerinden çeker ve Exalted Orb'a normalize eder."""
 
     def __init__(
         self,
@@ -124,7 +143,7 @@ class EconomyClient:
         self.http = http_client or httpx.Client(
             timeout=10.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.0 (desktop-price-checker)",
+                "User-Agent": "PoE2-Exalt-Overlay/1.6.1 (desktop-price-checker)",
                 "Accept": "application/json",
             },
             follow_redirects=True,
@@ -134,6 +153,8 @@ class EconomyClient:
         self._league_quotes: dict[str, list[EconomyQuote]] = {}
         self._league_rates: dict[str, CurrencyRates] = {}
         self._loaded_categories: dict[str, set[str]] = {}
+        self._ninja_blocked_until: float = 0.0
+        self._last_fetch_blocked: bool = False
 
     def close(self) -> None:
         if self._owns_client:
@@ -145,12 +166,25 @@ class EconomyClient:
     def _cache_file(self, league: str, kind: str, category: str) -> Path:
         return self.cache_dir / f"{self._safe_slug(league)}__{kind}__{category}.json"
 
+    def _read_disk_cache_payload(self, cache_file: Path) -> dict[str, Any] | list[Any] | None:
+        if not cache_file.exists():
+            return None
+        try:
+            cached_obj = json.loads(cache_file.read_text(encoding="utf-8"))
+            if isinstance(cached_obj, dict) and "payload" in cached_obj:
+                return cached_obj["payload"]
+        except Exception:
+            return None
+        return None
+
     def _fetch_json_cached(
         self,
         url: str,
         cache_file: Path,
         force_refresh: bool = False,
+        allow_stale: bool = True,
     ) -> dict[str, Any] | list[Any] | None:
+        self._last_fetch_blocked = False
         now = time.time()
         cached_obj: dict[str, Any] | None = None
         if cache_file.exists():
@@ -173,19 +207,72 @@ class EconomyClient:
                 cache_file.write_text(json.dumps(cached_obj), encoding="utf-8")
                 return cached_obj["payload"]
             if resp.status_code == 200:
-                payload = resp.json()
+                try:
+                    payload = resp.json()
+                except Exception:
+                    # Örn. kurumsal güvenlik duvarı HTTP 200 HTML blok sayfası döndürdüğünde
+                    self._last_fetch_blocked = True
+                    payload = None
+                if payload is not None:
+                    wrapper = {
+                        "fetched_at": now,
+                        "etag": resp.headers.get("ETag", ""),
+                        "payload": payload,
+                    }
+                    cache_file.write_text(json.dumps(wrapper), encoding="utf-8")
+                    return payload
+            elif resp.status_code == 403 or resp.status_code >= 500:
+                self._last_fetch_blocked = True
+        except Exception:
+            self._last_fetch_blocked = True
+
+        if allow_stale and cached_obj and "payload" in cached_obj:
+            return cached_obj["payload"]
+        return None
+
+    def _fetch_text_cached(
+        self,
+        url: str,
+        cache_file: Path,
+        force_refresh: bool = False,
+    ) -> str | None:
+        now = time.time()
+        cached_obj: dict[str, Any] | None = None
+        if cache_file.exists():
+            try:
+                cached_obj = json.loads(cache_file.read_text(encoding="utf-8"))
+                fetched_at = float(cached_obj.get("fetched_at", 0.0))
+                if not force_refresh and (now - fetched_at) < self.cache_ttl and isinstance(cached_obj.get("text"), str):
+                    return cached_obj["text"]
+            except Exception:
+                cached_obj = None
+
+        headers: dict[str, str] = {
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        }
+        if cached_obj and cached_obj.get("etag"):
+            headers["If-None-Match"] = str(cached_obj["etag"])
+
+        try:
+            resp = self.http.get(url, headers=headers)
+            if resp.status_code == 304 and cached_obj and isinstance(cached_obj.get("text"), str):
+                cached_obj["fetched_at"] = now
+                cache_file.write_text(json.dumps(cached_obj), encoding="utf-8")
+                return cached_obj["text"]
+            if resp.status_code == 200 and "<tbody" in resp.text:
+                text = resp.text
                 wrapper = {
                     "fetched_at": now,
                     "etag": resp.headers.get("ETag", ""),
-                    "payload": payload,
+                    "text": text,
                 }
                 cache_file.write_text(json.dumps(wrapper), encoding="utf-8")
-                return payload
+                return text
         except Exception:
             pass
 
-        if cached_obj and "payload" in cached_obj:
-            return cached_obj["payload"]
+        if cached_obj and isinstance(cached_obj.get("text"), str):
+            return cached_obj["text"]
         return None
 
     def get_leagues(self, force_refresh: bool = False) -> list[dict[str, str]]:
@@ -194,21 +281,31 @@ class EconomyClient:
         if not force_refresh and self._leagues_cache and (now - self._leagues_fetched_at) < self.cache_ttl:
             return list(self._leagues_cache)
 
-        cache_file = self.cache_dir / "leagues.json"
-        data = self._fetch_json_cached(f"{POE_NINJA_BASE}/leagues", cache_file, force_refresh=force_refresh)
+        if force_refresh:
+            self._ninja_blocked_until = 0.0
+
         leagues: list[dict[str, str]] = []
-        if isinstance(data, list):
-            for entry in data:
-                if isinstance(entry, dict) and entry.get("id"):
-                    leagues.append({
-                        "id": str(entry["id"]),
-                        "name": str(entry.get("name") or entry["id"]),
-                    })
+        if force_refresh or time.time() >= self._ninja_blocked_until:
+            cache_file = self.cache_dir / "leagues.json"
+            data = self._fetch_json_cached(f"{POE_NINJA_BASE}/leagues", cache_file, force_refresh=force_refresh)
+            if self._last_fetch_blocked:
+                self._ninja_blocked_until = time.time() + min(self.cache_ttl, 300)
+            if isinstance(data, list):
+                for entry in data:
+                    if isinstance(entry, dict) and entry.get("id"):
+                        leagues.append({
+                            "id": str(entry["id"]),
+                            "name": str(entry.get("name") or entry["id"]),
+                        })
 
         if not leagues:
-            # poe2scout fallback
+            # poe2scout fallback (yalnızca poe.ninja bloklu değilse veya önbellek varsa)
             scout_file = self.cache_dir / "leagues_scout.json"
-            scout_data = self._fetch_json_cached(f"{POE2SCOUT_BASE}/leagues", scout_file, force_refresh=force_refresh)
+            scout_data = (
+                self._fetch_json_cached(f"{POE2SCOUT_BASE}/leagues", scout_file, force_refresh=force_refresh)
+                if (force_refresh or time.time() >= self._ninja_blocked_until)
+                else self._read_disk_cache_payload(scout_file)
+            )
             if isinstance(scout_data, list):
                 current = [x for x in scout_data if x.get("IsCurrent")]
                 others = [x for x in scout_data if not x.get("IsCurrent")]
@@ -366,6 +463,173 @@ class EconomyClient:
         )
         return quotes, ex_per_div, ex_per_chaos
 
+    def _parse_poe2db_economy_html(
+        self,
+        html_text: str,
+        category: str,
+        rates_acc: dict[str, float],
+        ex_per_div: float = 0.0,
+        ex_per_chaos: float = 0.0,
+    ) -> tuple[list[EconomyQuote], float, float]:
+        """poe2db.tw/us/Economy_* HTML tablosunu ayrıştırıp Exalted Orb'a normalize eder."""
+        m_tbody = re.search(r"<tbody[^>]*>(.*?)</tbody>", html_text, re.S | re.I)
+        if not m_tbody:
+            return [], ex_per_div, ex_per_chaos
+
+        rows_html = re.findall(r"<tr[^>]*>(.*?)</tr>", m_tbody.group(1), re.S | re.I)
+        parsed_rows: list[tuple[str, str, str, list[tuple[str, str]], float | None, list[float], int | None]] = []
+
+        for row_html in rows_html:
+            tds = re.findall(r"<td[^>]*>(.*?)</td>", row_html, re.S | re.I)
+            if len(tds) < 4:
+                continue
+
+            m_anchor = re.search(
+                r'<a[^>]*href=["\'](?:[^"\']*?/)?Economy_([^"\'#?]+)["\'][^>]*>(.*?)</a>',
+                tds[0],
+                re.S | re.I,
+            )
+            if not m_anchor:
+                continue
+            item_slug = m_anchor.group(1).strip().lower()
+            name = html.unescape(re.sub(r"<[^>]+>", "", m_anchor.group(2)).strip())
+            if not item_slug or not name:
+                continue
+
+            m_img = re.search(r'<img[^>]*\ssrc=["\']([^"\']+)["\']', tds[0], re.I)
+            icon_url = m_img.group(1).strip() if m_img else ""
+
+            pairs = re.findall(
+                r'([0-9][0-9,]*(?:\.[0-9]+)?)\s*<a[^>]*href=["\'](?:[^"\']*?/)?Economy_([^"\'#?]+)["\']',
+                tds[1],
+                re.S | re.I,
+            )
+
+            m_pct = re.search(r"([+-]?[0-9]+(?:\.[0-9]+)?)%", tds[2])
+            change_7d = float(m_pct.group(1)) if m_pct else None
+
+            spark_data: list[float] = []
+            m_svg_h = re.search(r'<svg[^>]*\sheight=["\']([0-9]+(?:\.[0-9]+)?)["\']', tds[2], re.I)
+            svg_h = float(m_svg_h.group(1)) if m_svg_h else 22.0
+            m_path = re.search(r'<path[^>]*\sd=["\']([^"\']+)["\']', tds[2], re.S | re.I)
+            if m_path:
+                pts_y = re.findall(r"[ML]\s*[-+]?[0-9]+(?:\.[0-9]+)?[\s,]+([-+]?[0-9]+(?:\.[0-9]+)?)", m_path.group(1), re.I)
+                spark_data = [round(svg_h - float(y), 3) for y in pts_y]
+
+            td3_text = re.sub(r"<[^>]+>", " ", tds[3])
+            m_vol = re.search(r"([0-9][0-9,]*)", td3_text)
+            units_24h = int(m_vol.group(1).replace(",", "")) if m_vol else None
+
+            parsed_rows.append((item_slug, name, icon_url, pairs, change_7d, spark_data, units_24h))
+
+        if category == "Currency":
+            found_ex_per_div = 0.0
+            found_chaos_per_div = 0.0
+            found_ex_per_chaos = 0.0
+            for _slug, _name, _icon, pairs, *_ in parsed_rows:
+                if len(pairs) < 2:
+                    continue
+                n1, s1 = float(pairs[0][0].replace(",", "")), pairs[0][1].lower()
+                n2, s2 = float(pairs[1][0].replace(",", "")), pairs[1][1].lower()
+                if n1 <= 0 or n2 <= 0:
+                    continue
+                pair_set = {s1, s2}
+                if pair_set == {"divine", "exalted"}:
+                    found_ex_per_div = (n2 / n1) if s1 == "divine" else (n1 / n2)
+                elif pair_set == {"divine", "chaos"}:
+                    found_chaos_per_div = (n2 / n1) if s1 == "divine" else (n1 / n2)
+                elif pair_set == {"chaos", "exalted"}:
+                    found_ex_per_chaos = (n2 / n1) if s1 == "chaos" else (n1 / n2)
+            if found_ex_per_div > 0:
+                ex_per_div = found_ex_per_div
+            if found_ex_per_chaos > 0:
+                ex_per_chaos = found_ex_per_chaos
+            elif ex_per_div > 0 and found_chaos_per_div > 0:
+                ex_per_chaos = ex_per_div / found_chaos_per_div
+
+        quotes: list[EconomyQuote] = []
+        for item_slug, name, icon_url, pairs, change_7d, spark_data, units_24h in parsed_rows:
+            if len(pairs) < 2:
+                continue
+            n1, s1 = float(pairs[0][0].replace(",", "")), pairs[0][1].lower()
+            n2, s2 = float(pairs[1][0].replace(",", "")), pairs[1][1].lower()
+            if s2 == item_slug and n2 > 0:
+                ref_slug, ratio = s1, (n1 / n2)
+            elif s1 == item_slug and n1 > 0:
+                ref_slug, ratio = s2, (n2 / n1)
+            else:
+                continue
+
+            if item_slug == "exalted":
+                exalted_val = 1.0
+            elif ref_slug == "exalted":
+                exalted_val = ratio
+            elif ref_slug == "divine":
+                exalted_val = ratio * ex_per_div if ex_per_div > 0 else 0.0
+            elif ref_slug == "chaos":
+                exalted_val = ratio * ex_per_chaos if ex_per_chaos > 0 else 0.0
+            else:
+                exalted_val = 0.0
+
+            divine_val = 1.0 if item_slug == "divine" else (exalted_val / ex_per_div if ex_per_div > 0 else 0.0)
+            chaos_val = 1.0 if item_slug == "chaos" else (exalted_val / ex_per_chaos if ex_per_chaos > 0 else 0.0)
+
+            exalted_rounded = 1.0 if item_slug == "exalted" else round(exalted_val, 4)
+            divine_rounded = 1.0 if item_slug == "divine" else round(divine_val, 4)
+            chaos_rounded = 1.0 if item_slug == "chaos" else round(chaos_val, 4)
+            vol_ex = round(units_24h * exalted_rounded, 2) if (units_24h is not None and exalted_rounded > 0) else None
+
+            quotes.append(
+                EconomyQuote(
+                    name=name,
+                    base_type=name,
+                    category=category,
+                    exalted_value=exalted_rounded,
+                    divine_value=divine_rounded,
+                    chaos_value=chaos_rounded,
+                    change_7d=change_7d,
+                    sparkline=list(spark_data),
+                    volume_exalted=vol_ex,
+                    icon_url=icon_url,
+                    source="poe2db.tw",
+                )
+            )
+            if exalted_rounded > 0:
+                rates_acc[item_slug] = exalted_rounded
+                name_slug = re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
+                if name_slug:
+                    rates_acc[name_slug] = exalted_rounded
+
+        return quotes, ex_per_div, ex_per_chaos
+
+    def _fetch_poe2db_category(
+        self,
+        league: str,
+        category: str,
+        rates_acc: dict[str, float],
+        ex_per_div: float = 0.0,
+        ex_per_chaos: float = 0.0,
+        force_refresh: bool = False,
+    ) -> tuple[list[EconomyQuote], float, float]:
+        slug = POE2DB_CATEGORY_SLUGS.get(category)
+        if not slug:
+            return [], ex_per_div, ex_per_chaos
+        url = f"{POE2DB_BASE}/{slug}"
+        html_text = self._fetch_text_cached(
+            url,
+            self._cache_file(league, "poe2db", category),
+            force_refresh=force_refresh,
+        )
+        if not html_text:
+            return [], ex_per_div, ex_per_chaos
+        return self._parse_poe2db_economy_html(
+            html_text,
+            category,
+            rates_acc,
+            ex_per_div=ex_per_div,
+            ex_per_chaos=ex_per_chaos,
+        )
+
     def _parse_stash_payload(
         self,
         data: dict[str, Any],
@@ -418,19 +682,33 @@ class EconomyClient:
         include_all_categories: bool = False,
         force_refresh: bool = False,
     ) -> None:
-        """Seçili lig için ekonomi verilerini yükler (önbellekli)."""
+        """Seçili lig için ekonomi verilerini yükler (önbellekli, poe2db.tw yedekli)."""
         resolved = self.resolve_league(league)
         loaded_set = self._loaded_categories.setdefault(resolved, set())
         ex_cats = ALL_EXCHANGE_CATEGORIES if include_all_categories else CORE_EXCHANGE_CATEGORIES
         st_cats = ALL_STASH_CATEGORIES if include_all_categories else CORE_STASH_CATEGORIES
 
-        if not force_refresh and all(c in loaded_set for c in (*ex_cats, *st_cats)):
-            return
+        if force_refresh:
+            loaded_set.clear()
+            self._ninja_blocked_until = 0.0
 
-        existing = [
-            q for q in self._league_quotes.get(resolved, [])
-            if q.category not in set((*ex_cats, *st_cats)) or (not force_refresh and q.category in loaded_set)
-        ]
+        ninja_unavailable = (not force_refresh) and (time.time() < self._ninja_blocked_until)
+
+        if not force_refresh:
+            if ninja_unavailable and all(c in loaded_set for c in ex_cats if c in POE2DB_CATEGORY_SLUGS):
+                return
+            if (not ninja_unavailable) and all(c in loaded_set for c in (*ex_cats, *st_cats)):
+                return
+
+        existing = (
+            []
+            if force_refresh
+            else [
+                q
+                for q in self._league_quotes.get(resolved, [])
+                if q.category not in set((*ex_cats, *st_cats)) or q.category in loaded_set
+            ]
+        )
         rates_obj = self._league_rates.get(resolved) or CurrencyRates(league=resolved)
         rates_acc = dict(rates_obj.currency_to_exalted)
         rates_acc["exalted"] = 1.0
@@ -442,15 +720,63 @@ class EconomyClient:
         for cat in ex_cats:
             if not force_refresh and cat in loaded_set:
                 continue
-            url = f"{POE_NINJA_BASE}/exchange/current/overview?league={encoded_league}&type={cat}"
-            payload = self._fetch_json_cached(
-                url,
-                self._cache_file(resolved, "exchange", cat),
-                force_refresh=force_refresh,
-            )
+            cache_file = self._cache_file(resolved, "exchange", cat)
+            payload: dict[str, Any] | list[Any] | None = None
+
+            if not ninja_unavailable:
+                url = f"{POE_NINJA_BASE}/exchange/current/overview?league={encoded_league}&type={cat}"
+                payload = self._fetch_json_cached(
+                    url,
+                    cache_file,
+                    force_refresh=force_refresh,
+                    allow_stale=(cat not in POE2DB_CATEGORY_SLUGS),
+                )
+                if self._last_fetch_blocked:
+                    ninja_unavailable = True
+                    self._ninja_blocked_until = time.time() + min(self.cache_ttl, 300)
+
             if isinstance(payload, dict):
                 qs, ex_div, ex_chaos = self._parse_exchange_payload(
                     payload,
+                    cat,
+                    rates_acc,
+                    fallback_exalt_per_divine=rates_obj.exalted_per_divine,
+                )
+                new_quotes.extend(qs)
+                if cat == "Currency" or rates_obj.exalted_per_divine <= 0:
+                    if ex_div > 0:
+                        rates_obj.exalted_per_divine = round(ex_div, 2)
+                    if ex_chaos > 0:
+                        rates_obj.exalted_per_chaos = round(ex_chaos, 2)
+                loaded_set.add(cat)
+                continue
+
+            # poe.ninja başarısız veya engelliyse poe2db.tw yedeğine düş
+            if cat in POE2DB_CATEGORY_SLUGS:
+                ex_div_cur = rates_obj.exalted_per_divine
+                ex_chaos_cur = rates_acc.get("chaos") or rates_obj.exalted_per_chaos
+                qs, ex_div, ex_chaos = self._fetch_poe2db_category(
+                    resolved,
+                    cat,
+                    rates_acc,
+                    ex_per_div=ex_div_cur,
+                    ex_per_chaos=ex_chaos_cur,
+                    force_refresh=force_refresh,
+                )
+                if qs:
+                    new_quotes.extend(qs)
+                    if cat == "Currency" or rates_obj.exalted_per_divine <= 0:
+                        if ex_div > 0:
+                            rates_obj.exalted_per_divine = round(ex_div, 2)
+                        if ex_chaos > 0:
+                            rates_obj.exalted_per_chaos = round(ex_chaos, 2)
+                    loaded_set.add(cat)
+                    continue
+
+            stale_payload = self._read_disk_cache_payload(cache_file)
+            if isinstance(stale_payload, dict):
+                qs, ex_div, ex_chaos = self._parse_exchange_payload(
+                    stale_payload,
                     cat,
                     rates_acc,
                     fallback_exalt_per_divine=rates_obj.exalted_per_divine,
@@ -466,12 +792,22 @@ class EconomyClient:
         for cat in st_cats:
             if not force_refresh and cat in loaded_set:
                 continue
-            url = f"{POE_NINJA_BASE}/stash/current/item/overview?league={encoded_league}&type={cat}"
-            payload = self._fetch_json_cached(
-                url,
-                self._cache_file(resolved, "stash", cat),
-                force_refresh=force_refresh,
-            )
+            cache_file = self._cache_file(resolved, "stash", cat)
+            payload: dict[str, Any] | list[Any] | None = None
+            if not ninja_unavailable:
+                url = f"{POE_NINJA_BASE}/stash/current/item/overview?league={encoded_league}&type={cat}"
+                payload = self._fetch_json_cached(
+                    url,
+                    cache_file,
+                    force_refresh=force_refresh,
+                    allow_stale=True,
+                )
+                if self._last_fetch_blocked:
+                    ninja_unavailable = True
+                    self._ninja_blocked_until = time.time() + min(self.cache_ttl, 300)
+            else:
+                payload = self._read_disk_cache_payload(cache_file)
+
             if isinstance(payload, dict):
                 qs = self._parse_stash_payload(
                     payload,
@@ -482,11 +818,6 @@ class EconomyClient:
                 loaded_set.add(cat)
 
         # Trade2 kısa para birimi kodlarını eşle
-        for ninja_key, aliases in _TRADE_CURRENCY_ALIASES.items():
-            val = rates_acc.get(ninja_key)
-            if val and val > 0:
-                for alias in aliases:
-                    rates_acc[alias] = val
         if rates_obj.exalted_per_divine > 0:
             rates_acc["divine"] = rates_obj.exalted_per_divine
             rates_acc["div"] = rates_obj.exalted_per_divine
@@ -495,6 +826,26 @@ class EconomyClient:
         rates_acc["exalted"] = 1.0
         rates_acc["exalt"] = 1.0
         rates_acc["exa"] = 1.0
+
+        for ninja_key, aliases in _TRADE_CURRENCY_ALIASES.items():
+            found_val = None
+            for cand in (ninja_key, *aliases):
+                v = rates_acc.get(cand)
+                if v and v > 0:
+                    found_val = v
+                    break
+            if found_val and found_val > 0:
+                rates_acc[ninja_key] = found_val
+                for alias in aliases:
+                    rates_acc[alias] = found_val
+
+        sources = {q.source for q in new_quotes if q.source}
+        if "poe2db.tw" in sources and "poe.ninja" not in sources:
+            rates_obj.source = "poe2db.tw"
+        elif "poe.ninja" in sources and "poe2db.tw" in sources:
+            rates_obj.source = "poe.ninja + poe2db.tw"
+        else:
+            rates_obj.source = "poe.ninja"
 
         rates_obj.currency_to_exalted = rates_acc
         rates_obj.fetched_at = time.time()

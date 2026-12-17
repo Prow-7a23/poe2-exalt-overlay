@@ -106,6 +106,7 @@ class CurrencyRates:
     exalted_per_chaos: float = 0.0
     currency_to_exalted: dict[str, float] = field(default_factory=dict)
     fetched_at: float = 0.0
+    source: str = "poe.ninja"
 
 
 @dataclass

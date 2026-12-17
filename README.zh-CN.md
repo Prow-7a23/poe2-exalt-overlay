@@ -23,12 +23,12 @@
 ---
 
 > [!NOTE]
-> **多语言界面与客户端支持 (`v1.6.0+`)：** 整个桌面端界面（主控面板、Ctrl+D 悬浮窗、游戏内悬浮快捷条、系统托盘菜单以及商店/提升/制作引擎）现已原生支持 **简体中文**、**English** 与 **Türkçe（土耳其语，默认）**，可随时在 **设置 → `Dil / Language / 语言`** 中实时切换。从**英语版《流放之路 2》(Path of Exile 2) 客户端**复制的物品名称、词缀、技能、符文与引路石均会被原生精准解析并对接 `poe.ninja` 与官方 `/api/trade2` 接口。
+> **多语言界面支持 (`v1.6.0+`) 与 `poe2db.tw` 自动备用数据源 (`v1.6.1+`)：** 整个桌面端界面（主控面板、Ctrl+D 悬浮窗、游戏内悬浮快捷条、系统托盘菜单以及商店/提升/制作引擎）原生支持 **简体中文**、**English** 与 **Türkçe（土耳其语，默认）**，可随时在 **设置 → `Dil / Language / 语言`** 中实时切换。当 **`poe.ninja`** 无法访问或被网络拦截时，应用会自动切换至 **`poe2db.tw`** 经济行情页作为备用数据源，确保崇高石/神圣石/混沌石汇率、通货/符文/精华/预兆/深渊骨头查价、制作建议实时成本与市集浏览正常运行。
 
 ## ✨ 核心功能
 
 ### 1. 游戏内实时查价悬浮窗 (`Ctrl + D`)
-- **混合精准估价引擎**：符文 (Rune)、灵魂核心 (Soul Core)、通货 (Currency)、碎片 (Fragment)、精华 (Essence)、预兆 (Omen) 与暗金装备通过 **`poe.ninja`** PoE 2 经济接口实时获取崇高石均价；稀有/魔法装备、技能宝石及 **引路石 (Waystone)** 直接请求官方 **`/api/trade2`** 实时挂单价格（同步显示神圣石与混沌石换算）。
+- **混合精准估价引擎**：符文 (Rune)、灵魂核心 (Soul Core)、通货 (Currency)、碎片 (Fragment)、精华 (Essence)、预兆 (Omen) 与暗金装备通过 **`poe.ninja`** PoE 2 经济接口实时获取崇高石均价（`poe.ninja` 不可用时通货及市集分类自动回退至 **`poe2db.tw`**）；稀有/魔法装备、技能宝石及 **引路石 (Waystone)** 直接请求官方 **`/api/trade2`** 实时挂单价格（同步显示神圣石与混沌石换算）。
 - **深度装备与 DPS 解析**：自动计算 **20% 品质投影 DPS** (`Total DPS`、`Q20`、`pDPS`、`eDPS`)、暴击率/攻速、护甲/闪避/能量护盾/精魂 (Spirit)、符文插槽以及精确词缀阶级 (`P T2`、`S T1`)。
 - **`Grants Skill` 与特殊词缀识别**：完整支持 `Grants Skill: Parry` 等 **210+ 种 PoE 2 `skill.*` 技能**（`SKILL` 标签）、破裂词缀 (`Fractured`) 及降低类词缀反向匹配。
 - **引路石 (`Waystone T1–16`) 与魔法物品支持**：自动解析 `Monster Level`、`Revives Available`、`Pack Size`、`Waystone Drop Chance` 并展示在 **地图摘要栏 (`Harita Özeti`)** 中；查询 Trade2 时自动归类至 `map.waystone` 与整数 `map_filters`（`TIER` / `MAP` 标签与 `T{n}` 精确阶级选择），彻底解决如 `Waystone (Tier 1) of Drought` 触发 HTTP 400 的问题。
