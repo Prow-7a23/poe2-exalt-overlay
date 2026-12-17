@@ -69,9 +69,16 @@ CATEGORIES: dict[str, str] = {
     "Uncut Skill Gems": "gem",
     "Uncut Support Gems": "gem",
     "Uncut Spirit Gems": "gem",
+    "All Weapons": "weapon",
+    "One Hand Weapons": "weapon.one",
+    "One Hand Melee": "weapon.onemelee",
+    "Two Hand Melee": "weapon.twomelee",
+    "All Armour": "armour",
+    "All Accessories": "accessory",
 }
 
 WEAPON_CLASSES = {
+    "All Weapons", "One Hand Weapons", "One Hand Melee", "Two Hand Melee",
     "Bows", "Crossbows", "Wands", "Sceptres", "Staves", "Quarterstaves",
     "Claws", "Daggers", "One Hand Swords", "One Hand Axes", "One Hand Maces",
     "Spears", "Flails", "Two Hand Swords", "Two Hand Axes", "Two Hand Maces",
@@ -173,7 +180,63 @@ _ITEM_CLASS_TO_CATALOG_CATEGORY: dict[str, str] = {
     "Crest Shields": "Shield",
     "Foci": "Focus",
     "Quivers": "Quiver",
+    "Life Flasks": "Flask",
+    "Mana Flasks": "Flask",
+    "Flasks": "Flask",
+    "Charms": "Charm",
+    "Jewels": "Jewel",
 }
+
+_MACRO_CLASS_CATALOG_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "All Weapons": (
+        "Two Hand Sword", "One Hand Sword", "Two Hand Axe", "One Hand Axe",
+        "Two Hand Mace", "One Hand Mace", "Bow", "Crossbow", "Spear",
+        "Quarterstaff", "Staff", "Wand", "Sceptre", "Claw", "Dagger", "Flail", "Talisman",
+    ),
+    "Two Hand Melee": ("Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Quarterstaff", "Talisman"),
+    "One Hand Weapons": ("One Hand Sword", "One Hand Axe", "One Hand Mace", "Spear", "Wand", "Sceptre", "Dagger", "Claw", "Flail"),
+    "One Hand Melee": ("One Hand Sword", "One Hand Axe", "One Hand Mace", "Spear", "Dagger", "Claw", "Flail"),
+    "All Armour": ("Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Targe", "Buckler", "Focus"),
+    "All Accessories": ("Amulet", "Ring", "Belt"),
+}
+
+_STAT_SEARCH_ALIASES: tuple[tuple[str, str], ...] = (
+    ("attack speed", "saldırı hızı atış hızı attack speed 攻速"),
+    ("physical damage", "fiziksel hasar fizik hasar physical damage 物理伤害"),
+    ("elemental damage", "elemental hasar ateş buz yıldırım hasarı elemental damage 元素伤害"),
+    ("fire damage", "ateş hasarı fire damage 火焰伤害"),
+    ("cold damage", "soğuk buz hasarı cold damage 冰霜伤害"),
+    ("lightning damage", "yıldırım şimşek hasarı lightning damage 闪电伤害"),
+    ("chaos damage", "kaos hasarı chaos damage 混沌伤害"),
+    ("maximum life", "maksimum can hayat yaşam max life maximum life 生命 最大生命"),
+    ("elemental resistance", "elemental direnç toplam direnç ele res resistance 抗性 元素抗性"),
+    ("fire resistance", "ateş direnci fire res fire resistance 火抗"),
+    ("cold resistance", "soğuk buz direnci cold res cold resistance 冰抗"),
+    ("lightning resistance", "yıldırım direnci lightning res lightning resistance 闪抗"),
+    ("chaos resistance", "kaos direnci chaos res chaos resistance 混沌抗性"),
+    ("movement speed", "hareket hızı koşma hızı movement speed move speed 移速"),
+    ("critical", "kritik şansı kritik hasar crit critical 暴击"),
+    ("spell damage", "büyü hasarı spell damage 法术伤害"),
+    ("cast speed", "büyü hızı cast speed 施法速度"),
+    ("level of all", "beceri seviyesi skill level level of all 技能等级"),
+    ("spirit", "ruh spirit 精魂"),
+    ("rarity", "nadirlik düşürme rarity magic find 稀有度"),
+    ("charm", "tılsım charm 护符"),
+    ("maximum mana", "maksimum mana mana 魔力"),
+    ("energy shield", "enerji kalkanı energy shield 能量护盾"),
+    ("armour", "zırh armour 护甲"),
+    ("evasion", "kaçınma evasion 闪避"),
+    ("attributes", "tüm özellikler nitelik attributes 属性"),
+    ("strength", "güç str strength 力量"),
+    ("dexterity", "çeviklik dex dexterity 敏捷"),
+    ("intelligence", "zeka int intelligence 智慧"),
+    ("accuracy", "isabet accuracy 命中"),
+    ("leech", "can çalma emme leech 偷取"),
+    ("block", "blok engelleme block 格挡"),
+    ("flask", "şişe iksir flask 药剂"),
+    ("socket", "soket yuva socket 插槽"),
+    ("grants skill", "beceri verir yetenek skill 赋予技能"),
+)
 
 
 def _bundled_stats_path() -> Path:
@@ -252,6 +315,8 @@ class StatMatcher:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         # template_lower -> list of entry dicts {ids, scope, negate, value, ref}
         self._index: dict[str, list[dict[str, Any]]] = {}
+        self._catalog_entries: list[dict[str, Any]] = []
+        self._catalog_class_cache: dict[str, list[dict[str, Any]]] = {}
         self._base_items: dict[str, str] = {}
         self._unique_items: dict[str, str] = {}
         self._base_lower: dict[str, str] = {}
@@ -314,12 +379,34 @@ class StatMatcher:
             _add("Flourished Longsword")
             _add("Balanced Longsword")
 
-        cat = _ITEM_CLASS_TO_CATALOG_CATEGORY.get(item.item_class)
-        if cat:
-            for base_name, base_cat in sorted(self._base_items.items()):
-                if base_cat == cat:
-                    _add(base_name)
+        for base_name in self.suggest_base_names_for_class(item.item_class):
+            _add(base_name)
         return suggestions
+
+    def suggest_base_names_for_class(self, item_class: str) -> list[str]:
+        """Seçilen slot / sınıf (veya makro kategori) için uyumlu taban eşya isimlerini döndürür."""
+        cls = item_class.strip()
+        if not cls:
+            return []
+        cats: set[str] = set()
+        single_cat = _ITEM_CLASS_TO_CATALOG_CATEGORY.get(cls)
+        if single_cat:
+            cats.add(single_cat)
+        for mc in _MACRO_CLASS_CATALOG_CATEGORIES.get(cls, ()):
+            cats.add(mc)
+        if not cats:
+            return []
+        if cls == "Life Flasks":
+            return sorted(
+                b for b, c in self._base_items.items()
+                if c in cats and "mana" not in b.lower()
+            )
+        if cls == "Mana Flasks":
+            return sorted(
+                b for b, c in self._base_items.items()
+                if c in cats and "mana" in b.lower()
+            )
+        return sorted(b for b, c in self._base_items.items() if c in cats)
 
     def _register_entry(
         self,
@@ -348,10 +435,30 @@ class StatMatcher:
             entries = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             return
+        self._catalog_entries = []
+        self._catalog_class_cache.clear()
         for entry in entries:
             ids = entry.get("ids") or {}
             scope = entry.get("scope") or "any"
             ref = entry.get("ref") or ""
+            if ids and ref:
+                first_neg = False
+                first_val: float | None = None
+                matchers = entry.get("matchers") or []
+                if matchers and isinstance(matchers[0], dict):
+                    first_neg = bool(matchers[0].get("negate", False))
+                    if matchers[0].get("value") is not None:
+                        try:
+                            first_val = float(matchers[0]["value"])
+                        except (TypeError, ValueError):
+                            first_val = None
+                self._catalog_entries.append({
+                    "ref": ref,
+                    "ids": dict(ids),
+                    "scope": scope,
+                    "negate": first_neg,
+                    "fixed_value": first_val,
+                })
             for m in entry.get("matchers") or []:
                 m_str = m.get("string")
                 if m_str:
@@ -393,6 +500,7 @@ class StatMatcher:
         if not payload or not isinstance(payload.get("result"), list):
             return False
 
+        existing_refs = {str(e.get("ref") or "").lower() for e in self._catalog_entries}
         for group in payload["result"]:
             g_id = str(group.get("id") or "explicit")
             for st in group.get("entries") or []:
@@ -402,7 +510,144 @@ class StatMatcher:
                     continue
                 tmpl = normalize_mod_template(text)
                 self._register_entry(tmpl, ids={g_id: sid}, scope="any", ref=text)
+                if text.lower() not in existing_refs and g_id in ("explicit", "pseudo", "implicit", "skill"):
+                    self._catalog_entries.append({
+                        "ref": text,
+                        "ids": {g_id: sid},
+                        "scope": "any",
+                        "negate": False,
+                        "fixed_value": None,
+                    })
+                    existing_refs.add(text.lower())
+        self._catalog_class_cache.clear()
         return True
+
+    def catalog_entries_for_class(self, item_class: str = "") -> list[dict[str, Any]]:
+        """Affix / Stat seçici için eşya sınıfına uygun scope'lu, TR/EN/ZH aranabilir mod listesi üretir."""
+        cls = item_class.strip()
+        if cls in self._catalog_class_cache:
+            return self._catalog_class_cache[cls]
+
+        is_weapon = cls in WEAPON_CLASSES
+        is_armour = cls in ARMOUR_CLASSES or cls == "All Armour"
+        best_by_ref: dict[str, tuple[int, dict[str, Any]]] = {}
+
+        _HIGH_PRI_KEYWORDS = (
+            "#% increased physical damage",
+            "adds # to # physical damage",
+            "#% increased attack speed",
+            "# to maximum life",
+            "#% total elemental resistance",
+            "#% increased movement speed",
+            "# to spirit",
+            "# to level of all",
+            "#% to critical",
+            "#% increased spell damage",
+            "#% increased cast speed",
+            "#% increased rarity",
+            "# to all attributes",
+            "#% to chaos resistance",
+            "# to maximum energy shield",
+            "# to armour",
+            "# to evasion",
+        )
+
+        for entry in self._catalog_entries:
+            ref = str(entry.get("ref") or "").strip().replace("\n", " ")
+            ids = entry.get("ids") or {}
+            scope = str(entry.get("scope") or "any")
+            if not ref or not ids:
+                continue
+
+            # Silah seçiliyken zırh local modlarını veya tam tersini ele
+            if cls:
+                if is_weapon and scope == "armour":
+                    continue
+                if not is_weapon and scope == "weapon":
+                    continue
+                if (not is_weapon and not is_armour) and scope == "local":
+                    continue
+
+            if "pseudo" in ids and len(ids) == 1:
+                stat_id = str(ids["pseudo"])
+                tag = "PSD"
+                id_score = 4
+            elif "explicit" in ids:
+                stat_id = str(ids["explicit"])
+                tag = "LCL" if scope in ("local", "weapon", "armour") else "MOD"
+                id_score = 5
+            elif "pseudo" in ids:
+                stat_id = str(ids["pseudo"])
+                tag = "PSD"
+                id_score = 4
+            elif "implicit" in ids:
+                stat_id = str(ids["implicit"])
+                tag = "IMP"
+                id_score = 3
+            elif "skill" in ids:
+                stat_id = str(ids["skill"])
+                tag = "SKILL"
+                id_score = 2
+            else:
+                first_k = next(iter(ids.keys()))
+                stat_id = str(ids[first_k])
+                tag = "MOD"
+                id_score = 1
+
+            if scope == "weapon":
+                scope_score = 10 if is_weapon else -5
+            elif scope == "armour":
+                scope_score = 10 if is_armour else -5
+            elif scope == "local":
+                scope_score = 8 if (is_weapon or is_armour) else -4
+            elif scope == "global":
+                scope_score = 7 if (not is_weapon and not is_armour) else 2
+            else:
+                scope_score = 4
+
+            total_score = scope_score * 10 + id_score
+            ref_key = ref.lower().lstrip("+")
+            prev = best_by_ref.get(ref_key)
+            if prev is not None and prev[0] >= total_score:
+                continue
+
+            aliases: list[str] = []
+            for kw, alias_txt in _STAT_SEARCH_ALIASES:
+                if kw in ref_key:
+                    aliases.append(alias_txt)
+            if tag == "PSD":
+                aliases.append("pseudo toplam")
+            elif tag == "LCL":
+                aliases.append("local yerel")
+
+            display = f"[{tag}] {ref}"
+            search_blob = f"{display} {' '.join(aliases)} {stat_id}".lower()
+            pri = 2
+            if any(hp in ref_key for hp in _HIGH_PRI_KEYWORDS):
+                pri = 0
+            elif tag in ("PSD", "LCL", "MOD"):
+                pri = 1
+
+            rec = {
+                "ref": ref,
+                "stat_id": stat_id,
+                "tag": tag,
+                "scope": scope,
+                "display": display,
+                "search_text": search_blob,
+                "invert": bool(entry.get("negate", False)),
+                "fixed_value": entry.get("fixed_value"),
+                "has_value": ("#" in ref) and (entry.get("fixed_value") is None),
+                "_pri": pri,
+            }
+            best_by_ref[ref_key] = (total_score, rec)
+
+        items = [pair[1] for pair in best_by_ref.values()]
+        items.sort(key=lambda d: (d["_pri"], d["ref"].lower()))
+        for d in items:
+            d.pop("_pri", None)
+        self._catalog_class_cache[cls] = items
+        return items
 
     def match_mod(self, mod: ItemMod, item_class: str) -> tuple[str | None, bool, float | None]:
         """Mod satırını uygun Trade2 stat ID'lerine eşler -> (stat_id, invert, fixed_value)."""
@@ -895,9 +1140,16 @@ class StatMatcher:
         include_uniques: bool = False,
         upgrade_search: bool = False,
         name_query: str = "",
+        rarity_filter: str | None = None,
     ) -> dict[str, Any]:
         """GGG /api/trade2/search/poe2/{league} JSON sorgu gövdesini üretir."""
-        is_unique = (not upgrade_search) and item.rarity == "Unique" and bool(item.name) and not item.unidentified
+        is_unique = (
+            (not upgrade_search)
+            and rarity_filter is None
+            and item.rarity == "Unique"
+            and bool(item.name)
+            and not item.unidentified
+        )
         is_gem = item.rarity == "Gem" or "Gem" in item.item_class
         category = category_for(item.item_class)
 
@@ -908,7 +1160,11 @@ class StatMatcher:
         map_filters: dict[str, Any] = {}
 
         if not is_gem and item.rarity != "Currency":
-            if upgrade_search:
+            if rarity_filter is not None:
+                rf = rarity_filter.strip().lower()
+                if rf and rf != "any":
+                    type_filters["rarity"] = {"option": rf}
+            elif upgrade_search:
                 if not include_uniques:
                     type_filters["rarity"] = {"option": "nonunique"}
             elif is_unique:

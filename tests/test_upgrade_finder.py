@@ -574,3 +574,198 @@ Grants Skill: Level 10 Purity of Fire
     parsed = parse_trade_api_item(api_item)
     assert any(m.clean_text == "Grants Skill: Parry" for m in parsed.mods)
 
+
+def test_custom_affix_weapon_search_query_and_ranking(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.models import TradeFilterRow
+
+    captured_payloads: list[dict] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and "/api/trade2/search/poe2/" in request.url.path:
+            captured_payloads.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"id": "Q_CUSTOM", "total": 2, "result": ["c_low", "c_high"]})
+        if request.method == "GET" and "/api/trade2/fetch/" in request.url.path:
+            return httpx.Response(
+                200,
+                json={
+                    "result": [
+                        {
+                            "id": "c_low",
+                            "listing": {
+                                "price": {"amount": 2, "currency": "exalted"},
+                                "account": {"name": "SellerLow"},
+                                "indexed": "2026-12-17T10:00:00Z",
+                            },
+                            "item": {
+                                "name": "Blood Cleaver",
+                                "typeLine": "Broad Greatsword",
+                                "baseType": "Broad Greatsword",
+                                "frameType": 2,
+                                "ilvl": 44,
+                                "properties": [
+                                    {"name": "Two Handed Sword"},
+                                    {"name": "Physical Damage", "values": [["70-100", 1]]},
+                                    {"name": "Attacks per Second", "values": [["1.45", 1]]},
+                                ],
+                                "requirements": [{"name": "Level", "values": [["41", 0]]}],
+                                "explicitMods": [
+                                    "80% increased Physical Damage",
+                                    "14% increased Attack Speed",
+                                ],
+                            },
+                        },
+                        {
+                            "id": "c_high",
+                            "listing": {
+                                "price": {"amount": 4, "currency": "exalted"},
+                                "account": {"name": "SellerHigh"},
+                                "indexed": "2026-12-17T10:05:00Z",
+                            },
+                            "item": {
+                                "name": "Storm Reaver",
+                                "typeLine": "Flourished Longsword",
+                                "baseType": "Flourished Longsword",
+                                "frameType": 2,
+                                "ilvl": 45,
+                                "properties": [
+                                    {"name": "Two Handed Sword"},
+                                    {"name": "Physical Damage", "values": [["90-130", 1]]},
+                                    {"name": "Attacks per Second", "values": [["1.48", 1]]},
+                                ],
+                                "requirements": [{"name": "Level", "values": [["44", 0]]}],
+                                "explicitMods": [
+                                    "110% increased Physical Damage",
+                                    "18% increased Attack Speed",
+                                ],
+                            },
+                        },
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    matcher = StatMatcher(cache_dir=tmp_path)
+    entries = matcher.catalog_entries_for_class("Two Hand Swords")
+    aps_entry = next(e for e in entries if e["ref"] == "#% increased Attack Speed")
+    assert aps_entry["stat_id"] == "explicit.stat_210067635"
+
+    filter_rows = [
+        TradeFilterRow(
+            label="[STAT] Physical DPS (pDPS)",
+            enabled=True,
+            filter_kind="pdps",
+            origin_tag="STAT",
+            min_val=100.0,
+        ),
+        TradeFilterRow(
+            label=aps_entry["ref"],
+            enabled=True,
+            stat_id=aps_entry["stat_id"],
+            origin_tag="LCL",
+            min_val=12.0,
+        ),
+    ]
+    opts = UpgradeSearchOptions(
+        max_budget=5.0,
+        budget_currency="exalted_eq",
+        max_level=45,
+        instant_only=True,
+        sort_mode="pdps_desc",
+        search_mode="custom",
+        item_class_override="Two Hand Swords",
+        rarity_filter="rare",
+        match_all_mods=True,
+    )
+
+    cfg = AppConfig()
+    econ = EconomyClient(cache_dir=tmp_path)
+    http_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    trade = Trade2Client(http_client=http_client)
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+    try:
+        res = finder.search_custom(
+            "Two Hand Swords",
+            filter_rows,
+            opts,
+            league="Conquerors of Wraeclast",
+            rates=CurrencyRates(league="Conquerors of Wraeclast", exalted_per_divine=220.0, exalted_per_chaos=7.0),
+        )
+        assert len(captured_payloads) == 1
+        q = captured_payloads[0]
+        eq = q["query"]["filters"]["equipment_filters"]["filters"]
+        assert eq["pdps"] == {"min": 100.0}
+        req = q["query"]["filters"]["req_filters"]["filters"]
+        assert req["lvl"] == {"max": 45}
+        tf = q["query"]["filters"]["type_filters"]["filters"]
+        assert tf["rarity"] == {"option": "rare"}
+        assert tf["category"] == {"option": "weapon.twosword"}
+        assert q["query"]["stats"][0]["type"] == "and"
+        assert {"id": "explicit.stat_210067635", "value": {"min": 12.0}} in q["query"]["stats"][0]["filters"]
+        assert q["sort"] == {"pdps": "desc"}
+
+        assert len(res.candidates) == 2
+        assert all(c.primary_gain_pct is None for c in res.candidates)
+        assert res.candidates[0].item.name == "Storm Reaver"
+        assert res.candidates[0].candidate_primary > res.candidates[1].candidate_primary
+        assert any("Attack Speed" in p for p in res.candidates[0].pros)
+    finally:
+        econ.close()
+        trade.close()
+
+
+def test_stat_catalog_bilingual_search_and_scope_selection(tmp_path: Path) -> None:
+    matcher = StatMatcher(cache_dir=tmp_path)
+    sword_entries = matcher.catalog_entries_for_class("Two Hand Swords")
+    glove_entries = matcher.catalog_entries_for_class("Gloves")
+
+    sword_aps = next(e for e in sword_entries if e["ref"] == "#% increased Attack Speed")
+    glove_aps = next(e for e in glove_entries if e["ref"] == "#% increased Attack Speed")
+
+    assert sword_aps["stat_id"] == "explicit.stat_210067635"
+    assert glove_aps["stat_id"] == "explicit.stat_681332047"
+    assert "saldırı hızı" in sword_aps["search_text"]
+    assert "saldırı hızı" in glove_aps["search_text"]
+
+    sword_bases = matcher.suggest_base_names_for_class("Two Hand Swords")
+    assert "Flourished Longsword" in sword_bases
+    assert "Balanced Longsword" in sword_bases
+
+    life_flask_bases = matcher.suggest_base_names_for_class("Life Flasks")
+    assert life_flask_bases
+    assert all("mana" not in b.lower() for b in life_flask_bases)
+
+
+def test_paperdoll_new_slots_flask_charm_and_set2(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.upgrade_finder import is_slot_compatible
+
+    store = EquippedGearStore(path=tmp_path / "gear.json")
+    life_flask = parse_item_text(
+        "Item Class: Life Flasks\nRarity: Magic\nSapping Giant Life Flask\nGiant Life Flask\n--------\n"
+        "Recovers 120 Life over 3 Seconds\n"
+    )
+    mana_flask = parse_item_text(
+        "Item Class: Mana Flasks\nRarity: Magic\nGiant Mana Flask\n--------\n"
+        "Recovers 85 Mana over 3 Seconds\n"
+    )
+    charm_1 = parse_item_text(
+        "Item Class: Charms\nRarity: Magic\nThawing Charm of Dousing\nThawing Charm\n"
+    )
+    charm_2 = parse_item_text(
+        "Item Class: Charms\nRarity: Magic\nGrounding Charm\n"
+    )
+    sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+
+    assert store.save_item(life_flask) == "Can Şişesi"
+    assert store.save_item(mana_flask) == "Mana Şişesi"
+    assert store.save_item(charm_1) == "Tılsım 1"
+    assert store.save_item(charm_2) == "Tılsım 2"
+    assert store.save_item(sword, slot="Silah II (Ana El)") == "Silah II (Ana El)"
+
+    assert is_slot_compatible(sword, "Kask") is False
+    assert store.save_item(sword, slot="Kask") == "Silah (Ana El)"
+
+    loaded = store.load_all()
+    for expected in ("Can Şişesi", "Mana Şişesi", "Tılsım 1", "Tılsım 2", "Silah II (Ana El)", "Silah (Ana El)"):
+        assert expected in loaded
+
+

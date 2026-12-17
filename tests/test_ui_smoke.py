@@ -1436,4 +1436,213 @@ def test_overlay_card_resize_splitter_persist_and_reset(tmp_path: Path) -> None:
         overlay.close()
 
 
+def test_upgrade_paperdoll_and_custom_affix_studio(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.i18n import t
+    from poe2_exalt_overlay.models import (
+        ParsedItem,
+        TradeFilterRow,
+        TradeListing,
+        UpgradeCandidate,
+        UpgradeSearchOptions,
+        UpgradeSearchResult,
+    )
+
+    app = _get_app()
+    cfg = AppConfig()
+    dash = DashboardWindow(cfg)
+    matcher = StatMatcher(cache_dir=tmp_path)
+    dash.set_stat_catalog_provider(matcher)
+
+    sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+    armour = parse_item_text(SAMPLE_RARE_BODY_ARMOUR)
+    helm = parse_item_text(
+        "Item Class: Helmets\nRarity: Rare\nCrown of Iron\nSoldier Greathelm\n--------\n"
+        "Armour: 240\nRequires:\nLevel: 32\n--------\n+54 to maximum Life\n+22% to Fire Resistance\n"
+    )
+    ring = parse_item_text(
+        "Item Class: Rings\nRarity: Rare\nStorm Coil\nRuby Ring\n--------\n"
+        "Requires:\nLevel: 28\n--------\n+42 to maximum Life\n+28% to Cold Resistance\n"
+    )
+    belt = parse_item_text(
+        "Item Class: Belts\nRarity: Rare\nHeavy Binding\nPlate Belt\n--------\n"
+        "Requires:\nLevel: 34\n--------\n+68 to maximum Life\n+20% to Lightning Resistance\n"
+    )
+    life_flask = parse_item_text(
+        "Item Class: Life Flasks\nRarity: Magic\nSapping Giant Life Flask\nGiant Life Flask\n--------\n"
+        "Recovers 140 Life over 3 Seconds\n"
+    )
+
+    try:
+        dash.set_equipped_gear(
+            {
+                "Silah (Ana El)": sword,
+                "Zırh": armour,
+                "Kask": helm,
+                "Yüzük 1": ring,
+                "Kemer": belt,
+                "Can Şişesi": life_flask,
+            },
+            selected_slot="Silah (Ana El)",
+        )
+        dash.show()
+        dash.open_upgrade_tab()
+        app.processEvents()
+        app.processEvents()
+
+        # 1. Paperdoll Set I / II geçişi ve hover önizleme
+        dash.paperdoll.set_weapon_set(2)
+        app.processEvents()
+        assert dash.paperdoll.weapon_set() == 2
+        assert dash.paperdoll.slot_rect("Silah II (Ana El)").isValid()
+        dash.paperdoll.set_weapon_set(1)
+        assert dash.paperdoll.weapon_set() == 1
+
+        dash._on_paperdoll_hover_entered("Zırh", dash.paperdoll.slot_global_rect("Zırh"))
+        app.processEvents()
+        assert dash._upg_preview_popup.isVisible() is True
+        assert t("preview.equipped_tag") in dash._upg_preview_popup.price_lbl.text()
+        dash._hide_upgrade_preview()
+
+        # Liste <-> Ekipman görünüm geçişi
+        dash.upg_view_list_btn.click()
+        app.processEvents()
+        assert dash.gear_view_stack.currentIndex() == 1
+        dash.upg_view_doll_btn.click()
+        app.processEvents()
+        assert dash.gear_view_stack.currentIndex() == 0
+
+        # 2. Boş slot tıklaması Custom moda geçirmeli
+        dash._on_paperdoll_slot_selected("Eldiven")
+        app.processEvents()
+        assert dash._upgrade_mode == "custom"
+        assert dash.upg_builder_bar.isVisible() is True
+
+        # 3. Silah 1 için pDPS > 100, Attack Speed > 12%, Max Lv <= 45 özel araması
+        dash._on_paperdoll_slot_selected("Silah (Ana El)")
+        dash.set_upgrade_mode("custom")
+        cls_idx = dash.upg_class_combo.findData("Two Hand Swords")
+        assert cls_idx >= 0
+        dash.upg_class_combo.setCurrentIndex(cls_idx)
+        dash.upg_max_lvl_spin.setValue(45)
+        dash.upg_budget_spin.setValue(5.0)
+        rare_idx = dash.upg_rarity_combo.findData("rare")
+        assert rare_idx >= 0
+        dash.upg_rarity_combo.setCurrentIndex(rare_idx)
+
+        dash._on_quick_chip_clicked("pdps", "kind", "Phys DPS")
+        assert len(dash._custom_filter_widgets) == 1
+        assert dash._custom_filter_widgets[0].min_edit is not None
+        dash._custom_filter_widgets[0].min_edit.setText("100")
+
+        dash.upg_mod_picker_combo.setEditText("saldırı hızı")
+        dash._on_mod_picker_text_edited("saldırı hızı")
+        dash.upg_mod_min_edit.setText("12")
+        dash._on_add_custom_mod_clicked()
+
+        rows = dash.custom_filter_rows()
+        assert len(rows) == 2
+        assert rows[0].filter_kind == "pdps" and rows[0].min_val == 100.0
+        assert rows[1].stat_id == "explicit.stat_210067635" and rows[1].min_val == 12.0
+
+        emitted: list[tuple] = []
+        dash.upgrade_custom_search_requested.connect(lambda cls, rws, opts: emitted.append((cls, rws, opts)))
+        dash.upg_search_btn.click()
+        app.processEvents()
+
+        assert len(emitted) == 1
+        em_cls, em_rows, em_opts = emitted[0]
+        assert em_cls == "Two Hand Swords"
+        assert len(em_rows) == 2
+        assert em_opts.max_level == 45
+        assert em_opts.rarity_filter == "rare"
+        assert em_opts.search_mode == "custom"
+
+        # 4. Özel Arama sonuç tablosu ve ekran görüntüsü yakalama
+        cand1_item = parse_item_text(
+            "Item Class: Two Hand Swords\nRarity: Rare\nStorm Reaver\nFlourished Longsword\n--------\n"
+            "Physical Damage: 90-130 (augmented)\nAttacks per Second: 1.48 (augmented)\nRequires:\nLevel: 44\n--------\n"
+            "110% increased Physical Damage\n18% increased Attack Speed\n+42 to Strength\n"
+        )
+        cand2_item = parse_item_text(
+            "Item Class: Two Hand Swords\nRarity: Rare\nBlood Cleaver\nBroad Greatsword\n--------\n"
+            "Physical Damage: 75-110 (augmented)\nAttacks per Second: 1.42 (augmented)\nRequires:\nLevel: 41\n--------\n"
+            "86% increased Physical Damage\n14% increased Attack Speed\n"
+        )
+        custom_res = UpgradeSearchResult(
+            current_item=ParsedItem(raw_text="", item_class="Two Hand Swords", rarity="Rare"),
+            league="Conquerors of Wraeclast",
+            query_id="Q_CUSTOM_UI",
+            total=14,
+            trade_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/Q_CUSTOM_UI",
+            candidates=[
+                UpgradeCandidate(
+                    listing=TradeListing(
+                        listing_id="cu1",
+                        seller="BladeForge",
+                        indexed="2026-12-17T10:00:00Z",
+                        age_text="5dk",
+                        original_amount=4.0,
+                        original_currency="exalted",
+                        exalted_value=4.0,
+                        divine_value=0.018,
+                        item_name="Storm Reaver Flourished Longsword",
+                        item_level=45,
+                        parsed_item=cand1_item,
+                        seller_url="https://www.pathofexile.com/trade2/search/poe2/Q_CUSTOM_UI",
+                    ),
+                    item=cand1_item,
+                    primary_label=t("upg.metric.pdps"),
+                    current_primary=0.0,
+                    candidate_primary=162.8,
+                    primary_gain_pct=None,
+                    score=162.8,
+                    pros=["110% increased Physical Damage", "18% increased Attack Speed", "+42 to Strength"],
+                    cons=[],
+                    verdict="upgrade",
+                    verdict_label="Rare",
+                ),
+                UpgradeCandidate(
+                    listing=TradeListing(
+                        listing_id="cu2",
+                        seller="SteelTrader",
+                        indexed="2026-12-17T10:05:00Z",
+                        age_text="12dk",
+                        original_amount=2.5,
+                        original_currency="exalted",
+                        exalted_value=2.5,
+                        divine_value=0.011,
+                        item_name="Blood Cleaver Broad Greatsword",
+                        item_level=42,
+                        parsed_item=cand2_item,
+                        seller_url="https://www.pathofexile.com/trade2/search/poe2/Q_CUSTOM_UI",
+                    ),
+                    item=cand2_item,
+                    primary_label=t("upg.metric.pdps"),
+                    current_primary=0.0,
+                    candidate_primary=131.4,
+                    primary_gain_pct=None,
+                    score=131.4,
+                    pros=["86% increased Physical Damage", "14% increased Attack Speed"],
+                    cons=[],
+                    verdict="upgrade",
+                    verdict_label="Rare",
+                ),
+            ],
+        )
+        dash.set_upgrade_result(custom_res)
+        app.processEvents()
+        app.processEvents()
+
+        assert dash.upg_results_table.rowCount() == 2
+        assert dash.upg_results_table.horizontalHeaderItem(1).text() == t("dash.upg.col.match_type")
+        assert dash.upg_results_table.horizontalHeaderItem(4).text() == t("dash.upg.col.mods_summary")
+
+        out_dir = Path("/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/ca523889-718d-48fe-929e-f06a9b1f1e25")
+        if out_dir.exists():
+            dash.grab().save(str(out_dir / "upgrade_custom_mode_preview.png"))
+    finally:
+        dash.close()
+
+
+
 

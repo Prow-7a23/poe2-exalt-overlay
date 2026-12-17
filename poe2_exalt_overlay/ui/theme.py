@@ -481,4 +481,123 @@ QPushButton#RowWhisperBtn:hover {
     border-color: #C89B3C;
     color: #FFE49E;
 }
+
+/* === 4. Ekipman Paperdoll & Çift Mod Affix Arama Stüdyosu === */
+QFrame#ModeSwitchFrame {
+    background-color: #090C12;
+    border: 1px solid #2A3244;
+    border-radius: 5px;
+}
+
+QPushButton#ModeTabBtn {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 12px;
+    color: #8D96A8;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QPushButton#ModeTabBtn:hover {
+    color: #E2E7F0;
+    background-color: #161C28;
+}
+
+QPushButton#ModeTabBtn:checked {
+    background-color: #2B2314;
+    border: 1px solid #C89B3C;
+    color: #F6DC93;
+    font-weight: 700;
+}
+
+QPushButton#MiniViewBtn {
+    background-color: #101520;
+    border: 1px solid #283145;
+    border-radius: 4px;
+    padding: 2px 8px;
+    color: #8D96A8;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#MiniViewBtn:checked {
+    background-color: #262014;
+    border-color: #B88D38;
+    color: #F2D37D;
+}
+
+QPushButton#PaperdollExtraChip {
+    background-color: #0E131D;
+    border: 1px solid #283145;
+    border-radius: 4px;
+    padding: 4px 8px;
+    color: #B8C2D4;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#PaperdollExtraChip:hover {
+    border-color: #7082A8;
+    background-color: #151C2A;
+    color: #ECEFF5;
+}
+
+QPushButton#PaperdollExtraChip[active="true"] {
+    background-color: #282012;
+    border-color: #D7BE7A;
+    color: #F5DF98;
+}
+
+QFrame#FilterStudioCard {
+    background-color: #0D111A;
+    border: 1px solid #232B3B;
+    border-radius: 5px;
+}
+
+QPushButton#QuickStatChip {
+    background-color: #121723;
+    border: 1px solid #2A344B;
+    border-radius: 4px;
+    padding: 2px 8px;
+    color: #B6C2D9;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#QuickStatChip:hover {
+    background-color: #252014;
+    border-color: #C89B3C;
+    color: #F5DC92;
+}
+
+QPushButton#GoldOutlineBtn {
+    background-color: #181D29;
+    border: 1px solid #967736;
+    border-radius: 4px;
+    padding: 4px 10px;
+    color: #EBD18A;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#GoldOutlineBtn:hover {
+    background-color: #2A2315;
+    border-color: #DFBA5C;
+    color: #FFF0BE;
+}
+
+QLineEdit#FilterBoundEdit {
+    background-color: #090C12;
+    border: 1px solid #2A3244;
+    border-radius: 4px;
+    padding: 2px 5px;
+    color: #ECE6D8;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLineEdit#FilterBoundEdit:focus {
+    border-color: #C89B3C;
+}
 """

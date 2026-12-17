@@ -46,6 +46,13 @@ SLOT_ORDER: tuple[str, ...] = (
     "Yüzük 2",
     "Mücevher",
     "Diğer Ekipman",
+    "Silah II (Ana El)",
+    "İkinci El II",
+    "Can Şişesi",
+    "Mana Şişesi",
+    "Tılsım 1",
+    "Tılsım 2",
+    "Tılsım 3",
 )
 
 _CLASS_TO_SLOT: dict[str, str] = {
@@ -56,17 +63,82 @@ _CLASS_TO_SLOT: dict[str, str] = {
     "Amulets": "Kolye",
     "Belts": "Kemer",
     "Shields": "İkinci El",
+    "Targes": "İkinci El",
+    "Tower Shields": "İkinci El",
+    "Crest Shields": "İkinci El",
     "Foci": "İkinci El",
     "Bucklers": "İkinci El",
     "Quivers": "İkinci El",
+    "Life Flasks": "Can Şişesi",
+    "Mana Flasks": "Mana Şişesi",
     "Jewels": "Mücevher",
 }
 
-_OFFHAND_CLASSES = {"Shields", "Foci", "Bucklers", "Quivers"}
+_OFFHAND_CLASSES = {"Shields", "Targes", "Tower Shields", "Crest Shields", "Foci", "Bucklers", "Quivers"}
+
+SLOT_ITEM_CLASSES: dict[str, tuple[str, ...]] = {
+    "Silah (Ana El)": (
+        "All Weapons", "Two Hand Melee", "One Hand Weapons",
+        "Two Hand Swords", "One Hand Swords", "Bows", "Crossbows",
+        "Spears", "Quarterstaves", "Two Hand Maces", "One Hand Maces",
+        "Two Hand Axes", "One Hand Axes", "Wands", "Sceptres",
+        "Staves", "Claws", "Daggers", "Flails", "Talismans",
+    ),
+    "Silah II (Ana El)": (
+        "All Weapons", "Two Hand Melee", "One Hand Weapons",
+        "Two Hand Swords", "One Hand Swords", "Bows", "Crossbows",
+        "Spears", "Quarterstaves", "Two Hand Maces", "One Hand Maces",
+        "Two Hand Axes", "One Hand Axes", "Wands", "Sceptres",
+        "Staves", "Claws", "Daggers", "Flails", "Talismans",
+    ),
+    "İkinci El": (
+        "Shields", "Bucklers", "Targes", "Foci", "Quivers",
+        "One Hand Weapons", "One Hand Swords", "One Hand Axes",
+        "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
+    ),
+    "İkinci El II": (
+        "Shields", "Bucklers", "Targes", "Foci", "Quivers",
+        "One Hand Weapons", "One Hand Swords", "One Hand Axes",
+        "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
+    ),
+    "Kask": ("Helmets",),
+    "Zırh": ("Body Armours",),
+    "Eldiven": ("Gloves",),
+    "Çizme": ("Boots",),
+    "Kolye": ("Amulets",),
+    "Yüzük 1": ("Rings",),
+    "Yüzük 2": ("Rings",),
+    "Kemer": ("Belts",),
+    "Can Şişesi": ("Life Flasks",),
+    "Mana Şişesi": ("Mana Flasks",),
+    "Tılsım 1": ("Charms",),
+    "Tılsım 2": ("Charms",),
+    "Tılsım 3": ("Charms",),
+    "Mücevher": ("Jewels",),
+    "Diğer Ekipman": ("All Weapons", "All Armour", "All Accessories", "Jewels", "Flasks"),
+}
+
 _MOVEMENT_SPEED_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Movement\s+Speed", re.IGNORECASE)
 _SKILL_LEVEL_RE = re.compile(r"\+?(\d+)\s+to\s+Level\s+of\s+all.*Skills", re.IGNORECASE)
 _SPELL_DMG_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Spell\s+Damage", re.IGNORECASE)
 _CAST_SPD_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Cast\s+Speed", re.IGNORECASE)
+
+
+def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
+    """Yapıştırılan veya seçilen eşyanın verilen ekipman slotuna uyumlu olup olmadığını kontrol eder."""
+    cls = item.item_class
+    if not slot:
+        return False
+    if slot in ("Silah (Ana El)", "Silah II (Ana El)"):
+        return cls in WEAPON_CLASSES
+    if slot in ("İkinci El", "İkinci El II"):
+        return cls in _OFFHAND_CLASSES or cls in (WEAPON_CLASSES - {"Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Swords", "Two Hand Axes", "Two Hand Maces"})
+    if slot in ("Yüzük 1", "Yüzük 2"):
+        return cls == "Rings"
+    if slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3"):
+        return cls == "Charms"
+    allowed = SLOT_ITEM_CLASSES.get(slot, ())
+    return cls in allowed or slot == "Diğer Ekipman"
 
 
 def infer_gear_slot(item: ParsedItem, existing_slots: dict[str, Any] | None = None) -> str:
@@ -84,6 +156,14 @@ def infer_gear_slot(item: ParsedItem, existing_slots: dict[str, Any] | None = No
                 if not r2_title or r2_title == item.display_title:
                     return "Yüzük 2"
         return "Yüzük 1"
+    if cls == "Charms":
+        if existing_slots:
+            for c_slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3"):
+                cur_c = existing_slots.get(c_slot)
+                c_title = cur_c.display_title if isinstance(cur_c, ParsedItem) else str((cur_c or {}).get("title") or "")
+                if not cur_c or c_title == item.display_title:
+                    return c_slot
+        return "Tılsım 1"
     return _CLASS_TO_SLOT.get(cls, "Diğer Ekipman")
 
 
@@ -148,7 +228,12 @@ class EquippedGearStore:
 
     def save_item(self, item: ParsedItem, slot: str | None = None) -> str:
         raw = self._read_raw()
-        target_slot = slot or infer_gear_slot(item, raw)
+        if slot and is_slot_compatible(item, slot):
+            target_slot = slot
+        else:
+            target_slot = slot or infer_gear_slot(item, raw)
+            if slot and not is_slot_compatible(item, slot):
+                target_slot = infer_gear_slot(item, raw)
         raw[target_slot] = {
             "title": item.display_title,
             "item_class": item.item_class,
@@ -445,11 +530,14 @@ class UpgradeFinder:
     ) -> dict[str, Any]:
         price_cur = None if options.budget_currency == "exalted_eq" else options.budget_currency
         sort_order = {"price": "desc"} if options.sort_mode == "best_in_budget" else {"price": "asc"}
+        target_item = item
+        if options.item_class_override and options.item_class_override != item.item_class:
+            target_item = replace(item, item_class=options.item_class_override)
         return self.matcher.build_trade_query(
-            item=item,
+            item=target_item,
             filter_rows=filter_rows,
             use_base_type=options.same_base_only,
-            match_all=False,
+            match_all=options.match_all_mods,
             instant_only=options.instant_only,
             max_price=options.max_budget if options.max_budget > 0 else None,
             price_currency=price_cur,
@@ -458,6 +546,46 @@ class UpgradeFinder:
             include_uniques=options.include_uniques,
             upgrade_search=True,
             name_query=options.name_query,
+        )
+
+    def build_custom_query(
+        self,
+        item_class: str,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> dict[str, Any]:
+        """Seçilen slot/sınıf ve özel affix/suffix filtreleriyle Trade2 sorgu JSON'u oluşturur."""
+        price_cur = None if options.budget_currency == "exalted_eq" else options.budget_currency
+        target_cls = options.item_class_override or item_class or "All Weapons"
+        sort_map: dict[str, dict[str, str]] = {
+            "cheapest_upgrade": {"price": "asc"},
+            "best_in_budget": {"price": "desc"},
+            "dps_desc": {"dps": "desc"},
+            "pdps_desc": {"pdps": "desc"},
+            "newest": {"indexed": "desc"},
+        }
+        sort_order = sort_map.get(options.sort_mode, {"price": "asc"})
+        placeholder = ParsedItem(
+            raw_text="",
+            item_class=target_cls,
+            rarity="Rare",
+            name="",
+            base_type="",
+        )
+        return self.matcher.build_trade_query(
+            item=placeholder,
+            filter_rows=filter_rows,
+            use_base_type=False,
+            match_all=options.match_all_mods,
+            instant_only=options.instant_only,
+            max_price=options.max_budget if options.max_budget > 0 else None,
+            price_currency=price_cur,
+            max_req_level=options.max_level if (options.max_level and options.max_level > 0) else None,
+            sort_order=sort_order,
+            include_uniques=(options.rarity_filter in ("any", "unique")),
+            upgrade_search=True,
+            name_query=options.name_query,
+            rarity_filter=options.rarity_filter,
         )
 
     def compare_candidate(
@@ -571,6 +699,132 @@ class UpgradeFinder:
             cons=cons[:3],
             verdict=verdict,  # type: ignore[arg-type]
             verdict_label=verdict_lbl,
+        )
+
+    def _custom_candidate_from_listing(
+        self,
+        item_class: str,
+        listing: TradeListing,
+        options: UpgradeSearchOptions,
+    ) -> UpgradeCandidate:
+        from .models import ModOrigin
+
+        cand = listing.parsed_item or ParsedItem(
+            raw_text=listing.item_name,
+            name=listing.item_name,
+            item_class=item_class,
+        )
+        m = extract_item_metrics(cand)
+
+        if (options.sort_mode == "pdps_desc" or options.primary_metric == "pdps") and m["pdps"] > 0:
+            p_label = t("upg.metric.pdps")
+            cand_p = m["pdps"]
+        elif m["dps"] > 0:
+            p_label = t("upg.metric.dps")
+            cand_p = m["dps"]
+        elif m["total_def"] > 0:
+            if m["energy_shield"] > 0 and m["armour"] == 0 and m["evasion"] == 0:
+                p_label, cand_p = "Energy Shield", m["energy_shield"]
+            elif m["armour"] > 0 and m["evasion"] == 0 and m["energy_shield"] == 0:
+                p_label, cand_p = "Armour", m["armour"]
+            elif m["evasion"] > 0 and m["armour"] == 0 and m["energy_shield"] == 0:
+                p_label, cand_p = "Evasion", m["evasion"]
+            else:
+                p_label, cand_p = t("upg.metric.total_def"), m["total_def"]
+        else:
+            p_label = t("upg.metric.power_score")
+            cand_p = _composite_power_score(m)
+
+        stat_deltas: list[UpgradeStatDelta] = []
+        if m["dps"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label=t("upg.metric.dps"), current_val=0.0, candidate_val=m["dps"], delta=m["dps"]))
+        if m["pdps"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label=t("upg.metric.pdps"), current_val=0.0, candidate_val=m["pdps"], delta=m["pdps"]))
+        if m["aps"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label="APS", current_val=0.0, candidate_val=m["aps"], delta=m["aps"]))
+        if m["armour"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label="Armour", current_val=0.0, candidate_val=m["armour"], delta=m["armour"]))
+        if m["evasion"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label="Evasion", current_val=0.0, candidate_val=m["evasion"], delta=m["evasion"]))
+        if m["energy_shield"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label="ES", current_val=0.0, candidate_val=m["energy_shield"], delta=m["energy_shield"]))
+        if m["life"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label=t("upg.stat.life"), current_val=0.0, candidate_val=m["life"], delta=m["life"]))
+        if m["ele_res"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label=t("upg.stat.ele_res"), current_val=0.0, candidate_val=m["ele_res"], delta=m["ele_res"], unit="%"))
+
+        key_mods = [
+            mod.clean_text
+            for mod in cand.mods
+            if mod.origin != ModOrigin.RUNE
+        ]
+        score = round(_composite_power_score(m) + cand_p, 1)
+        return UpgradeCandidate(
+            listing=listing,
+            item=cand,
+            primary_label=p_label,
+            current_primary=0.0,
+            candidate_primary=round(cand_p, 1),
+            primary_gain_pct=None,
+            score=score,
+            deltas=stat_deltas[:6],
+            pros=key_mods[:4],
+            cons=[],
+            verdict="upgrade",
+            verdict_label=cand.rarity or "Rare",
+        )
+
+    def search_custom(
+        self,
+        item_class: str,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+        league: str,
+        rates: CurrencyRates,
+    ) -> UpgradeSearchResult:
+        """Mevcut eşya olmadan, kullanıcının seçtiği stat ve affix'lerle Trade2'de ilan arar."""
+        self.trade.set_poesessid(self.config.poesessid)
+        payload = self.build_custom_query(item_class, filter_rows, options)
+        res = self.trade.search_and_fetch(
+            league=league,
+            query_payload=payload,
+            rates=rates,
+            max_listings=20,
+            exclude_account=self.config.account_name,
+        )
+        target_cls = options.item_class_override or item_class or "All Weapons"
+        placeholder = ParsedItem(raw_text="", item_class=target_cls, rarity="Rare")
+        if res.error:
+            return UpgradeSearchResult(
+                current_item=placeholder,
+                league=league,
+                query_id=res.query_id,
+                total=res.total,
+                trade_url=res.trade_url,
+                error=res.error,
+            )
+
+        candidates = [
+            self._custom_candidate_from_listing(target_cls, lst, options)
+            for lst in res.listings
+        ]
+        if options.sort_mode == "cheapest_upgrade":
+            candidates.sort(key=lambda c: (c.listing.exalted_value, -c.candidate_primary))
+        elif options.sort_mode in ("dps_desc", "pdps_desc", "best_in_budget"):
+            candidates.sort(key=lambda c: (-c.candidate_primary, -c.score, c.listing.exalted_value))
+        elif options.sort_mode == "newest":
+            pass
+        else:
+            candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
+
+        return UpgradeSearchResult(
+            current_item=placeholder,
+            league=league,
+            query_id=res.query_id,
+            total=res.total,
+            trade_url=res.trade_url,
+            candidates=candidates,
+            warning=res.warning,
         )
 
     def search_upgrades(

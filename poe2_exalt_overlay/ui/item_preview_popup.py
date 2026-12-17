@@ -101,7 +101,7 @@ class _IconFetcher(QObject):
                 with httpx.Client(
                     timeout=6.0,
                     follow_redirects=True,
-                    headers={"User-Agent": "PoE2-Exalt-Overlay/1.7.2"},
+                    headers={"User-Agent": "PoE2-Exalt-Overlay/1.8.0"},
                 ) as client:
                     resp = client.get(url)
                     if resp.status_code == 200 and resp.content:
@@ -751,6 +751,55 @@ class ItemPreviewPopup(QFrame):
 
     def show_for_listing(self, listing: TradeListing, anchor_global_rect: QRect) -> None:
         self.set_listing(listing)
+        self.adjustSize()
+
+        screen = QGuiApplication.screenAt(anchor_global_rect.center()) or QGuiApplication.primaryScreen()
+        avail = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+        w = self.width()
+        h = self.height()
+
+        right_x = anchor_global_rect.right() + 10
+        left_x = anchor_global_rect.left() - w - 10
+        if right_x + w <= avail.right() - 8:
+            x = right_x
+        elif left_x >= avail.left() + 8:
+            x = left_x
+        else:
+            x = max(avail.left() + 8, min(right_x, avail.right() - w - 8))
+
+        y = anchor_global_rect.top() - 24
+        y = max(avail.top() + 8, min(y, avail.bottom() - h - 8))
+
+        self.move(x, y)
+        if not self.isVisible():
+            self.show()
+
+    def show_for_item(self, item: ParsedItem, slot_title: str, anchor_global_rect: QRect) -> None:
+        """Paperdoll üzerinde giyili eşyanın tam PoE 2 önizleme kartını gösterir."""
+        pseudo_listing = TradeListing(
+            listing_id="equipped",
+            seller="",
+            indexed="",
+            age_text="",
+            original_amount=0.0,
+            original_currency="exalted",
+            exalted_value=0.0,
+            divine_value=0.0,
+            item_name=item.name or item.base_type,
+            item_level=item.item_level or None,
+            corrupted=item.corrupted,
+            parsed_item=item,
+            icon_url=item.icon_url or "",
+        )
+        self.set_listing(pseudo_listing)
+        self.listed_lbl.setText(slot_title)
+        self.price_lbl.setText(
+            f"<span style='color:#D7BE7A;font-weight:700;'>"
+            f"{html.escape(t('preview.equipped_tag'))}</span>"
+        )
+        self.seller_lbl.setText(
+            html.escape(t("preview.equipped_slot", slot=slot_title))
+        )
         self.adjustSize()
 
         screen = QGuiApplication.screenAt(anchor_global_rect.center()) or QGuiApplication.primaryScreen()

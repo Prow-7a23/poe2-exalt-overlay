@@ -280,11 +280,15 @@ class UpgradeSearchOptions:
     max_level: int | None = None
     min_gain_pct: float = 10.0
     primary_metric: Literal["auto", "dps", "pdps", "edps", "defence", "life_res"] = "auto"
-    sort_mode: Literal["best_in_budget", "cheapest_upgrade"] = "best_in_budget"
+    sort_mode: Literal["best_in_budget", "cheapest_upgrade", "dps_desc", "pdps_desc", "newest"] = "best_in_budget"
     instant_only: bool = True
     include_uniques: bool = True
     same_base_only: bool = False
     name_query: str = ""
+    search_mode: Literal["upgrade", "custom"] = "upgrade"
+    item_class_override: str = ""
+    rarity_filter: Literal["any", "rare", "unique", "magic", "normal", "nonunique"] = "any"
+    match_all_mods: bool = False
 
 
 @dataclass

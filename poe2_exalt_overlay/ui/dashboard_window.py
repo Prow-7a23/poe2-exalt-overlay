@@ -5,11 +5,20 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QColor, QCursor, QGuiApplication, QKeyEvent, QResizeEvent
+from PySide6.QtCore import QEvent, QPoint, QRect, QStringListModel, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QCursor,
+    QDoubleValidator,
+    QGuiApplication,
+    QKeyEvent,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QCompleter,
@@ -29,6 +38,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -67,9 +77,11 @@ from ..models import (
     UpgradeSearchResult,
 )
 from ..samples import SAMPLES
-from ..upgrade_finder import SLOT_ORDER, summarize_equipped_item
+from ..stat_matcher import ARMOUR_CLASSES, WEAPON_CLASSES
+from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, summarize_equipped_item
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
+from .paperdoll_widget import EquipmentPaperdollWidget
 from .theme import create_exalt_icon, format_b_o, format_divine, format_exalted
 
 
@@ -103,21 +115,67 @@ _CRAFT_BUDGET_COLORS: dict[str, str] = {
 }
 
 
-class _UpgradeFilterRowWidget(QWidget):
-    """Yükseltme araması için kompakt mod/istatistik filtre satırı."""
+class _OptionalFloatEdit(QLineEdit):
+    """Boş bırakıldığında None döndüren sayısal alt/üst sınır girişi."""
 
-    def __init__(self, row: TradeFilterRow, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        initial: float | None = None,
+        placeholder: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("FilterBoundEdit")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setPlaceholderText(placeholder)
+        val = QDoubleValidator(-999999.0, 999999.0, 2, self)
+        val.setNotation(QDoubleValidator.Notation.StandardNotation)
+        self.setValidator(val)
+        self.set_value(initial)
+
+    def value(self) -> float | None:
+        txt = self.text().strip().replace(",", ".")
+        if not txt or txt in ("-", "+", "."):
+            return None
+        try:
+            return float(txt)
+        except ValueError:
+            return None
+
+    def set_value(self, val: float | None) -> None:
+        if val is None:
+            self.setText("")
+        elif abs(val - int(val)) < 1e-6:
+            self.setText(str(int(val)))
+        else:
+            self.setText(f"{val:.1f}")
+
+
+class _UpgradeFilterRowWidget(QWidget):
+    """Yükseltme ve özel affix araması için kompakt Min/Maks filtre satırı."""
+
+    removed = Signal(object)
+    changed = Signal()
+
+    def __init__(
+        self,
+        row: TradeFilterRow,
+        removable: bool = False,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self.row = row
-        self.setMinimumHeight(24)
+        self.setMinimumHeight(26)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(4, 1, 4, 1)
+        lay.setContentsMargins(6, 2, 6, 2)
         lay.setSpacing(6)
 
         self.checkbox = QCheckBox()
         self.checkbox.setChecked(row.enabled)
         self.checkbox.setEnabled(bool(row.stat_id or row.filter_kind))
-        self.checkbox.setToolTip(row.note if row.note and not (row.stat_id or row.filter_kind) else t("dash.upg.flt_tip"))
+        self.checkbox.setToolTip(
+            row.note if row.note and not (row.stat_id or row.filter_kind) else t("dash.upg.flt_tip")
+        )
         self.checkbox.toggled.connect(self._on_changed)
         lay.addWidget(self.checkbox)
 
@@ -128,6 +186,10 @@ class _UpgradeFilterRowWidget(QWidget):
         if row.origin_tag == "SKILL":
             tag_lbl.setStyleSheet(
                 "background:#1B2730;border:1px solid #C89B3C;border-radius:3px;color:#6FE7D8;font-size:10px;font-weight:700;"
+            )
+        elif row.origin_tag in ("STAT", "PSD"):
+            tag_lbl.setStyleSheet(
+                "background:#231F14;border:1px solid #967736;border-radius:3px;color:#F3CA63;font-size:10px;font-weight:700;"
             )
         elif row.is_key_mod:
             tag_lbl.setStyleSheet(
@@ -141,6 +203,7 @@ class _UpgradeFilterRowWidget(QWidget):
 
         text_lbl = QLabel(row.label)
         text_lbl.setToolTip(row.label)
+        text_lbl.setMinimumWidth(80)
         text_lbl.setStyleSheet("color:#D4DAE8;background:transparent;font-size:11px;")
         lay.addWidget(text_lbl, 1)
 
@@ -149,33 +212,58 @@ class _UpgradeFilterRowWidget(QWidget):
             note_lbl.setStyleSheet("color:#7E879E;background:transparent;font-size:10px;")
             lay.addWidget(note_lbl)
 
-        self.min_spin: QDoubleSpinBox | None = None
-        if row.value is not None and row.filter_kind != "corrupted":
-            spin = QDoubleSpinBox()
-            spin.setRange(-99999.0, 99999.0)
-            spin.setDecimals(1 if abs(row.value) < 100 and row.value != int(row.value) else 0)
-            spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
-            spin.setFixedWidth(64)
-            spin.setFixedHeight(20)
-            spin.setPrefix("≥")
-            spin.setValue(row.min_val if row.min_val is not None else row.value)
-            spin.valueChanged.connect(self._on_changed)
-            lay.addWidget(spin)
-            self.min_spin = spin
+        self.min_edit: _OptionalFloatEdit | None = None
+        self.max_edit: _OptionalFloatEdit | None = None
+        has_numeric = (
+            row.filter_kind not in ("corrupted", "intrinsic_skill")
+            and (row.value is not None or row.min_val is not None or row.max_val is not None or bool(row.stat_id) or bool(row.filter_kind))
+        )
+        if has_numeric:
+            init_min = row.min_val if row.min_val is not None else row.value
+            min_e = _OptionalFloatEdit(init_min, placeholder=t("dash.upg.min_ph"))
+            min_e.setFixedWidth(56)
+            min_e.setFixedHeight(22)
+            min_e.textChanged.connect(self._on_changed)
+            lay.addWidget(min_e)
+            self.min_edit = min_e
+
+            max_e = _OptionalFloatEdit(row.max_val, placeholder=t("dash.upg.max_ph"))
+            max_e.setFixedWidth(56)
+            max_e.setFixedHeight(22)
+            max_e.textChanged.connect(self._on_changed)
+            lay.addWidget(max_e)
+            self.max_edit = max_e
+
+        self.remove_btn: QPushButton | None = None
+        if removable:
+            rm_btn = QPushButton("×")
+            rm_btn.setFixedSize(20, 20)
+            rm_btn.setToolTip(t("dash.upg.rm_filter_tip"))
+            rm_btn.setStyleSheet(
+                "QPushButton { background:#181D29; border:1px solid #2D3549; border-radius:4px; "
+                "color:#9DA7BE; font-weight:700; padding:0px; }"
+                "QPushButton:hover { background:#35191D; border-color:#D9535F; color:#FFD3D7; }"
+            )
+            rm_btn.clicked.connect(lambda: self.removed.emit(self))
+            lay.addWidget(rm_btn)
+            self.remove_btn = rm_btn
 
     def _on_changed(self) -> None:
         self.row.enabled = self.checkbox.isChecked()
-        if self.min_spin is not None:
-            self.row.min_val = float(self.min_spin.value())
+        if self.min_edit is not None:
+            self.row.min_val = self.min_edit.value()
+        if self.max_edit is not None:
+            self.row.max_val = self.max_edit.value()
+        self.changed.emit()
 
 
 class DashboardWindow(QMainWindow):
     """Sistem tepsisinden veya başlangıçta açılan yönetim penceresi."""
 
-    _DEFAULT_WINDOW_SIZE = (1180, 730)
+    _DEFAULT_WINDOW_SIZE = (1240, 760)
     _DEFAULT_SPLITTER_SIZES: dict[str, list[int]] = {
-        "upg_h": [232, 796],
-        "upg_v": [118, 360],
+        "upg_h": [292, 900],
+        "upg_v": [204, 304],
         "shop_v": [330, 128],
         "craft_h": [295, 733],
         "craft_v": [335, 165],
@@ -185,7 +273,7 @@ class DashboardWindow(QMainWindow):
         "shop": [68, 290, 102, 102, 76, 128, 60, 118],
         "sold": [240, 78, 106, 66, 480],
         "gear_list": [76, 124],
-        "upg_results": [56, 104, 136, 116, 148, 38, 92, 148],
+        "upg_results": [54, 96, 124, 108, 134, 36, 86, 146],
         "craft_steps": [34, 100, 155, 42, 114, 96, 178],
         "history": [76, 380, 96, 136, 260],
     }
@@ -206,11 +294,14 @@ class DashboardWindow(QMainWindow):
     shop_open_site_requested = Signal(str)
 
     upgrade_paste_gear_requested = Signal()
+    upgrade_paste_slot_requested = Signal(str)  # target slot key
     upgrade_load_sample_requested = Signal()
     upgrade_remove_gear_requested = Signal(str)
     upgrade_gear_selected = Signal(str, float, str)  # slot, min_gain_pct, primary_metric
     upgrade_search_requested = Signal(object, list, object)  # ParsedItem, rows, UpgradeSearchOptions
     upgrade_open_trade_requested = Signal(object, list, object)
+    upgrade_custom_search_requested = Signal(str, list, object)  # item_class, rows, UpgradeSearchOptions
+    upgrade_custom_open_trade_requested = Signal(str, list, object)
     upgrade_hideout_requested = Signal(object)  # TradeListing
     upgrade_send_to_craft_requested = Signal(object)  # ParsedItem
 
@@ -246,9 +337,15 @@ class DashboardWindow(QMainWindow):
         self._craft_status_is_default: bool = True
 
         self._equipped_gear: dict[str, ParsedItem] = {}
-        self._selected_gear_slot: str = ""
+        self._selected_gear_slot: str = "Silah (Ana El)"
+        self._upgrade_mode: str = "upgrade"  # "upgrade" | "custom"
+        self._stat_catalog_provider: Any = None
         self._upgrade_current_item: ParsedItem | None = None
         self._upgrade_filter_widgets: list[_UpgradeFilterRowWidget] = []
+        self._custom_filter_widgets: list[_UpgradeFilterRowWidget] = []
+        self._custom_catalog_entries: list[dict[str, Any]] = []
+        self._custom_entry_by_display: dict[str, dict[str, Any]] = {}
+        self._upg_last_result_was_custom: bool = False
         self._upgrade_candidates: list[UpgradeCandidate] = []
         self._upg_row_hideout_buttons: list[tuple[TradeListing, QPushButton]] = []
         self._upg_preview_row: int = -1
@@ -570,22 +667,70 @@ class DashboardWindow(QMainWindow):
         up_main.setContentsMargins(10, 10, 10, 10)
         up_main.setSpacing(8)
 
-        # Sol Panel: Giydiğim Eşyalarım
+        # Sol Panel: Giydiğim Eşyalarım (PoE 2 Paperdoll + Liste Görünümü)
         left_card = QFrame()
         left_card.setObjectName("SurfaceCard")
-        left_card.setMinimumWidth(180)
+        left_card.setMinimumWidth(248)
         left_lay = QVBoxLayout(left_card)
-        left_lay.setContentsMargins(10, 10, 10, 10)
-        left_lay.setSpacing(8)
+        left_lay.setContentsMargins(10, 8, 10, 8)
+        left_lay.setSpacing(6)
 
+        left_hdr_row = QHBoxLayout()
+        left_hdr_row.setSpacing(6)
         self.upg_left_hdr_lbl = QLabel(t("dash.upg.left_hdr"))
         self.upg_left_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:13px;font-weight:700;background:transparent;")
-        left_lay.addWidget(self.upg_left_hdr_lbl)
+        left_hdr_row.addWidget(self.upg_left_hdr_lbl, 1)
 
-        self.upg_left_hint_lbl = QLabel(t("dash.upg.left_hint"))
+        self.upg_view_doll_btn = QPushButton(t("dash.upg.view.doll"))
+        self.upg_view_doll_btn.setObjectName("MiniViewBtn")
+        self.upg_view_doll_btn.setCheckable(True)
+        self.upg_view_doll_btn.setChecked(True)
+        self.upg_view_list_btn = QPushButton(t("dash.upg.view.list"))
+        self.upg_view_list_btn.setObjectName("MiniViewBtn")
+        self.upg_view_list_btn.setCheckable(True)
+
+        self._upg_view_group = QButtonGroup(self)
+        self._upg_view_group.setExclusive(True)
+        self._upg_view_group.addButton(self.upg_view_doll_btn, 0)
+        self._upg_view_group.addButton(self.upg_view_list_btn, 1)
+        self._upg_view_group.idClicked.connect(self._on_view_mode_changed)
+        left_hdr_row.addWidget(self.upg_view_doll_btn)
+        left_hdr_row.addWidget(self.upg_view_list_btn)
+        left_lay.addLayout(left_hdr_row)
+
+        self.upg_left_hint_lbl = QLabel(t("dash.upg.left_hint_doll"))
         self.upg_left_hint_lbl.setWordWrap(True)
         self.upg_left_hint_lbl.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
         left_lay.addWidget(self.upg_left_hint_lbl)
+
+        self.gear_view_stack = QStackedWidget()
+        paperdoll_page = QWidget()
+        pd_lay = QVBoxLayout(paperdoll_page)
+        pd_lay.setContentsMargins(0, 0, 0, 0)
+        pd_lay.setSpacing(5)
+
+        self.paperdoll = EquipmentPaperdollWidget()
+        self.paperdoll.slot_selected.connect(self._on_paperdoll_slot_selected)
+        self.paperdoll.slot_hover_entered.connect(self._on_paperdoll_hover_entered)
+        self.paperdoll.slot_hover_left.connect(self._hide_upgrade_preview)
+        self.paperdoll.slot_paste_requested.connect(self.upgrade_paste_slot_requested.emit)
+        self.paperdoll.slot_remove_requested.connect(self.upgrade_remove_gear_requested.emit)
+        self.paperdoll.slot_custom_search_requested.connect(self._on_paperdoll_custom_requested)
+        pd_lay.addWidget(self.paperdoll, 1)
+
+        chips_row = QHBoxLayout()
+        chips_row.setSpacing(6)
+        self.upg_chip_jewel = QPushButton(t("dash.upg.chip_jewel"))
+        self.upg_chip_jewel.setObjectName("PaperdollExtraChip")
+        self.upg_chip_jewel.clicked.connect(lambda: self._on_paperdoll_slot_selected("Mücevher"))
+        chips_row.addWidget(self.upg_chip_jewel, 1)
+
+        self.upg_chip_other = QPushButton(t("dash.upg.chip_other"))
+        self.upg_chip_other.setObjectName("PaperdollExtraChip")
+        self.upg_chip_other.clicked.connect(lambda: self._on_paperdoll_slot_selected("Diğer Ekipman"))
+        chips_row.addWidget(self.upg_chip_other, 1)
+        pd_lay.addLayout(chips_row)
+        self.gear_view_stack.addWidget(paperdoll_page)
 
         self.gear_list_table = QTableWidget(0, 2)
         self.gear_list_table.setHorizontalHeaderLabels([
@@ -599,7 +744,9 @@ class DashboardWindow(QMainWindow):
         self._configure_resizable_table("gear_list", self.gear_list_table)
         self.gear_list_table.verticalHeader().setDefaultSectionSize(42)
         self.gear_list_table.cellClicked.connect(self._on_gear_table_clicked)
-        left_lay.addWidget(self.gear_list_table, 1)
+        self.gear_view_stack.addWidget(self.gear_list_table)
+        self.gear_view_stack.setCurrentIndex(0)
+        left_lay.addWidget(self.gear_view_stack, 1)
 
         self.upg_paste_btn = QPushButton(t("dash.upg.paste_btn"))
         self.upg_paste_btn.setObjectName("GoldButton")
@@ -607,29 +754,73 @@ class DashboardWindow(QMainWindow):
         left_lay.addWidget(self.upg_paste_btn)
 
         left_sub_btns = QHBoxLayout()
-        left_sub_btns.setSpacing(6)
+        left_sub_btns.setSpacing(5)
+        self.upg_paste_slot_btn = QPushButton(t("dash.upg.paste_slot_btn"))
+        self.upg_paste_slot_btn.clicked.connect(self._on_paste_to_selected_slot_clicked)
+        left_sub_btns.addWidget(self.upg_paste_slot_btn, 1)
+
         self.upg_sample_btn = QPushButton(t("dash.upg.sample_btn"))
         self.upg_sample_btn.setToolTip(t("dash.upg.sample_tip"))
         self.upg_sample_btn.clicked.connect(self.upgrade_load_sample_requested.emit)
-        left_sub_btns.addWidget(self.upg_sample_btn, 1)
+        left_sub_btns.addWidget(self.upg_sample_btn)
 
         self.upg_remove_btn = QPushButton(t("dash.upg.remove_btn"))
         self.upg_remove_btn.clicked.connect(self._on_remove_gear_clicked)
         left_sub_btns.addWidget(self.upg_remove_btn)
         left_lay.addLayout(left_sub_btns)
 
-        # Sağ Panel: Bütçe & Kriter + Sonuçlar
+        # Sağ Panel: Çift Mod (Mevcut Eşyayı Yükselt & Özel Affix/Mod Ara) + Sonuçlar
         right_panel = QWidget()
-        right_panel.setMinimumWidth(380)
+        right_panel.setMinimumWidth(420)
         right_col = QVBoxLayout(right_panel)
         right_col.setContentsMargins(0, 0, 0, 0)
-        right_col.setSpacing(8)
+        right_col.setSpacing(7)
 
         crit_card = QFrame()
         crit_card.setObjectName("GoldCard")
         crit_lay = QVBoxLayout(crit_card)
-        crit_lay.setContentsMargins(10, 9, 10, 9)
-        crit_lay.setSpacing(7)
+        crit_lay.setContentsMargins(10, 8, 10, 8)
+        crit_lay.setSpacing(6)
+
+        # Üst Mod Değiştirici + Eşya Sınıfı Seçici
+        mode_hdr = QHBoxLayout()
+        mode_hdr.setSpacing(8)
+        mode_frame = QFrame()
+        mode_frame.setObjectName("ModeSwitchFrame")
+        mf_lay = QHBoxLayout(mode_frame)
+        mf_lay.setContentsMargins(2, 2, 2, 2)
+        mf_lay.setSpacing(2)
+
+        self.upg_mode_upgrade_btn = QPushButton(t("dash.upg.mode.upgrade"))
+        self.upg_mode_upgrade_btn.setObjectName("ModeTabBtn")
+        self.upg_mode_upgrade_btn.setCheckable(True)
+        self.upg_mode_upgrade_btn.setChecked(True)
+        mf_lay.addWidget(self.upg_mode_upgrade_btn)
+
+        self.upg_mode_custom_btn = QPushButton(t("dash.upg.mode.custom"))
+        self.upg_mode_custom_btn.setObjectName("ModeTabBtn")
+        self.upg_mode_custom_btn.setCheckable(True)
+        mf_lay.addWidget(self.upg_mode_custom_btn)
+
+        self._upg_mode_group = QButtonGroup(self)
+        self._upg_mode_group.setExclusive(True)
+        self._upg_mode_group.addButton(self.upg_mode_upgrade_btn, 0)
+        self._upg_mode_group.addButton(self.upg_mode_custom_btn, 1)
+        self._upg_mode_group.idClicked.connect(
+            lambda btn_id: self.set_upgrade_mode("custom" if btn_id == 1 else "upgrade")
+        )
+        mode_hdr.addWidget(mode_frame)
+
+        self.upg_class_lbl = QLabel(t("dash.upg.class_lbl"))
+        self.upg_class_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        mode_hdr.addWidget(self.upg_class_lbl)
+
+        self.upg_class_combo = QComboBox()
+        self.upg_class_combo.setMinimumWidth(148)
+        self.upg_class_combo.currentIndexChanged.connect(self._on_custom_class_changed)
+        mode_hdr.addWidget(self.upg_class_combo)
+        mode_hdr.addStretch(1)
+        crit_lay.addLayout(mode_hdr)
 
         row1 = QHBoxLayout()
         row1.setSpacing(8)
@@ -658,7 +849,7 @@ class DashboardWindow(QMainWindow):
         self.upg_max_lvl_spin = QSpinBox()
         self.upg_max_lvl_spin.setRange(0, 100)
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
-        self.upg_max_lvl_spin.setFixedWidth(98)
+        self.upg_max_lvl_spin.setFixedWidth(96)
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
         self.upg_max_lvl_spin.valueChanged.connect(self._sync_upg_lvl_to_settings)
         row1.addWidget(self.upg_max_lvl_spin)
@@ -674,6 +865,17 @@ class DashboardWindow(QMainWindow):
         self.upg_gain_combo.addItem(t("dash.upg.gain.ge0"), 0.0)
         self.upg_gain_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
         row1.addWidget(self.upg_gain_combo)
+
+        self.upg_rarity_lbl = QLabel(t("dash.upg.rarity_lbl"))
+        self.upg_rarity_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row1.addWidget(self.upg_rarity_lbl)
+
+        self.upg_rarity_combo = QComboBox()
+        self.upg_rarity_combo.addItem(t("dash.upg.rarity.nonunique"), "nonunique")
+        self.upg_rarity_combo.addItem(t("dash.upg.rarity.rare"), "rare")
+        self.upg_rarity_combo.addItem(t("dash.upg.rarity.unique"), "unique")
+        self.upg_rarity_combo.addItem(t("dash.upg.rarity.any"), "any")
+        row1.addWidget(self.upg_rarity_combo)
         row1.addStretch(1)
         crit_lay.addLayout(row1)
 
@@ -693,6 +895,15 @@ class DashboardWindow(QMainWindow):
         self.upg_metric_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
         row2.addWidget(self.upg_metric_combo)
 
+        self.upg_match_lbl = QLabel(t("dash.upg.match_lbl"))
+        self.upg_match_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        row2.addWidget(self.upg_match_lbl)
+
+        self.upg_match_mode_combo = QComboBox()
+        self.upg_match_mode_combo.addItem(t("dash.upg.match.and"), True)
+        self.upg_match_mode_combo.addItem(t("dash.upg.match.count"), False)
+        row2.addWidget(self.upg_match_mode_combo)
+
         self.upg_sort_lbl = QLabel(t("dash.upg.sort_lbl"))
         self.upg_sort_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
         row2.addWidget(self.upg_sort_lbl)
@@ -700,6 +911,9 @@ class DashboardWindow(QMainWindow):
         self.upg_sort_combo = QComboBox()
         self.upg_sort_combo.addItem(t("dash.upg.sort.best"), "best_in_budget")
         self.upg_sort_combo.addItem(t("dash.upg.sort.cheap"), "cheapest_upgrade")
+        self.upg_sort_combo.addItem(t("dash.upg.sort.dps"), "dps_desc")
+        self.upg_sort_combo.addItem(t("dash.upg.sort.pdps"), "pdps_desc")
+        self.upg_sort_combo.addItem(t("dash.upg.sort.newest"), "newest")
         row2.addWidget(self.upg_sort_combo)
 
         self.upg_instant_chk = QCheckBox(t("dash.upg.instant_chk"))
@@ -726,7 +940,7 @@ class DashboardWindow(QMainWindow):
         self.upg_name_combo.setEditable(True)
         self.upg_name_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.upg_name_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.upg_name_combo.setMinimumWidth(220)
+        self.upg_name_combo.setMinimumWidth(200)
         name_edit = self.upg_name_combo.lineEdit()
         if name_edit is not None:
             name_edit.setPlaceholderText(t("dash.upg.name_ph"))
@@ -782,11 +996,88 @@ class DashboardWindow(QMainWindow):
         usb_lay.addWidget(self.upg_status_lbl)
         right_col.addWidget(self.upg_status_banner)
 
-        # Seçili kriter filtreleri ve Bulunan Yükseltmeler (Dikey & Yatay Splitter ile Boyutlandırılabilir)
+        # Affix / Stat Filtre Stüdyosu + Bulunan İlanlar (Boyutlandırılabilir Splitter)
+        self.upg_filter_studio = QFrame()
+        self.upg_filter_studio.setObjectName("FilterStudioCard")
+        self.upg_filter_studio.setMinimumHeight(82)
+        fs_lay = QVBoxLayout(self.upg_filter_studio)
+        fs_lay.setContentsMargins(6, 5, 6, 5)
+        fs_lay.setSpacing(5)
+
+        self.upg_builder_bar = QWidget()
+        self.upg_builder_bar.setStyleSheet("background:transparent;")
+        bb_lay = QVBoxLayout(self.upg_builder_bar)
+        bb_lay.setContentsMargins(0, 0, 0, 0)
+        bb_lay.setSpacing(4)
+
+        pick_row = QHBoxLayout()
+        pick_row.setSpacing(6)
+        self.upg_builder_hdr_lbl = QLabel(t("dash.upg.builder_hdr"))
+        self.upg_builder_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:11px;font-weight:700;background:transparent;")
+        pick_row.addWidget(self.upg_builder_hdr_lbl)
+
+        self.upg_mod_picker_combo = QComboBox()
+        self.upg_mod_picker_combo.setEditable(True)
+        self.upg_mod_picker_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.upg_mod_picker_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.upg_mod_picker_combo.setMinimumWidth(200)
+        mod_edit = self.upg_mod_picker_combo.lineEdit()
+        if mod_edit is not None:
+            mod_edit.setPlaceholderText(t("dash.upg.mod_ph"))
+            mod_edit.setClearButtonEnabled(True)
+            mod_edit.textEdited.connect(self._on_mod_picker_text_edited)
+            mod_edit.returnPressed.connect(self._on_add_custom_mod_clicked)
+        self._upg_mod_completer_model = QStringListModel([], self)
+        self._upg_mod_completer = QCompleter(self._upg_mod_completer_model, self)
+        self._upg_mod_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self._upg_mod_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        self.upg_mod_picker_combo.setCompleter(self._upg_mod_completer)
+        pick_row.addWidget(self.upg_mod_picker_combo, 1)
+
+        self.upg_mod_min_edit = _OptionalFloatEdit(None, placeholder=t("dash.upg.min_ph"))
+        self.upg_mod_min_edit.setFixedWidth(56)
+        self.upg_mod_min_edit.setFixedHeight(24)
+        self.upg_mod_min_edit.returnPressed.connect(self._on_add_custom_mod_clicked)
+        pick_row.addWidget(self.upg_mod_min_edit)
+
+        self.upg_mod_max_edit = _OptionalFloatEdit(None, placeholder=t("dash.upg.max_ph"))
+        self.upg_mod_max_edit.setFixedWidth(56)
+        self.upg_mod_max_edit.setFixedHeight(24)
+        self.upg_mod_max_edit.returnPressed.connect(self._on_add_custom_mod_clicked)
+        pick_row.addWidget(self.upg_mod_max_edit)
+
+        self.upg_add_mod_btn = QPushButton(t("dash.upg.add_mod_btn"))
+        self.upg_add_mod_btn.setObjectName("GoldOutlineBtn")
+        self.upg_add_mod_btn.clicked.connect(self._on_add_custom_mod_clicked)
+        pick_row.addWidget(self.upg_add_mod_btn)
+
+        self.upg_clear_mods_btn = QPushButton(t("dash.upg.clear_mods_btn"))
+        self.upg_clear_mods_btn.clicked.connect(self.clear_custom_filters)
+        pick_row.addWidget(self.upg_clear_mods_btn)
+        bb_lay.addLayout(pick_row)
+
+        quick_row = QHBoxLayout()
+        quick_row.setSpacing(5)
+        self.upg_quick_lbl = QLabel(t("dash.upg.quick_lbl"))
+        self.upg_quick_lbl.setStyleSheet("color:#8E97AD;font-size:11px;font-weight:600;background:transparent;")
+        quick_row.addWidget(self.upg_quick_lbl)
+
+        self.upg_quick_chips_host = QWidget()
+        self.upg_quick_chips_host.setStyleSheet("background:transparent;")
+        self.upg_quick_chips_layout = QHBoxLayout(self.upg_quick_chips_host)
+        self.upg_quick_chips_layout.setContentsMargins(0, 0, 0, 0)
+        self.upg_quick_chips_layout.setSpacing(4)
+        quick_row.addWidget(self.upg_quick_chips_host, 1)
+        bb_lay.addLayout(quick_row)
+
+        self.upg_builder_bar.setVisible(False)
+        fs_lay.addWidget(self.upg_builder_bar)
+
+        self.upg_filters_stack = QStackedWidget()
         self.upg_filters_scroll = QScrollArea()
         self.upg_filters_scroll.setObjectName("UpgradeFiltersScroll")
         self.upg_filters_scroll.setWidgetResizable(True)
-        self.upg_filters_scroll.setMinimumHeight(56)
+        self.upg_filters_scroll.setMinimumHeight(48)
         self.upg_filters_scroll.setStyleSheet(
             "QScrollArea#UpgradeFiltersScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
         )
@@ -797,8 +1088,32 @@ class DashboardWindow(QMainWindow):
         self.upg_filters_layout.setContentsMargins(2, 2, 2, 2)
         self.upg_filters_layout.setSpacing(2)
         self.upg_filters_scroll.setWidget(self.upg_filters_container)
+        self.upg_filters_stack.addWidget(self.upg_filters_scroll)
 
-        # Bulunan Yükseltmeler Tablosu
+        self.upg_custom_filters_scroll = QScrollArea()
+        self.upg_custom_filters_scroll.setObjectName("UpgradeFiltersScroll")
+        self.upg_custom_filters_scroll.setWidgetResizable(True)
+        self.upg_custom_filters_scroll.setMinimumHeight(48)
+        self.upg_custom_filters_scroll.setStyleSheet(
+            "QScrollArea#UpgradeFiltersScroll { background-color: #131722; border: 1px solid #232A3B; border-radius: 5px; }"
+        )
+        self.upg_custom_filters_scroll.viewport().setStyleSheet("background-color: #131722;")
+        self.upg_custom_filters_container = QWidget()
+        self.upg_custom_filters_container.setStyleSheet("background:transparent;")
+        self.upg_custom_filters_layout = QVBoxLayout(self.upg_custom_filters_container)
+        self.upg_custom_filters_layout.setContentsMargins(4, 4, 4, 4)
+        self.upg_custom_filters_layout.setSpacing(3)
+        self.upg_custom_empty_lbl = QLabel(t("dash.upg.custom_empty_hint"))
+        self.upg_custom_empty_lbl.setWordWrap(True)
+        self.upg_custom_empty_lbl.setStyleSheet("color:#7E879E;font-size:11px;font-style:italic;padding:6px;")
+        self.upg_custom_filters_layout.addWidget(self.upg_custom_empty_lbl)
+        self.upg_custom_filters_layout.addStretch(1)
+        self.upg_custom_filters_scroll.setWidget(self.upg_custom_filters_container)
+        self.upg_filters_stack.addWidget(self.upg_custom_filters_scroll)
+
+        fs_lay.addWidget(self.upg_filters_stack, 1)
+
+        # Bulunan Yükseltmeler / Özel İlanlar Tablosu
         self.upg_results_table = QTableWidget(0, 8)
         self.upg_results_table.setHorizontalHeaderLabels([
             t("dash.upg.col.price"),
@@ -825,7 +1140,7 @@ class DashboardWindow(QMainWindow):
         self.upg_results_table.cellDoubleClicked.connect(self._on_upgrade_row_double_clicked)
 
         self.upg_v_splitter = QSplitter(Qt.Orientation.Vertical)
-        self.upg_v_splitter.addWidget(self.upg_filters_scroll)
+        self.upg_v_splitter.addWidget(self.upg_filter_studio)
         self.upg_v_splitter.addWidget(self.upg_results_table)
         self._register_splitter("upg_v", self.upg_v_splitter)
         right_col.addWidget(self.upg_v_splitter, 1)
@@ -860,6 +1175,8 @@ class DashboardWindow(QMainWindow):
         self.upg_h_splitter.addWidget(right_panel)
         self._register_splitter("upg_h", self.upg_h_splitter)
         up_main.addWidget(self.upg_h_splitter, 1)
+        self._sync_class_combo_for_slot(self._selected_gear_slot)
+        self._apply_mode_visibility()
         self.tabs.addTab(upgrade_tab, t("dash.tab.upgrade"))
 
         # --- Sekme 4: Craft Önerisi ---
@@ -1433,15 +1750,27 @@ class DashboardWindow(QMainWindow):
 
         # Upgrade Finder tab
         self.upg_left_hdr_lbl.setText(t("dash.upg.left_hdr"))
-        self.upg_left_hint_lbl.setText(t("dash.upg.left_hint"))
+        self.upg_view_doll_btn.setText(t("dash.upg.view.doll"))
+        self.upg_view_list_btn.setText(t("dash.upg.view.list"))
+        self.upg_left_hint_lbl.setText(t("dash.upg.left_hint_doll"))
+        self.upg_chip_jewel.setText(t("dash.upg.chip_jewel"))
+        self.upg_chip_other.setText(t("dash.upg.chip_other"))
         self.gear_list_table.setHorizontalHeaderLabels([
             t("dash.upg.gear_col.slot"),
             t("dash.upg.gear_col.item"),
         ])
         self.upg_paste_btn.setText(t("dash.upg.paste_btn"))
+        self.upg_paste_slot_btn.setText(t("dash.upg.paste_slot_btn"))
         self.upg_sample_btn.setText(t("dash.upg.sample_btn"))
         self.upg_sample_btn.setToolTip(t("dash.upg.sample_tip"))
         self.upg_remove_btn.setText(t("dash.upg.remove_btn"))
+
+        self.upg_mode_upgrade_btn.setText(t("dash.upg.mode.upgrade"))
+        self.upg_mode_custom_btn.setText(t("dash.upg.mode.custom"))
+        self.upg_class_lbl.setText(t("dash.upg.class_lbl"))
+        cur_cls = self._selected_custom_class()
+        self._sync_class_combo_for_slot(self._selected_gear_slot, preferred_class=cur_cls)
+
         self.upg_budget_lbl.setText(t("dash.upg.budget_lbl"))
         self._set_combo_labels(
             self.upg_currency_combo,
@@ -1457,6 +1786,16 @@ class DashboardWindow(QMainWindow):
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
         self.upg_gain_lbl.setText(t("dash.upg.min_gain_lbl"))
         self._set_combo_labels(self.upg_gain_combo, {0.0: t("dash.upg.gain.ge0")})
+        self.upg_rarity_lbl.setText(t("dash.upg.rarity_lbl"))
+        self._set_combo_labels(
+            self.upg_rarity_combo,
+            {
+                "nonunique": t("dash.upg.rarity.nonunique"),
+                "rare": t("dash.upg.rarity.rare"),
+                "unique": t("dash.upg.rarity.unique"),
+                "any": t("dash.upg.rarity.any"),
+            },
+        )
         self.upg_metric_lbl.setText(t("dash.upg.metric_lbl"))
         self._set_combo_labels(
             self.upg_metric_combo,
@@ -1469,12 +1808,23 @@ class DashboardWindow(QMainWindow):
                 "life_res": t("dash.upg.metric.life_res"),
             },
         )
+        self.upg_match_lbl.setText(t("dash.upg.match_lbl"))
+        self._set_combo_labels(
+            self.upg_match_mode_combo,
+            {
+                True: t("dash.upg.match.and"),
+                False: t("dash.upg.match.count"),
+            },
+        )
         self.upg_sort_lbl.setText(t("dash.upg.sort_lbl"))
         self._set_combo_labels(
             self.upg_sort_combo,
             {
                 "best_in_budget": t("dash.upg.sort.best"),
                 "cheapest_upgrade": t("dash.upg.sort.cheap"),
+                "dps_desc": t("dash.upg.sort.dps"),
+                "pdps_desc": t("dash.upg.sort.pdps"),
+                "newest": t("dash.upg.sort.newest"),
             },
         )
         self.upg_instant_chk.setText(t("dash.upg.instant_chk"))
@@ -1486,38 +1836,47 @@ class DashboardWindow(QMainWindow):
             name_edit.setPlaceholderText(t("dash.upg.name_ph"))
         self.upg_fill_base_btn.setText(t("dash.upg.fill_base_btn"))
         self.upg_fill_base_btn.setToolTip(t("dash.upg.fill_base_tip"))
-        self.upg_search_btn.setText(
-            t("dash.upg.search_btn") if self.upg_search_btn.isEnabled() else t("dash.upg.searching_btn")
-        )
+        if self.upg_search_btn.isEnabled():
+            self.upg_search_btn.setText(
+                t("dash.upg.custom_search_btn") if self._upgrade_mode == "custom" else t("dash.upg.search_btn")
+            )
+        else:
+            self.upg_search_btn.setText(t("dash.upg.searching_btn"))
         self.upg_open_site_btn.setText(t("dash.upg.open_site_btn"))
         self.upg_to_craft_btn.setText(t("dash.upg.to_craft_btn"))
         self.upg_to_craft_btn.setToolTip(t("dash.upg.to_craft_tip"))
-        self.upg_results_table.setHorizontalHeaderLabels([
-            t("dash.upg.col.price"),
-            t("dash.upg.col.gain"),
-            t("dash.upg.col.cand"),
-            t("dash.upg.col.primary"),
-            t("dash.upg.col.diff"),
-            t("dash.upg.col.lvl"),
-            t("dash.upg.col.seller"),
-            t("dash.upg.col.actions"),
-        ])
+
+        self.upg_builder_hdr_lbl.setText(t("dash.upg.builder_hdr"))
+        mod_edit = self.upg_mod_picker_combo.lineEdit()
+        if mod_edit is not None:
+            mod_edit.setPlaceholderText(t("dash.upg.mod_ph"))
+        self.upg_mod_min_edit.setPlaceholderText(t("dash.upg.min_ph"))
+        self.upg_mod_max_edit.setPlaceholderText(t("dash.upg.max_ph"))
+        self.upg_add_mod_btn.setText(t("dash.upg.add_mod_btn"))
+        self.upg_clear_mods_btn.setText(t("dash.upg.clear_mods_btn"))
+        self.upg_quick_lbl.setText(t("dash.upg.quick_lbl"))
+        self.upg_custom_empty_lbl.setText(t("dash.upg.custom_empty_hint"))
+        self._refresh_quick_chips()
+
+        self._apply_upgrade_result_headers(self._upg_last_result_was_custom)
         self.upg_open_listing_btn.setText(t("dash.upg.open_listing_btn"))
         self.upg_hideout_btn.setText(t("dash.upg.hideout_btn"))
         self.upg_hideout_btn.setToolTip(t("dash.upg.hideout_tip"))
-        for fw in self._upgrade_filter_widgets:
+        for fw in (*self._upgrade_filter_widgets, *self._custom_filter_widgets):
             fw.checkbox.setToolTip(
                 fw.row.note if fw.row.note and not (fw.row.stat_id or fw.row.filter_kind) else t("dash.upg.flt_tip")
             )
+            if fw.min_edit is not None:
+                fw.min_edit.setPlaceholderText(t("dash.upg.min_ph"))
+            if fw.max_edit is not None:
+                fw.max_edit.setPlaceholderText(t("dash.upg.max_ph"))
+            if fw.remove_btn is not None:
+                fw.remove_btn.setToolTip(t("dash.upg.rm_filter_tip"))
+
+        self.paperdoll.retranslate()
         if self._equipped_gear:
             self.set_equipped_gear(self._equipped_gear, selected_slot=self._selected_gear_slot)
-        if self._upgrade_current_item is not None:
-            sum_str = summarize_equipped_item(self._upgrade_current_item)
-            self.upg_item_summary_lbl.setText(
-                t("dash.upg.summary_sel", title=self._upgrade_current_item.display_title, summary=sum_str)
-            )
-        else:
-            self.upg_item_summary_lbl.setText(t("dash.upg.summary_empty"))
+        self._refresh_upgrade_summary_label()
         if self._last_upgrade_result is not None:
             self.set_upgrade_result(self._last_upgrade_result)
         else:
@@ -2013,7 +2372,10 @@ class DashboardWindow(QMainWindow):
 
     def set_upgrade_busy(self, busy: bool, status_msg: str = "") -> None:
         self.upg_search_btn.setEnabled(not busy)
-        self.upg_search_btn.setText(t("dash.upg.searching_btn") if busy else t("dash.upg.search_btn"))
+        idle_txt = (
+            t("dash.upg.custom_search_btn") if self._upgrade_mode == "custom" else t("dash.upg.search_btn")
+        )
+        self.upg_search_btn.setText(t("dash.upg.searching_btn") if busy else idle_txt)
         if status_msg:
             self.set_upgrade_status(status_msg, kind="warning")
 
@@ -2026,6 +2388,487 @@ class DashboardWindow(QMainWindow):
         self._upg_name_completer = comp
         if hasattr(self, "upg_name_combo"):
             self.upg_name_combo.setCompleter(comp)
+
+    def set_stat_catalog_provider(self, matcher: Any) -> None:
+        self._stat_catalog_provider = matcher
+        self._refresh_custom_mod_catalog()
+        self._refresh_quick_chips()
+
+    def _item_class_label(self, cls: str) -> str:
+        mapping = {
+            "All Weapons": "dash.upg.cls.all_weapons",
+            "One Hand Weapons": "dash.upg.cls.one_hand",
+            "One Hand Melee": "dash.upg.cls.one_melee",
+            "Two Hand Melee": "dash.upg.cls.two_melee",
+            "All Armour": "dash.upg.cls.all_armour",
+            "All Accessories": "dash.upg.cls.all_acc",
+        }
+        key = mapping.get(cls)
+        return t(key) if key else cls
+
+    def _selected_custom_class(self) -> str:
+        if not hasattr(self, "upg_class_combo"):
+            return ""
+        return str(self.upg_class_combo.currentData() or "")
+
+    def _sync_class_combo_for_slot(self, slot_key: str, preferred_class: str = "") -> None:
+        if not hasattr(self, "upg_class_combo"):
+            return
+        classes = SLOT_ITEM_CLASSES.get(slot_key) or SLOT_ITEM_CLASSES.get("Silah (Ana El)", ("All Weapons",))
+        prev = preferred_class or self._selected_custom_class()
+        chosen = prev if prev in classes else classes[0]
+        self.upg_class_combo.blockSignals(True)
+        self.upg_class_combo.clear()
+        for cls in classes:
+            self.upg_class_combo.addItem(self._item_class_label(cls), cls)
+        idx = self.upg_class_combo.findData(chosen)
+        if idx >= 0:
+            self.upg_class_combo.setCurrentIndex(idx)
+        self.upg_class_combo.blockSignals(False)
+        self._refresh_custom_mod_catalog()
+        self._refresh_quick_chips()
+
+    def _special_stat_entries_for_class(self, cls: str) -> list[dict[str, Any]]:
+        is_weapon = (not cls) or (cls in WEAPON_CLASSES) or (cls in ("All Weapons", "One Hand Weapons", "One Hand Melee", "Two Hand Melee"))
+        is_armour = (not cls) or (cls in ARMOUR_CLASSES) or (cls in ("All Armour", "Shields", "Bucklers", "Targes", "Foci"))
+        out: list[dict[str, Any]] = []
+        if is_weapon:
+            out.extend([
+                {
+                    "ref": "Physical DPS (pDPS)",
+                    "filter_kind": "pdps",
+                    "tag": "STAT",
+                    "display": "[STAT] Physical DPS (pDPS)",
+                    "search_text": "fiziksel dps pdps toplam fiziksel hasar physical dps 物理 dps",
+                },
+                {
+                    "ref": "Total DPS (DPS)",
+                    "filter_kind": "dps",
+                    "tag": "STAT",
+                    "display": "[STAT] Total DPS (DPS)",
+                    "search_text": "toplam dps total dps toplam hasar 总 dps",
+                },
+                {
+                    "ref": "Elemental DPS (eDPS)",
+                    "filter_kind": "edps",
+                    "tag": "STAT",
+                    "display": "[STAT] Elemental DPS (eDPS)",
+                    "search_text": "elemental dps edps 元素 dps",
+                },
+            ])
+        if is_armour:
+            out.extend([
+                {
+                    "ref": "Total Armour",
+                    "filter_kind": "armour",
+                    "tag": "STAT",
+                    "display": "[STAT] Total Armour",
+                    "search_text": "armour zırh zirh savunma 护甲",
+                },
+                {
+                    "ref": "Total Evasion",
+                    "filter_kind": "evasion",
+                    "tag": "STAT",
+                    "display": "[STAT] Total Evasion",
+                    "search_text": "evasion kaçınma kacinma 闪避",
+                },
+                {
+                    "ref": "Total Energy Shield",
+                    "filter_kind": "es",
+                    "tag": "STAT",
+                    "display": "[STAT] Total Energy Shield",
+                    "search_text": "energy shield es kalkan 能量护盾",
+                },
+            ])
+        if cls not in ("Jewels", "Life Flasks", "Mana Flasks", "Charms"):
+            out.extend([
+                {
+                    "ref": "Rune Sockets",
+                    "filter_kind": "sockets",
+                    "tag": "STAT",
+                    "display": "[STAT] Rune Sockets",
+                    "search_text": "rune sockets soket delik 符文孔",
+                },
+                {
+                    "ref": "Item Level",
+                    "filter_kind": "ilvl",
+                    "tag": "STAT",
+                    "display": "[STAT] Item Level",
+                    "search_text": "item level ilvl eşya seviyesi 物品等级",
+                },
+            ])
+        return out
+
+    def _refresh_custom_mod_catalog(self) -> None:
+        cls = self._selected_custom_class()
+        entries = list(self._special_stat_entries_for_class(cls))
+        if self._stat_catalog_provider is not None:
+            entries.extend(self._stat_catalog_provider.catalog_entries_for_class(cls))
+        self._custom_catalog_entries = entries
+        self._custom_entry_by_display = {e["display"]: e for e in entries}
+
+        if hasattr(self, "upg_mod_picker_combo"):
+            cur_txt = self.upg_mod_picker_combo.currentText()
+            self.upg_mod_picker_combo.blockSignals(True)
+            self.upg_mod_picker_combo.clear()
+            for e in entries[:140]:
+                self.upg_mod_picker_combo.addItem(e["display"], e)
+            self.upg_mod_picker_combo.setCurrentIndex(-1)
+            self.upg_mod_picker_combo.setEditText(cur_txt)
+            self.upg_mod_picker_combo.blockSignals(False)
+            self._upg_mod_completer_model.setStringList([e["display"] for e in entries[:45]])
+
+    def _on_mod_picker_text_edited(self, text: str) -> None:
+        tokens = [tok for tok in text.strip().lower().split() if tok]
+        if not tokens:
+            matched = self._custom_catalog_entries[:45]
+        else:
+            matched = [
+                e for e in self._custom_catalog_entries
+                if all(tok in e.get("search_text", "") for tok in tokens)
+            ][:45]
+        self._upg_mod_completer_model.setStringList([e["display"] for e in matched])
+        if tokens and matched and self.upg_mod_picker_combo.isVisible():
+            self._upg_mod_completer.complete()
+
+    def _resolve_custom_entry(self, text: str) -> dict[str, Any] | None:
+        clean = text.strip()
+        if not clean:
+            return None
+        if clean in self._custom_entry_by_display:
+            return self._custom_entry_by_display[clean]
+        low = clean.lower()
+        for e in self._custom_catalog_entries:
+            if e["display"].lower() == low or e["ref"].lower() == low:
+                return e
+        idx = self.upg_mod_picker_combo.currentIndex()
+        if idx >= 0 and self.upg_mod_picker_combo.itemText(idx).strip() == clean:
+            data = self.upg_mod_picker_combo.itemData(idx)
+            if isinstance(data, dict):
+                return data
+        tokens = [tok for tok in low.split() if tok]
+        if tokens:
+            for e in self._custom_catalog_entries:
+                if all(tok in e.get("search_text", "") for tok in tokens):
+                    return e
+        return None
+
+    def _on_add_custom_mod_clicked(self) -> None:
+        rec = self._resolve_custom_entry(self.upg_mod_picker_combo.currentText())
+        if rec is None:
+            return
+        lo = self.upg_mod_min_edit.value()
+        hi = self.upg_mod_max_edit.value()
+        if rec.get("filter_kind"):
+            row = TradeFilterRow(
+                label=rec["display"],
+                value=lo,
+                enabled=True,
+                filter_kind=str(rec["filter_kind"]),
+                origin_tag="STAT",
+                tier_tag="STAT",
+                is_key_mod=True,
+                min_val=lo,
+                max_val=hi,
+            )
+        else:
+            row = TradeFilterRow(
+                label=str(rec["ref"]),
+                value=lo,
+                enabled=True,
+                stat_id=str(rec["stat_id"]),
+                origin_tag=str(rec.get("tag", "MOD")),
+                tier_tag=str(rec.get("tag", "MOD")),
+                invert=bool(rec.get("invert", False)),
+                is_key_mod=True,
+                min_val=lo,
+                max_val=hi,
+            )
+        self.add_custom_filter_row(row)
+        self.upg_mod_min_edit.set_value(None)
+        self.upg_mod_max_edit.set_value(None)
+        self.upg_mod_picker_combo.setEditText("")
+
+    def add_custom_filter_row(self, row: TradeFilterRow) -> _UpgradeFilterRowWidget:
+        self.upg_custom_empty_lbl.hide()
+        count = self.upg_custom_filters_layout.count()
+        if count > 0:
+            last = self.upg_custom_filters_layout.itemAt(count - 1)
+            if last is not None and last.spacerItem() is not None:
+                self.upg_custom_filters_layout.takeAt(count - 1)
+
+        fw = _UpgradeFilterRowWidget(row, removable=True, parent=self.upg_custom_filters_container)
+        fw.removed.connect(self._remove_custom_filter_widget)
+        fw.changed.connect(self._refresh_upgrade_summary_label)
+        self._custom_filter_widgets.append(fw)
+        self.upg_custom_filters_layout.addWidget(fw)
+        self.upg_custom_filters_layout.addStretch(1)
+        self._refresh_upgrade_summary_label()
+        return fw
+
+    def custom_filter_rows(self) -> list[TradeFilterRow]:
+        return [fw.row for fw in self._custom_filter_widgets]
+
+    def _remove_custom_filter_widget(self, fw: _UpgradeFilterRowWidget) -> None:
+        if fw in self._custom_filter_widgets:
+            self._custom_filter_widgets.remove(fw)
+        self.upg_custom_filters_layout.removeWidget(fw)
+        fw.hide()
+        fw.setParent(None)
+        fw.deleteLater()
+        if not self._custom_filter_widgets:
+            self.upg_custom_empty_lbl.show()
+        self._refresh_upgrade_summary_label()
+
+    def clear_custom_filters(self) -> None:
+        for fw in list(self._custom_filter_widgets):
+            self.upg_custom_filters_layout.removeWidget(fw)
+            fw.hide()
+            fw.setParent(None)
+            fw.deleteLater()
+        self._custom_filter_widgets.clear()
+        self.upg_custom_empty_lbl.show()
+        self._refresh_upgrade_summary_label()
+
+    def _refresh_quick_chips(self) -> None:
+        if not hasattr(self, "upg_quick_chips_layout"):
+            return
+        while self.upg_quick_chips_layout.count():
+            item = self.upg_quick_chips_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
+        cls = self._selected_custom_class()
+        is_weapon = (not cls) or (cls in WEAPON_CLASSES) or (cls in ("All Weapons", "One Hand Weapons", "One Hand Melee", "Two Hand Melee"))
+        is_armour = (cls in ARMOUR_CLASSES) or (cls in ("All Armour", "Shields", "Bucklers", "Targes", "Foci"))
+
+        if is_weapon:
+            specs = [
+                (t("dash.upg.q_dps"), "dps", "kind"),
+                (t("dash.upg.q_pdps"), "pdps", "kind"),
+                (t("dash.upg.q_aps"), "#% increased Attack Speed", "ref"),
+                (t("dash.upg.q_phys_pct"), "#% increased Physical Damage", "ref"),
+                (t("dash.upg.q_crit"), "#% to Critical Hit Chance", "ref"),
+            ]
+        elif cls == "Boots":
+            specs = [
+                (t("dash.upg.q_life"), "# to maximum Life", "ref"),
+                (t("dash.upg.q_ele_res"), "#% total Elemental Resistance", "ref"),
+                (t("dash.upg.q_move"), "#% increased Movement Speed", "ref"),
+                (t("dash.upg.q_es"), "es", "kind"),
+                (t("dash.upg.q_evasion"), "evasion", "kind"),
+            ]
+        elif is_armour:
+            specs = [
+                (t("dash.upg.q_life"), "# to maximum Life", "ref"),
+                (t("dash.upg.q_ele_res"), "#% total Elemental Resistance", "ref"),
+                (t("dash.upg.q_armour"), "armour", "kind"),
+                (t("dash.upg.q_evasion"), "evasion", "kind"),
+                (t("dash.upg.q_es"), "es", "kind"),
+            ]
+        else:
+            specs = [
+                (t("dash.upg.q_life"), "# to maximum Life", "ref"),
+                (t("dash.upg.q_ele_res"), "#% total Elemental Resistance", "ref"),
+                (t("dash.upg.q_aps"), "#% increased Attack Speed", "ref"),
+                (t("dash.upg.q_crit"), "#% to Critical Hit Chance", "ref"),
+                (t("dash.upg.q_es"), "es", "kind"),
+            ]
+
+        for label, target, mode in specs:
+            btn = QPushButton(label)
+            btn.setObjectName("QuickStatChip")
+            btn.clicked.connect(lambda _=False, trg=target, md=mode, lbl=label: self._on_quick_chip_clicked(trg, md, lbl))
+            self.upg_quick_chips_layout.addWidget(btn)
+        self.upg_quick_chips_layout.addStretch(1)
+
+    def _on_quick_chip_clicked(self, target: str, mode: str, fallback_label: str) -> None:
+        for fw in self._custom_filter_widgets:
+            if (mode == "kind" and fw.row.filter_kind == target) or (
+                mode == "ref" and fw.row.label.lower() == target.lower()
+            ):
+                if fw.min_edit is not None:
+                    fw.min_edit.setFocus()
+                    fw.min_edit.selectAll()
+                return
+
+        matched_rec: dict[str, Any] | None = None
+        for rec in self._custom_catalog_entries:
+            if mode == "kind" and rec.get("filter_kind") == target:
+                matched_rec = rec
+                break
+            if mode == "ref" and rec.get("ref", "").lower() == target.lower():
+                matched_rec = rec
+                break
+
+        if matched_rec is not None:
+            if matched_rec.get("filter_kind"):
+                row = TradeFilterRow(
+                    label=matched_rec["display"],
+                    enabled=True,
+                    filter_kind=str(matched_rec["filter_kind"]),
+                    origin_tag="STAT",
+                    tier_tag="STAT",
+                    is_key_mod=True,
+                )
+            else:
+                row = TradeFilterRow(
+                    label=str(matched_rec["ref"]),
+                    enabled=True,
+                    stat_id=str(matched_rec["stat_id"]),
+                    origin_tag=str(matched_rec.get("tag", "MOD")),
+                    tier_tag=str(matched_rec.get("tag", "MOD")),
+                    invert=bool(matched_rec.get("invert", False)),
+                    is_key_mod=True,
+                )
+        elif mode == "kind":
+            row = TradeFilterRow(
+                label=fallback_label.lstrip("+ ").strip(),
+                enabled=True,
+                filter_kind=target,
+                origin_tag="STAT",
+                tier_tag="STAT",
+                is_key_mod=True,
+            )
+        else:
+            return
+
+        fw = self.add_custom_filter_row(row)
+        if fw.min_edit is not None:
+            fw.min_edit.setFocus()
+
+    def _on_custom_class_changed(self, _idx: int = 0) -> None:
+        self._refresh_custom_mod_catalog()
+        self._refresh_quick_chips()
+        cls = self._selected_custom_class()
+        if self._stat_catalog_provider is not None and hasattr(self, "upg_name_combo"):
+            bases = self._stat_catalog_provider.suggest_base_names_for_class(cls)
+            if bases and self._upgrade_mode == "custom":
+                self.upg_name_combo.blockSignals(True)
+                cur_txt = self.upg_name_combo.currentText().strip()
+                self.upg_name_combo.clear()
+                self.upg_name_combo.addItems(bases)
+                self.upg_name_combo.setCurrentIndex(-1)
+                self.upg_name_combo.setEditText(cur_txt)
+                self.upg_name_combo.blockSignals(False)
+        self._refresh_upgrade_summary_label()
+
+    def _on_view_mode_changed(self, view_id: int) -> None:
+        if hasattr(self, "gear_view_stack"):
+            self.gear_view_stack.setCurrentIndex(1 if view_id == 1 else 0)
+
+    def _sync_extra_chip_styles(self) -> None:
+        for btn, slot_name in (
+            (getattr(self, "upg_chip_jewel", None), "Mücevher"),
+            (getattr(self, "upg_chip_other", None), "Diğer Ekipman"),
+        ):
+            if btn is not None:
+                is_act = self._selected_gear_slot == slot_name
+                btn.setProperty("active", "true" if is_act else "false")
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+
+    def _on_paperdoll_slot_selected(self, slot_key: str) -> None:
+        self._selected_gear_slot = slot_key
+        if hasattr(self, "paperdoll"):
+            self.paperdoll.set_selected_slot(slot_key)
+        self._sync_extra_chip_styles()
+
+        # Liste tablosunda satırı senkronize et
+        for r in range(self.gear_list_table.rowCount()):
+            cell = self.gear_list_table.item(r, 0)
+            if cell is not None and str(cell.data(Qt.ItemDataRole.UserRole) or "") == slot_key:
+                self.gear_list_table.blockSignals(True)
+                self.gear_list_table.selectRow(r)
+                self.gear_list_table.blockSignals(False)
+                break
+
+        equipped = self._equipped_gear.get(slot_key)
+        pref_cls = equipped.item_class if equipped is not None else ""
+        self._sync_class_combo_for_slot(slot_key, preferred_class=pref_cls)
+        if equipped is not None:
+            self._emit_upgrade_criteria_refresh()
+        else:
+            self._upgrade_current_item = None
+            self._clear_upgrade_filters()
+            if self._upgrade_mode != "custom":
+                self.set_upgrade_mode("custom")
+            else:
+                self._refresh_upgrade_summary_label()
+
+    def _on_paperdoll_custom_requested(self, slot_key: str) -> None:
+        self._on_paperdoll_slot_selected(slot_key)
+        self.set_upgrade_mode("custom")
+
+    def _on_paperdoll_hover_entered(self, slot_key: str, global_rect: QRect) -> None:
+        item = self._equipped_gear.get(slot_key)
+        if item is not None and isinstance(global_rect, QRect) and global_rect.isValid():
+            self._upg_preview_popup.show_for_item(item, slot_label(slot_key), global_rect)
+
+    def _on_paste_to_selected_slot_clicked(self) -> None:
+        target = self._selected_gear_slot or (self.paperdoll.selected_slot() if hasattr(self, "paperdoll") else "Silah (Ana El)")
+        self.upgrade_paste_slot_requested.emit(target)
+
+    def set_upgrade_mode(self, mode: str) -> None:
+        target = "custom" if mode == "custom" else "upgrade"
+        self._upgrade_mode = target
+        if hasattr(self, "_upg_mode_group"):
+            self._upg_mode_group.blockSignals(True)
+            self.upg_mode_upgrade_btn.setChecked(target == "upgrade")
+            self.upg_mode_custom_btn.setChecked(target == "custom")
+            self._upg_mode_group.blockSignals(False)
+        self._apply_mode_visibility()
+        self._refresh_upgrade_summary_label()
+
+    def _apply_mode_visibility(self) -> None:
+        is_custom = self._upgrade_mode == "custom"
+        for w in (
+            self.upg_gain_lbl,
+            self.upg_gain_combo,
+            self.upg_metric_lbl,
+            self.upg_metric_combo,
+            self.upg_uniques_chk,
+            self.upg_same_base_chk,
+            self.upg_fill_base_btn,
+            self.upg_to_craft_btn,
+        ):
+            w.setVisible(not is_custom)
+        for w in (
+            self.upg_rarity_lbl,
+            self.upg_rarity_combo,
+            self.upg_match_lbl,
+            self.upg_match_mode_combo,
+            self.upg_builder_bar,
+        ):
+            w.setVisible(is_custom)
+        self.upg_filters_stack.setCurrentIndex(1 if is_custom else 0)
+        if self.upg_search_btn.isEnabled():
+            self.upg_search_btn.setText(t("dash.upg.custom_search_btn") if is_custom else t("dash.upg.search_btn"))
+
+    def _refresh_upgrade_summary_label(self) -> None:
+        if not hasattr(self, "upg_item_summary_lbl"):
+            return
+        if self._upgrade_mode == "custom":
+            slot_txt = slot_label(self._selected_gear_slot) if self._selected_gear_slot else slot_label("Silah (Ana El)")
+            cls_txt = self._item_class_label(self._selected_custom_class() or "All Weapons")
+            active_cnt = sum(1 for fw in self._custom_filter_widgets if fw.row.enabled)
+            self.upg_item_summary_lbl.setText(
+                t("dash.upg.summary_custom", slot=slot_txt, cls=cls_txt, count=active_cnt)
+            )
+        elif self._upgrade_current_item is not None:
+            sum_str = summarize_equipped_item(self._upgrade_current_item)
+            self.upg_item_summary_lbl.setText(
+                t("dash.upg.summary_sel", title=self._upgrade_current_item.display_title, summary=sum_str)
+            )
+        elif self._selected_gear_slot:
+            self.upg_item_summary_lbl.setText(
+                t("dash.upg.summary_slot_empty", slot=slot_label(self._selected_gear_slot))
+            )
+        else:
+            self.upg_item_summary_lbl.setText(t("dash.upg.summary_empty"))
 
     def _on_fill_base_name_clicked(self) -> None:
         if self._upgrade_current_item and self._upgrade_current_item.base_type:
@@ -2044,6 +2887,8 @@ class DashboardWindow(QMainWindow):
 
     def current_upgrade_options(self) -> UpgradeSearchOptions:
         max_lvl = int(self.upg_max_lvl_spin.value())
+        match_val = self.upg_match_mode_combo.currentData()
+        match_all = True if match_val is None else bool(match_val)
         return UpgradeSearchOptions(
             max_budget=float(self.upg_budget_spin.value()),
             budget_currency=str(self.upg_currency_combo.currentData() or "exalted_eq"),  # type: ignore[arg-type]
@@ -2055,10 +2900,17 @@ class DashboardWindow(QMainWindow):
             include_uniques=self.upg_uniques_chk.isChecked(),
             same_base_only=self.upg_same_base_chk.isChecked(),
             name_query=self.upg_name_combo.currentText().strip(),
+            search_mode="custom" if self._upgrade_mode == "custom" else "upgrade",  # type: ignore[arg-type]
+            item_class_override=self._selected_custom_class(),
+            rarity_filter=str(self.upg_rarity_combo.currentData() or "nonunique"),
+            match_all_mods=match_all,
         )
 
     def set_equipped_gear(self, gear_map: dict[str, ParsedItem], selected_slot: str = "") -> None:
         self._equipped_gear = dict(gear_map)
+        if hasattr(self, "paperdoll"):
+            self.paperdoll.set_equipped_items(gear_map)
+
         ordered = [s for s in SLOT_ORDER if s in gear_map] + [k for k in gear_map if k not in SLOT_ORDER]
         self.gear_list_table.setRowCount(len(ordered))
         row_to_select = -1
@@ -2074,19 +2926,32 @@ class DashboardWindow(QMainWindow):
             if selected_slot and slot == selected_slot:
                 row_to_select = r
 
-        if row_to_select < 0 and ordered:
+        if row_to_select < 0 and ordered and not selected_slot:
             row_to_select = 0
         if row_to_select >= 0:
             self.gear_list_table.selectRow(row_to_select)
             self._selected_gear_slot = ordered[row_to_select]
-        else:
-            self._selected_gear_slot = ""
+        elif selected_slot:
+            self._selected_gear_slot = selected_slot
             self._upgrade_current_item = None
-            self.upg_item_summary_lbl.setText(t("dash.upg.summary_empty"))
+            self._clear_upgrade_filters()
+        else:
+            self._selected_gear_slot = "Silah (Ana El)" if not ordered else ordered[0]
+            self._upgrade_current_item = None
             self.upg_name_combo.clear()
             self.upg_name_combo.setCurrentIndex(-1)
             self.upg_name_combo.setEditText("")
             self._clear_upgrade_filters()
+
+        if hasattr(self, "paperdoll"):
+            self.paperdoll.set_selected_slot(self._selected_gear_slot or "Silah (Ana El)")
+        self._sync_extra_chip_styles()
+        eq_item = self._equipped_gear.get(self._selected_gear_slot)
+        self._sync_class_combo_for_slot(
+            self._selected_gear_slot or "Silah (Ana El)",
+            preferred_class=eq_item.item_class if eq_item is not None else "",
+        )
+        self._refresh_upgrade_summary_label()
 
         if hasattr(self, "craft_gear_combo"):
             prev_slot = str(self.craft_gear_combo.currentData() or "")
@@ -2114,10 +2979,9 @@ class DashboardWindow(QMainWindow):
             and prev_item.name == item.name
         )
         self._upgrade_current_item = item
-        sum_str = summarize_equipped_item(item)
-        self.upg_item_summary_lbl.setText(
-            t("dash.upg.summary_sel", title=item.display_title, summary=sum_str)
-        )
+        if self._selected_gear_slot:
+            self._sync_class_combo_for_slot(self._selected_gear_slot, preferred_class=item.item_class)
+        self._refresh_upgrade_summary_label()
 
         self.upg_name_combo.blockSignals(True)
         prev_text = self.upg_name_combo.currentText().strip()
@@ -2142,7 +3006,7 @@ class DashboardWindow(QMainWindow):
 
         self._clear_upgrade_filters()
         for row in filter_rows:
-            fw = _UpgradeFilterRowWidget(row, self.upg_filters_container)
+            fw = _UpgradeFilterRowWidget(row, removable=False, parent=self.upg_filters_container)
             self.upg_filters_layout.addWidget(fw)
             self._upgrade_filter_widgets.append(fw)
         self.upg_filters_layout.addStretch(1)
@@ -2157,27 +3021,55 @@ class DashboardWindow(QMainWindow):
                 w.deleteLater()
         self._upgrade_filter_widgets.clear()
 
+    def _apply_upgrade_result_headers(self, is_custom: bool) -> None:
+        self.upg_results_table.setHorizontalHeaderLabels([
+            t("dash.upg.col.price"),
+            t("dash.upg.col.match_type") if is_custom else t("dash.upg.col.gain"),
+            t("dash.upg.col.cand"),
+            t("dash.upg.col.primary"),
+            t("dash.upg.col.mods_summary") if is_custom else t("dash.upg.col.diff"),
+            t("dash.upg.col.lvl"),
+            t("dash.upg.col.seller"),
+            t("dash.upg.col.actions"),
+        ])
+
     def set_upgrade_result(self, result: UpgradeSearchResult) -> None:
         self._last_upgrade_result = result
         self.set_upgrade_busy(False)
         self._upgrade_candidates = list(result.candidates)
+        is_custom = (
+            (not result.current_item.raw_text and not result.current_item.base_type)
+            or (bool(result.candidates) and result.candidates[0].primary_gain_pct is None)
+        )
+        self._upg_last_result_was_custom = is_custom
+        self._apply_upgrade_result_headers(is_custom)
+
         if result.error:
             self.set_upgrade_status(result.error, kind="error")
         elif result.warning:
             self.set_upgrade_status(result.warning, kind="warning")
         elif not result.candidates:
-            self.set_upgrade_status(t("dash.upg.no_results"), kind="warning")
-        else:
-            better_cnt = sum(1 for c in result.candidates if c.verdict in ("big_upgrade", "upgrade"))
             self.set_upgrade_status(
-                t(
-                    "dash.upg.found",
-                    total=result.total,
-                    cand=len(result.candidates),
-                    better=better_cnt,
-                ),
+                t("dash.upg.no_custom_results") if is_custom else t("dash.upg.no_results"),
                 kind="warning",
             )
+        else:
+            if is_custom:
+                self.set_upgrade_status(
+                    t("dash.upg.found_custom", total=result.total, cand=len(result.candidates)),
+                    kind="warning",
+                )
+            else:
+                better_cnt = sum(1 for c in result.candidates if c.verdict in ("big_upgrade", "upgrade"))
+                self.set_upgrade_status(
+                    t(
+                        "dash.upg.found",
+                        total=result.total,
+                        cand=len(result.candidates),
+                        better=better_cnt,
+                    ),
+                    kind="warning",
+                )
 
         self._upg_row_hideout_buttons.clear()
         self._hide_upgrade_preview()
@@ -2185,35 +3077,54 @@ class DashboardWindow(QMainWindow):
         for r, cand in enumerate(result.candidates):
             lst = cand.listing
             amt = int(lst.original_amount) if lst.original_amount == int(lst.original_amount) else lst.original_amount
-            p_txt = format_exalted(lst.exalted_value) if lst.original_currency == "exalted" else f"{amt} {lst.original_currency}\n({format_exalted(lst.exalted_value)})"
+            p_txt = (
+                format_exalted(lst.exalted_value)
+                if lst.original_currency == "exalted"
+                else f"{amt} {lst.original_currency}\n({format_exalted(lst.exalted_value)})"
+            )
             p_item = QTableWidgetItem(p_txt)
             p_item.setForeground(QColor("#F3CA63"))
             self.upg_results_table.setItem(r, 0, p_item)
 
-            v_lbl = upgrade_verdict_label(cand.verdict)
-            if cand.primary_gain_pct is not None:
+            if is_custom or cand.primary_gain_pct is None:
+                rarity_str = cand.item.rarity or cand.verdict_label or "Rare"
+                g_item = QTableWidgetItem(rarity_str)
+                r_color = {
+                    "Unique": "#D8843B",
+                    "Rare": "#F3D37A",
+                    "Magic": "#8FA8FF",
+                    "Normal": "#C8CFD9",
+                }.get(rarity_str, "#9DA7BE")
+                g_item.setForeground(QColor(r_color))
+            else:
+                v_lbl = upgrade_verdict_label(cand.verdict)
                 sign = "+" if cand.primary_gain_pct > 0 else ""
                 gain_txt = f"{sign}{cand.primary_gain_pct:.0f}% {v_lbl}"
-            else:
-                gain_txt = v_lbl
-            g_item = QTableWidgetItem(gain_txt)
-            g_item.setForeground(QColor(_UPGRADE_VERDICT_COLORS.get(cand.verdict, "#9DA7BE")))
+                g_item = QTableWidgetItem(gain_txt)
+                g_item.setForeground(QColor(_UPGRADE_VERDICT_COLORS.get(cand.verdict, "#9DA7BE")))
             self.upg_results_table.setItem(r, 1, g_item)
 
             it_title = cand.item.display_title
             self.upg_results_table.setItem(r, 2, QTableWidgetItem(it_title))
 
             val_txt = f"{cand.candidate_primary:.1f}" if cand.candidate_primary != int(cand.candidate_primary) else f"{int(cand.candidate_primary)}"
-            cur_txt = f"{cand.current_primary:.1f}" if cand.current_primary != int(cand.current_primary) else f"{int(cand.current_primary)}"
-            old_txt = t("dash.upg.old_val", val=cur_txt)
-            self.upg_results_table.setItem(r, 3, QTableWidgetItem(f"{cand.primary_label}: {val_txt}\n{old_txt}"))
+            if is_custom or cand.primary_gain_pct is None:
+                prim_cell_txt = f"{cand.primary_label}: {val_txt}" if cand.candidate_primary > 0 else "—"
+            else:
+                cur_txt = f"{cand.current_primary:.1f}" if cand.current_primary != int(cand.current_primary) else f"{int(cand.current_primary)}"
+                old_txt = t("dash.upg.old_val", val=cur_txt)
+                prim_cell_txt = f"{cand.primary_label}: {val_txt}\n{old_txt}"
+            self.upg_results_table.setItem(r, 3, QTableWidgetItem(prim_cell_txt))
 
-            parts: list[str] = []
-            if cand.pros:
-                parts.append("✓ " + ", ".join(cand.pros[:3]))
-            if cand.cons:
-                parts.append("✗ " + ", ".join(cand.cons[:2]))
-            diff_summary = "  |  ".join(parts) or "—"
+            if is_custom or cand.primary_gain_pct is None:
+                diff_summary = " · ".join(cand.pros[:3]) or "—"
+            else:
+                parts: list[str] = []
+                if cand.pros:
+                    parts.append("✓ " + ", ".join(cand.pros[:3]))
+                if cand.cons:
+                    parts.append("✗ " + ", ".join(cand.cons[:2]))
+                diff_summary = "  |  ".join(parts) or "—"
             self.upg_results_table.setItem(r, 4, QTableWidgetItem(diff_summary))
 
             lv_txt = f"Lv{cand.item.req_level}" if cand.item.req_level else (f"iLv{lst.item_level}" if lst.item_level else "—")
@@ -2367,8 +3278,7 @@ class DashboardWindow(QMainWindow):
         if not item_cell:
             return
         slot = str(item_cell.data(Qt.ItemDataRole.UserRole) or item_cell.text())
-        self._selected_gear_slot = slot
-        self._emit_upgrade_criteria_refresh()
+        self._on_paperdoll_slot_selected(slot)
 
     def _emit_upgrade_criteria_refresh(self, _idx: int = 0) -> None:
         if not self._selected_gear_slot:
@@ -2382,36 +3292,56 @@ class DashboardWindow(QMainWindow):
             self.upgrade_remove_gear_requested.emit(self._selected_gear_slot)
 
     def _on_upgrade_search_clicked(self) -> None:
+        opts = self.current_upgrade_options()
+        if self._upgrade_mode == "custom":
+            rows = [fw.row for fw in self._custom_filter_widgets if fw.row.enabled]
+            if not rows and not opts.name_query:
+                self.set_upgrade_status(t("dash.upg.need_custom_filter"), kind="warning")
+                return
+            cls = self._selected_custom_class() or "All Weapons"
+            self.set_upgrade_busy(True, t("dash.upg.custom_searching_msg"))
+            self.upgrade_custom_search_requested.emit(cls, rows, opts)
+            return
+
         if not self._upgrade_current_item:
             self.set_upgrade_status(t("dash.upg.need_gear"), kind="warning")
             return
         rows = [fw.row for fw in self._upgrade_filter_widgets]
-        opts = self.current_upgrade_options()
         self.set_upgrade_busy(True, t("dash.upg.searching_msg"))
         self.upgrade_search_requested.emit(self._upgrade_current_item, rows, opts)
 
     def _on_upgrade_open_site_clicked(self) -> None:
+        opts = self.current_upgrade_options()
+        if self._upgrade_mode == "custom":
+            rows = [fw.row for fw in self._custom_filter_widgets if fw.row.enabled]
+            cls = self._selected_custom_class() or "All Weapons"
+            self.upgrade_custom_open_trade_requested.emit(cls, rows, opts)
+            return
         if not self._upgrade_current_item:
             return
         rows = [fw.row for fw in self._upgrade_filter_widgets]
-        opts = self.current_upgrade_options()
         self.upgrade_open_trade_requested.emit(self._upgrade_current_item, rows, opts)
 
     def _on_upgrade_row_clicked(self, row: int, _col: int) -> None:
         if not (0 <= row < len(self._upgrade_candidates)):
             return
         cand = self._upgrade_candidates[row]
+        is_custom = self._upg_last_result_was_custom or cand.primary_gain_pct is None
         segs: list[str] = []
         for d in cand.deltas[:6]:
-            sign = "+" if d.delta > 0 else ""
-            d_str = f"{sign}{d.delta:.1f}" if d.delta != int(d.delta) else f"{sign}{int(d.delta)}"
-            c0 = f"{d.current_val:.1f}" if d.current_val != int(d.current_val) else f"{int(d.current_val)}"
             c1 = f"{d.candidate_val:.1f}" if d.candidate_val != int(d.candidate_val) else f"{int(d.candidate_val)}"
-            segs.append(f"{d.label}: {c0}→{c1}{d.unit} ({d_str}{d.unit})")
+            if is_custom:
+                segs.append(f"{d.label}: {c1}{d.unit}")
+            else:
+                sign = "+" if d.delta > 0 else ""
+                d_str = f"{sign}{d.delta:.1f}" if d.delta != int(d.delta) else f"{sign}{int(d.delta)}"
+                c0 = f"{d.current_val:.1f}" if d.current_val != int(d.current_val) else f"{int(d.current_val)}"
+                segs.append(f"{d.label}: {c0}→{c1}{d.unit} ({d_str}{d.unit})")
         tip = t("dash.upg.sale_instant") if cand.listing.sale_type == "securable" else t("dash.upg.sale_whisper")
+        fallback_txt = (cand.item.rarity or cand.verdict_label) if is_custom else upgrade_verdict_label(cand.verdict)
         self.upg_diff_lbl.setText(
             f"[{tip}] {cand.item.display_title}:  "
-            + ("  |  ".join(segs) or upgrade_verdict_label(cand.verdict))
+            + ("  |  ".join(segs) or fallback_txt)
         )
         if hasattr(self, "upg_hideout_btn"):
             if cand.listing.continue_token:

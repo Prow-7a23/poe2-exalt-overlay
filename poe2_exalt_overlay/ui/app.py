@@ -176,6 +176,7 @@ class PoE2OverlayController(QObject):
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.dashboard = DashboardWindow(self.config)
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
+        self.dashboard.set_stat_catalog_provider(self.matcher)
         self.dock = IngameDockWidget(hotkey_label=self.config.hotkey_toggle_dashboard)
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
         self._hotkey_sink = QWidget()
@@ -236,11 +237,14 @@ class PoE2OverlayController(QObject):
         self.dashboard.shop_open_site_requested.connect(self._open_shop_in_browser)
 
         self.dashboard.upgrade_paste_gear_requested.connect(self._paste_gear_from_clipboard)
+        self.dashboard.upgrade_paste_slot_requested.connect(self._paste_gear_to_slot)
         self.dashboard.upgrade_load_sample_requested.connect(self._load_sample_gear)
         self.dashboard.upgrade_remove_gear_requested.connect(self._remove_equipped_gear)
         self.dashboard.upgrade_gear_selected.connect(self._select_equipped_gear)
         self.dashboard.upgrade_search_requested.connect(self._run_upgrade_search)
         self.dashboard.upgrade_open_trade_requested.connect(self._open_upgrade_in_browser)
+        self.dashboard.upgrade_custom_search_requested.connect(self._run_custom_upgrade_search)
+        self.dashboard.upgrade_custom_open_trade_requested.connect(self._open_custom_upgrade_in_browser)
         self.dashboard.upgrade_hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="dashboard"))
         self.dashboard.upgrade_send_to_craft_requested.connect(self._send_item_to_craft)
 
@@ -681,12 +685,15 @@ class PoE2OverlayController(QObject):
         )
 
     def _paste_gear_from_clipboard(self) -> None:
+        self._paste_gear_to_slot("")
+
+    def _paste_gear_to_slot(self, target_slot: str) -> None:
         txt = self.app.clipboard().text().strip()
         if not txt or "Item Class:" not in txt:
             self.dashboard.set_upgrade_status(t("app.upg.no_clip"), kind="warning")
             return
         item = parse_item_text(txt)
-        slot = self.gear_store.save_item(item)
+        slot = self.gear_store.save_item(item, slot=target_slot or None)
         self._load_equipped_gear_into_ui(selected_slot=slot)
         self.dashboard.set_upgrade_status(
             t("app.upg.added_slot", title=item.display_title, slot=slot_label(slot)),
@@ -703,12 +710,7 @@ class PoE2OverlayController(QObject):
         self.gear_store.remove_slot(slot)
         self._load_equipped_gear_into_ui()
 
-    def _run_upgrade_search(
-        self,
-        item: ParsedItem,
-        filter_rows: list[TradeFilterRow],
-        options: UpgradeSearchOptions,
-    ) -> None:
+    def _persist_upgrade_prefs(self, options: UpgradeSearchOptions) -> None:
         changed = False
         new_lvl = max(0, min(100, int(options.max_level or 0)))
         if new_lvl != self.config.character_level:
@@ -725,6 +727,13 @@ class PoE2OverlayController(QObject):
         if changed:
             self.config.save()
 
+    def _run_upgrade_search(
+        self,
+        item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> None:
+        self._persist_upgrade_prefs(options)
         league_override = self._shop_league
         cached_rates = self._shop_rates
 
@@ -753,6 +762,43 @@ class PoE2OverlayController(QObject):
     ) -> None:
         league = self._shop_league or self.economy.resolve_league(self.config.league)
         payload = self.upgrade_finder.build_upgrade_query(item, filter_rows, options)
+        self._open_url(build_trade_site_url(league, payload))
+
+    def _run_custom_upgrade_search(
+        self,
+        item_class: str,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> None:
+        self._persist_upgrade_prefs(options)
+        league_override = self._shop_league
+        cached_rates = self._shop_rates
+
+        def _task() -> UpgradeSearchResult:
+            league = league_override or self.economy.resolve_league(self.config.league)
+            self.economy.ensure_loaded(league, include_all_categories=False, force_refresh=False)
+            rates = cached_rates or self.economy.get_rates(league)
+            return self.upgrade_finder.search_custom(item_class, filter_rows, options, league=league, rates=rates)
+
+        def _done(res: UpgradeSearchResult) -> None:
+            if res.league:
+                self._shop_league = res.league
+            self.dashboard.set_upgrade_result(res)
+
+        def _err(msg: str) -> None:
+            self.dashboard.set_upgrade_busy(False)
+            self.dashboard.set_upgrade_status(t("app.upg.search_err", err=msg), kind="error")
+
+        self._spawn(_task, _done, _err)
+
+    def _open_custom_upgrade_in_browser(
+        self,
+        item_class: str,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        payload = self.upgrade_finder.build_custom_query(item_class, filter_rows, options)
         self._open_url(build_trade_site_url(league, payload))
 
     def _send_item_to_craft(self, item: ParsedItem) -> None:
