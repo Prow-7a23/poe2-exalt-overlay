@@ -105,9 +105,9 @@ def summarize_equipped_item(item: ParsedItem) -> str:
     life = item.pseudo_totals.get("total_life", 0.0)
     res = item.pseudo_totals.get("total_ele_res", 0.0)
     if life > 0:
-        parts.append(f"+{int(life)} Can")
+        parts.append(t("upg.summary.life", val=int(life)))
     if res > 0:
-        parts.append(f"%{int(res)} Dir")
+        parts.append(t("upg.summary.res", val=int(res)))
     if item.req_level:
         parts.append(f"Lv{item.req_level}")
     return " · ".join(parts[:3]) or item.rarity or item.item_class

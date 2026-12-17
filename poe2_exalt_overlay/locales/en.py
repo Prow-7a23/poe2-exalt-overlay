@@ -180,6 +180,8 @@ STRINGS: dict[str, str] = {
     "shop.dur.d": "{val:.1f}d",
 
     # --- Upgrade Finder ---
+    "upg.summary.life": "+{val} Life",
+    "upg.summary.res": "{val}% Res",
     "upg.flt.pdps": "Physical DPS (Current: {val:.1f})",
     "upg.flt.edps": "Elemental DPS (Current: {val:.1f})",
     "upg.flt.dps": "Total DPS (Current: {val:.1f})",

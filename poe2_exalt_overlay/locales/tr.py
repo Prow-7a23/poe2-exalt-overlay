@@ -180,6 +180,8 @@ STRINGS: dict[str, str] = {
     "shop.dur.d": "{val:.1f}g",
 
     # --- Yükseltme Bulucu (Upgrade Finder) ---
+    "upg.summary.life": "+{val} Can",
+    "upg.summary.res": "%{val} Dir",
     "upg.flt.pdps": "Fiziksel DPS (Mevcut: {val:.1f})",
     "upg.flt.edps": "Elemental DPS (Mevcut: {val:.1f})",
     "upg.flt.dps": "Toplam DPS (Mevcut: {val:.1f})",

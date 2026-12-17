@@ -180,6 +180,8 @@ STRINGS: dict[str, str] = {
     "shop.dur.d": "{val:.1f}天",
 
     # --- 装备提升查找 ---
+    "upg.summary.life": "+{val} 生命",
+    "upg.summary.res": "{val}% 抗性",
     "upg.flt.pdps": "物理 DPS (当前: {val:.1f})",
     "upg.flt.edps": "元素 DPS (当前: {val:.1f})",
     "upg.flt.dps": "总 DPS (当前: {val:.1f})",

@@ -1,20 +1,16 @@
 <div align="center">
 
+<a href="README.md"><img src="docs/images/tabs/en_idle.svg" alt="English" height="40"/></a>&nbsp;<a href="README.tr.md"><img src="docs/images/tabs/tr_active.svg" alt="Türkçe" height="40"/></a>&nbsp;<a href="README.zh-CN.md"><img src="docs/images/tabs/zh_idle.svg" alt="简体中文" height="40"/></a>
+
 # PoE2 Exalt Overlay (Türkçe)
 
-**Path of Exile 2 (PoE 2) Exalted Orb Odaklı Oyun İçi Fiyat Sorgulama Overlay'i, Waystone & Trade2 Arama, Yükseltme Bulucu ve Dükkan Takip Aracı**
+**Path of Exile 2 (PoE 2) Exalted Orb Odaklı Oyun İçi Fiyat Sorgulama Overlay'i, Waystone & Trade2 Arama, Yükseltme Bulucu, Craft Rehberi ve Dükkan Takip Aracı**
 
 [![Release](https://img.shields.io/github/v/release/akinba/poe2-exalt-overlay?color=E6B84C&label=Release)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/akinba/poe2-exalt-overlay/total?color=3DDC84&label=Downloads)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
 ![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
-
-<br/>
-
-**[🇬🇧 English](README.md)** · **🇹🇷 Türkçe** · **[🇨🇳 简体中文](README.zh-CN.md)**
-
-<br/>
 
 ### ⬇️ [Güncel Windows EXE İndir (`PoE2-Exalt-Overlay.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
@@ -25,7 +21,9 @@
 **PoE2 Exalt Overlay**, **Path of Exile 2** için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
 
 > [!NOTE]
-> **Çoklu Dil Desteği (`v1.6.0+`) & Otomatik `poe2db.tw` Yedek Kaynağı (`v1.6.1+`):** Uygulamanın tüm arayüzü, analiz motorları ve bildirimleri **Türkçe (varsayılan)**, **English** ve **简体中文 (Basitleştirilmiş Çince)** dillerini destekler; **Ayarlar → `Dil / Language / 语言`** menüsünden oyunu kapatmadan anlık değiştirebilirsiniz. İngilizce PoE 2 istemcisinden kopyalanan eşya/mod/beceri metinleri yerel olarak eksiksiz çözümlenir. Ayrıca **`poe.ninja`** erişilemez veya ağ tarafından engelli olduğunda uygulama otomatik olarak **`poe2db.tw`** ekonomi tablolarına (`Currency`, `Runes`, `Soul Cores`, `Fragments`, `Essences`, `Omens`, `Abyss`) geçer; böylece Piyasa Gezgini, Currency kurları, Craft Önerisi canlı maliyetleri ve `Ctrl+D` ekonomi sorguları kesintisiz çalışır.
+> **Çoklu Dil Desteği (`v1.6.0+`) & Otomatik `poe2db.tw` Yedek Kaynağı (`v1.6.1+`):** Uygulamanın tüm arayüzü, analiz motorları ve bildirimleri **Türkçe (varsayılan)**, **English** ve **简体中文 (Basitleştirilmiş Çince)** dillerini destekler; **Ayarlar → `Dil / Language / 语言`** menüsünden oyunu kapatmadan anlık değiştirebilirsiniz. İngilizce PoE 2 istemcisinden kopyalanan eşya/mod/beceri metinleri yerel olarak eksiksiz çözümlenir. Ayrıca **`poe.ninja`** erişilemez veya ağ tarafından engelli olduğunda uygulama otomatik olarak **`poe2db.tw`** ekonomi tablolarına (`Currency`, `Runes`, `Soul Cores`, `Fragments`, `Essences`, `Omens`, `Abyss`, `Expedition`, `Uncut Gems`, `Idols`) geçer; böylece Piyasa Gezgini, Currency kurları, Craft Önerisi canlı maliyetleri ve `Ctrl + D` ekonomi sorguları kesintisiz çalışır.
+
+---
 
 ## ✨ Öne Çıkan Özellikler
 
@@ -39,82 +37,91 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/images/overlay_rare.png" alt="Rare Yay Fiyat Overlay Önizlemesi" width="400"/>
+      <img src="docs/images/tr/overlay_rare.png" alt="Rare Yay Fiyat Overlay Önizlemesi" width="400"/>
       <br/>
       <sub><b>Nadir Eşya Overlay'i:</b> Q20 DPS özeti, mod tier'ları (<code>P T1</code>/<code>P T2</code>) ve canlı Trade2 Exalted ilan tablosu.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/images/overlay_waystone.png" alt="Magic Waystone Overlay Önizlemesi" width="400"/>
+      <img src="docs/images/tr/overlay_waystone.png" alt="Magic Waystone Overlay Önizlemesi" width="400"/>
       <br/>
-      <sub><b>Magic Waystone Overlay'i:</b> Harita Özeti çubuğu, tam <code>T1</code> tier seçimi (<code>map_filters</code>) ve gizlenen ekipman yükseltme butonu.</sub>
+      <sub><b>Magic Waystone Overlay'i:</b> Harita Özeti çubuğu, tam <code>T1</code> tier seçimi (<code>map_filters</code>) ve temiz mod eşleştirme.</sub>
     </td>
   </tr>
 </table>
 </div>
 
 ### 2. Anlık Ekonomi Fiyatları & Stack Hesaplayıcı
-- **Tek Tuşla Ekonomi Özeti**: Rune, Soul Core, Currency, Fragment, Essence veya Unique üzerinde `Ctrl + D` yaptığınızda birim Exalted fiyatını, yığın toplamını (`5x Toplam = 31.7 Ex`), Divine/Chaos karşılığını ve 7 günlük trend grafiğini gösterir.
+- **Tek Tuşla Ekonomi Özeti**: Rune, Soul Core, Currency, Fragment, Essence veya Unique üzerinde **`Ctrl + D`** yaptığınızda birim Exalted fiyatını, yığın toplamını (`5x Toplam = 31.7 Ex`), Divine/Chaos karşılığını ve 7 günlük trend grafiğini gösterir.
 - **Tanımsız (Unidentified) Unique'ler**: Aynı taban eşyaya sahip olası tüm Unique'leri ve Exalted fiyat aralıklarını tablo halinde listeler.
 
 <div align="center">
-  <img src="docs/images/overlay_rune.png" alt="Adept Rune Stack Overlay Önizlemesi" width="480"/>
+  <img src="docs/images/tr/overlay_rune.png" alt="Adept Rune Stack Overlay Önizlemesi" width="480"/>
   <br/>
-  <sub><b>Ekonomi Overlay'i:</b> Canlı <code>poe.ninja</code> Exalted fiyatı, stack toplamı, 7 günlük trend ve tek tıkla <code>~b/o</code> notu kopyalama.</sub>
+  <sub><b>Ekonomi Overlay'i:</b> Canlı Exalted fiyatı, stack toplamı, 7 günlük trend ve tek tıkla <code>~b/o</code> notu kopyalama.</sub>
 </div>
 
 ### 3. Yükseltme Bul — Bütçeye ve Seviyeye Göre Ekipman Geliştirme
-- **Slot Bazlı Ekipman Profili**: Oyun içinde kullandığınız silah, kalkan, zırh, kask, eldiven, bot veya takı üzerinde `Ctrl + C` yapıp **Panodan Ekle** butonuna basarak (ya da overlay içindeki **Daha İyisini Bul** butonuyla) profilinize kaydedin.
+- **Slot Bazlı Ekipman Profili**: Oyun içinde kullandığınız silah, kalkan, zırh, kask, eldiven, bot veya takı üzerinde `Ctrl + C` yapıp **Panodan Ekle (Ctrl+C)** butonuna basarak (ya da overlay içindeki **Daha İyisini Bul** butonuyla) profilinize kaydedin.
 - **Bütçe, Seviye & Eşya/Silah Adı Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`), **Eşya / Silah Adı** kutusunu (`Flourished Longsword`, `Balanced Longsword`, Unique veya kısmi `Longsword` aramaları için PoE 2 1.0 otomatik tamamlama) ve seviyeli beceri modlarını seçin.
 - **Artı / Eksi Kıyaslama Tablosu**: Trade2'deki adayları `+58% Büyük Yükseltme` gibi skorlarla sıralar; DPS, savunma, Maks. Can ve Elemental Direnç değişimlerini satır satır kıyaslayıp tek tıkla satıcı sayfasını açar.
 
 <div align="center">
-  <img src="docs/images/dashboard_upgrade.png" alt="Yükseltme Bul Sekmesi Önizlemesi" width="820"/>
+  <img src="docs/images/tr/dashboard_upgrade.png" alt="Yükseltme Bul Sekmesi Önizlemesi" width="840"/>
   <br/>
   <sub><b>Yükseltme Bul Paneli:</b> Bütçe ve seviye sınırı belirleyin, <code>Grants Skill: Parry</code> gibi becerileri koruyun ve adayları artı/eksileriyle kıyaslayın.</sub>
 </div>
 
 ### 4. Dükkanım (Merchant Shop) Satış Takibi & Kendi Fiyatını Kıyaslama
-- **Oyun İçi Anlık İlan Kıyaslama (`Ctrl + D`)**: Merchant Shop veya Public Stash sekmenizde satışa koyduğunuz eşyanın üzerinde `Ctrl + D` yaptığınızda `Note: ~price / ~b/o` fiyatınızı okur; piyasa medyanına göre **Çok Düşük / Düşük / İdeal / Biraz Pahalı / Çok Pahalı** şeridini önerilen Exalted fiyatıyla gösterir.
+- **Oyun İçi Anlık İlan Kıyaslama (`Ctrl + D`)**: Merchant Shop veya Public Stash sekmenizde satışa koyduğunuz eşyanın üzerinde `Ctrl + D` yaptığınızda `Note: ~price / ~b/o` fiyatınızı okur; piyasa medyanına göre **Çok Düşük! / Düşük / İdeal / Biraz Pahalı / Çok Pahalı** şeridini önerilen Exalted fiyatıyla gösterir.
 - **Toplu Dükkan Denetimi**: Hesap adınızı (`OyuncuAdi#1234`) girerek tüm aktif ilanlarınızı sekme bazında tarayabilir; 48 saati aşan bayat ilanları ve çok hızlı satıldığı için *"ucuza koymuş olabileceğiniz"* eşyaları görebilirsiniz.
 
 <div align="center">
-  <img src="docs/images/dashboard_shop.png" alt="Dükkanım Satış Takibi Sekmesi" width="820"/>
+  <img src="docs/images/tr/dashboard_shop.png" alt="Dükkanım Satış Takibi Sekmesi" width="840"/>
   <br/>
   <sub><b>Dükkanım Kontrol Paneli:</b> Tüm satış sekmelerinizi tarayın, pahalı/ucuz/bayat ilanları ve son satış hızı uyarılarını inceleyin.</sub>
   <br/><br/>
-  <img src="docs/images/overlay_shop_compare.png" alt="Kendi İlan Fiyatını Piyasa ile Kıyaslama" width="400"/>
+  <img src="docs/images/tr/overlay_shop_compare.png" alt="Kendi İlan Fiyatını Piyasa ile Kıyaslama" width="400"/>
   <br/>
-  <sub><b>Anlık Fiyat Kıyaslama Şeridi:</b> Kendi ilan fiyatınız (<code>95.0 Ex</code>) ile piyasa medyanı (<code>195.8 Ex</code>) arasındaki fark anında vurgulanır.</sub>
+  <sub><b>Anlık Fiyat Kıyaslama Şeridi:</b> Kendi ilan fiyatınız (<code>95.0 Ex</code>) ile piyasa medyanı arasındaki fark anında vurgulanır.</sub>
 </div>
 
 ### 5. Piyasa Gezgini & Kişiselleştirilebilir Arayüz
-- **Canlı Piyasa Gezgini**: Currency, Rune, Soul Core, Fragment ve Unique kategorilerinde arama yapın; Exalted/Divine/Chaos değerlerini ve 7 günlük değişimleri tek tabloda takip edin.
+- **Canlı Piyasa Gezgini**: Currency, Rune, Soul Core, Fragment, Essence, Omen, Abyss ve Unique kategorilerinde arama yapın; Exalted/Divine/Chaos değerlerini ve 7 günlük değişimleri tek tabloda takip edin.
 - **Sürükle-Bırak Kolonlar & Düzeni Sıfırla**: Tüm tablo sütunları, panel bölücüleri (*splitter*) ve pencere boyutları sürükleyerek özelleştirilebilir, otomatik hatırlanır ve üstteki **Düzeni Sıfırla** butonuyla tek tıkla sıfırlanır.
 
 <div align="center">
-  <img src="docs/images/dashboard_market.png" alt="Piyasa Gezgini Sekmesi Önizlemesi" width="820"/>
+  <img src="docs/images/tr/dashboard_market.png" alt="Piyasa Gezgini Sekmesi Önizlemesi" width="840"/>
   <br/>
-  <sub><b>Piyasa Gezgini:</b> Canlı Divine/Chaos/Exalted kurları ve filtrelenebilir <code>poe.ninja</code> PoE 2 piyasa listesi.</sub>
+  <sub><b>Piyasa Gezgini:</b> Canlı Divine/Chaos/Exalted kurları ve filtrelenebilir PoE 2 piyasa listesi.</sub>
 </div>
 
 ### 6. Craft Önerisi — Adım Adım Currency, Abyss & Omen Rehberi
 - **Otomatik Slot & Mod Analizi**: Oyun içinde `Ctrl + C` ile kopyaladığınız (veya `Ctrl + D` overlay / **Yükseltme Bul** üzerinden gönderdiğiniz) silah, zırh, takı veya Waystone'un açık Prefix/Suffix mod yuvalarını, eksik Quality (`%20`), boş Rune soketi ve **açılmamış Desecrated Mod** (`Well of Souls`) durumunu analiz eder (`Sanctified` / `Corrupted` kilitlerini tanır).
-- **Canlı Exalted Maliyeti & Risk Filtresi**: Önce ücretsiz/güvenli adımları (`Well of Souls`, `Whetstone` / `Scrap`, `Artificer's Orb`, en fiyat/performans Rünler, `Exalted Orb`, `Abyssal Bone`), ardından riskli veya pahalı endgame seçeneklerini (`Perfect Essence`, `Chaos Orb`, `Omen of Abyssal Echoes`, `Omen of Light`, `Vaal Orb`) canlı `poe.ninja` fiyatlarıyla sıralar ve seviye atlama (leveling) eşyalarında gereksiz masrafa karşı uyarır.
+- **Canlı Exalted Maliyeti & Risk Filtresi**: Önce ücretsiz/güvenli adımları (`Well of Souls`, `Whetstone` / `Scrap`, `Artificer's Orb`, en fiyat/performans Rünler, `Exalted Orb`, `Abyssal Bone`), ardından riskli veya pahalı endgame seçeneklerini (`Perfect Essence`, `Chaos Orb`, `Omen of Abyssal Echoes`, `Omen of Light`, `Vaal Orb`) canlı fiyatlarla sıralar ve seviye atlama (leveling) eşyalarında gereksiz masrafa karşı uyarır.
 
 <div align="center">
-  <img src="docs/images/dashboard_craft.png" alt="Craft Önerisi Sekmesi Önizlemesi" width="820"/>
+  <img src="docs/images/tr/dashboard_craft.png" alt="Craft Önerisi Sekmesi Önizlemesi" width="840"/>
   <br/>
   <sub><b>Craft Önerisi Paneli:</b> Açık Prefix/Suffix sayısı, Quality/Soket eksiği, Well of Souls algılama, güvenli temel maliyet ve canlı currency önerileri.</sub>
 </div>
 
 ### 7. Alt+Tab'sız Oyun Üstü Panel (`F9` / `Esc`) & Yüzer Hızlı Çubuk
-- **Oyun Üstü Kontrol Paneli (`Oyun Üstü: AÇIK`)**: PoE 2 (**Windowed Fullscreen** / **Windowed**) içindeyken **`F9`** tuşuna basarak tam Kontrol Panelini (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) Always-on-Top ve ayarlanabilir şeffaflıkla oyunun üzerine açabilirsiniz; **`Esc`** veya **`Oyuna Dön (Esc)`** butonu paneli gizleyip odağı doğrudan oyuna geri verir.
+- **Oyun Üstü Kontrol Paneli (`Oyun Üstü: AÇIK`)**: PoE 2 (**Windowed Fullscreen** / **Windowed**) içindeyken **`F9`** tuşuna basarak tam Kontrol Panelini (`Piyasa Gezgini`, `Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`) Always-on-Top ve ayarlanabilir şeffaflıkla oyunun üzerine açabilirsiniz; **`Esc`** veya **`Oyuna Dön (Esc)`** butonu paneli gizleyip odağı doğrudan oyuna geri verir.
 - **Sürüklenebilir Oyun İçi Hızlı Çubuk (Mini Bar)**: PoE 2 ön plandayken ekranın üstünde otomatik görünür, tarayıcıya veya masaüstüne geçtiğinizde gizlenir; tek tıkla istediğiniz sekmeyi açabilir, tutup taşıyabilir veya **`« / »`** ile daraltabilirsiniz.
 
 <div align="center">
-  <img src="docs/images/ingame_dock.png" alt="Oyun İçi Yüzer Hızlı Çubuk Önizlemesi" width="520"/>
+  <img src="docs/images/tr/ingame_dock.png" alt="Oyun İçi Yüzer Hızlı Çubuk Önizlemesi" width="520"/>
   <br/>
   <sub><b>Oyun İçi Hızlı Çubuk:</b> PoE 2 üzerindeyken otomatik belirir — tek tıkla <code>Piyasa</code>, <code>Dükkanım</code>, <code>Yükseltme</code>, <code>Craft</code> ve <code>F9</code> geçişi.</sub>
+</div>
+
+### 8. Canlı Çoklu Dil Desteği (`Türkçe / English / 简体中文`)
+- **Ayarlar → `Dil / Language / 语言`** menüsünden **Türkçe (varsayılan)**, **English** ve **简体中文** arasında yeniden başlatma gerekmeden anlık geçiş yapabilirsiniz; tüm sekmeler, overlay kartları, Hızlı Çubuk, tepsi menüsü ve analiz motorları anında güncellenir.
+
+<div align="center">
+  <img src="docs/images/tr/dashboard_settings.png" alt="Çoklu Dil Ayarlar Sekmesi Önizlemesi" width="840"/>
+  <br/>
+  <sub><b>Ayarlar Sekmesi:</b> Canlı dil seçici, kısayol özelleştirme, saydamlık ayarları ve hesap/lig yapılandırması.</sub>
 </div>
 
 ---
@@ -143,7 +150,7 @@
 | **`Ctrl + D`** | Oyun içinde farenin altındaki eşyayı kopyalar ve fiyat overlay'ini açar. (Oyun odakta değilse panodaki son metni sorgular.) |
 | **`Ctrl + Alt + D`** | Oluşturulan filtrelerle resmi `pathofexile.com/trade2` aramasını doğrudan tarayıcıda açar. |
 | **`Ctrl + Shift + D`** | Oyundan çıkmadan Rune, Unique veya Currency aramak için **Hızlı Ara** modunda overlay'i açar. |
-| **`F9`** | Alt+Tab yapmadan tam Kontrol Panelini (`Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`, `Piyasa Gezgini`) oyun üzerinde açar / gizler. |
+| **`F9`** | Alt+Tab yapmadan tam Kontrol Panelini (`Piyasa Gezgini`, `Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`) oyun üzerinde açar / gizler. |
 | **`Esc`** | Açık fiyat overlay'ini veya Oyun Üstü Modundaki Kontrol Panelini kapatır ve odağı PoE 2'ye geri verir. |
 
 ---
