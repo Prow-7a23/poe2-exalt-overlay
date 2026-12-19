@@ -1,4 +1,4 @@
-name: Build Windows EXE
+name: Build Windows Installer
 
 permissions:
   contents: write
@@ -34,15 +34,93 @@ jobs:
         run: |
           pytest -v -k "not live_api"
 
-      - name: Build single-file Windows executable
+      - name: Generate Windows icon and version metadata
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name "PoE2-Exalt-Overlay" --add-data "poe2_exalt_overlay/data;poe2_exalt_overlay/data" --collect-submodules poe2_exalt_overlay launch.py
+          python scripts/build_windows_resources.py
 
-      - name: Upload PoE2-Exalt-Overlay.exe
+      - name: Build clean onedir Windows bundle
+        run: |
+          pyinstaller --noconfirm --clean packaging/PoE2-Exalt-Overlay.spec
+
+      - name: Optional Authenticode sign app executable
+        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+          $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe not found" }
+          & $signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\PoE2-Exalt-Overlay\PoE2-Exalt-Overlay.exe"
+          Remove-Item $pfxPath -Force
+
+      - name: Build portable ZIP (onedir)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\PoE2-Exalt-Overlay" -DestinationPath "dist\PoE2-Exalt-Overlay-Portable-Windows.zip" -Force
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $ver = python -c "from poe2_exalt_overlay import __version__; print(__version__)"
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DMyAppVersion=$ver" "packaging\installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Optional Authenticode sign installer
+        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+          $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          & $signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\PoE2-Exalt-Overlay-Setup.exe"
+          Remove-Item $pfxPath -Force
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $lines = @()
+          foreach ($file in @("dist\PoE2-Exalt-Overlay-Setup.exe", "dist\PoE2-Exalt-Overlay-Portable-Windows.zip")) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLower()
+            $name = Split-Path -Path $file -Leaf
+            $lines += "$hash  $name"
+          }
+          $lines | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Upload Windows Setup Installer
         uses: actions/upload-artifact@v4
         with:
-          name: PoE2-Exalt-Overlay-Windows
-          path: dist/PoE2-Exalt-Overlay.exe
+          name: PoE2-Exalt-Overlay-Windows-Setup
+          path: |
+            dist/PoE2-Exalt-Overlay-Setup.exe
+            dist/SHA256SUMS.txt
+
+      - name: Upload Windows Portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: PoE2-Exalt-Overlay-Windows-Portable
+          path: |
+            dist/PoE2-Exalt-Overlay-Portable-Windows.zip
+            dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -50,6 +128,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/PoE2-Exalt-Overlay.exe `
+          $notesFile = "$env:RUNNER_TEMP\release_notes.md"
+          python scripts/export_release_notes.py "${{ github.ref_name }}" "$notesFile"
+          gh release create "${{ github.ref_name }}" `
+            "dist/PoE2-Exalt-Overlay-Setup.exe" `
+            "dist/PoE2-Exalt-Overlay-Portable-Windows.zip" `
+            "dist/SHA256SUMS.txt" `
             --title "PoE2 Exalt Overlay ${{ github.ref_name }}" `
-            --notes "Path of Exile 2 oyun ici Exalted Orb fiyat sorgulama, Alt+Tab'siz Oyun Ustu Kontrol Paneli (F9 / Esc) + Hizli Erisim Cubugu, Craft Onerisi (PoE 2 1.0 Abyss/Omen/Essence/Rune rehberi), Yukseltme Bul (butceye & seviyeye gore ekipman gelistirme) ve Dukkanim (Merchant Shop) satis takip uygulamasi (Windows x64 tek dosya .exe).`n`nYenilikler (${{ github.ref_name }}):`n- Otomatik poe2db.tw Ekonomi Yedekleme (Fallback): Kurumsal aglarda veya poe.ninja erisilemez oldugunda uygulama otomatik olarak https://poe2db.tw/us/Economy_* kaynaklarina gecer; Currency kurlari (Divine/Chaos/Exalted), Rune/Soul Core/Essence/Omen/Abyssal Bone sorgulari, Piyasa Gezgini ve Craft Onerisi canli fiyatlari kesintisiz calisir ve baslikta aktif veri kaynagi (`poe2db.tw (yedek)`) gosterilir.`n- Onceki surumler: Tam Coklu Dil Destegi TR/EN/ZH (v1.6.0), Alt+Tab'siz Oyun Ustu Kontrol Paneli & Hizli Cubuk (v1.5.0), Craft Onerisi & Well of Souls algilama (v1.4.0), Tiklanabilir Parry + Lv 79+ coklu taban (v1.3.3), Esya/Silah Adi arama (v1.3.2), Waystone & Magic Trade2 destegi (v1.3.1), Duzen kaydetme (v1.3.0), Yukseltme Bul (v1.2.0), Dukkanim (v1.1.0), Ctrl+D sorgulama (v1.0.0)."
+            --notes-file "$notesFile"

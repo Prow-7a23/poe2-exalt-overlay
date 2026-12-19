@@ -6,11 +6,13 @@ import threading
 import time
 import webbrowser
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
+from .. import __version__
 from ..config import AppConfig
 from ..craft_advisor import CraftAdvisor
 from ..economy_client import EconomyClient
@@ -37,6 +39,7 @@ from ..shop_tracker import ShopTracker
 from ..stat_matcher import StatMatcher, build_trade_site_url
 from ..trade_client import Trade2Client, build_account_shop_query
 from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder
+from ..updater import AppUpdater, UpdateCheckResult, UpdateInfo
 from ..win_hook import (
     IS_WINDOWS,
     Win32HotkeyFilter,
@@ -53,6 +56,7 @@ from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
 from .overlay_window import OverlayWindow
 from .theme import DARK_QSS, create_exalt_icon, format_exalted
+from .update_dialogs import UpdateAvailableDialog, WhatsNewDialog
 
 
 class _WorkerSignals(QObject):
@@ -144,6 +148,32 @@ class _ShopBatchWorker(QRunnable):
         self.signals.finished.emit(msg)
 
 
+class _DownloadSignals(QObject):
+    progress = Signal(int, int)
+    finished = Signal(str)
+    failed = Signal(str)
+
+
+class _DownloadWorker(QRunnable):
+    def __init__(self, updater: AppUpdater, info: UpdateInfo, cancel_event: threading.Event) -> None:
+        super().__init__()
+        self.updater = updater
+        self.info = info
+        self.cancel_event = cancel_event
+        self.signals = _DownloadSignals()
+
+    def run(self) -> None:
+        try:
+            path = self.updater.download_update(
+                self.info,
+                progress_cb=lambda done, total: self.signals.progress.emit(done, total),
+                cancel_event=self.cancel_event,
+            )
+            self.signals.finished.emit(str(path))
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
 class PoE2OverlayController(QObject):
     """Overlay, Dashboard, Tray ve Win32 kısayollarını koordine eder."""
 
@@ -169,6 +199,12 @@ class PoE2OverlayController(QObject):
         self.gear_store = EquippedGearStore()
         self.upgrade_finder = UpgradeFinder(self.config, self.economy, self.matcher, self.trade)
         self.craft_advisor = CraftAdvisor(self.economy)
+        self.updater = AppUpdater()
+        self.updater.cleanup_old_downloads()
+        self._whats_new_dlg: WhatsNewDialog | None = None
+        self._update_dlg: UpdateAvailableDialog | None = None
+        self._update_cancel = threading.Event()
+        self._update_check_in_flight = False
 
         self.overlay = OverlayWindow()
         self.overlay.apply_ui_layout((self.config.ui_layout or {}).get("overlay"))
@@ -224,6 +260,8 @@ class PoE2OverlayController(QObject):
         self.dashboard.overlay_mode_toggled.connect(self._on_dashboard_overlay_mode_toggled)
         self.dashboard.hidden_to_game_requested.connect(self._on_dashboard_hidden_to_game)
         self.dashboard.language_changed.connect(self._on_language_changed)
+        self.dashboard.check_updates_requested.connect(lambda: self.check_for_updates(manual=True))
+        self.dashboard.whats_new_requested.connect(self.show_whats_new_dialog)
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
         self.dock.toggle_dashboard_requested.connect(self.toggle_dashboard_overlay)
@@ -289,6 +327,13 @@ class PoE2OverlayController(QObject):
         self._act_refresh.triggered.connect(lambda: self.refresh_economy(force=True, include_all=False))
 
         menu.addSeparator()
+        self._act_whats_new = menu.addAction(t("app.tray.whats_new"))
+        self._act_whats_new.triggered.connect(self.show_whats_new_dialog)
+
+        self._act_check_updates = menu.addAction(t("app.tray.check_updates"))
+        self._act_check_updates.triggered.connect(lambda: self.check_for_updates(manual=True))
+
+        menu.addSeparator()
         self._act_quit = menu.addAction(t("app.tray.quit"))
         self._act_quit.triggered.connect(self.app.quit)
 
@@ -311,6 +356,10 @@ class PoE2OverlayController(QObject):
         self._act_clip.setText(t("app.tray.clip"))
         self._act_quick.setText(t("app.tray.quick"))
         self._act_refresh.setText(t("app.tray.refresh"))
+        if hasattr(self, "_act_whats_new"):
+            self._act_whats_new.setText(t("app.tray.whats_new"))
+        if hasattr(self, "_act_check_updates"):
+            self._act_check_updates.setText(t("app.tray.check_updates"))
         self._act_quit.setText(t("app.tray.quit"))
 
     def _on_language_changed(self, lang: str) -> None:
@@ -383,7 +432,14 @@ class PoE2OverlayController(QObject):
                 hwnds.add(int(win.winId()))
         return hwnds
 
-    def start(self, show_dashboard: bool | None = None, demo_text: str | None = None) -> None:
+    def start(
+        self,
+        show_dashboard: bool | None = None,
+        demo_text: str | None = None,
+        updated_from: str = "",
+        check_updates: bool = True,
+        show_whats_new: bool = True,
+    ) -> None:
         should_show = self.config.show_dashboard_on_start if show_dashboard is None else show_dashboard
         if should_show:
             self.show_dashboard()
@@ -391,6 +447,16 @@ class PoE2OverlayController(QObject):
         self.refresh_economy(force=False, include_all=False)
         if demo_text:
             self.check_clipboard_text(demo_text, None)
+            return
+
+        if show_whats_new and (
+            bool(updated_from)
+            or (self.config.show_whats_new and self.config.last_seen_version != __version__)
+        ):
+            QTimer.singleShot(350, lambda: self.show_whats_new_dialog(updated_from=updated_from))
+
+        if check_updates and self.config.auto_check_updates:
+            QTimer.singleShot(2500, lambda: self.check_for_updates(manual=False))
 
     def show_dashboard(self, tab_index: int | None = None) -> None:
         if tab_index is not None and 0 <= tab_index < self.dashboard.tabs.count():
@@ -1017,6 +1083,8 @@ class PoE2OverlayController(QObject):
         self.config.account_name = str(payload.get("account_name", ""))
         self.config.poesessid = str(payload.get("poesessid", ""))
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
+        self.config.auto_check_updates = bool(payload.get("auto_check_updates", self.config.auto_check_updates))
+        self.config.show_whats_new = bool(payload.get("show_whats_new", self.config.show_whats_new))
         self.config.save()
 
         self.dashboard.upg_max_lvl_spin.setValue(self.config.character_level)
@@ -1134,12 +1202,160 @@ class PoE2OverlayController(QObject):
             restore_window_focus(target)
             self._game_hwnd_to_restore = 0
 
+    def show_whats_new_dialog(self, updated_from: str = "") -> None:
+        if self._whats_new_dlg is not None and self._whats_new_dlg.isVisible():
+            self._whats_new_dlg.raise_()
+            self._whats_new_dlg.activateWindow()
+            return
+        dlg = WhatsNewDialog(
+            current_version=__version__,
+            updated_from=updated_from,
+            show_on_update=self.config.show_whats_new,
+            parent=self.dashboard if self.dashboard.isVisible() else None,
+        )
+        dlg.check_updates_requested.connect(lambda: self.check_for_updates(manual=True))
+
+        def _on_dismissed(keep_showing: bool) -> None:
+            self.config.last_seen_version = __version__
+            self.config.show_whats_new = bool(keep_showing)
+            self.config.save()
+            if hasattr(self.dashboard, "show_whats_new_chk"):
+                self.dashboard.show_whats_new_chk.blockSignals(True)
+                self.dashboard.show_whats_new_chk.setChecked(self.config.show_whats_new)
+                self.dashboard.show_whats_new_chk.blockSignals(False)
+            self._whats_new_dlg = None
+
+        dlg.dismissed.connect(_on_dismissed)
+        self._whats_new_dlg = dlg
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def check_for_updates(self, manual: bool = False) -> None:
+        if self._update_check_in_flight:
+            return
+        self._update_check_in_flight = True
+        if manual:
+            self.dashboard.set_update_status(t("dash.set.upd_checking"), color="#F3CA63", busy=True)
+
+        skipped = self.config.skipped_version
+
+        def _task() -> UpdateCheckResult:
+            return self.updater.check_for_updates(
+                current_version=__version__,
+                ignore_skipped=manual,
+                skipped_version=skipped,
+            )
+
+        def _done(res: UpdateCheckResult) -> None:
+            self._update_check_in_flight = False
+            if res.status == "up_to_date":
+                self.dashboard.set_update_status(
+                    t("dash.set.upd_up_to_date", ver=__version__),
+                    color="#6EE7A8",
+                    busy=False,
+                )
+            elif res.status == "skipped" and res.info is not None:
+                self.dashboard.set_update_status(
+                    t("dash.set.upd_skipped", ver=res.info.latest_version),
+                    color="#9DA7BE",
+                    busy=False,
+                )
+            elif res.status == "update_available" and res.info is not None:
+                self.dashboard.set_update_status(
+                    t("dash.set.upd_available", ver=res.info.latest_version),
+                    color="#F3CA63",
+                    busy=False,
+                )
+                self._open_update_dialog(res.info)
+            else:
+                if manual:
+                    self.dashboard.set_update_status(
+                        t("dash.set.upd_error", err=res.error or "Unknown"),
+                        color="#F48B8B",
+                        busy=False,
+                    )
+                else:
+                    self.dashboard.set_update_status("", busy=False)
+
+        def _err(msg: str) -> None:
+            self._update_check_in_flight = False
+            if manual:
+                self.dashboard.set_update_status(
+                    t("dash.set.upd_error", err=msg),
+                    color="#F48B8B",
+                    busy=False,
+                )
+            else:
+                self.dashboard.set_update_status("", busy=False)
+
+        self._spawn(_task, _done, _err)
+
+    def _open_update_dialog(self, info: UpdateInfo) -> None:
+        if self._update_dlg is not None and self._update_dlg.isVisible():
+            self._update_dlg.raise_()
+            self._update_dlg.activateWindow()
+            return
+        dlg = UpdateAvailableDialog(
+            info,
+            parent=self.dashboard if self.dashboard.isVisible() else None,
+        )
+        dlg.install_requested.connect(lambda inf: self._start_update_download(inf, dlg))
+        dlg.cancel_download_requested.connect(lambda: self._update_cancel.set())
+        dlg.skip_version_requested.connect(self._on_skip_update_version)
+        dlg.finished.connect(lambda _res: setattr(self, "_update_dlg", None))
+        self._update_dlg = dlg
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def _on_skip_update_version(self, ver: str) -> None:
+        self.config.skipped_version = ver.strip().lstrip("vV")
+        self.config.save()
+        self.dashboard.set_update_status(t("dash.set.upd_skipped", ver=self.config.skipped_version), color="#9DA7BE")
+
+    def _start_update_download(self, info: UpdateInfo, dlg: UpdateAvailableDialog) -> None:
+        self._update_cancel = threading.Event()
+        worker = _DownloadWorker(self.updater, info, self._update_cancel)
+        self._active_workers.add(worker)
+
+        def _on_prog(done: int, total: int) -> None:
+            if dlg is self._update_dlg:
+                dlg.set_progress(done, total)
+
+        def _on_done(path_str: str) -> None:
+            self._active_workers.discard(worker)
+            dl_path = Path(path_str)
+            ok, err = self.updater.launch_update_and_prepare_exit(dl_path, info, current_version=__version__)
+            if ok:
+                if dlg is self._update_dlg:
+                    dlg.set_status_message(t("upd.dlg.launching"), color="#6EE7A8")
+                QTimer.singleShot(400, self.app.quit)
+            else:
+                if dlg is self._update_dlg:
+                    dlg.set_download_error(t("upd.dlg.non_win_downloaded", path=str(dl_path)) if "Windows only" in err else err)
+
+        def _on_fail(msg: str) -> None:
+            self._active_workers.discard(worker)
+            if dlg is self._update_dlg:
+                if "cancelled" in msg.lower():
+                    dlg.set_download_error(t("upd.dlg.cancelled"))
+                else:
+                    dlg.set_download_error(t("upd.dlg.download_err", err=msg))
+
+        worker.signals.progress.connect(_on_prog)
+        worker.signals.finished.connect(_on_done)
+        worker.signals.failed.connect(_on_fail)
+        QThreadPool.globalInstance().start(worker)
+
     def _cleanup(self) -> None:
         self._dock_watch_timer.stop()
         self.dock.hide()
         self.dashboard.flush_ui_layout()
         self.overlay.flush_ui_layout()
         self._batch_cancel.set()
+        self._update_cancel.set()
         self.hotkey_filter.unregister_all()
         self.economy.close()
         self.trade.close()
+        self.updater.close()

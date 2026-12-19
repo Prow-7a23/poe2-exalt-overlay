@@ -1677,5 +1677,83 @@ def test_upgrade_paperdoll_and_custom_affix_studio(tmp_path: Path) -> None:
         dash.close()
 
 
+def test_whats_new_update_dialogs_and_settings_tab(tmp_path: Path) -> None:
+    from poe2_exalt_overlay import __version__
+    from poe2_exalt_overlay.changelog import render_markdown_release_notes
+    from poe2_exalt_overlay.i18n import t
+    from poe2_exalt_overlay.ui.update_dialogs import UpdateAvailableDialog, WhatsNewDialog
+    from poe2_exalt_overlay.updater import UpdateInfo
+
+    app = _get_app()
+    cfg = AppConfig(auto_check_updates=True, show_whats_new=True, last_seen_version="1.8.1")
+    dash = DashboardWindow(cfg)
+    wn = WhatsNewDialog(current_version=__version__, updated_from="1.8.1", show_on_update=True)
+    upd_info = UpdateInfo(
+        current_version="1.8.1",
+        latest_version=__version__,
+        tag_name=f"v{__version__}",
+        title=f"PoE2 Exalt Overlay v{__version__}",
+        notes_markdown=render_markdown_release_notes(__version__),
+        published_at="2026-12-19",
+        release_url=f"https://github.com/akinba/poe2-exalt-overlay/releases/tag/v{__version__}",
+        asset_name="PoE2-Exalt-Overlay-Setup.exe",
+        asset_url="https://example.com/PoE2-Exalt-Overlay-Setup.exe",
+        asset_size=48 * 1024 * 1024,
+        asset_kind="setup",
+        expected_sha256="a" * 64,
+        is_update_available=True,
+    )
+    upd_dlg = UpdateAvailableDialog(upd_info)
+    try:
+        # 1. What's New dialog with post-update banner
+        wn.show()
+        app.processEvents()
+        assert wn.updated_banner.isVisible() is True
+        assert f"v{__version__}" in wn.browser.toPlainText()
+        dismissed_vals: list[bool] = []
+        wn.dismissed.connect(dismissed_vals.append)
+        wn.show_chk.setChecked(True)
+        if ARTIFACT_DIR.exists():
+            wn.grab().save(str(ARTIFACT_DIR / "whats_new_preview.png"))
+        wn.ok_btn.click()
+        assert dismissed_vals == [True]
+
+        # 2. Update Available dialog with SHA-256 badge & progress
+        upd_dlg.show()
+        upd_dlg.set_progress(24 * 1024 * 1024, 48 * 1024 * 1024)
+        app.processEvents()
+        assert upd_dlg.progress_bar.value() == 50
+        from PySide6.QtWidgets import QLabel
+
+        assert any("SHA-256" in lbl.text() for lbl in upd_dlg.findChildren(QLabel))
+        if ARTIFACT_DIR.exists():
+            upd_dlg.grab().save(str(ARTIFACT_DIR / "update_dialog_preview.png"))
+
+        # 3. Settings tab update controls
+        dash.load_config_into_ui(cfg)
+        dash.tabs.setCurrentIndex(dash.tabs.count() - 1)
+        dash.set_update_status(t("dash.set.upd_up_to_date", ver=__version__), color="#6EE7A8")
+        dash.show()
+        app.processEvents()
+        assert dash.auto_update_chk.isChecked() is True
+        assert dash.show_whats_new_chk.isChecked() is True
+        assert f"v{__version__}" in dash.ver_badge_lbl.text()
+        if ARTIFACT_DIR.exists():
+            dash.grab().save(str(ARTIFACT_DIR / "settings_tab_preview.png"))
+
+        # Emitted settings payload includes new fields
+        saved_payloads: list[dict] = []
+        dash.settings_saved.connect(saved_payloads.append)
+        dash.auto_update_chk.setChecked(False)
+        dash._save_settings()
+        assert saved_payloads[-1]["auto_check_updates"] is False
+        assert saved_payloads[-1]["show_whats_new"] is True
+    finally:
+        wn.close()
+        upd_dlg.close()
+        dash.close()
+
+
+
 
 

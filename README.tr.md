@@ -136,15 +136,19 @@
 > [!IMPORTANT]
 > Path of Exile 2 görüntü ayarını **Windowed Fullscreen (Kenarlıksız Tam Ekran)** veya **Windowed** yapın. Normal Fullscreen modunda hiçbir overlay penceresi oyunun üstünde görünmez.
 
-### Seçenek 1: Tek Dosya `.exe` İle Çalıştırma (Önerilen)
-1. [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) sayfasından güncel **`PoE2-Exalt-Overlay.exe`** dosyasını indirin.
-2. Dosyaya çift tıklayın; Kontrol Paneli ve sistem tepsisi (tray) simgesi Python kurulumu gerektirmeden açılır.
+### Seçenek 1: Windows Kurulum Sihirbazı (`Setup.exe` — Önerilen)
+1. [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) sayfasından güncel **`PoE2-Exalt-Overlay-Setup.exe`** dosyasını indirin.
+2. Kurulumu çalıştırın — yönetici izni (UAC) istemeden `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay` dizinine kurulur. Antivirüs yanlış uyarılarını azaltmak için UPX ve `%TEMP%`'e açılan `--onefile` yerine temiz **`--onedir` + Inno Setup** yapısı kullanılır (Başlat Menüsü / Masaüstü kısayolu ve temiz Kaldırıcı dahil).
 3. Oyun içinde bir eşyanın üzerine gelip **`Ctrl + D`** tuşlarına veya tüm sekmeleri oyun üstünde açmak için **`F9`** tuşuna basın.
+4. **Otomatik Güncelleme & Yenilikler**: Uygulama açılışta (veya **Ayarlar → Güncellemeleri Kontrol Et** ile) yeni sürümü kontrol eder, `SHA256SUMS.txt` doğrulaması yapar, kurup otomatik yeniden başlatır ve açılışta **Yenilikler & Düzeltmeler** penceresini gösterir.
 
-### Seçenek 2: Kaynak Koddan Çalıştırma veya Yerel `.exe` Üretme
+### Seçenek 2: Taşınabilir ZIP (`--onedir`)
+- **`PoE2-Exalt-Overlay-Portable-Windows.zip`** arşivini istediğiniz klasöre çıkarıp `PoE2-Exalt-Overlay.exe` dosyasını çalıştırın.
+
+### Seçenek 3: Kaynak Koddan Çalıştırma veya Yerel Kurulum Üretme
 - **Gereksinimler**: Windows 10/11 ve [Python 3.11 veya 3.12+](https://www.python.org/downloads/) (*"Add Python to PATH"* işaretli olmalı).
 - **Tek Tıkla Başlat**: `setup_and_run.bat` dosyasına çift tıklayın; `.venv` ortamını kurar ve uygulamayı başlatır.
-- **Taşınabilir `.exe` Üret**: `build_exe.bat` dosyasına çift tıklayarak `dist\PoE2-Exalt-Overlay.exe` çıktısını alabilirsiniz.
+- **Yerel Kurulum Üret**: `build_exe.bat` dosyasına çift tıklayarak `dist\PoE2-Exalt-Overlay\` ve (Inno Setup 6 kuruluysa) `dist\PoE2-Exalt-Overlay-Setup.exe` çıktısını alabilirsiniz.
 
 ---
 

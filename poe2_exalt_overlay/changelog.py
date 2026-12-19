@@ -1,0 +1,372 @@
+"""Uygulama sürüm notları (TR/EN/ZH) ve GitHub Release Markdown dönüştürücüleri."""
+
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass, field
+
+from .i18n import get_language
+
+
+@dataclass(frozen=True)
+class ChangelogEntry:
+    version: str
+    date: str
+    title: dict[str, str]
+    features: dict[str, list[str]] = field(default_factory=dict)
+    fixes: dict[str, list[str]] = field(default_factory=dict)
+    security: dict[str, list[str]] = field(default_factory=dict)
+
+
+CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
+    ChangelogEntry(
+        version="1.9.0",
+        date="2026-12-19",
+        title={
+            "tr": "Temiz Windows Kurulumu, Otomatik Güncelleyici & Yenilikler Ekranı",
+            "en": "Clean Windows Installer, Auto-Updater & What's New Dialog",
+            "zh": "纯净 Windows 安装包、自动更新与更新日志弹窗",
+        },
+        features={
+            "tr": [
+                "Otomatik ve elle güncelleme kontrolü: Uygulama açılışında veya Ayarlar sekmesinden güncel sürüm kontrol edilir; yeni sürüm varsa sürüm notlarını gösterir, indirir, SHA-256 ile doğrular, kurar ve yeniden başlatır.",
+                "Açılışta Yenilikler / Değişiklik Notları ekranı: Yeni sürüme geçildiğinde (veya Ayarlar / tepsi menüsünden istendiğinde) o sürümde neler eklendiği ve düzeltildiği gösterilir.",
+                "Çok çözünürlüklü uygulama ikonu (.ico), Windows sürüm kimliği (PE metadata) ve kullanıcı bazlı Inno Setup kurulum sihirbazı (Başlat Menüsü, Masaüstü kısayolu, temiz Kaldırıcı).",
+            ],
+            "en": [
+                "Automatic & manual updates: Checks GitHub Releases on startup or from Settings; shows release notes, downloads, verifies SHA-256 checksums, installs cleanly, and relaunches.",
+                "What's New dialog: Displays highlights, fixes, and packaging improvements automatically after each update (and anytime from Settings or the tray menu).",
+                "Multi-resolution app icon (.ico), Windows PE version metadata, and per-user Inno Setup installer (Start Menu, optional Desktop shortcut, clean uninstaller).",
+            ],
+            "zh": [
+                "自动与手动更新：启动时或在设置中检查 GitHub Releases；显示更新说明，下载并校验 SHA-256 后自动安装并重启。",
+                "更新日志弹窗：每次升级后自动展示新功能与修复内容（也可从设置或托盘菜单随时打开）。",
+                "多分辨率应用图标 (.ico)、Windows PE 版本信息以及免管理员权限的 Inno Setup 安装程序（开始菜单、可选桌面快捷方式与干净卸载）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Beklenmedik başlangıç hatalarında uygulamanın sessizce kapanması önlendi; hata günlüğü %LOCALAPPDATA%\\PoE2ExaltOverlay\\logs\\crash.log konumuna yazılıp anlaşılır uyarı gösteriliyor.",
+                "Çift tıklama ile aynı anda iki kopya açılıp Ctrl+D / F9 kısayollarının çakışması engellendi.",
+                "Kurulum yükseltmesi sırasında çalışan eski sürüm güvenli şekilde kapatılır ve kullanıcı ayarları (%APPDATA%\\PoE2ExaltOverlay) korunur.",
+            ],
+            "en": [
+                "Added friendly crash error dialog and crash log at %LOCALAPPDATA%\\PoE2ExaltOverlay\\logs\\crash.log instead of silent exits.",
+                "Added Windows single-instance guard to prevent duplicate launches and Ctrl+D / F9 hotkey conflicts.",
+                "Upgrades cleanly close the running instance and preserve all user settings in %APPDATA%\\PoE2ExaltOverlay.",
+            ],
+            "zh": [
+                "新增崩溃错误弹窗与日志记录（%LOCALAPPDATA%\\PoE2ExaltOverlay\\logs\\crash.log），避免启动失败时无提示退出。",
+                "新增 Windows 单实例保护，防止重复启动导致 Ctrl+D / F9 快捷键冲突。",
+                "升级安装时自动关闭旧进程，并完整保留 %APPDATA%\\PoE2ExaltOverlay 中的个人设置与装备数据。",
+            ],
+        },
+        security={
+            "tr": [
+                "Antivirüs yanlış uyarılarını azaltmak için kendiliğinden %TEMP% içine açılan --onefile ve UPX sıkıştırma bırakıldı; temiz --onedir + Inno Setup yapısına geçildi.",
+                "Her sürümle birlikte SHA256SUMS.txt doğrulama özeti yayınlanır; uygulama içi güncelleyici kurulumu çalıştırmadan önce dosya bütünlüğünü kontrol eder.",
+                "Kurulum yönetici (UAC) izni istemeden %LOCALAPPDATA%\\Programs\\PoE2 Exalt Overlay dizinine kurulur.",
+            ],
+            "en": [
+                "Replaced self-extracting --onefile + UPX packaging with clean --onedir + Inno Setup to significantly reduce antivirus heuristic false positives (Norton 360 / Defender).",
+                "Every release ships SHA256SUMS.txt; the in-app updater verifies file integrity before running the installer.",
+                "Installs per-user into %LOCALAPPDATA%\\Programs\\PoE2 Exalt Overlay without requiring administrator (UAC) privileges.",
+            ],
+            "zh": [
+                "弃用易触发杀毒误报的 --onefile 自解压与 UPX 压缩，改用纯净 --onedir + Inno Setup 安装包（显著降低 Norton 360 / Defender 误报）。",
+                "每个版本附带 SHA256SUMS.txt，应用内更新器在执行安装前会校验文件完整性。",
+                "默认仅对当前用户安装至 %LOCALAPPDATA%\\Programs\\PoE2 Exalt Overlay，无需管理员权限。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.8.1",
+        date="2026-12-17",
+        title={
+            "tr": "Görünür Altın (+/−) Sayı Kontrol Butonları",
+            "en": "Visible Gold (+/−) Stepper Buttons",
+            "zh": "高对比度金色 (+/−) 增减按钮",
+        },
+        fixes={
+            "tr": [
+                "Windows 11 koyu temada görünmez kalan Maks. Bütçe ve Maks. Lv kutularındaki ok düğmeleri yerine özel çizimli altın − / + butonları eklendi.",
+                "Sınırsız metni ve sayılar kesilmeyecek şekilde spinbox genişlikleri artırıldı.",
+            ],
+            "en": [
+                "Replaced nearly invisible Windows 11 dark-mode spinbox arrows with custom-painted gold − / + stepper buttons.",
+                "Widened budget and max level inputs so labels like Unlimited never clip.",
+            ],
+            "zh": [
+                "替换 Windows 11 深色模式下几乎不可见的原生箭头，改为定制金色 − / + 按钮。",
+                "加宽预算与等级上限输入框，避免「不限」等文本被截断。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.8.0",
+        date="2026-12-17",
+        title={
+            "tr": "PoE 2 Ekipman Paperdoll & Özel Affix/Suffix Arama Stüdyosu",
+            "en": "PoE 2 Equipment Paperdoll & Custom Affix/Suffix Search Studio",
+            "zh": "PoE 2 角色装备栏与自定义词缀搜索工作室",
+        },
+        features={
+            "tr": [
+                "Yükseltme Bul sekmesi 15 yuvalı PoE 2 envanter paperdoll görünümüne taşındı (Silah I/II seti, İkinci El, Zırh, Şişeler, Tılsımlar, Mücevher/Diğer).",
+                "Çift modlu arama stüdyosu: Mevcut ekipmanı yükseltmenin yanı sıra boş/dolu herhangi bir yuva için sıfırdan özel Affix/Suffix + Min/Maks + Maks. Lv araması.",
+                "Türkçe/İngilizce/Çince mod arama, hızlı stat çipleri (+ Fiziksel DPS, + % Saldırı Hızı vb.) ve giyili eşya üzerine gelince tam PoE 2 önizleme kartı.",
+            ],
+            "en": [
+                "Redesigned Upgrade Finder with a 15-slot PoE 2 equipment paperdoll (Weapon Set I/II, Off-Hand, Flasks, Charms, Jewel/Other).",
+                "Dual-mode studio: upgrade equipped items or build custom Affix/Suffix + Min/Max + Max Level queries from scratch.",
+                "Bilingual/trilingual mod picker, quick stat chips (+ Phys DPS, + % Attack Speed, etc.), and full PoE 2 hover preview for equipped slots.",
+            ],
+            "zh": [
+                "升级查找页升级为 15 槽位 PoE 2 角色装备视图（武器套装 I/II、副手、药剂、护符、珠宝/其他）。",
+                "双模式工作室：支持升级已穿戴装备，也可从零自定义词缀/属性上下限与等级上限进行搜索。",
+                "支持三语词缀模糊搜索、快捷属性标签（+ 物理 DPS、+ % 攻速等）以及已装备槽位悬停预览卡片。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.7.2",
+        date="2026-12-17",
+        title={
+            "tr": "Önizleme Kartı, Trade / Hideout Kısayolları & Boyutlandırma",
+            "en": "Item Preview Popup, Trade / Hideout Buttons & Resizable Cards",
+            "zh": "物品悬停预览、网页/藏身处快捷按钮与可调尺寸卡片",
+        },
+        features={
+            "tr": [
+                "Bulunan ilanların üzerine gelince tam PoE 2 eşya önizleme kartı açılır; satırlardan tek tıkla Trade sitesi veya satıcının Hideout'una gidilir.",
+                "Overlay kartı ve iç bölmelerin genişlik/yüksekliği sürüklenerek ayarlanabilir ve kaydedilir.",
+            ],
+            "en": [
+                "Hovering any result shows a full PoE 2 item preview card with 1-click Trade site and Travel to Hideout row actions.",
+                "Overlay card and internal splitter sizes can be dragged, persisted, and reset.",
+            ],
+            "zh": [
+                "悬停搜索结果即可显示完整 PoE 2 物品预览卡，并支持一键打开 Trade 网页或传送藏身处。",
+                "悬浮窗卡片与内部分栏尺寸均可拖拽调整并自动记忆。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.6.0",
+        date="2026-12-16",
+        title={
+            "tr": "Tam Çoklu Dil (TR / EN / ZH) & poe2db.tw Yedek Veri Kaynağı",
+            "en": "Full TR / EN / ZH Localization & poe2db.tw Fallback",
+            "zh": "完整三语支持 (TR / EN / ZH) 与 poe2db.tw 备用数据源",
+        },
+        features={
+            "tr": [
+                "Ayarlardan anında değiştirilebilen Türkçe, İngilizce ve Çince arayüz desteği.",
+                "poe.ninja erişilemediğinde otomatik poe2db.tw ekonomi verisi yedeklemesi.",
+            ],
+            "en": [
+                "Instant live language switching between Turkish, English, and Simplified Chinese.",
+                "Automatic poe2db.tw economy fallback when poe.ninja is unreachable.",
+            ],
+            "zh": [
+                "设置中即时切换土耳其语、英语与简体中文界面。",
+                "当 poe.ninja 不可用时自动回退至 poe2db.tw 经济数据。",
+            ],
+        },
+    ),
+)
+
+
+def get_changelog_entries() -> tuple[ChangelogEntry, ...]:
+    return CHANGELOG_ENTRIES
+
+
+def get_entry_for_version(version: str) -> ChangelogEntry | None:
+    clean = version.strip().lstrip("vV")
+    for entry in CHANGELOG_ENTRIES:
+        if entry.version == clean:
+            return entry
+    return None
+
+
+def _pick_lang_text(mapping: dict[str, str], lang: str) -> str:
+    return mapping.get(lang) or mapping.get("en") or mapping.get("tr") or ""
+
+
+def _pick_lang_list(mapping: dict[str, list[str]], lang: str) -> list[str]:
+    return list(mapping.get(lang) or mapping.get("en") or mapping.get("tr") or [])
+
+
+def _section_headers(lang: str) -> tuple[str, str, str]:
+    if lang == "en":
+        return ("✨ New Features", "🛠️ Fixes & Improvements", "🛡️ Installer & Security")
+    if lang == "zh":
+        return ("✨ 新增功能", "🛠️ 修复与改进", "🛡️ 安装与安全")
+    return ("✨ Yenilikler", "🛠️ Düzeltmeler & İyileştirmeler", "🛡️ Kurulum & Güvenlik")
+
+
+def render_entry_html(entry: ChangelogEntry, lang: str | None = None, is_current: bool = True) -> str:
+    active_lang = (lang or get_language() or "tr").lower()
+    if active_lang.startswith("zh"):
+        active_lang = "zh"
+    elif active_lang not in ("tr", "en"):
+        active_lang = "tr"
+
+    h_feat, h_fix, h_sec = _section_headers(active_lang)
+    title = html.escape(_pick_lang_text(entry.title, active_lang))
+    title_col = "#F6DC93" if is_current else "#CFD6E6"
+    ver_bg = "#2B2314" if is_current else "#1A2030"
+    ver_border = "#C89B3C" if is_current else "#313B52"
+
+    parts = [
+        f"<div style='margin-bottom:12px;padding:10px 12px;background:#131823;border:1px solid {ver_border};border-radius:6px;'>",
+        f"<div style='margin-bottom:6px;'>"
+        f"<span style='background:{ver_bg};color:{title_col};font-weight:700;padding:2px 7px;border-radius:4px;'>v{html.escape(entry.version)}</span> "
+        f"<span style='color:{title_col};font-weight:700;font-size:13px;'>{title}</span> "
+        f"<span style='color:#7E879E;font-size:11px;'>· {html.escape(entry.date)}</span>"
+        f"</div>",
+    ]
+
+    for heading, items, col in (
+        (h_feat, _pick_lang_list(entry.features, active_lang), "#6EE7A8"),
+        (h_fix, _pick_lang_list(entry.fixes, active_lang), "#8AB8FF"),
+        (h_sec, _pick_lang_list(entry.security, active_lang), "#F3CA63"),
+    ):
+        if not items:
+            continue
+        parts.append(f"<div style='color:{col};font-weight:700;font-size:11px;margin:6px 0 3px 0;'>{html.escape(heading)}</div>")
+        parts.append("<ul style='margin:0 0 4px 16px;padding:0;color:#D8DFEC;font-size:11px;'>")
+        for bullet in items:
+            parts.append(f"<li style='margin-bottom:3px;'>{html.escape(bullet)}</li>")
+        parts.append("</ul>")
+
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def render_all_changelog_html(lang: str | None = None, highlight_version: str | None = None) -> str:
+    blocks = []
+    hl = (highlight_version or "").strip().lstrip("vV")
+    for idx, entry in enumerate(CHANGELOG_ENTRIES):
+        is_cur = (entry.version == hl) if hl else (idx == 0)
+        blocks.append(render_entry_html(entry, lang=lang, is_current=is_cur))
+    return (
+        "<div style='font-family:\"Segoe UI\",\"Microsoft YaHei UI\",\"Noto Sans\",sans-serif;color:#D8DFEC;'>"
+        + "".join(blocks)
+        + "</div>"
+    )
+
+
+def render_markdown_release_notes(version: str) -> str:
+    """GitHub Release açıklaması için Türkçe + İngilizce Markdown notları üretir."""
+    clean = version.strip().lstrip("vV")
+    entry = get_entry_for_version(clean)
+    if entry is None:
+        return f"# PoE2 Exalt Overlay v{clean}\n"
+
+    lines: list[str] = [
+        f"## PoE2 Exalt Overlay v{entry.version} ({entry.date})",
+        "",
+        f"### 🇹🇷 {_pick_lang_text(entry.title, 'tr')}",
+    ]
+    for sec_title, items in (
+        ("Yenilikler", entry.features.get("tr", [])),
+        ("Düzeltmeler & İyileştirmeler", entry.fixes.get("tr", [])),
+        ("Kurulum & Güvenlik", entry.security.get("tr", [])),
+    ):
+        if items:
+            lines.append(f"#### {sec_title}")
+            for b in items:
+                lines.append(f"- {b}")
+            lines.append("")
+
+    lines.append(f"### 🇬🇧 {_pick_lang_text(entry.title, 'en')}")
+    for sec_title, items in (
+        ("New Features", entry.features.get("en", [])),
+        ("Fixes & Improvements", entry.fixes.get("en", [])),
+        ("Installer & Security", entry.security.get("en", [])),
+    ):
+        if items:
+            lines.append(f"#### {sec_title}")
+            for b in items:
+                lines.append(f"- {b}")
+            lines.append("")
+
+    lines.extend([
+        "---",
+        "**İndirme / Downloads:**",
+        "- **`PoE2-Exalt-Overlay-Setup.exe`** — Önerilen Windows kurulum dosyası (yönetici izni istemez, otomatik güncellemeyi destekler, temiz kaldırıcı içerir).",
+        "- **`PoE2-Exalt-Overlay-Portable-Windows.zip`** — Kurulumsuz taşınabilir klasör sürümü (`--onedir`).",
+        "- **`SHA256SUMS.txt`** — Dosya bütünlüğü doğrulama özetleri.",
+    ])
+    return "\n".join(lines).strip() + "\n"
+
+
+def markdown_to_simple_html(md_text: str) -> str:
+    """GitHub Release Markdown metnini güvenli, koyu tema HTML'e dönüştürür."""
+    if not md_text.strip():
+        return ""
+    out: list[str] = [
+        "<div style='font-family:\"Segoe UI\",\"Microsoft YaHei UI\",\"Noto Sans\",sans-serif;"
+        "color:#D8DFEC;font-size:11px;line-height:1.45;'>"
+    ]
+    in_list = False
+
+    def _inline_fmt(raw: str) -> str:
+        esc = html.escape(raw)
+        esc = re.sub(r"\*\*(.+?)\*\*", r"<b style='color:#F6DC93;'>\1</b>", esc)
+        esc = re.sub(
+            r"`([^`]+)`",
+            r"<span style='background:#1D2434;color:#A9D6FF;padding:1px 4px;border-radius:3px;'>\1</span>",
+            esc,
+        )
+        return esc
+
+    for line in md_text.splitlines():
+        s = line.strip()
+        if not s:
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            continue
+        if s == "---":
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append("<hr style='border:none;border-top:1px solid #2A3244;margin:8px 0;'/>")
+        elif s.startswith("#### "):
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append(f"<div style='color:#6EE7A8;font-weight:700;margin:6px 0 3px 0;'>{_inline_fmt(s[5:])}</div>")
+        elif s.startswith("### "):
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append(f"<div style='color:#F3CA63;font-weight:700;font-size:12px;margin:8px 0 4px 0;'>{_inline_fmt(s[4:])}</div>")
+        elif s.startswith("## "):
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append(f"<div style='color:#FFE69A;font-weight:700;font-size:13px;margin:4px 0 6px 0;'>{_inline_fmt(s[3:])}</div>")
+        elif s.startswith("# "):
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append(f"<div style='color:#FFE69A;font-weight:700;font-size:14px;margin:4px 0 6px 0;'>{_inline_fmt(s[2:])}</div>")
+        elif s.startswith("- ") or s.startswith("* "):
+            if not in_list:
+                out.append("<ul style='margin:2px 0 6px 16px;padding:0;'>")
+                in_list = True
+            out.append(f"<li style='margin-bottom:3px;'>{_inline_fmt(s[2:])}</li>")
+        else:
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append(f"<p style='margin:3px 0;'>{_inline_fmt(s)}</p>")
+
+    if in_list:
+        out.append("</ul>")
+    out.append("</div>")
+    return "".join(out)

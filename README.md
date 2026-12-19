@@ -134,15 +134,19 @@
 > [!IMPORTANT]
 > Set Path of Exile 2 Display Mode to **Windowed Fullscreen** or **Windowed**. Standard exclusive Fullscreen blocks desktop overlay windows from rendering on top of the game.
 
-### Option 1: Standalone Single-File `.exe` (Recommended)
-1. Download **`PoE2-Exalt-Overlay.exe`** from the [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) page.
-2. Run `PoE2-Exalt-Overlay.exe` — the Dashboard and system tray icon launch automatically (no Python installation required).
-3. Hover over any item in PoE 2 and press **`Ctrl + D`**, or press **`F9`** anytime to open the full Dashboard over the game.
+### Option 1: Windows Installer (`Setup.exe` — Recommended)
+1. Download **`PoE2-Exalt-Overlay-Setup.exe`** from the [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) page.
+2. Run the setup wizard — it installs per-user into `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay` (**no admin/UAC prompt required**, clean `--onedir` layout without UPX to minimize antivirus false positives, plus Start Menu / Desktop shortcuts and a clean uninstaller).
+3. Hover over any item in PoE 2 and press **`Ctrl + D`**, or press **`F9`** anytime to open the Dashboard over the game.
+4. **Auto-Updates & What's New**: The app checks GitHub Releases on startup (or manually in **Settings → Check for Updates**), verifies `SHA256SUMS.txt`, updates cleanly, relaunches itself, and displays a **What's New** summary.
 
-### Option 2: Run from Source / Build `.exe` Locally
+### Option 2: Portable ZIP (`--onedir`)
+- Download **`PoE2-Exalt-Overlay-Portable-Windows.zip`**, extract anywhere, and launch `PoE2-Exalt-Overlay.exe`.
+
+### Option 3: Run from Source / Build Locally
 - **Requirements**: Windows 10/11 and [Python 3.11 or 3.12+](https://www.python.org/downloads/) (*check "Add Python to PATH"*).
 - **One-Click Launch**: Double-click `setup_and_run.bat` to create `.venv`, install `PySide6` & `httpx`, and launch the app.
-- **Build Portable `.exe`**: Double-click `build_exe.bat` to bundle `dist\PoE2-Exalt-Overlay.exe` via PyInstaller.
+- **Build Installer Locally**: Double-click `build_exe.bat` (builds `dist\PoE2-Exalt-Overlay\` and `dist\PoE2-Exalt-Overlay-Setup.exe` when Inno Setup 6 is installed).
 
 ---
 

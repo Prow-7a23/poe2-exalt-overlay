@@ -56,32 +56,141 @@ def _run_demo_cli() -> int:
         trade.close()
 
 
+def _get_crash_log_path() -> Path:
+    import os
+
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return base / "PoE2ExaltOverlay" / "logs" / "crash.log"
+    return Path.home() / ".cache" / "poe2-exalt-overlay" / "crash.log"
+
+
+def _log_and_show_crash(exc_type, exc_value, exc_tb) -> None:
+    import traceback
+    from datetime import datetime, timezone
+
+    tb_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+    log_path = _get_crash_log_path()
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).isoformat()
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n=== {stamp} ===\n{tb_text}\n")
+    except Exception:
+        pass
+
+    msg = (
+        "PoE2 Exalt Overlay beklenmedik bir hata ile karşılaştı.\n\n"
+        f"Hata: {exc_value}\n"
+        f"Günlük dosyası: {log_path}"
+    )
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(0, msg, "PoE2 Exalt Overlay — Hata", 0x10)
+            return
+        except Exception:
+            pass
+    sys.stderr.write(tb_text + "\n")
+
+
+_INSTANCE_MUTEX_HANDLE = None
+
+
+def _acquire_single_instance_mutex(wait_ms: int = 0) -> bool:
+    """Windows'ta aynı anda birden fazla kopya açılıp kısayol çakışması olmasını önler."""
+    global _INSTANCE_MUTEX_HANDLE
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        import time
+
+        kernel32 = ctypes.windll.kernel32
+        error_already_exists = 183
+        deadline = time.monotonic() + (wait_ms / 1000.0)
+        while True:
+            handle = kernel32.CreateMutexW(None, False, "Local\\PoE2ExaltOverlaySingleInstance")
+            last_err = kernel32.GetLastError()
+            if handle and last_err != error_already_exists:
+                _INSTANCE_MUTEX_HANDLE = handle
+                return True
+            if handle:
+                kernel32.CloseHandle(handle)
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.25)
+    except Exception:
+        return True
+
+
+def _set_windows_app_id() -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PoE2ExaltOverlay.App")
+    except Exception:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="PoE2 Exalt Overlay")
     parser.add_argument("--dashboard", action="store_true", help="Kontrol panelini aç")
     parser.add_argument("--demo", action="store_true", help="Örnek eşya ile overlay'i göster")
     parser.add_argument("--demo-cli", action="store_true", help="Terminalde canlı piyasa testi çalıştır")
     parser.add_argument("--check-file", type=str, default="", help="Belirtilen dosyadaki eşya metnini sorgula")
+    parser.add_argument("--updated-from", type=str, default="", help="Güncelleme sonrası önceki sürüm bilgisi")
     args = parser.parse_args(argv)
 
     if args.demo_cli:
         return _run_demo_cli()
 
-    from PySide6.QtWidgets import QApplication
-    from .ui.app import PoE2OverlayController
+    sys.excepthook = _log_and_show_crash
+    _set_windows_app_id()
 
-    qt_app = QApplication(sys.argv)
-    controller = PoE2OverlayController(qt_app)
+    if sys.platform == "win32" and getattr(sys, "frozen", False) and not args.demo and not args.check_file:
+        # After an auto-update, give the previous process a few seconds to finish exiting cleanly.
+        wait_ms = 6000 if args.updated_from else 0
+        if not _acquire_single_instance_mutex(wait_ms=wait_ms):
+            try:
+                import ctypes
 
-    demo_text: str | None = None
-    if args.check_file:
-        demo_text = Path(args.check_file).read_text(encoding="utf-8")
-    elif args.demo:
-        demo_text = SAMPLE_RARE_BOW
+                ctypes.windll.user32.MessageBoxW(
+                    0,
+                    "PoE2 Exalt Overlay zaten çalışıyor.\nSistem tepsisindeki (saatin yanındaki) ikondan açabilir veya F9 tuşuna basabilirsiniz.",
+                    "PoE2 Exalt Overlay",
+                    0x40,
+                )
+            except Exception:
+                pass
+            return 0
 
-    show_dash = True if args.dashboard else (False if args.demo or args.check_file else None)
-    controller.start(show_dashboard=show_dash, demo_text=demo_text)
-    return qt_app.exec()
+    try:
+        from PySide6.QtWidgets import QApplication
+        from .ui.app import PoE2OverlayController
+
+        qt_app = QApplication(sys.argv)
+        controller = PoE2OverlayController(qt_app)
+
+        demo_text: str | None = None
+        if args.check_file:
+            demo_text = Path(args.check_file).read_text(encoding="utf-8")
+        elif args.demo:
+            demo_text = SAMPLE_RARE_BOW
+
+        show_dash = True if args.dashboard else (False if args.demo or args.check_file else None)
+        controller.start(
+            show_dashboard=show_dash,
+            demo_text=demo_text,
+            updated_from=args.updated_from.strip(),
+        )
+        return qt_app.exec()
+    except Exception:
+        _log_and_show_crash(*sys.exc_info())
+        return 1
 
 
 if __name__ == "__main__":

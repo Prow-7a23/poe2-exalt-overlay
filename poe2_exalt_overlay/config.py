@@ -50,6 +50,10 @@ class AppConfig:
     upgrade_budget: float = 20.0
     upgrade_budget_currency: str = "exalted_eq"
     show_dashboard_on_start: bool = True
+    auto_check_updates: bool = True
+    show_whats_new: bool = True
+    last_seen_version: str = ""
+    skipped_version: str = ""
     history: list[dict[str, Any]] = field(default_factory=list)
     ui_layout: dict[str, Any] = field(default_factory=dict)
 
@@ -90,8 +94,10 @@ class AppConfig:
                     val = max(0.55, min(1.0, float(val)))
                 except (TypeError, ValueError):
                     val = default_val
-            elif k in ("dashboard_overlay_mode", "show_ingame_dock"):
+            elif k in ("dashboard_overlay_mode", "show_ingame_dock", "auto_check_updates", "show_whats_new"):
                 val = bool(val)
+            elif k in ("last_seen_version", "skipped_version"):
+                val = str(val or "").strip()
             elif k == "min_roll_ratio":
                 try:
                     val = max(0.5, min(1.0, float(val)))

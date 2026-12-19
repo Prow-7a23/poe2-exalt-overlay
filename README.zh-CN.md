@@ -134,15 +134,19 @@
 > [!IMPORTANT]
 > 请务必将《流放之路 2》的显示模式设置为 **无边框窗口模式 (Windowed Fullscreen)** 或 **窗口模式 (Windowed)**。独占全屏模式下任何桌面悬浮窗都无法显示在游戏画面之上。
 
-### 方案 1：直接运行单文件 `.exe`（推荐）
-1. 前往 [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) 下载最新的 **`PoE2-Exalt-Overlay.exe`**。
-2. 双击运行即可启动主控面板与系统托盘图标（无需安装 Python 环境）。
+### 方案 1：Windows 安装向导（`Setup.exe`，推荐）
+1. 前往 [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) 下载最新的 **`PoE2-Exalt-Overlay-Setup.exe`**。
+2. 运行安装向导：默认安装到 `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay`（无需管理员权限，采用无 UPX 压缩的纯净 **`--onedir` + Inno Setup** 打包，显著降低杀毒软件误报，并提供开始菜单 / 桌面快捷方式与完整卸载程序）。
 3. 在游戏中将鼠标悬停在任意物品上按 **`Ctrl + D`** 查价，或按 **`F9`** 在游戏上方随时开关完整控制面板。
+4. **自动更新与更新日志**：启动时（或在 **设置 → 检查更新**）自动检测 GitHub Releases 新版本，通过 `SHA256SUMS.txt` 校验后自动安装并重启，并弹出 **更新日志 / 新功能** 说明窗口。
 
-### 方案 2：从源码运行或本地打包 `.exe`
+### 方案 2：便携 ZIP 版（`--onedir`）
+- 下载 **`PoE2-Exalt-Overlay-Portable-Windows.zip`**，解压到任意目录后运行 `PoE2-Exalt-Overlay.exe`。
+
+### 方案 3：从源码运行或本地打包
 - **环境要求**：Windows 10/11 与 [Python 3.11 或 3.12+](https://www.python.org/downloads/)（安装时勾选 *"Add Python to PATH"*）。
 - **一键启动**：双击 `setup_and_run.bat`，脚本会自动创建 `.venv`、安装 `PySide6` 与 `httpx` 并启动程序。
-- **本地打包单文件 `.exe`**：双击 `build_exe.bat` 即可通过 PyInstaller 生成 `dist\PoE2-Exalt-Overlay.exe`。
+- **本地生成安装包**：双击 `build_exe.bat` 即可生成 `dist\PoE2-Exalt-Overlay\`；若已安装 Inno Setup 6，还会同时生成 `dist\PoE2-Exalt-Overlay-Setup.exe`。
 
 ---
 

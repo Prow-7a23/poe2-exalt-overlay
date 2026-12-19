@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..config import AppConfig
 from ..economy_client import ALL_EXCHANGE_CATEGORIES, ALL_STASH_CATEGORIES
 from ..i18n import (
@@ -322,6 +323,8 @@ class DashboardWindow(QMainWindow):
     overlay_mode_toggled = Signal(bool)
     hidden_to_game_requested = Signal()
     language_changed = Signal(str)
+    check_updates_requested = Signal()
+    whats_new_requested = Signal()
 
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1603,6 +1606,32 @@ class DashboardWindow(QMainWindow):
         self.show_start_chk = QCheckBox(t("dash.set.chk.start"))
         _add_form_row("dash.set.lbl.start", self.show_start_chk)
 
+        upd_col = QVBoxLayout()
+        upd_col.setSpacing(6)
+        self.auto_update_chk = QCheckBox(t("dash.set.chk.auto_update"))
+        self.auto_update_chk.setChecked(True)
+        self.show_whats_new_chk = QCheckBox(t("dash.set.chk.whats_new"))
+        self.show_whats_new_chk.setChecked(True)
+        upd_col.addWidget(self.auto_update_chk)
+        upd_col.addWidget(self.show_whats_new_chk)
+
+        upd_btn_row = QHBoxLayout()
+        upd_btn_row.setSpacing(8)
+        self.ver_badge_lbl = QLabel(t("dash.set.ver_badge", ver=__version__))
+        self.ver_badge_lbl.setObjectName("GoldPill")
+        self.check_upd_btn = QPushButton(t("dash.set.check_upd_btn"))
+        self.check_upd_btn.clicked.connect(self.check_updates_requested.emit)
+        self.whats_new_btn = QPushButton(t("dash.set.whats_new_btn"))
+        self.whats_new_btn.clicked.connect(self.whats_new_requested.emit)
+        self.upd_status_lbl = QLabel("")
+        self.upd_status_lbl.setStyleSheet("color:#9DA7BE;background:transparent;font-size:11px;")
+        upd_btn_row.addWidget(self.ver_badge_lbl)
+        upd_btn_row.addWidget(self.check_upd_btn)
+        upd_btn_row.addWidget(self.whats_new_btn)
+        upd_btn_row.addWidget(self.upd_status_lbl, 1)
+        upd_col.addLayout(upd_btn_row)
+        _add_form_row("dash.set.lbl.updates", upd_col)
+
         s_lay.addLayout(form)
 
         save_row = QHBoxLayout()
@@ -1982,6 +2011,11 @@ class DashboardWindow(QMainWindow):
         self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
         self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
         self.show_start_chk.setText(t("dash.set.chk.start"))
+        self.auto_update_chk.setText(t("dash.set.chk.auto_update"))
+        self.show_whats_new_chk.setText(t("dash.set.chk.whats_new"))
+        self.ver_badge_lbl.setText(t("dash.set.ver_badge", ver=__version__))
+        self.check_upd_btn.setText(t("dash.set.check_upd_btn"))
+        self.whats_new_btn.setText(t("dash.set.whats_new_btn"))
         self.save_btn.setText(t("dash.set.save_btn"))
         self.settings_reset_layout_btn.setText(t("dash.set.reset_btn"))
         self.settings_reset_layout_btn.setToolTip(t("dash.set.reset_tip"))
@@ -3708,9 +3742,18 @@ class DashboardWindow(QMainWindow):
         self.shop_account_edit.setText(cfg.account_name)
         self.poesessid_edit.setText(cfg.poesessid)
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
+        self.auto_update_chk.setChecked(cfg.auto_check_updates)
+        self.show_whats_new_chk.setChecked(cfg.show_whats_new)
         self.set_history(cfg.history)
         self.set_overlay_mode(cfg.dashboard_overlay_mode, opacity=cfg.dashboard_opacity)
         self.retranslate_ui()
+
+    def set_update_status(self, message: str, color: str = "#9DA7BE", busy: bool = False) -> None:
+        if hasattr(self, "upd_status_lbl"):
+            self.upd_status_lbl.setStyleSheet(f"color:{color};background:transparent;font-size:11px;")
+            self.upd_status_lbl.setText(message)
+        if hasattr(self, "check_upd_btn"):
+            self.check_upd_btn.setEnabled(not busy)
 
     def _emit_market_filter(self) -> None:
         cat = self.cat_combo.currentData() or "ALL"
@@ -3774,6 +3817,8 @@ class DashboardWindow(QMainWindow):
             "account_name": self.account_name_edit.text().strip(),
             "poesessid": self.poesessid_edit.text().strip(),
             "show_dashboard_on_start": self.show_start_chk.isChecked(),
+            "auto_check_updates": self.auto_update_chk.isChecked(),
+            "show_whats_new": self.show_whats_new_chk.isChecked(),
         }
         self.set_overlay_mode(
             bool(payload["dashboard_overlay_mode"]),
