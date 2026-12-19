@@ -2206,7 +2206,7 @@ def test_faz2_integration_smoke(tmp_path: Path) -> None:
         assert dash.tabs.count() == 10
         assert dash.tabs.tabText(5) == "Session"
         assert dash.tabs.tabText(6) == "Build"
-        assert dash.shop_sub_stack.count() == 2
+        assert dash.shop_sub_stack.count() == 3
         dash.shop_sub_ledger_btn.click()
         app.processEvents()
         assert dash.shop_sub_stack.currentIndex() == 1
@@ -2291,5 +2291,168 @@ def test_faz2_integration_smoke(tmp_path: Path) -> None:
         ov.close()
     finally:
         set_language("tr")
+
+
+def test_faz3_integration_and_rich_dock_hud(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.i18n import set_language
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController  # noqa: F401
+
+    app = QApplication.instance() or QApplication([])
+    set_language("tr")
+    try:
+        # 1. Config roundtrip and clamping for Faz 3 fields
+        cfg_path = tmp_path / "faz3_cfg.json"
+        cfg = AppConfig(
+            hud_show_chaos=False,
+            hud_show_zone=True,
+            hud_show_deaths=False,
+            hud_show_build=True,
+            watcher_enabled=True,
+            watcher_interval_s=90,
+        )
+        cfg.save(cfg_path)
+        loaded = AppConfig.load(cfg_path)
+        assert loaded.hud_show_chaos is False
+        assert loaded.hud_show_zone is True
+        assert loaded.hud_show_deaths is False
+        assert loaded.hud_show_build is True
+        assert loaded.watcher_enabled is True
+        assert loaded.watcher_interval_s == 90
+
+        clamp_path = tmp_path / "faz3_clamp.json"
+        clamp_path.write_text('{"watcher_interval_s": 5}', encoding="utf-8")
+        assert AppConfig.load(clamp_path).watcher_interval_s == 45
+        clamp_path.write_text('{"watcher_interval_s": 999}', encoding="utf-8")
+        assert AppConfig.load(clamp_path).watcher_interval_s == 300
+
+        # 2. Dashboard keeps 10 top-level tabs with clean sub-tabs & '?' button
+        dash = DashboardWindow(AppConfig(language="tr"))
+        assert dash.tabs.count() == 10
+        assert dash.market_sub_stack.count() == 2
+        assert dash.shop_sub_stack.count() == 3
+        assert dash.regex_sub_stack.count() == 2
+        cheat_hits: list[int] = []
+        dash.cheatsheet_requested.connect(lambda: cheat_hits.append(1))
+        dash.btn_cheat.click()
+        assert len(cheat_hits) == 1
+        triage_hits: list[bool] = []
+        dash.shop_triage_toggled.connect(triage_hits.append)
+        dash.shop_triage_btn.setChecked(True)
+        assert triage_hits == [True]
+        dash.market_sub_exchange_btn.click()
+        app.processEvents()
+        assert dash.market_sub_stack.currentIndex() == 1
+        dash.regex_sub_filter_btn.click()
+        app.processEvents()
+        assert dash.regex_sub_stack.currentIndex() == 1
+        dash.open_watcher_tab()
+        app.processEvents()
+        assert dash.tabs.currentIndex() == 1
+        assert dash.shop_sub_stack.currentIndex() == 2
+        dash.close()
+
+        # 3. Overlay '?' button emits cheatsheet_requested
+        ov = OverlayWindow()
+        ov_hits: list[int] = []
+        ov.cheatsheet_requested.connect(lambda: ov_hits.append(1))
+        ov.btn_cheat.click()
+        assert len(ov_hits) == 1
+        ov.close()
+
+        # 4. Supercharged IngameDockWidget bottom row, click targets, toggles & preview PNG
+        dock = IngameDockWidget("F9")
+        dock.set_hud_enabled(True)
+        dock.update_hud_telemetry(
+            div_rate=300.0,
+            chaos_rate=14.0,
+            map_timer_text="03:42",
+            maps_per_hr=14.2,
+            hideout_pct=14.0,
+            deaths=2,
+            last_sale_text="+45 Ex",
+            div_per_hr=2.4,
+            build_ok=True,
+            watcher_hits=2,
+        )
+        dock.show()
+        app.processEvents()
+
+        assert dock.hud_wrap.isVisible()
+        assert dock.hud_div_lbl.text() == "1 Div = 300 Ex"
+        assert dock.hud_chaos_lbl.text() == "1 C = 14 Ex"
+        assert "03:42" in dock.hud_map_lbl.text()
+        assert "14.2" in dock.hud_rate_lbl.text()
+        assert "14" in dock.hud_ho_lbl.text()
+        assert "2" in dock.hud_deaths_lbl.text()
+        assert dock.hud_deaths_lbl.objectName() == "DockHudChipAlert"
+        assert "+45 Ex" in dock.hud_sale_lbl.text()
+        assert "2.4" in dock.hud_divhr_lbl.text()
+        assert "Cap" in dock.hud_build_lbl.text()
+        assert "2" in dock.hud_watcher_lbl.text()
+
+        # Save Faz 3 rich Mini-HUD preview
+        preview_path = Path(
+            "/home/antigravity/.gemini/jetski/brain/v1/default/"
+            "jetski_remote_agents_3p_devbox/ca523889-718d-48fe-929e-f06a9b1f1e25/"
+            "ingame_dock_faz3_preview.png"
+        )
+        preview_path.parent.mkdir(parents=True, exist_ok=True)
+        assert dock.grab().save(str(preview_path))
+
+        # Verify chip clicks jump to relevant tabs / signals
+        tab_clicks: list[int] = []
+        watcher_clicks: list[int] = []
+        cheat_clicks: list[int] = []
+        dock.tab_requested.connect(tab_clicks.append)
+        dock.watcher_requested.connect(lambda: watcher_clicks.append(1))
+        dock.cheatsheet_requested.connect(lambda: cheat_clicks.append(1))
+        dock.hud_div_lbl.click()
+        dock.hud_chaos_lbl.click()
+        dock.hud_map_lbl.click()
+        dock.hud_deaths_lbl.click()
+        dock.hud_sale_lbl.click()
+        dock.hud_build_lbl.click()
+        dock.hud_watcher_lbl.click()
+        dock.btn_cheat.click()
+        assert tab_clicks == [0, 0, 5, 5, 1, 6]
+        assert len(watcher_clicks) == 1
+        assert len(cheat_clicks) == 1
+
+        # Verify build break turns alert & zone idle populates bar
+        dock.update_hud_telemetry(
+            div_rate=300.0,
+            chaos_rate=14.0,
+            zone_state="hideout",
+            deaths=0,
+            build_ok=False,
+            watcher_hits=0,
+        )
+        app.processEvents()
+        assert dock.hud_map_lbl.text() == "Sığınak"
+        assert dock.hud_deaths_lbl.objectName() == "DockHudChipMuted"
+        assert dock.hud_build_lbl.objectName() == "DockHudChipAlert"
+        assert not dock.hud_watcher_lbl.isVisible()
+
+        # Verify toggles & language switch
+        dock.set_hud_chip_options(show_chaos=False, show_deaths=False, show_build=False)
+        app.processEvents()
+        assert not dock.hud_chaos_lbl.isVisible()
+        assert not dock.hud_deaths_lbl.isVisible()
+        assert not dock.hud_build_lbl.isVisible()
+        for lang, expected_zone in (("en", "Hideout"), ("zh", "藏身处"), ("tr", "Sığınak")):
+            set_language(lang)
+            dock.retranslate_ui()
+            app.processEvents()
+            assert dock.hud_map_lbl.text() == expected_zone
+            assert dock.width() == dock.sizeHint().width()
+
+        dock.set_collapsed(True)
+        app.processEvents()
+        assert not dock.hud_wrap.isVisible()
+        assert dock.width() == dock.sizeHint().width()
+        dock.close()
+    finally:
+        set_language("tr")
+
 
 

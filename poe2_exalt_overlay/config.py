@@ -25,6 +25,11 @@ _BOOL_FIELDS = (
     "alerts_enabled",
     "chat_macros_enabled",
     "session_hud_enabled",
+    "hud_show_chaos",
+    "hud_show_zone",
+    "hud_show_deaths",
+    "hud_show_build",
+    "watcher_enabled",
 )
 _VALID_BUILD_PRESETS = (
     "deadeye_lightning",
@@ -159,6 +164,12 @@ class AppConfig:
     active_build_preset: str = "custom"
     shop_max_sold_history: int = 500
     session_hud_enabled: bool = True
+    hud_show_chaos: bool = True
+    hud_show_zone: bool = True
+    hud_show_deaths: bool = True
+    hud_show_build: bool = True
+    watcher_enabled: bool = False
+    watcher_interval_s: int = 60
     quick_replies: list[str] = field(
         default_factory=lambda: [
             "/remaining",
@@ -221,6 +232,8 @@ class AppConfig:
                 val = raw_preset if raw_preset in _VALID_BUILD_PRESETS else "custom"
             elif k == "shop_max_sold_history":
                 val = _parse_int(val, default_val, 50, 5000)
+            elif k == "watcher_interval_s":
+                val = _parse_int(val, default_val, 45, 300)
             elif k in ("last_seen_version", "skipped_version"):
                 val = val.strip() if isinstance(val, str) else default_val
             elif k == "stash_highlight_grid":

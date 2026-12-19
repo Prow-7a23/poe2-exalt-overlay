@@ -87,9 +87,12 @@ from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
 from .paperdoll_widget import EquipmentPaperdollWidget
 from .tabs.build_tab import BuildTabWidget
+from .tabs.exchange_tab import ExchangeTabWidget
+from .tabs.filter_tab import FilterTabWidget
 from .tabs.ledger_tab import LedgerTabWidget
 from .tabs.regex_tab import RegexTabWidget
 from .tabs.session_tab import SessionTabWidget
+from .tabs.watcher_tab import WatcherTabWidget
 from .theme import (
     DarkDoubleSpinBox,
     DarkSpinBox,
@@ -315,6 +318,7 @@ class DashboardWindow(QMainWindow):
     shop_highlight_calibrate_requested = Signal()
     shop_highlight_context_changed = Signal(bool)
     shop_heatmap_toggled = Signal(bool)
+    shop_triage_toggled = Signal(bool)
     shop_heatmap_audits_changed = Signal(list)
     shop_active_tab_changed = Signal(str)
 
@@ -342,6 +346,7 @@ class DashboardWindow(QMainWindow):
     language_changed = Signal(str)
     check_updates_requested = Signal()
     whats_new_requested = Signal()
+    cheatsheet_requested = Signal()
 
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -471,16 +476,48 @@ class DashboardWindow(QMainWindow):
         self.reset_layout_btn.clicked.connect(self.reset_ui_layout)
         hdr_lay.addWidget(self.reset_layout_btn)
 
+        self.btn_cheat = QPushButton(t("dock.btn.cheat"))
+        self.btn_cheat.setObjectName("ChipButton")
+        self.btn_cheat.setFixedSize(28, 28)
+        self.btn_cheat.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_cheat.setToolTip(t("cs.open_tip"))
+        self.btn_cheat.clicked.connect(self.cheatsheet_requested.emit)
+        hdr_lay.addWidget(self.btn_cheat)
+
         main_lay.addWidget(hdr)
 
         # Sekmeler
         self.tabs = QTabWidget()
         main_lay.addWidget(self.tabs, 1)
 
-        # --- Sekme 1: Piyasa Gezgini ---
+        # --- Sekme 1: Piyasa Gezgini (Fiyatlar / Ange Flip & ROI) ---
         market_tab = QWidget()
-        m_lay = QVBoxLayout(market_tab)
-        m_lay.setContentsMargins(10, 10, 10, 10)
+        market_outer_lay = QVBoxLayout(market_tab)
+        market_outer_lay.setContentsMargins(10, 10, 10, 10)
+        market_outer_lay.setSpacing(8)
+
+        mkt_sub_row = QHBoxLayout()
+        mkt_sub_row.setSpacing(6)
+        self.market_sub_group = QButtonGroup(self)
+        self.market_sub_group.setExclusive(True)
+        self.market_sub_prices_btn = QPushButton(t("dash.mkt.sub.prices"))
+        self.market_sub_prices_btn.setObjectName("ChipButton")
+        self.market_sub_prices_btn.setCheckable(True)
+        self.market_sub_prices_btn.setChecked(True)
+        self.market_sub_exchange_btn = QPushButton(t("dash.mkt.sub.exchange"))
+        self.market_sub_exchange_btn.setObjectName("ChipButton")
+        self.market_sub_exchange_btn.setCheckable(True)
+        self.market_sub_group.addButton(self.market_sub_prices_btn, 0)
+        self.market_sub_group.addButton(self.market_sub_exchange_btn, 1)
+        mkt_sub_row.addWidget(self.market_sub_prices_btn)
+        mkt_sub_row.addWidget(self.market_sub_exchange_btn)
+        mkt_sub_row.addStretch(1)
+        market_outer_lay.addLayout(mkt_sub_row)
+
+        self.market_sub_stack = QStackedWidget()
+        market_prices_page = QWidget()
+        m_lay = QVBoxLayout(market_prices_page)
+        m_lay.setContentsMargins(0, 0, 0, 0)
         m_lay.setSpacing(8)
 
         ctrl_row = QHBoxLayout()
@@ -527,16 +564,22 @@ class DashboardWindow(QMainWindow):
         self.market_table.cellDoubleClicked.connect(lambda r, _c: self._open_market_row(r))
         m_lay.addWidget(self.market_table, 1)
 
+        self.exchange_tab = ExchangeTabWidget()
+        self.market_sub_stack.addWidget(market_prices_page)
+        self.market_sub_stack.addWidget(self.exchange_tab)
+        self.market_sub_group.idClicked.connect(self.market_sub_stack.setCurrentIndex)
+        market_outer_lay.addWidget(self.market_sub_stack, 1)
+
         self.tabs.addTab(market_tab, t("dash.tab.market"))
 
-        # --- Sekme 2: Dükkanım (Satış Takibi & Satış Defteri) ---
+        # --- Sekme 2: Dükkanım (Satış Takibi & Satış Defteri & Fırsat Takibi) ---
         shop_tab = QWidget()
         self._shop_tab = shop_tab
         shop_outer_lay = QVBoxLayout(shop_tab)
         shop_outer_lay.setContentsMargins(10, 10, 10, 10)
         shop_outer_lay.setSpacing(8)
 
-        # Sub-tab toggle strip: İlanlar / Satış Defteri
+        # Sub-tab toggle strip: İlanlar / Satış Defteri / Fırsat Takibi
         shop_sub_row = QHBoxLayout()
         shop_sub_row.setSpacing(6)
         self.shop_sub_group = QButtonGroup(self)
@@ -548,10 +591,15 @@ class DashboardWindow(QMainWindow):
         self.shop_sub_ledger_btn = QPushButton(t("dash.shop.sub.ledger"))
         self.shop_sub_ledger_btn.setObjectName("ChipButton")
         self.shop_sub_ledger_btn.setCheckable(True)
+        self.shop_sub_watcher_btn = QPushButton(t("dash.shop.sub.watcher"))
+        self.shop_sub_watcher_btn.setObjectName("ChipButton")
+        self.shop_sub_watcher_btn.setCheckable(True)
         self.shop_sub_group.addButton(self.shop_sub_listings_btn, 0)
         self.shop_sub_group.addButton(self.shop_sub_ledger_btn, 1)
+        self.shop_sub_group.addButton(self.shop_sub_watcher_btn, 2)
         shop_sub_row.addWidget(self.shop_sub_listings_btn)
         shop_sub_row.addWidget(self.shop_sub_ledger_btn)
+        shop_sub_row.addWidget(self.shop_sub_watcher_btn)
         shop_sub_row.addStretch(1)
         shop_outer_lay.addLayout(shop_sub_row)
 
@@ -689,6 +737,14 @@ class DashboardWindow(QMainWindow):
         self.shop_heatmap_btn.toggled.connect(self._on_shop_heatmap_toggled)
         shop_act.addWidget(self.shop_heatmap_btn)
 
+        self.shop_triage_btn = QPushButton(t("dash.shop.btn.triage"))
+        self.shop_triage_btn.setCheckable(True)
+        self.shop_triage_btn.setChecked(False)
+        self.shop_triage_btn.setToolTip(t("dash.shop.btn.triage_tip"))
+        self.shop_triage_btn.setObjectName("ChipButton")
+        self.shop_triage_btn.toggled.connect(self._on_shop_triage_toggled)
+        shop_act.addWidget(self.shop_triage_btn)
+
         self.shop_reprice_btn = QPushButton(t("dash.shop.btn.reprice"))
         self.shop_reprice_btn.setToolTip(t("dash.shop.btn.reprice_tip"))
         self.shop_reprice_btn.clicked.connect(self._on_shop_reprice_clicked)
@@ -741,8 +797,10 @@ class DashboardWindow(QMainWindow):
         sh_lay.addWidget(self.shop_v_splitter, 1)
 
         self.ledger_tab = LedgerTabWidget()
+        self.watcher_tab = WatcherTabWidget()
         self.shop_sub_stack.addWidget(shop_listings_page)
         self.shop_sub_stack.addWidget(self.ledger_tab)
+        self.shop_sub_stack.addWidget(self.watcher_tab)
         self.shop_sub_group.idClicked.connect(self.shop_sub_stack.setCurrentIndex)
         shop_outer_lay.addWidget(self.shop_sub_stack, 1)
 
@@ -1505,9 +1563,38 @@ class DashboardWindow(QMainWindow):
 
         self.tabs.addTab(craft_tab, t("dash.tab.craft"))
 
-        # --- Sekme 5: Stash / Satıcı RegEx Oluşturucu ---
+        # --- Sekme 5: Stash / Satıcı RegEx & Güvenli .filter Oluşturucu ---
+        regex_outer = QWidget()
+        rx_outer_lay = QVBoxLayout(regex_outer)
+        rx_outer_lay.setContentsMargins(10, 10, 10, 10)
+        rx_outer_lay.setSpacing(8)
+
+        rx_sub_row = QHBoxLayout()
+        rx_sub_row.setSpacing(6)
+        self.regex_sub_group = QButtonGroup(self)
+        self.regex_sub_group.setExclusive(True)
+        self.regex_sub_regex_btn = QPushButton(t("dash.regex.sub.regex"))
+        self.regex_sub_regex_btn.setObjectName("ChipButton")
+        self.regex_sub_regex_btn.setCheckable(True)
+        self.regex_sub_regex_btn.setChecked(True)
+        self.regex_sub_filter_btn = QPushButton(t("dash.regex.sub.filter"))
+        self.regex_sub_filter_btn.setObjectName("ChipButton")
+        self.regex_sub_filter_btn.setCheckable(True)
+        self.regex_sub_group.addButton(self.regex_sub_regex_btn, 0)
+        self.regex_sub_group.addButton(self.regex_sub_filter_btn, 1)
+        rx_sub_row.addWidget(self.regex_sub_regex_btn)
+        rx_sub_row.addWidget(self.regex_sub_filter_btn)
+        rx_sub_row.addStretch(1)
+        rx_outer_lay.addLayout(rx_sub_row)
+
+        self.regex_sub_stack = QStackedWidget()
         self.regex_tab = RegexTabWidget()
-        self.tabs.addTab(self.regex_tab, t("dash.tab.regex"))
+        self.filter_tab = FilterTabWidget()
+        self.regex_sub_stack.addWidget(self.regex_tab)
+        self.regex_sub_stack.addWidget(self.filter_tab)
+        self.regex_sub_group.idClicked.connect(self.regex_sub_stack.setCurrentIndex)
+        rx_outer_lay.addWidget(self.regex_sub_stack, 1)
+        self.tabs.addTab(regex_outer, t("dash.tab.regex"))
 
         # --- Sekme 6: Oturum Takibi (Session) ---
         self.session_tab = SessionTabWidget()
@@ -1673,6 +1760,39 @@ class DashboardWindow(QMainWindow):
 
         self.session_hud_chk = QCheckBox(t("dash.set.session_hud_en"))
         form.addRow(QLabel(""), self.session_hud_chk)
+
+        hud_opts_row = QHBoxLayout()
+        hud_opts_row.setSpacing(12)
+        self.hud_show_chaos_chk = QCheckBox(t("dash.set.hud_chaos"))
+        self.hud_show_zone_chk = QCheckBox(t("dash.set.hud_zone"))
+        self.hud_show_deaths_chk = QCheckBox(t("dash.set.hud_deaths"))
+        self.hud_show_build_chk = QCheckBox(t("dash.set.hud_build"))
+        hud_opts_row.addWidget(self.hud_show_chaos_chk)
+        hud_opts_row.addWidget(self.hud_show_zone_chk)
+        hud_opts_row.addStretch(1)
+        form.addRow(QLabel(""), hud_opts_row)
+
+        hud_opts_row2 = QHBoxLayout()
+        hud_opts_row2.setSpacing(12)
+        hud_opts_row2.addWidget(self.hud_show_deaths_chk)
+        hud_opts_row2.addWidget(self.hud_show_build_chk)
+        hud_opts_row2.addStretch(1)
+        form.addRow(QLabel(""), hud_opts_row2)
+
+        watcher_opts_row = QHBoxLayout()
+        watcher_opts_row.setSpacing(10)
+        self.watcher_enabled_chk = QCheckBox(t("dash.set.watcher_en"))
+        self.watcher_interval_lbl = QLabel(t("dash.set.watcher_int"))
+        self.watcher_interval_lbl.setStyleSheet("background:transparent;")
+        self.watcher_interval_spin = DarkSpinBox()
+        self.watcher_interval_spin.setRange(45, 300)
+        self.watcher_interval_spin.setSuffix(" s")
+        self.watcher_interval_spin.setMinimumWidth(82)
+        watcher_opts_row.addWidget(self.watcher_enabled_chk)
+        watcher_opts_row.addWidget(self.watcher_interval_lbl)
+        watcher_opts_row.addWidget(self.watcher_interval_spin)
+        watcher_opts_row.addStretch(1)
+        form.addRow(QLabel(""), watcher_opts_row)
 
         cl_row = QHBoxLayout()
         cl_row.setSpacing(6)
@@ -1849,6 +1969,9 @@ class DashboardWindow(QMainWindow):
         self.refresh_btn.setText(t("dash.btn.refresh"))
         self.reset_layout_btn.setText(t("dash.btn.reset_layout"))
         self.reset_layout_btn.setToolTip(t("dash.tip.reset_layout"))
+        if hasattr(self, "btn_cheat"):
+            self.btn_cheat.setText(t("dock.btn.cheat"))
+            self.btn_cheat.setToolTip(t("cs.open_tip"))
 
         if self._last_rates is not None:
             self.set_rates_header(self._last_rates)
@@ -1873,6 +1996,11 @@ class DashboardWindow(QMainWindow):
                 self.tabs.setTabText(idx, t(key))
 
         # Market Explorer tab
+        if hasattr(self, "market_sub_prices_btn"):
+            self.market_sub_prices_btn.setText(t("dash.mkt.sub.prices"))
+            self.market_sub_exchange_btn.setText(t("dash.mkt.sub.exchange"))
+        if hasattr(self, "exchange_tab"):
+            self.exchange_tab.retranslate_ui()
         cat_data = self.cat_combo.currentData() or "ALL"
         self.cat_combo.blockSignals(True)
         self.cat_combo.clear()
@@ -1904,8 +2032,12 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "shop_sub_listings_btn"):
             self.shop_sub_listings_btn.setText(t("dash.shop.sub.listings"))
             self.shop_sub_ledger_btn.setText(t("dash.shop.sub.ledger"))
+        if hasattr(self, "shop_sub_watcher_btn"):
+            self.shop_sub_watcher_btn.setText(t("dash.shop.sub.watcher"))
         if hasattr(self, "ledger_tab"):
             self.ledger_tab.retranslate_ui()
+        if hasattr(self, "watcher_tab"):
+            self.watcher_tab.retranslate_ui()
         self.shop_acct_lbl.setText(t("dash.shop.acct_lbl"))
         self.shop_account_edit.setPlaceholderText(t("dash.shop.acct_ph"))
         self.shop_scan_btn.setText(
@@ -1936,6 +2068,9 @@ class DashboardWindow(QMainWindow):
         self.shop_highlight_btn.setToolTip(t("dash.shop.btn.highlight_tip"))
         self.shop_heatmap_btn.setText(t("dash.shop.btn.heatmap"))
         self.shop_heatmap_btn.setToolTip(t("dash.shop.btn.heatmap_tip"))
+        if hasattr(self, "shop_triage_btn"):
+            self.shop_triage_btn.setText(t("dash.shop.btn.triage"))
+            self.shop_triage_btn.setToolTip(t("dash.shop.btn.triage_tip"))
         self.shop_reprice_btn.setText(t("dash.shop.btn.reprice"))
         self.shop_reprice_btn.setToolTip(t("dash.shop.btn.reprice_tip"))
         self.shop_calibrate_btn.setText(t("dash.shop.btn.calibrate"))
@@ -2171,9 +2306,14 @@ class DashboardWindow(QMainWindow):
             if self._craft_status_is_default:
                 self.craft_warning_lbl.setText(t("dash.craft.warn_default"))
 
-        # RegEx / Session / Build tabs
+        # RegEx / .filter / Session / Build tabs
+        if hasattr(self, "regex_sub_regex_btn"):
+            self.regex_sub_regex_btn.setText(t("dash.regex.sub.regex"))
+            self.regex_sub_filter_btn.setText(t("dash.regex.sub.filter"))
         if hasattr(self, "regex_tab"):
             self.regex_tab.retranslate_ui()
+        if hasattr(self, "filter_tab"):
+            self.filter_tab.retranslate_ui()
         if hasattr(self, "session_tab"):
             self.session_tab.retranslate_ui()
         if hasattr(self, "build_tab"):
@@ -2208,6 +2348,14 @@ class DashboardWindow(QMainWindow):
         self.ingame_dock_chk.setText(t("dash.set.chk.dock"))
         if hasattr(self, "session_hud_chk"):
             self.session_hud_chk.setText(t("dash.set.session_hud_en"))
+        if hasattr(self, "hud_show_chaos_chk"):
+            self.hud_show_chaos_chk.setText(t("dash.set.hud_chaos"))
+            self.hud_show_zone_chk.setText(t("dash.set.hud_zone"))
+            self.hud_show_deaths_chk.setText(t("dash.set.hud_deaths"))
+            self.hud_show_build_chk.setText(t("dash.set.hud_build"))
+        if hasattr(self, "watcher_enabled_chk"):
+            self.watcher_enabled_chk.setText(t("dash.set.watcher_en"))
+            self.watcher_interval_lbl.setText(t("dash.set.watcher_int"))
         if hasattr(self, "client_log_edit"):
             self.client_log_edit.setPlaceholderText(t("dash.set.client_log_ph"))
             self.client_log_browse_btn.setText(t("dash.set.client_log_browse"))
@@ -2261,6 +2409,16 @@ class DashboardWindow(QMainWindow):
 
     def open_shop_tab(self) -> None:
         self.tabs.setCurrentIndex(1)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def open_watcher_tab(self) -> None:
+        self.tabs.setCurrentIndex(1)
+        if hasattr(self, "shop_sub_watcher_btn"):
+            self.shop_sub_watcher_btn.setChecked(True)
+        if hasattr(self, "shop_sub_stack"):
+            self.shop_sub_stack.setCurrentIndex(2)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -2668,6 +2826,16 @@ class DashboardWindow(QMainWindow):
 
     def _on_shop_heatmap_toggled(self, checked: bool) -> None:
         self.shop_heatmap_toggled.emit(bool(checked))
+        if checked:
+            res = self._shop_scan_result
+            self.shop_heatmap_audits_changed.emit(list(res.items) if res is not None else [])
+            selected_tab = self.shop_tab_combo.currentData() or "ALL"
+            self.shop_active_tab_changed.emit(str(selected_tab))
+            is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
+            self.shop_highlight_context_changed.emit(is_shop)
+
+    def _on_shop_triage_toggled(self, checked: bool) -> None:
+        self.shop_triage_toggled.emit(bool(checked))
         if checked:
             res = self._shop_scan_result
             self.shop_heatmap_audits_changed.emit(list(res.items) if res is not None else [])
@@ -4192,6 +4360,17 @@ class DashboardWindow(QMainWindow):
         self.ingame_dock_chk.setChecked(cfg.show_ingame_dock)
         if hasattr(self, "session_hud_chk"):
             self.session_hud_chk.setChecked(bool(cfg.session_hud_enabled))
+        if hasattr(self, "hud_show_chaos_chk"):
+            self.hud_show_chaos_chk.setChecked(bool(cfg.hud_show_chaos))
+            self.hud_show_zone_chk.setChecked(bool(cfg.hud_show_zone))
+            self.hud_show_deaths_chk.setChecked(bool(cfg.hud_show_deaths))
+            self.hud_show_build_chk.setChecked(bool(cfg.hud_show_build))
+        if hasattr(self, "watcher_enabled_chk"):
+            self.watcher_enabled_chk.setChecked(bool(cfg.watcher_enabled))
+            self.watcher_interval_spin.setValue(max(45, min(300, int(cfg.watcher_interval_s))))
+        if hasattr(self, "watcher_tab"):
+            self.watcher_tab.set_running(bool(cfg.watcher_enabled))
+            self.watcher_tab.set_interval(max(45, min(300, int(cfg.watcher_interval_s))))
         if hasattr(self, "client_log_edit"):
             self.client_log_edit.setText(cfg.client_log_path or "")
         self.instant_only_chk.setChecked(cfg.instant_buyout_only)
@@ -4291,6 +4470,12 @@ class DashboardWindow(QMainWindow):
             "dashboard_opacity": self.dash_opacity_slider.value() / 100.0,
             "show_ingame_dock": self.ingame_dock_chk.isChecked(),
             "session_hud_enabled": self.session_hud_chk.isChecked() if hasattr(self, "session_hud_chk") else True,
+            "hud_show_chaos": self.hud_show_chaos_chk.isChecked() if hasattr(self, "hud_show_chaos_chk") else True,
+            "hud_show_zone": self.hud_show_zone_chk.isChecked() if hasattr(self, "hud_show_zone_chk") else True,
+            "hud_show_deaths": self.hud_show_deaths_chk.isChecked() if hasattr(self, "hud_show_deaths_chk") else True,
+            "hud_show_build": self.hud_show_build_chk.isChecked() if hasattr(self, "hud_show_build_chk") else True,
+            "watcher_enabled": self.watcher_enabled_chk.isChecked() if hasattr(self, "watcher_enabled_chk") else False,
+            "watcher_interval_s": int(self.watcher_interval_spin.value()) if hasattr(self, "watcher_interval_spin") else 60,
             "client_log_path": self.client_log_edit.text().strip() if hasattr(self, "client_log_edit") else "",
             "instant_buyout_only": self.instant_only_chk.isChecked(),
             "min_roll_ratio": self.roll_ratio_spin.value() / 100.0,

@@ -21,6 +21,38 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.19.0",
+        date="2026-12-19",
+        title={
+            "tr": "Zengin Mini-HUD, Ange Flip & ROI, Hızlı Kılavuz, Dump Triage, Canlı Fırsat Takibi & .filter Yamalayıcı",
+            "en": "Rich Mini-HUD, Ange Flip & ROI, Cheat Sheet, Dump Triage, Live Watcher & Safe .filter Patcher",
+            "zh": "增强 Mini-HUD、Ange 套利与 ROI、速查手册、Dump 分拣、实时监控与安全 .filter 补丁",
+        },
+        features={
+            "tr": [
+                "Zengin Tıklanabilir Mini-HUD (IngameDockWidget): Alt telemetri şeridine 1 Div = X Ex, 1 C = X Ex, bölge/harita sayacı (Harita / Sığınak / Kasaba / Beklemede), Harita/sa, HO %, kırmızı uyarılı ☠ Ölüm sayacı, son satış + Div/sa, Build Cap durumu (✓ Cap / ⚠ Direnç), Watcher bildirim rozeti (⚡ N) ve üst çubukta ? Hızlı Kılavuz butonu eklendi. Her çip ilgili sekmeyi açar; Ayarlar'dan tek tek açılıp kapatılabilir.",
+                "Ange Flip & ROI Hesaplayıcı (Piyasa → Ange Flip & ROI): Doğrudan ve 2 adımlı (Ex/Div/Chaos) en iyi dönüşüm rotası bulucu, manuel Gold maliyeti & ROI / Ex per 10k Gold hesaplayıcı ve mid-price tahmini rozetli yönlü Flip Radarı.",
+                "Çevrimdışı PoE 2 1.0 Hızlı Kılavuz & Sözlük (?): Act 1–6 ve kalıcı ödül özeti (The Hideaway / All That Remains, -%60 Ele Res, %0 Chaos cezası), 8 Pinnacle/endgame boss, Exalt/Omen/Forgemark/Uncut Gem craft rehberi ve 16 rozet/terim sözlüğü (TR/EN/ZH).",
+                "Quad Dump-Tab Triage & ToS-Uyumlu Canlı Fırsat Takibi (Dükkanım): Önbellekli verilerle sıfır ek API isteğiyle Gold / Blue / Dim tıklanabilir-geçirgen (click-through) Quad 24×24 işaretleme; ayrıca varsayılan KAPALI, >=45 sn aralıklı, HTTP 403/429'da otomatik duraklayan ve asla otomatik alım/ışınlanma yapmayan Live Search Watcher.",
+                "Güvenli .filter Yamalayıcı (RegEx → .filter): Orijinal .filter dosyasını asla değiştirmeyen, atomik os.replace() ile *_PoE2Exalt.filter kopyası üreten, idempotent yeniden yamalayan S/A-tier ve aktif Build taban vurgulayıcısı.",
+            ],
+            "en": [
+                "Rich Clickable Mini-HUD (IngameDockWidget): Added 1 Div = X Ex, 1 C = X Ex, zone/map timer (Map / Hideout / Town / Idle), Maps/hr, HO %, alert-tinted ☠ Deaths counter, last sale + Div/hr, Build Cap status (✓ Cap / ⚠ Res), Watcher hits badge (⚡ N), and top-bar ? Cheat Sheet button. Each chip jumps to its tab and is individually toggleable in Settings.",
+                "Ange Flip & ROI Calculator (Market → Ange Flip & ROI): Direct vs 2-hop (Ex/Div/Chaos) best conversion route finder, manual Gold fee / ROI % / Ex per 10k Gold calculator, and directional Flip Radar clearly labeled as estimated (mid-price).",
+                "Offline PoE 2 1.0 Pocket Cheat Sheet & Glossary (?): Acts 1–6 permanent reward summary (The Hideaway / All That Remains, -60% Ele Res, 0% Chaos penalty), 8 Pinnacle/endgame bosses, Exalt/Omen/Forgemark/Uncut Gem crafting reference, and 16-term badge glossary (TR/EN/ZH).",
+                "Quad Dump-Tab Triage & ToS-Safe Live Search Watcher (My Shop): Zero extra API calls Gold / Blue / Dim click-through Quad 24×24 overlay triage from cached data; plus default-OFF Live Search Watcher (>=45s poll clamp, auto-pause on HTTP 403/429, explicit click-only actions).",
+                "Safe .filter Patcher (RegEx → .filter): Never modifies the source file; atomically writes an idempotent *_PoE2Exalt.filter copy via os.replace() with S/A-tier currency rules and optional active Build base highlights.",
+            ],
+            "zh": [
+                "增强可点击 Mini-HUD（IngameDockWidget）：底部新增 1 Div = X Ex、1 C = X Ex、区域/地图计时（地图/藏身处/城镇/待机）、图/时、藏身处占比、红警 ☠ 死亡计数、最新成交与神/时、构筑抗性达标状态、监控命中徽章（⚡ N）以及顶部 ? 速查按钮；每个标签均可点击直达对应页面并在设置中单独开关。",
+                "Ange 套利与 ROI 计算器（市集 → Ange 套利 & ROI）：直连/两跳（Ex/Div/Chaos）最优兑换路线、手动金币手续费 / ROI % / 每万金币收益计算器，以及清晰标注估算值（中间价）的方向性套利雷达。",
+                "离线 PoE 2 1.0 速查手册与术语表（?）：第 1–6 幕永久奖励速查（The Hideaway / All That Remains、-60% 元素抗性与 0% 混沌惩罚）、8 位终局 Boss、崇高/预兆/锻印/宝石制作速查与 16 条徽章术语表（TR/EN/ZH）。",
+                "四倍页 Dump 分拣与合规实时监控（我的商店）：零额外 API 请求的 Gold / Blue / Dim 穿透高亮分拣；以及默认关闭、>=45 秒轮询限制、HTTP 403/429 自动暂停且仅支持手动点击操作的实时捡漏监控。",
+                "安全 .filter 补丁工具（正则 → .filter）：绝不覆盖原文件，使用 os.replace() 原子写入幂等更新的 *_PoE2Exalt.filter 副本，包含 S/A 级高价值规则与可选当前构筑底材高亮。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.18.0",
         date="2026-12-19",
         title={

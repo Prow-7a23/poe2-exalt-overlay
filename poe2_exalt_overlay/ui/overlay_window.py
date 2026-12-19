@@ -427,6 +427,7 @@ class OverlayWindow(QWidget):
     hideout_travel_requested = Signal(object)
     closed_requested = Signal()
     layout_changed = Signal(dict)
+    cheatsheet_requested = Signal()
 
     _EDGE_LEFT = 1
     _EDGE_RIGHT = 2
@@ -571,6 +572,13 @@ class OverlayWindow(QWidget):
         self.tab_quick_btn.setMinimumHeight(24)
         self.tab_quick_btn.clicked.connect(lambda: self._switch_page(1))
         top_row.addWidget(self.tab_quick_btn)
+
+        self.btn_cheat = QPushButton(t("dock.btn.cheat"))
+        self.btn_cheat.setObjectName("IconActionBtn")
+        self.btn_cheat.setFixedSize(24, 24)
+        self.btn_cheat.setToolTip(t("cs.open_tip"))
+        self.btn_cheat.clicked.connect(self.cheatsheet_requested.emit)
+        top_row.addWidget(self.btn_cheat)
 
         self.reset_layout_btn = QPushButton("↺")
         self.reset_layout_btn.setObjectName("IconActionBtn")
@@ -1196,6 +1204,8 @@ class OverlayWindow(QWidget):
         self.header_bar.setToolTip(t("overlay.tip.drag_header"))
         self.tab_price_btn.setText(t("overlay.tab.price"))
         self.tab_quick_btn.setText(t("overlay.tab.quick"))
+        self.btn_cheat.setText(t("dock.btn.cheat"))
+        self.btn_cheat.setToolTip(t("cs.open_tip"))
         self.reset_layout_btn.setToolTip(t("overlay.tip.reset_layout"))
         self.close_btn.setToolTip(t("overlay.close_tip"))
         self._corner_grip.setToolTip(t("overlay.tip.resize_grip"))

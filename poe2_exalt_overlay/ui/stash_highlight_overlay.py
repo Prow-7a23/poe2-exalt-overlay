@@ -130,6 +130,19 @@ def heatmap_cell_style(audit: ShopItemAudit) -> tuple[QColor, QColor, str]:
     return QColor(100, 116, 139, 30), QColor(100, 116, 139, 130), ""
 
 
+def triage_cell_style(tier: str) -> tuple[QColor, QColor, str]:
+    """Quad Dump-Tab triage hücresi için (fill_color, border_color, micro_badge) döndürür."""
+    norm = (tier or "").strip().lower()
+    if norm == "gold":
+        # Fiyat kontrolü / sakla — Parlak Altın (#F3CA63)
+        return QColor(243, 202, 99, 88), QColor(243, 202, 99, 240), "★"
+    if norm == "blue":
+        # Hızlı satış — Mavi (#60A5FA)
+        return QColor(96, 165, 250, 72), QColor(96, 165, 250, 225), "●"
+    # Vendor / disenchant — Sönük Arduvaz (#475569)
+    return QColor(71, 85, 105, 58), QColor(71, 85, 105, 165), "·"
+
+
 class StashHighlightOverlay(QWidget):
     """Dükkanım listesinden seçilen eşyayı oyun içi Merchant / Stash sekmesinde vurgular."""
 
@@ -151,6 +164,8 @@ class StashHighlightOverlay(QWidget):
         self._allowed: bool = False
         self._enabled: bool = True
         self._heatmap_enabled: bool = False
+        self._triage_enabled: bool = False
+        self._triage_map: dict[str, str] = {}
         self._tab_audits: list[ShopItemAudit] = []
         self._active_tab_name: str = ""
 
@@ -305,12 +320,26 @@ class StashHighlightOverlay(QWidget):
     def heatmap_enabled(self) -> bool:
         return self._heatmap_enabled
 
+    @property
+    def triage_enabled(self) -> bool:
+        return self._triage_enabled
+
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = bool(enabled)
         self._refresh_visibility()
 
     def set_heatmap_enabled(self, enabled: bool) -> None:
         self._heatmap_enabled = bool(enabled)
+        self._refresh_visibility()
+        self.update()
+
+    def set_triage_enabled(self, enabled: bool) -> None:
+        self._triage_enabled = bool(enabled)
+        self._refresh_visibility()
+        self.update()
+
+    def set_triage_map(self, triage_by_id: dict[str, str]) -> None:
+        self._triage_map = {str(k): str(v).strip().lower() for k, v in (triage_by_id or {}).items() if k}
         self._refresh_visibility()
         self.update()
 
@@ -380,7 +409,7 @@ class StashHighlightOverlay(QWidget):
             gh = max(1, int(getattr(self._audit.item, "grid_h", 1) or 1))
             if gx + gw > g or gy + gh > g:
                 return 24
-        if self._heatmap_enabled:
+        if self._heatmap_enabled or self._triage_enabled:
             for audit in self.active_tab_audits():
                 gx = audit.stash_x if audit.stash_x is not None else 0
                 gy = audit.stash_y if audit.stash_y is not None else 0
@@ -432,7 +461,8 @@ class StashHighlightOverlay(QWidget):
             return
         has_single = self._enabled and self._allowed and self.has_valid_target()
         has_heatmap = self._heatmap_enabled and self._allowed and bool(self.active_tab_audits())
-        should_show = has_single or has_heatmap
+        has_triage = self._triage_enabled and self._allowed and bool(self.active_tab_audits())
+        should_show = has_single or has_heatmap or has_triage
         if should_show:
             self._apply_current_geometry()
             self.show()
@@ -528,11 +558,15 @@ class StashHighlightOverlay(QWidget):
             self._paint_calibration(painter)
         else:
             has_single = self._enabled and self.has_valid_target()
-            tab_audits = self.active_tab_audits() if self._heatmap_enabled else []
+            show_grid = self._triage_enabled or self._heatmap_enabled
+            tab_audits = self.active_tab_audits() if show_grid else []
             if has_single or tab_audits:
                 self._paint_corner_brackets(painter)
             if tab_audits:
-                self._paint_heatmap(painter, tab_audits)
+                if self._triage_enabled:
+                    self._paint_triage(painter, tab_audits)
+                else:
+                    self._paint_heatmap(painter, tab_audits)
             if has_single:
                 self._paint_highlight(painter)
         painter.end()
@@ -648,6 +682,97 @@ class StashHighlightOverlay(QWidget):
             painter.drawRoundedRect(leg_rect, 5.0, 5.0)
             painter.setPen(QColor(226, 232, 240))
             painter.drawText(leg_rect, Qt.AlignmentFlag.AlignCenter, summary_text)
+
+    def _paint_triage(self, painter: QPainter, audits: list[ShopItemAudit]) -> None:
+        g = self.effective_grid_size()
+        gx = float(_PAD_SIDE)
+        gy = float(_PAD_TOP)
+        gw = float(self._grid_rect.width())
+        gh = float(self._grid_rect.height())
+
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(148, 163, 184, 52), 1.0))
+        painter.drawRect(QRectF(gx, gy, gw, gh))
+
+        selected_id = self._audit.listing_id if (self._enabled and self._audit is not None) else ""
+        n_gold = 0
+        n_blue = 0
+        n_dim = 0
+
+        badge_font = QFont(self.font())
+        badge_font.setPointSize(7)
+        badge_font.setBold(True)
+        badge_fm = QFontMetrics(badge_font)
+
+        for audit in audits:
+            cell = self._cell_rect_for_audit(audit, g, local=True)
+            if cell is None:
+                continue
+            tier = self._triage_map.get(audit.listing_id, "dim")
+            fill_col, border_col, micro = triage_cell_style(tier)
+            if tier == "gold":
+                n_gold += 1
+            elif tier == "blue":
+                n_blue += 1
+            else:
+                n_dim += 1
+
+            is_selected = bool(
+                self._enabled
+                and self._audit is not None
+                and ((selected_id and audit.listing_id == selected_id) or audit is self._audit)
+            )
+            inner = cell.adjusted(1.5, 1.5, -1.5, -1.5)
+            border_width = 2.0 if tier == "gold" else (1.6 if tier == "blue" else 1.0)
+            painter.setBrush(fill_col)
+            painter.setPen(Qt.PenStyle.NoPen if is_selected else QPen(border_col, border_width))
+            painter.drawRoundedRect(inner, 2.5, 2.5)
+
+            if micro and not is_selected and min(cell.width(), cell.height()) >= 18.0:
+                if tier == "dim" and min(cell.width(), cell.height()) < 24.0:
+                    continue
+                painter.setFont(badge_font)
+                tw = badge_fm.horizontalAdvance(micro)
+                th = badge_fm.height()
+                bw = min(inner.width() - 2.0, tw + 5.0)
+                bh = min(inner.height() - 2.0, th + 1.0)
+                if bw >= 9.0 and bh >= 9.0:
+                    br = QRectF(inner.right() - bw - 1.0, inner.top() + 1.0, bw, bh)
+                    painter.setBrush(QColor(15, 18, 27, 210))
+                    painter.setPen(QPen(border_col, 0.8))
+                    painter.drawRoundedRect(br, 3.0, 3.0)
+                    painter.setPen(border_col.lighter(128))
+                    painter.drawText(br, Qt.AlignmentFlag.AlignCenter, micro)
+
+        # Alt boşlukta sade triage renk göstergesi
+        tab_name = self.resolved_active_tab_name()
+        legend_parts: list[str] = []
+        if tab_name:
+            legend_parts.append(f"[{tab_name}]")
+        legend_parts.append(f"★ Gold ({n_gold})" if n_gold else "★ Gold")
+        legend_parts.append(f"● Blue ({n_blue})" if n_blue else "● Blue")
+        legend_parts.append(f"· Dim ({n_dim})" if n_dim else "· Dim")
+        legend_text = " · ".join(legend_parts)
+
+        leg_font = QFont(self.font())
+        leg_font.setPointSize(8)
+        leg_font.setBold(True)
+        painter.setFont(leg_font)
+        fm = QFontMetrics(leg_font)
+        lw = fm.horizontalAdvance(legend_text) + 14.0
+        if lw > float(self.width()) - 8.0:
+            legend_text = "★ Gold · ● Blue · · Dim"
+            lw = fm.horizontalAdvance(legend_text) + 14.0
+        lh = min(float(_PAD_BOTTOM - 8), float(fm.height() + 5))
+        lx = gx + (gw - lw) / 2.0
+        lx = max(4.0, min(lx, float(self.width()) - lw - 4.0))
+        ly = gy + gh + 5.0
+        leg_rect = QRectF(lx, ly, lw, lh)
+        painter.setBrush(QColor(15, 18, 27, 226))
+        painter.setPen(QPen(QColor(243, 202, 99, 140), 1.0))
+        painter.drawRoundedRect(leg_rect, 5.0, 5.0)
+        painter.setPen(QColor(226, 232, 240))
+        painter.drawText(leg_rect, Qt.AlignmentFlag.AlignCenter, legend_text)
 
     def _paint_calibration(self, painter: QPainter) -> None:
         w = self.width()

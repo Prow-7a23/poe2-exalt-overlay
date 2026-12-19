@@ -16,6 +16,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .. import __version__
+from ..alerts import classify_value_tier, play_value_chime
 from ..build_profile import (
     BUILD_PRESETS,
     BuildProfile,
@@ -26,9 +27,11 @@ from ..build_profile import (
 from ..client_log import ClientLogTailer, get_current_zone_status
 from ..config import AppConfig, get_config_dir
 from ..craft_advisor import CraftAdvisor
+from ..dump_triage import triage_items, triage_map_by_id
 from ..economy_client import EconomyClient
 from ..i18n import set_language, slot_label, t
 from ..item_parser import parse_item_text
+from ..live_watcher import LiveSearchWatcher, WatchRule, clamp_poll_interval
 from ..models import (
     CraftPlanResult,
     CurrencyRates,
@@ -69,6 +72,7 @@ from ..win_hook import (
     set_window_topmost,
     trigger_poe2_copy,
 )
+from .cheatsheet_overlay import CheatSheetOverlay
 from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
 from .overlay_window import OverlayWindow
@@ -261,9 +265,26 @@ class PoE2OverlayController(QObject):
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
         self.dashboard.set_stat_catalog_provider(self.matcher)
         self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
+        self.dashboard.filter_tab.set_preset_key(self.config.active_build_preset)
+        self.cheatsheet = CheatSheetOverlay()
+        self._last_market_quotes: list[EconomyQuote] = []
+        self._last_shop_audits: list[ShopItemAudit] = []
+        self._watcher = LiveSearchWatcher(get_config_dir() / "live_watcher.json")
+        self._watcher.load()
+        self._watcher_in_flight = False
+        self.dashboard.watcher_tab.set_rules(self._watcher.rules)
+        self.dashboard.watcher_tab.set_hits(self._watcher.hits)
+        self.dashboard.watcher_tab.set_running(bool(self.config.watcher_enabled))
+        self.dashboard.watcher_tab.set_interval(clamp_poll_interval(self.config.watcher_interval_s))
         self.dock = IngameDockWidget(hotkey_label=self.config.hotkey_toggle_dashboard)
         self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
         self.dock.set_hud_enabled(self.config.session_hud_enabled)
+        self.dock.set_hud_chip_options(
+            show_chaos=self.config.hud_show_chaos,
+            show_zone=self.config.hud_show_zone,
+            show_deaths=self.config.hud_show_deaths,
+            show_build=self.config.hud_show_build,
+        )
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
         self.stash_highlight = StashHighlightOverlay()
         self.stash_highlight.set_grid_config(
@@ -307,6 +328,12 @@ class PoE2OverlayController(QObject):
         self._session_timer.timeout.connect(self._poll_session_tick)
         self._session_timer.start()
 
+        self._watcher_timer = QTimer(self)
+        self._watcher_timer.setInterval(15000)
+        self._watcher_timer.timeout.connect(self._poll_watcher_tick)
+        if self.config.watcher_enabled:
+            self._watcher_timer.start()
+
         self._wire_signals()
         self._setup_tray()
         self._load_equipped_gear_into_ui()
@@ -326,6 +353,7 @@ class PoE2OverlayController(QObject):
         self.overlay.craft_advice_requested.connect(self._send_item_to_craft)
         self.overlay.closed_requested.connect(self._restore_game_focus)
         self.overlay.layout_changed.connect(self._save_overlay_layout)
+        self.overlay.cheatsheet_requested.connect(self._open_cheatsheet)
 
         self.dashboard.refresh_requested.connect(lambda all_cats: self.refresh_economy(force=True, include_all=all_cats))
         self.dashboard.check_text_requested.connect(lambda txt: self.check_clipboard_text(txt, None))
@@ -339,8 +367,11 @@ class PoE2OverlayController(QObject):
         self.dashboard.language_changed.connect(self._on_language_changed)
         self.dashboard.check_updates_requested.connect(lambda: self.check_for_updates(manual=True))
         self.dashboard.whats_new_requested.connect(self.show_whats_new_dialog)
+        self.dashboard.cheatsheet_requested.connect(self._open_cheatsheet)
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
+        self.dock.watcher_requested.connect(self._open_watcher_overlay)
+        self.dock.cheatsheet_requested.connect(self._open_cheatsheet)
         self.dock.toggle_dashboard_requested.connect(self.toggle_dashboard_overlay)
         self.dock.quick_reply_requested.connect(self._on_quick_reply_requested)
         self.dock.position_changed.connect(self._save_dock_position)
@@ -354,6 +385,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.shop_highlight_audit_changed.connect(self.stash_highlight.set_target_audit)
         self.dashboard.shop_highlight_toggled.connect(self._on_stash_highlight_toggled)
         self.dashboard.shop_heatmap_toggled.connect(self._on_stash_heatmap_toggled)
+        self.dashboard.shop_triage_toggled.connect(self._on_stash_triage_toggled)
         self.dashboard.shop_heatmap_audits_changed.connect(self.stash_highlight.set_tab_audits)
         self.dashboard.shop_active_tab_changed.connect(self.stash_highlight.set_active_tab_name)
         self.dashboard.shop_highlight_calibrate_requested.connect(self.stash_highlight.start_calibration)
@@ -388,6 +420,12 @@ class PoE2OverlayController(QObject):
         self.dashboard.build_tab.profile_changed.connect(self._on_build_profile_changed)
 
         self.dashboard.ledger_tab.craft_cost_changed.connect(self._on_ledger_craft_cost_changed)
+
+        self.dashboard.watcher_tab.rules_changed.connect(self._on_watcher_rules_changed)
+        self.dashboard.watcher_tab.open_trade_url_requested.connect(self._open_url)
+        self.dashboard.watcher_tab.hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="dashboard"))
+        self.dashboard.watcher_tab.toggle_running_requested.connect(self._on_watcher_toggle_running)
+        self.dashboard.watcher_tab.interval_changed.connect(self._on_watcher_interval_changed)
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(create_exalt_icon(), self.app)
@@ -465,6 +503,7 @@ class PoE2OverlayController(QObject):
         self.overlay.retranslate_ui()
         self.dock.retranslate_ui()
         self.stash_highlight.retranslate_ui()
+        self.cheatsheet.retranslate_ui()
         self._retranslate_tray()
         if self._current_craft_item is not None:
             budget, goal = self.dashboard.current_craft_options()
@@ -478,6 +517,28 @@ class PoE2OverlayController(QObject):
             )
         self._push_session_ui()
 
+    def _compute_build_ok(self) -> bool | None:
+        prof = self._build_profile
+        has_data = bool(
+            prof.fire_res
+            or prof.cold_res
+            or prof.lightning_res
+            or prof.chaos_res
+            or prof.spirit_total
+        )
+        if not has_data:
+            return None
+        pen = int(prof.map_ele_penalty)
+        ele_ok = (
+            (int(prof.fire_res) + pen) >= int(prof.target_fire_res)
+            and (int(prof.cold_res) + pen) >= int(prof.target_cold_res)
+            and (int(prof.lightning_res) + pen) >= int(prof.target_lightning_res)
+        )
+        # PoE 2 1.0: Chaos resistance has 0% map penalty
+        chaos_ok = int(prof.chaos_res) >= int(prof.target_chaos_res)
+        spirit_ok = int(prof.spirit_total) >= int(prof.spirit_reserved)
+        return bool(ele_ok and chaos_ok and spirit_ok)
+
     def _format_timer_mmss(self, seconds: float) -> str:
         total = max(0, int(seconds))
         mins, secs = divmod(total, 60)
@@ -485,14 +546,21 @@ class PoE2OverlayController(QObject):
 
     def _push_session_ui(self) -> None:
         div_rate = 0.0
-        if self._shop_rates is not None and self._shop_rates.exalted_per_divine > 0:
-            div_rate = float(self._shop_rates.exalted_per_divine)
-        else:
+        chaos_rate = 0.0
+        if self._shop_rates is not None:
+            if self._shop_rates.exalted_per_divine > 0:
+                div_rate = float(self._shop_rates.exalted_per_divine)
+            if self._shop_rates.exalted_per_chaos > 0:
+                chaos_rate = float(self._shop_rates.exalted_per_chaos)
+        if div_rate <= 0 or chaos_rate <= 0:
             try:
                 active_lg = self._shop_league or self.economy.resolve_league(self.config.league)
                 rt = self.economy.get_rates(active_lg)
-                if rt and rt.exalted_per_divine > 0:
-                    div_rate = float(rt.exalted_per_divine)
+                if rt is not None:
+                    if div_rate <= 0 and rt.exalted_per_divine > 0:
+                        div_rate = float(rt.exalted_per_divine)
+                    if chaos_rate <= 0 and rt.exalted_per_chaos > 0:
+                        chaos_rate = float(rt.exalted_per_chaos)
             except Exception:
                 pass
         if div_rate > 0:
@@ -504,11 +572,27 @@ class PoE2OverlayController(QObject):
         if div_rate > 0:
             self.dashboard.session_tab.set_div_rate(div_rate)
         map_timer = self._format_timer_mmss(snap.active_map_elapsed_s) if snap.active_map_name else ""
+        if snap.active_map_name:
+            zone_state = ""
+        elif snap.current_in_hideout:
+            zone_state = "hideout"
+        elif snap.current_in_town:
+            zone_state = "town"
+        else:
+            zone_state = "idle"
+        show_ho = snap.is_running or snap.elapsed_s > 0 or snap.maps_completed > 0
         self.dock.update_hud_telemetry(
             div_rate=div_rate,
             map_timer_text=map_timer,
             maps_per_hr=snap.maps_per_hour if snap.maps_per_hour > 0 else None,
             last_sale_text=self._session_last_sale_text,
+            chaos_rate=chaos_rate,
+            zone_state=zone_state,
+            hideout_pct=snap.hideout_pct if show_ho else None,
+            deaths=snap.deaths,
+            div_per_hr=snap.div_per_hour if snap.div_per_hour > 0 else None,
+            build_ok=self._compute_build_ok(),
+            watcher_hits=len(self._watcher.hits),
         )
 
     def _poll_session_tick(self) -> None:
@@ -552,9 +636,11 @@ class PoE2OverlayController(QObject):
         self._build_profile.preset_key = key
         save_build_profile(self._build_profile)
         self.overlay.set_build_profile(self._build_profile)
+        self.dashboard.filter_tab.set_preset_key(key)
         preset = BUILD_PRESETS.get(key)
         if preset is not None and preset.regex_chips:
             self.dashboard.regex_tab.set_selected_keys(list(preset.regex_chips))
+        self._push_session_ui()
 
     def _on_build_sync_equipped(self) -> None:
         gear = self.gear_store.load_all()
@@ -563,6 +649,7 @@ class PoE2OverlayController(QObject):
         save_build_profile(self._build_profile)
         self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
         self.overlay.set_build_profile(self._build_profile)
+        self._push_session_ui()
 
     def _on_build_profile_changed(self, profile: object) -> None:
         if not isinstance(profile, BuildProfile):
@@ -573,6 +660,16 @@ class PoE2OverlayController(QObject):
             self.config.save()
         save_build_profile(profile)
         self.overlay.set_build_profile(profile)
+        self.dashboard.filter_tab.set_preset_key(profile.preset_key)
+        self._push_session_ui()
+
+    def _open_cheatsheet(self, section: str = "", query: str = "") -> None:
+        self.cheatsheet.open_section(section, query)
+
+    def _open_watcher_overlay(self) -> None:
+        if not self.dashboard.is_overlay_mode() and self.config.dashboard_overlay_mode:
+            self.dashboard.set_overlay_mode(True, opacity=self.config.dashboard_opacity)
+        self.dashboard.open_watcher_tab()
 
     def _refresh_ledger(self, sold_events: list[Any], rates: CurrencyRates | None) -> None:
         self._last_sold_events = list(sold_events)
@@ -600,6 +697,112 @@ class PoE2OverlayController(QObject):
         self.config.stash_heatmap_enabled = bool(enabled)
         self.config.save()
         self.stash_highlight.set_heatmap_enabled(bool(enabled))
+
+    def _refresh_triage_map(self) -> None:
+        results = triage_items(self._last_shop_audits)
+        self.stash_highlight.set_triage_map(triage_map_by_id(results))
+
+    def _on_stash_triage_toggled(self, enabled: bool) -> None:
+        if enabled:
+            self._refresh_triage_map()
+        self.stash_highlight.set_triage_enabled(bool(enabled))
+
+    def _on_watcher_rules_changed(self) -> None:
+        new_rules = self.dashboard.watcher_tab.get_rules()
+        new_ids = {r.rule_id for r in new_rules}
+        for existing in list(self._watcher.rules):
+            if existing.rule_id not in new_ids:
+                self._watcher.remove_rule(existing.rule_id)
+        for rule in new_rules:
+            if self._watcher.get_rule(rule.rule_id) is None:
+                self._watcher.add_rule(rule)
+            else:
+                self._watcher.set_rule_enabled(rule.rule_id, rule.enabled)
+        try:
+            self._watcher.save()
+        except Exception as exc:
+            logger.debug("Could not persist watcher rules: %s", exc)
+        # If hits were cleared from UI, sync watcher hits count to Mini-HUD
+        if not getattr(self.dashboard.watcher_tab, "_hits", None):
+            self._watcher.clear_hits()
+        self._push_session_ui()
+
+    def _on_watcher_toggle_running(self, run: bool) -> None:
+        self.config.watcher_enabled = bool(run)
+        self.config.save()
+        if hasattr(self.dashboard, "watcher_enabled_chk"):
+            self.dashboard.watcher_enabled_chk.blockSignals(True)
+            self.dashboard.watcher_enabled_chk.setChecked(bool(run))
+            self.dashboard.watcher_enabled_chk.blockSignals(False)
+        self.dashboard.watcher_tab.set_running(bool(run))
+        if run:
+            self._watcher_timer.start()
+        else:
+            self._watcher_timer.stop()
+
+    def _on_watcher_interval_changed(self, interval_s: int) -> None:
+        clamped = clamp_poll_interval(interval_s)
+        self.config.watcher_interval_s = clamped
+        self.config.save()
+        if hasattr(self.dashboard, "watcher_interval_spin"):
+            self.dashboard.watcher_interval_spin.blockSignals(True)
+            self.dashboard.watcher_interval_spin.setValue(clamped)
+            self.dashboard.watcher_interval_spin.blockSignals(False)
+
+    def _poll_watcher_tick(self) -> None:
+        if self._shutting_down or not self.config.watcher_enabled or self._watcher_in_flight:
+            return
+        due = self._watcher.due_rules(time.time())
+        if not due:
+            return
+        rule = due[0]
+        if not rule.query_payload:
+            return
+        league = rule.league or self._shop_league or self.economy.resolve_league(self.config.league)
+        rates = self._shop_rates or self.economy.get_rates(league)
+        if rates is None:
+            return
+        self._watcher_in_flight = True
+
+        def _task() -> TradeSearchResult:
+            return self.trade.search_and_fetch(
+                league,
+                rule.query_payload,
+                rates,
+                max_listings=10,
+                exclude_account=self.config.account_name,
+            )
+
+        def _done(result: TradeSearchResult) -> None:
+            self._watcher_in_flight = False
+            if self._shutting_down:
+                return
+            new_hits = self._watcher.record_poll_result(rule.rule_id, result, time.time())
+            try:
+                self._watcher.save()
+            except Exception as exc:
+                logger.debug("Could not persist watcher state: %s", exc)
+            self.dashboard.watcher_tab.set_rules(self._watcher.rules)
+            self.dashboard.watcher_tab.set_hits(self._watcher.hits)
+            if new_hits:
+                best_ex = max((float(h.listing.exalted_value or 0.0) for h in new_hits), default=0.0)
+                tier = max(
+                    1,
+                    classify_value_tier(
+                        best_ex,
+                        rates,
+                        mid_ex=self.config.alerts_mid_exalted,
+                        high_div=self.config.alerts_high_divines,
+                    ),
+                )
+                play_value_chime(tier, enabled=self.config.alerts_enabled)
+                self._push_session_ui()
+
+        def _err(msg: str) -> None:
+            self._watcher_in_flight = False
+            logger.debug("Watcher poll failed for rule %s: %s", rule.rule_id, msg)
+
+        self._spawn(_task, _done, _err)
 
     def _lookup_equipped_for_item(self, item: ParsedItem) -> tuple[str, ParsedItem] | None:
         gear = self.gear_store.load_all()
@@ -849,6 +1052,7 @@ class PoE2OverlayController(QObject):
             leagues, active, rates, quotes = res
             self._shop_league = active
             self._shop_rates = rates
+            self._last_market_quotes = list(quotes)
             self.dashboard.set_leagues(leagues, active)
             self.dashboard.set_rates_header(rates)
             if IS_WINDOWS and self._failed_hotkeys:
@@ -856,6 +1060,10 @@ class PoE2OverlayController(QObject):
                     t("app.warn.hotkey_failed", keys=", ".join(self._failed_hotkeys))
                 )
             self.dashboard.set_market_rows(quotes)
+            self.dashboard.exchange_tab.update_market_data(rates, quotes)
+            self.dashboard.filter_tab.set_market_data(rates, quotes)
+            self.dashboard.watcher_tab.set_league(active)
+            self._push_session_ui()
             if self._current_craft_item is not None:
                 budget, goal = self.dashboard.current_craft_options()
                 self._recompute_craft_plan(self._current_craft_item, budget, goal)
@@ -904,7 +1112,10 @@ class PoE2OverlayController(QObject):
         def _done(res: ShopScanResult) -> None:
             self._shop_league = res.league
             self._shop_rates = self.economy.get_rates(res.league)
+            self._last_shop_audits = list(res.items or [])
             self.dashboard.set_shop_result(res)
+            if self.stash_highlight.triage_enabled:
+                self._refresh_triage_map()
             sold_events = list(getattr(res, "sold_events", None) or [])
             self._refresh_ledger(sold_events, self._shop_rates)
             if not self._shop_sold_baseline_done:
@@ -940,6 +1151,12 @@ class PoE2OverlayController(QObject):
 
         def _done(updated: ShopItemAudit) -> None:
             self.dashboard.update_shop_audit_row(updated)
+            for idx, existing in enumerate(self._last_shop_audits):
+                if existing.listing_id == updated.listing_id:
+                    self._last_shop_audits[idx] = updated
+                    break
+            if self.stash_highlight.triage_enabled:
+                self._refresh_triage_map()
             if updated.market_exalted:
                 self.dashboard.set_shop_status(
                     t(
@@ -1486,6 +1703,18 @@ class PoE2OverlayController(QObject):
         self.config.show_ingame_dock = bool(payload.get("show_ingame_dock", self.config.show_ingame_dock))
         if "session_hud_enabled" in payload:
             self.config.session_hud_enabled = bool(payload.get("session_hud_enabled", True))
+        if "hud_show_chaos" in payload:
+            self.config.hud_show_chaos = bool(payload.get("hud_show_chaos", True))
+        if "hud_show_zone" in payload:
+            self.config.hud_show_zone = bool(payload.get("hud_show_zone", True))
+        if "hud_show_deaths" in payload:
+            self.config.hud_show_deaths = bool(payload.get("hud_show_deaths", True))
+        if "hud_show_build" in payload:
+            self.config.hud_show_build = bool(payload.get("hud_show_build", True))
+        if "watcher_enabled" in payload:
+            self.config.watcher_enabled = bool(payload.get("watcher_enabled", False))
+        if "watcher_interval_s" in payload:
+            self.config.watcher_interval_s = clamp_poll_interval(payload.get("watcher_interval_s", 60))
         if "client_log_path" in payload:
             self.config.client_log_path = str(payload.get("client_log_path") or "").strip()
         self.config.instant_buyout_only = bool(payload.get("instant_buyout_only", True))
@@ -1539,6 +1768,18 @@ class PoE2OverlayController(QObject):
         )
         self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
         self.dock.set_hud_enabled(self.config.session_hud_enabled)
+        self.dock.set_hud_chip_options(
+            show_chaos=self.config.hud_show_chaos,
+            show_zone=self.config.hud_show_zone,
+            show_deaths=self.config.hud_show_deaths,
+            show_build=self.config.hud_show_build,
+        )
+        self.dashboard.watcher_tab.set_running(self.config.watcher_enabled)
+        self.dashboard.watcher_tab.set_interval(self.config.watcher_interval_s)
+        if self.config.watcher_enabled:
+            self._watcher_timer.start()
+        else:
+            self._watcher_timer.stop()
         self._client_log_tailer.set_path(self.config.client_log_path or None, seek_end=True)
         self._push_session_ui()
         if hasattr(self, "_act_ingame_dock"):
@@ -1557,6 +1798,7 @@ class PoE2OverlayController(QObject):
             self.overlay.retranslate_ui()
             self.dock.retranslate_ui()
             self.stash_highlight.retranslate_ui()
+            self.cheatsheet.retranslate_ui()
             self._retranslate_tray()
             if self.dashboard._selected_gear_slot:
                 opts = self.dashboard.current_upgrade_options()
@@ -1819,6 +2061,12 @@ class PoE2OverlayController(QObject):
         self._dock_watch_timer.stop()
         if hasattr(self, "_session_timer"):
             self._session_timer.stop()
+        if hasattr(self, "_watcher_timer"):
+            self._watcher_timer.stop()
+        try:
+            self._watcher.save()
+        except Exception as exc:
+            logger.debug("Could not persist watcher rules: %s", exc)
         try:
             save_snapshot(self._session_tracker.snapshot(), self._session_state_path)
         except Exception as exc:
@@ -1829,6 +2077,8 @@ class PoE2OverlayController(QObject):
             self._update_check_timer.stop()
         self.dock.hide()
         self.stash_highlight.hide()
+        if hasattr(self, "cheatsheet"):
+            self.cheatsheet.hide()
         self.dashboard.flush_ui_layout()
         self.overlay.flush_ui_layout()
         self._batch_cancel.set()

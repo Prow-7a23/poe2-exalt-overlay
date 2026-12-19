@@ -13,7 +13,9 @@ from .theme import create_exalt_icon
 class IngameDockWidget(QWidget):
     """Oyun üzerinde sabit duran, tek tıkla sekmeleri açan ve daraltılabilen mini çubuk."""
 
-    tab_requested = Signal(int)  # 0=Piyasa, 1=Dükkanım, 2=Yükseltme Bul, 3=Craft Önerisi, 4=RegEx
+    tab_requested = Signal(int)  # 0=Piyasa, 1=Dükkanım, 2=Yükseltme Bul, 3=Craft Önerisi, 4=RegEx, 5=Oturum, 6=Build
+    watcher_requested = Signal()
+    cheatsheet_requested = Signal()
     toggle_dashboard_requested = Signal()
     quick_reply_requested = Signal(str)
     position_changed = Signal(int, int)
@@ -26,10 +28,21 @@ class IngameDockWidget(QWidget):
         self._replies_open = False
         self._reply_presets: list[str] = []
         self._hud_enabled = True
+        self._show_chaos = True
+        self._show_zone = True
+        self._show_deaths = True
+        self._show_build = True
         self._hud_div_rate: float = 0.0
+        self._hud_chaos_rate: float = 0.0
         self._hud_map_timer: str = ""
+        self._hud_zone_state: str = ""
         self._hud_maps_hr: float | None = None
+        self._hud_hideout_pct: float | None = None
+        self._hud_deaths: int | None = None
+        self._hud_div_hr: float | None = None
         self._hud_last_sale: str = ""
+        self._hud_build_ok: bool | None = None
+        self._hud_watcher_hits: int = 0
         self._drag_offset: QPoint | None = None
         self._moved_during_drag = False
 
@@ -45,6 +58,16 @@ class IngameDockWidget(QWidget):
         self._build_ui()
         self.retranslate_ui()
 
+    def _make_hud_chip(self, object_name: str, on_click) -> QPushButton:
+        btn = QPushButton("")
+        btn.setObjectName(object_name)
+        btn.setFixedHeight(20)
+        btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setVisible(False)
+        btn.clicked.connect(on_click)
+        return btn
+
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
         outer.setContentsMargins(2, 2, 2, 2)
@@ -54,39 +77,12 @@ class IngameDockWidget(QWidget):
         self.root.setObjectName("DockRoot")
         self.root.setStyleSheet(
             "QFrame#DockRoot {"
-            "  background-color: rgba(14, 17, 25, 234);"
+            "  background-color: rgba(14, 17, 25, 236);"
             "  border: 1px solid #9D7A2F;"
             "  border-radius: 9px;"
             "}"
             "QWidget#DockDragHandle, QWidget#DockButtonsWrap, QWidget#DockRepliesWrap, QWidget#DockHudWrap {"
             "  background: transparent;"
-            "}"
-            "QLabel#DockHudChip {"
-            "  background-color: #121723;"
-            "  border: 1px solid #2B344B;"
-            "  border-radius: 4px;"
-            "  color: #D5DCEB;"
-            "  font-size: 10px;"
-            "  font-weight: 600;"
-            "  padding: 1px 6px;"
-            "}"
-            "QLabel#DockHudChipDiv {"
-            "  background-color: #201A0F;"
-            "  border: 1px solid #6E5623;"
-            "  border-radius: 4px;"
-            "  color: #F3CA63;"
-            "  font-size: 10px;"
-            "  font-weight: 700;"
-            "  padding: 1px 6px;"
-            "}"
-            "QLabel#DockHudChipSale {"
-            "  background-color: #10241A;"
-            "  border: 1px solid #256447;"
-            "  border-radius: 4px;"
-            "  color: #5CE09B;"
-            "  font-size: 10px;"
-            "  font-weight: 700;"
-            "  padding: 1px 6px;"
             "}"
             "QFrame#DockRoot QPushButton {"
             "  background-color: #1A2030;"
@@ -114,6 +110,85 @@ class IngameDockWidget(QWidget):
             "  font-weight: 700;"
             "  padding: 2px 6px;"
             "}"
+            "QFrame#DockRoot QPushButton#DockCheatBtn {"
+            "  background-color: #151A28;"
+            "  border: 1px solid #3B4662;"
+            "  color: #D6B463;"
+            "  font-size: 11px;"
+            "  font-weight: 700;"
+            "  padding: 0px;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockCheatBtn:hover {"
+            "  background-color: #2A2315;"
+            "  border-color: #E6B84C;"
+            "  color: #FFE082;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChip,"
+            "QFrame#DockRoot QPushButton#DockHudChipMuted,"
+            "QFrame#DockRoot QPushButton#DockHudChipDiv,"
+            "QFrame#DockRoot QPushButton#DockHudChipChaos,"
+            "QFrame#DockRoot QPushButton#DockHudChipSale,"
+            "QFrame#DockRoot QPushButton#DockHudChipOk,"
+            "QFrame#DockRoot QPushButton#DockHudChipAlert,"
+            "QFrame#DockRoot QPushButton#DockHudChipWatcher {"
+            "  border-radius: 4px;"
+            "  font-size: 10px;"
+            "  padding: 0px 6px;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChip {"
+            "  background-color: #141A28;"
+            "  border: 1px solid #2E3852;"
+            "  color: #D7DFEF;"
+            "  font-weight: 600;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChipMuted {"
+            "  background-color: #121622;"
+            "  border: 1px solid #252E44;"
+            "  color: #93A0BA;"
+            "  font-weight: 600;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChipDiv {"
+            "  background-color: #241C0E;"
+            "  border: 1px solid #8D6C27;"
+            "  color: #F6D06B;"
+            "  font-weight: 700;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChipChaos {"
+            "  background-color: #1E1A11;"
+            "  border: 1px solid #5F4C24;"
+            "  color: #DFC078;"
+            "  font-weight: 600;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChipSale,"
+            "QFrame#DockRoot QPushButton#DockHudChipOk {"
+            "  background-color: #0F241A;"
+            "  border: 1px solid #266A4B;"
+            "  color: #5CE09B;"
+            "  font-weight: 700;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChipAlert {"
+            "  background-color: #2C1518;"
+            "  border: 1px solid #913842;"
+            "  color: #FF808B;"
+            "  font-weight: 700;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChipWatcher {"
+            "  background-color: #11232C;"
+            "  border: 1px solid #2E7E96;"
+            "  color: #6CE5FF;"
+            "  font-weight: 700;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockHudChip:hover,"
+            "QFrame#DockRoot QPushButton#DockHudChipMuted:hover,"
+            "QFrame#DockRoot QPushButton#DockHudChipDiv:hover,"
+            "QFrame#DockRoot QPushButton#DockHudChipChaos:hover,"
+            "QFrame#DockRoot QPushButton#DockHudChipSale:hover,"
+            "QFrame#DockRoot QPushButton#DockHudChipOk:hover,"
+            "QFrame#DockRoot QPushButton#DockHudChipAlert:hover,"
+            "QFrame#DockRoot QPushButton#DockHudChipWatcher:hover {"
+            "  border-color: #E6B84C;"
+            "  color: #FFF2C9;"
+            "}"
             "QFrame#DockRoot QPushButton#QuickReplyChip {"
             "  background-color: #182030;"
             "  border: 1px solid #35425E;"
@@ -132,7 +207,7 @@ class IngameDockWidget(QWidget):
         outer.addWidget(self.root)
 
         root_v = QVBoxLayout(self.root)
-        root_v.setContentsMargins(8, 4, 8, 4)
+        root_v.setContentsMargins(8, 4, 8, 5)
         root_v.setSpacing(4)
 
         lay = QHBoxLayout()
@@ -155,7 +230,8 @@ class IngameDockWidget(QWidget):
         self.brand_lbl = QLabel("PoE2")
         self.brand_lbl.setStyleSheet("color:#F3CA63;font-size:11px;font-weight:700;background:transparent;")
         dh_lay.addWidget(self.brand_lbl)
-        lay.addWidget(self.drag_handle)
+        dh_lay.addStretch(1)
+        lay.addWidget(self.drag_handle, 1)
 
         # Daraltılabilir buton konteyneri
         self.buttons_wrap = QWidget()
@@ -196,6 +272,14 @@ class IngameDockWidget(QWidget):
         self.btn_replies.setVisible(False)
         btn_lay.addWidget(self.btn_replies)
 
+        self.btn_cheat = QPushButton(t("dock.btn.cheat"))
+        self.btn_cheat.setObjectName("DockCheatBtn")
+        self.btn_cheat.setFixedSize(24, 24)
+        self.btn_cheat.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_cheat.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_cheat.clicked.connect(self.cheatsheet_requested.emit)
+        btn_lay.addWidget(self.btn_cheat)
+
         self.btn_toggle_panel = QPushButton(self._hotkey_label)
         self.btn_toggle_panel.setObjectName("DockToggleBtn")
         self.btn_toggle_panel.setFixedHeight(24)
@@ -227,36 +311,43 @@ class IngameDockWidget(QWidget):
         lay.addWidget(self.btn_collapse)
         root_v.addLayout(lay)
 
-        # Faz 2: Opsiyonel Kompakt Oturum Mini-HUD Çipleri
+        # Faz 3: Zengin, tıklanabilir Mini-HUD Telemetri Satırı
         self.hud_wrap = QWidget()
         self.hud_wrap.setObjectName("DockHudWrap")
         hud_lay = QHBoxLayout(self.hud_wrap)
         hud_lay.setContentsMargins(0, 1, 0, 0)
         hud_lay.setSpacing(4)
 
-        self.hud_div_lbl = QLabel("")
-        self.hud_div_lbl.setObjectName("DockHudChipDiv")
-        self.hud_div_lbl.setFixedHeight(19)
-        self.hud_div_lbl.setVisible(False)
+        self.hud_div_lbl = self._make_hud_chip("DockHudChipDiv", lambda: self.tab_requested.emit(0))
         hud_lay.addWidget(self.hud_div_lbl)
 
-        self.hud_map_lbl = QLabel("")
-        self.hud_map_lbl.setObjectName("DockHudChip")
-        self.hud_map_lbl.setFixedHeight(19)
-        self.hud_map_lbl.setVisible(False)
+        self.hud_chaos_lbl = self._make_hud_chip("DockHudChipChaos", lambda: self.tab_requested.emit(0))
+        hud_lay.addWidget(self.hud_chaos_lbl)
+
+        self.hud_map_lbl = self._make_hud_chip("DockHudChip", lambda: self.tab_requested.emit(5))
         hud_lay.addWidget(self.hud_map_lbl)
 
-        self.hud_rate_lbl = QLabel("")
-        self.hud_rate_lbl.setObjectName("DockHudChip")
-        self.hud_rate_lbl.setFixedHeight(19)
-        self.hud_rate_lbl.setVisible(False)
+        self.hud_rate_lbl = self._make_hud_chip("DockHudChip", lambda: self.tab_requested.emit(5))
         hud_lay.addWidget(self.hud_rate_lbl)
 
-        self.hud_sale_lbl = QLabel("")
-        self.hud_sale_lbl.setObjectName("DockHudChipSale")
-        self.hud_sale_lbl.setFixedHeight(19)
-        self.hud_sale_lbl.setVisible(False)
+        self.hud_ho_lbl = self._make_hud_chip("DockHudChipMuted", lambda: self.tab_requested.emit(5))
+        hud_lay.addWidget(self.hud_ho_lbl)
+
+        self.hud_deaths_lbl = self._make_hud_chip("DockHudChipMuted", lambda: self.tab_requested.emit(5))
+        hud_lay.addWidget(self.hud_deaths_lbl)
+
+        self.hud_sale_lbl = self._make_hud_chip("DockHudChipSale", lambda: self.tab_requested.emit(1))
         hud_lay.addWidget(self.hud_sale_lbl)
+
+        self.hud_divhr_lbl = self._make_hud_chip("DockHudChipSale", lambda: self.tab_requested.emit(1))
+        hud_lay.addWidget(self.hud_divhr_lbl)
+
+        self.hud_build_lbl = self._make_hud_chip("DockHudChipOk", lambda: self.tab_requested.emit(6))
+        hud_lay.addWidget(self.hud_build_lbl)
+
+        self.hud_watcher_lbl = self._make_hud_chip("DockHudChipWatcher", self.watcher_requested.emit)
+        hud_lay.addWidget(self.hud_watcher_lbl)
+
         hud_lay.addStretch(1)
         self.hud_wrap.setVisible(False)
         root_v.addWidget(self.hud_wrap)
@@ -284,40 +375,162 @@ class IngameDockWidget(QWidget):
         if hint.isValid():
             self.resize(hint)
 
+    @staticmethod
+    def _set_chip_variant(btn: QPushButton, object_name: str) -> None:
+        if btn.objectName() != object_name:
+            btn.setObjectName(object_name)
+            st = btn.style()
+            if st is not None:
+                st.unpolish(btn)
+                st.polish(btn)
+
     def _refresh_hud_visibility(self) -> None:
         any_chip = False
+
+        # 1. Divine kuru (click → Piyasa)
         if self._hud_div_rate > 0:
             self.hud_div_lbl.setText(f"1 Div = {self._hud_div_rate:.0f} Ex")
+            self.hud_div_lbl.setToolTip(t("dock.tip.market"))
             self.hud_div_lbl.setVisible(True)
             any_chip = True
         else:
             self.hud_div_lbl.setVisible(False)
 
-        if self._hud_map_timer:
-            self.hud_map_lbl.setText(t("dock.hud.map", time=self._hud_map_timer))
+        # 2. Chaos kuru (click → Piyasa)
+        if self._show_chaos and self._hud_chaos_rate > 0:
+            c_txt = f"{self._hud_chaos_rate:.0f}" if self._hud_chaos_rate >= 10 else f"{self._hud_chaos_rate:.1f}"
+            self.hud_chaos_lbl.setText(t("dock.hud.chaos", val=c_txt))
+            self.hud_chaos_lbl.setToolTip(t("dock.tip.market"))
+            self.hud_chaos_lbl.setVisible(True)
+            any_chip = True
+        else:
+            self.hud_chaos_lbl.setVisible(False)
+
+        # 3. Bölge / Harita sayacı (click → Oturum)
+        zone_txt = ""
+        if self._show_zone:
+            if self._hud_map_timer:
+                zone_txt = t("dock.hud.map", time=self._hud_map_timer)
+            elif self._hud_zone_state == "hideout":
+                zone_txt = t("dock.hud.zone_hideout")
+            elif self._hud_zone_state == "town":
+                zone_txt = t("dock.hud.zone_town")
+            elif self._hud_zone_state == "idle":
+                zone_txt = t("dock.hud.zone_idle")
+            elif self._hud_div_rate > 0:
+                zone_txt = t("dock.hud.zone_idle")
+        if zone_txt:
+            self.hud_map_lbl.setText(zone_txt)
+            self.hud_map_lbl.setToolTip(t("dash.tab.session"))
             self.hud_map_lbl.setVisible(True)
             any_chip = True
         else:
             self.hud_map_lbl.setVisible(False)
 
-        if self._hud_maps_hr is not None and self._hud_maps_hr > 0:
+        # 4. Harita/sa & Hideout % (click → Oturum)
+        if self._show_zone and self._hud_maps_hr is not None and self._hud_maps_hr > 0:
             self.hud_rate_lbl.setText(t("dock.hud.maps_hr", val=f"{self._hud_maps_hr:.1f}"))
+            self.hud_rate_lbl.setToolTip(t("dash.session.kpi.maps_hr"))
             self.hud_rate_lbl.setVisible(True)
             any_chip = True
         else:
             self.hud_rate_lbl.setVisible(False)
 
-        if self._hud_last_sale:
+        if self._show_zone and self._hud_hideout_pct is not None and self._hud_hideout_pct >= 0:
+            ho_int = int(round(min(100.0, self._hud_hideout_pct)))
+            self.hud_ho_lbl.setText(t("dock.hud.hideout_pct", val=ho_int))
+            self.hud_ho_lbl.setToolTip(t("dash.session.kpi.hideout"))
+            self.hud_ho_lbl.setVisible(True)
+            any_chip = True
+        else:
+            self.hud_ho_lbl.setVisible(False)
+
+        # 5. Ölümler (click → Oturum)
+        if self._show_deaths and self._hud_deaths is not None and self._hud_deaths >= 0:
+            self.hud_deaths_lbl.setText(t("dock.hud.deaths", val=self._hud_deaths))
+            self._set_chip_variant(
+                self.hud_deaths_lbl,
+                "DockHudChipAlert" if self._hud_deaths > 0 else "DockHudChipMuted",
+            )
+            self.hud_deaths_lbl.setToolTip(t("dash.session.kpi.deaths"))
+            self.hud_deaths_lbl.setVisible(True)
+            any_chip = True
+        else:
+            self.hud_deaths_lbl.setVisible(False)
+
+        # 6. Son Satış / Div/sa (click → Dükkanım)
+        has_sale = bool(self._hud_last_sale)
+        has_div_hr = self._hud_div_hr is not None and self._hud_div_hr > 0
+        if has_sale:
             self.hud_sale_lbl.setText(t("dock.hud.sale", val=self._hud_last_sale))
+            self.hud_sale_lbl.setToolTip(t("dock.tip.shop"))
             self.hud_sale_lbl.setVisible(True)
+            any_chip = True
+            if has_div_hr:
+                self.hud_divhr_lbl.setText(t("dock.hud.div_hr", val=f"{self._hud_div_hr:.1f}"))
+                self.hud_divhr_lbl.setToolTip(t("dash.session.kpi.div_hr"))
+                self.hud_divhr_lbl.setVisible(True)
+            else:
+                self.hud_divhr_lbl.setVisible(False)
+        elif has_div_hr:
+            self.hud_sale_lbl.setText(t("dock.hud.div_hr", val=f"{self._hud_div_hr:.1f}"))
+            self.hud_sale_lbl.setToolTip(t("dash.session.kpi.div_hr"))
+            self.hud_sale_lbl.setVisible(True)
+            self.hud_divhr_lbl.setVisible(False)
             any_chip = True
         else:
             self.hud_sale_lbl.setVisible(False)
+            self.hud_divhr_lbl.setVisible(False)
+
+        # 7. Build Cap Durumu (click → Build)
+        if self._show_build and self._hud_build_ok is not None:
+            self.hud_build_lbl.setText(
+                t("dock.hud.build_ok") if self._hud_build_ok else t("dock.hud.build_break")
+            )
+            self._set_chip_variant(
+                self.hud_build_lbl,
+                "DockHudChipOk" if self._hud_build_ok else "DockHudChipAlert",
+            )
+            self.hud_build_lbl.setToolTip(
+                t("dash.build.status_ok") if self._hud_build_ok else t("dash.build.status_break")
+            )
+            self.hud_build_lbl.setVisible(True)
+            any_chip = True
+        else:
+            self.hud_build_lbl.setVisible(False)
+
+        # 8. Watcher Bildirim Rozeti (click → Watcher)
+        if self._hud_watcher_hits > 0:
+            self.hud_watcher_lbl.setText(t("dock.hud.watcher_hits", val=self._hud_watcher_hits))
+            self.hud_watcher_lbl.setToolTip(t("dash.shop.sub.watcher"))
+            self.hud_watcher_lbl.setVisible(True)
+            any_chip = True
+        else:
+            self.hud_watcher_lbl.setVisible(False)
 
         self.hud_wrap.setVisible(self._hud_enabled and not self._collapsed and any_chip)
 
     def set_hud_enabled(self, enabled: bool) -> None:
         self._hud_enabled = bool(enabled)
+        self._refresh_hud_visibility()
+        self._fit_size()
+
+    def set_hud_chip_options(
+        self,
+        *,
+        show_chaos: bool | None = None,
+        show_zone: bool | None = None,
+        show_deaths: bool | None = None,
+        show_build: bool | None = None,
+    ) -> None:
+        if show_chaos is not None:
+            self._show_chaos = bool(show_chaos)
+        if show_zone is not None:
+            self._show_zone = bool(show_zone)
+        if show_deaths is not None:
+            self._show_deaths = bool(show_deaths)
+        if show_build is not None:
+            self._show_build = bool(show_build)
         self._refresh_hud_visibility()
         self._fit_size()
 
@@ -327,11 +540,26 @@ class IngameDockWidget(QWidget):
         map_timer_text: str = "",
         maps_per_hr: float | None = None,
         last_sale_text: str = "",
+        *,
+        chaos_rate: float = 0.0,
+        zone_state: str = "",
+        hideout_pct: float | None = None,
+        deaths: int | None = None,
+        div_per_hr: float | None = None,
+        build_ok: bool | None = None,
+        watcher_hits: int = 0,
     ) -> None:
         self._hud_div_rate = max(0.0, float(div_rate or 0.0))
+        self._hud_chaos_rate = max(0.0, float(chaos_rate or 0.0))
         self._hud_map_timer = (map_timer_text or "").strip()
+        self._hud_zone_state = (zone_state or "").strip().lower()
         self._hud_maps_hr = float(maps_per_hr) if maps_per_hr is not None else None
+        self._hud_hideout_pct = float(hideout_pct) if hideout_pct is not None else None
+        self._hud_deaths = int(deaths) if deaths is not None else None
+        self._hud_div_hr = float(div_per_hr) if div_per_hr is not None else None
         self._hud_last_sale = (last_sale_text or "").strip()
+        self._hud_build_ok = bool(build_ok) if build_ok is not None else None
+        self._hud_watcher_hits = max(0, int(watcher_hits or 0))
         self._refresh_hud_visibility()
         self._fit_size()
 
@@ -352,6 +580,8 @@ class IngameDockWidget(QWidget):
         self.btn_replies.setToolTip(
             t("dock.tip.replies") if self._replies_enabled else t("dock.replies_off")
         )
+        self.btn_cheat.setText(t("dock.btn.cheat"))
+        self.btn_cheat.setToolTip(t("dock.tip.cheat"))
         self.btn_collapse.setToolTip(t("dock.tip.collapse"))
         self.set_hotkey_label(self._hotkey_label)
         self._refresh_hud_visibility()
