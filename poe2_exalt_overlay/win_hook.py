@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import sys
 import time
 from typing import Callable
 
 from PySide6.QtCore import QAbstractNativeEventFilter
 
+logger = logging.getLogger(__name__)
 IS_WINDOWS = sys.platform == "win32"
 
 WM_HOTKEY = 0x0312
@@ -132,6 +134,8 @@ if IS_WINDOWS:
     VK_RCONTROL = 0xA3
     VK_LMENU = 0xA4
     VK_RMENU = 0xA5
+    VK_LWIN = 0x5B
+    VK_RWIN = 0x5C
     VK_C = 0x43
     SW_RESTORE = 9
 
@@ -199,8 +203,17 @@ if IS_WINDOWS:
         )
 
     def _send_inputs(inputs: list[INPUT]) -> int:
+        if not inputs:
+            return 0
         arr = (INPUT * len(inputs))(*inputs)
-        return int(user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)))
+        sent = int(user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)))
+        if sent == 0:
+            err = ctypes.get_last_error()
+            logger.warning(
+                "SendInput returned 0 (winerr=%s); PoE 2 may be running as administrator (UIPI block).",
+                err,
+            )
+        return sent
 
     def get_foreground_window_info() -> tuple[int, str]:
         hwnd = int(user32.GetForegroundWindow() or 0)
@@ -334,6 +347,7 @@ if IS_WINDOWS:
             VK_LCONTROL, VK_RCONTROL, VK_CONTROL,
             VK_LMENU, VK_RMENU, VK_MENU,
             VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
+            VK_LWIN, VK_RWIN,
         ]
         if trigger_vk:
             release_candidates.append(trigger_vk)
@@ -401,6 +415,7 @@ if IS_WINDOWS:
             VK_LCONTROL, VK_RCONTROL, VK_CONTROL,
             VK_LMENU, VK_RMENU, VK_MENU,
             VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
+            VK_LWIN, VK_RWIN,
         ]
         seq = [_key_input(vk, key_up=True) for vk in mods if user32.GetAsyncKeyState(vk) & 0x8000]
         if seq:
@@ -439,9 +454,13 @@ if IS_WINDOWS:
             prev_clip = get_clipboard()
         except Exception:
             prev_clip = ""
+        if not isinstance(prev_clip, str):
+            prev_clip = ""
 
+        clip_overwritten = False
         try:
             set_clipboard(cmd)
+            clip_overwritten = True
             time.sleep(0.03)
             # Enter (sohbeti aç) -> Ctrl+A (önceki #/@ önekini seç) -> Ctrl+V (yapıştır) -> Enter (gönder)
             _send_inputs([_key_input(VK_RETURN, False), _key_input(VK_RETURN, True)])
@@ -461,15 +480,17 @@ if IS_WINDOWS:
             ])
             time.sleep(0.03)
             _send_inputs([_key_input(VK_RETURN, False), _key_input(VK_RETURN, True)])
-            time.sleep(0.04)
+            time.sleep(0.12)
             return True
         except Exception:
             return False
         finally:
-            try:
-                set_clipboard(prev_clip)
-            except Exception:
-                pass
+            # Yalnızca boş olmayan metin panosunu geri yükle; görsel/dosya panosunu silme.
+            if clip_overwritten and prev_clip:
+                try:
+                    set_clipboard(prev_clip)
+                except Exception:
+                    pass
 
     def send_poe2_key(vk: int, overlay_hwnds: set[int] | None = None) -> bool:
         """Path of Exile 2 ön plandayken tekil bir tuş basımı gönderir (ör. U -> Dünya Haritası)."""

@@ -1935,3 +1935,214 @@ def test_overlay_position_persist_clamp_and_reset() -> None:
     assert clamped._pref_pos is None
     clamped.close()
 
+
+def test_upgrade_custom_armour_sort_chips_and_validation() -> None:
+    from poe2_exalt_overlay.i18n import set_language
+    from poe2_exalt_overlay.models import ParsedItem
+
+    app = _get_app()
+    set_language("tr")
+    cfg = AppConfig(language="tr", character_level=0)
+    dash = DashboardWindow(cfg)
+    dash.show()
+    dash.open_upgrade_tab()
+    dash.set_upgrade_mode("custom")
+    app.processEvents()
+
+    # Dashboard fits comfortably on 1280x720 laptops with Windows taskbar
+    assert dash.minimumSizeHint().height() <= 660
+
+    # Selecting weapon pdps_desc, then switching to Body Armours must NOT retain pdps_desc
+    dash._on_paperdoll_slot_selected("Silah (Ana El)")
+    pdps_idx = dash.upg_sort_combo.findData("pdps_desc")
+    assert pdps_idx >= 0
+    dash.upg_sort_combo.setCurrentIndex(pdps_idx)
+    dash._on_paperdoll_slot_selected("Zırh")
+    app.processEvents()
+
+    assert dash.upg_class_combo.currentText() == "Gövde Zırhları"
+    assert dash.upg_sort_combo.currentData() == "price_asc"
+    sort_codes = [dash.upg_sort_combo.itemData(i) for i in range(dash.upg_sort_combo.count())]
+    assert "pdps_desc" not in sort_codes and "dps_desc" not in sort_codes
+    assert "best_in_budget" not in sort_codes
+
+    # TR quick chips are localized and map to valid Trade2 keys ("ar", "ev"), never "armour"/"evasion"
+    chips = [
+        dash.upg_quick_chips_layout.itemAt(i).widget().text()
+        for i in range(dash.upg_quick_chips_layout.count())
+        if dash.upg_quick_chips_layout.itemAt(i).widget() is not None
+    ]
+    assert "+ Zırh" in chips and "+ Kaçınma" in chips and "+ Enerji Kalkanı" in chips
+    assert "+ Armour" not in chips and "+ Evasion" not in chips
+
+    dash.clear_custom_filters()
+    dash._on_quick_chip_clicked("ar", "kind", "+ Zırh")
+    dash._on_quick_chip_clicked("ev", "kind", "+ Kaçınma")
+    assert [fw.row.filter_kind for fw in dash._custom_filter_widgets] == ["ar", "ev"]
+    assert dash._custom_filter_widgets[0].row.label == "[STAT] Toplam Zırh"
+
+    # Retranslate updates [STAT] filter row labels too
+    set_language("en")
+    dash.retranslate_ui()
+    app.processEvents()
+    assert dash._custom_filter_widgets[0].text_lbl.text() == "[STAT] Total Armour"
+    assert dash._custom_filter_widgets[1].text_lbl.text() == "[STAT] Total Evasion"
+    set_language("tr")
+    dash.retranslate_ui()
+    app.processEvents()
+
+    # Max Lv change in Upgrade Finder does NOT silently mutate Settings char_level_spin
+    dash.upg_max_lvl_spin.setValue(70)
+    assert dash.char_level_spin.value() == 0
+
+    # min > max blocks custom search with warning banner
+    emitted: list[tuple] = []
+    dash.upgrade_custom_search_requested.connect(lambda c, r, o: emitted.append((c, r, o)))
+    dash._custom_filter_widgets[0].min_edit.setText("600")
+    dash._custom_filter_widgets[0].max_edit.setText("200")
+    dash._custom_filter_widgets[0]._on_changed()
+    dash._on_upgrade_search_clicked()
+    assert not emitted
+    assert "600" in dash.upg_status_lbl.text() and "200" in dash.upg_status_lbl.text()
+
+    # Valid min=600 emits ar (never armour) and non-DPS sort
+    dash._custom_filter_widgets[0].max_edit.setText("")
+    dash._custom_filter_widgets[0]._on_changed()
+    dash._on_upgrade_search_clicked()
+    assert len(emitted) == 1
+    assert emitted[0][1][0].filter_kind == "ar"
+    assert emitted[0][2].sort_mode == "price_asc"
+
+    # HTTP 400 Invalid filter error appends recovery hint and label is selectable
+    dash.set_upgrade_result(
+        UpgradeSearchResult(
+            current_item=ParsedItem(raw_text="", item_class="Body Armours", rarity="Rare"),
+            league="Test",
+            query_id="",
+            total=0,
+            trade_url="",
+            error="Trade2 arama hatası (HTTP 400): Invalid filter: armour",
+        )
+    )
+    assert "armour" in dash.upg_status_lbl.text()
+    assert "İpucu:" in dash.upg_status_lbl.text()
+    assert bool(dash.upg_status_lbl.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByMouse)
+
+    # Flasks/Charms omit inapplicable weapon/armour quick chips
+    dash._on_paperdoll_slot_selected("Can Şişesi")
+    flask_chips = [
+        dash.upg_quick_chips_layout.itemAt(i).widget()
+        for i in range(dash.upg_quick_chips_layout.count())
+        if dash.upg_quick_chips_layout.itemAt(i).widget() is not None
+    ]
+    assert flask_chips == []
+
+    # Invalid custom mod warns instead of silent no-op
+    dash.set_upgrade_status("", kind="warning")
+    dash.upg_mod_picker_combo.setEditText("nonexistent affix xyz")
+    dash._on_add_custom_mod_clicked()
+    assert "nonexistent affix xyz" in dash.upg_status_lbl.text()
+
+    # Dashboard reset preserves dock_pos and overlay keys when present
+    dash.config.ui_layout = {"dock_pos": [123, 45], "overlay": {"width": 700}}
+    reset_events: list[dict] = []
+    dash.layout_changed.connect(reset_events.append)
+    dash.reset_ui_layout()
+    assert reset_events[-1] == {"dock_pos": [123, 45], "overlay": {"width": 700}}
+    dash.close()
+
+
+def test_overlay_drag_zone_banner_colors_and_dock_resize() -> None:
+    from PySide6.QtCore import QEvent, QPoint, QPointF
+    from PySide6.QtGui import QMouseEvent
+    from poe2_exalt_overlay.i18n import set_language
+    from poe2_exalt_overlay.models import ParsedItem
+
+    app = _get_app()
+    set_language("tr")
+    ov = OverlayWindow()
+    ov.show()
+    app.processEvents()
+
+    # Drag starts cleanly even inside lower half of header_bar (y=68, formerly dead zone)
+    ev = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        QPointF(200, 68),
+        QPointF(ov.mapToGlobal(QPoint(200, 68))),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(ov, ev)
+    assert ov._drag_offset is not None
+    ov._drag_offset = None
+
+    # Banner colors differ clearly for Error / Warning / Success
+    ov.set_trade_result(TradeSearchResult(query_id="", total=0, trade_url="", error="Err"))
+    app.processEvents()
+    err_col = ov.status_banner_lbl.palette().windowText().color().name().lower()
+    ov.show_action_feedback("Warn", kind="warning")
+    app.processEvents()
+    warn_col = ov.status_banner_lbl.palette().windowText().color().name().lower()
+    ov.show_action_feedback("OK", kind="success")
+    app.processEvents()
+    ok_col = ov.status_banner_lbl.palette().windowText().color().name().lower()
+    assert len({err_col, warn_col, ok_col}) == 3
+    assert err_col == "#f48b8b" and warn_col == "#f3ca63" and ok_col == "#6ee7a8"
+
+    # Reset layout while visible recenters overlay
+    ov.move(10, 10)
+    ov._pref_pos = (10, 10)
+    ov.reset_ui_layout(emit_signal=False)
+    assert (ov.x(), ov.y()) != (10, 10)
+    assert ov._pref_pos is None
+
+    # Hero buttons do not clip at min width 480px in TR
+    ov.apply_ui_layout({"width": 480})
+    item = ParsedItem(
+        raw_text="Rarity: Unique\nHeadhunter\nHeavy Belt",
+        item_class="Belts",
+        rarity="Unique",
+        name="Headhunter",
+        base_type="Heavy Belt",
+    )
+    ctx = PriceCheckContext(
+        item=item,
+        league="Test",
+        rates=CurrencyRates(league="Test", exalted_per_divine=150.0, exalted_per_chaos=15.0),
+        economy_quote=EconomyQuote(
+            name="Headhunter",
+            category="UniqueAccessories",
+            base_type="Heavy Belt",
+            exalted_value=1250.0,
+            divine_value=8.3,
+            chaos_value=83.0,
+        ),
+        mode="unique",
+    )
+    ov.set_context(ctx)
+    ov.apply_ui_layout({"width": 480})
+    app.processEvents()
+    for btn in (ov.copy_bo_btn, ov.open_trade_hero_btn, ov.find_upgrade_btn, ov.craft_advice_btn):
+        assert btn.width() >= btn.minimumSizeHint().width()
+    ov.close()
+
+    # IngameDockWidget resizes immediately on tr -> en -> zh and collapse
+    dock = IngameDockWidget("Ctrl+Shift+F9")
+    dock.show()
+    sizes: list[int] = []
+    for lang in ("tr", "en", "zh"):
+        set_language(lang)
+        dock.retranslate_ui()
+        app.processEvents()
+        assert dock.width() == dock.sizeHint().width()
+        sizes.append(dock.width())
+    assert sizes[0] > sizes[1] > sizes[2]
+    dock.set_collapsed(True)
+    app.processEvents()
+    assert dock.width() == dock.sizeHint().width()
+    assert dock.width() < sizes[2]
+    dock.close()
+    set_language("tr")
+
+

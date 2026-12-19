@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,7 @@ from .stat_matcher import StatMatcher, build_trade_site_url
 from .trade_client import (
     Trade2Client,
     _format_age,
+    _safe_int,
     build_account_shop_query,
     convert_to_exalted,
     parse_age_hours,
@@ -97,10 +100,26 @@ class ShopTracker:
 
     def _save_snapshots(self, data: dict[str, Any]) -> None:
         self.snapshot_path.parent.mkdir(parents=True, exist_ok=True)
-        self.snapshot_path.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        tmp_path: str | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.snapshot_path.parent,
+                prefix=f".{self.snapshot_path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as fh:
+                tmp_path = fh.name
+                fh.write(json.dumps(data, ensure_ascii=False, indent=2))
+                fh.flush()
+            os.replace(tmp_path, self.snapshot_path)
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     def _update_snapshots(
         self,
@@ -331,13 +350,13 @@ class ShopTracker:
                 listed_amount=amount,
                 listed_currency=currency,
                 listed_exalted=listed_ex,
-                stash_x=int(stash["x"]) if stash.get("x") is not None else None,
-                stash_y=int(stash["y"]) if stash.get("y") is not None else None,
+                stash_x=_safe_int(stash.get("x")),
+                stash_y=_safe_int(stash.get("y")),
                 indexed=indexed,
                 age_hours=age_hours,
                 age_text=age_text,
                 sale_type=sale_type,
-                gold_fee=int(fee) if fee is not None else None,
+                gold_fee=_safe_int(fee),
                 trade_url=item_trade_url,
                 stale=(age_hours is not None and age_hours >= 48.0),
             )

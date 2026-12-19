@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
+import uuid
+import weakref
 import webbrowser
 from datetime import datetime
 from pathlib import Path
@@ -62,6 +65,8 @@ from .ingame_dock import IngameDockWidget
 from .overlay_window import OverlayWindow
 from .theme import DARK_QSS, create_exalt_icon, format_exalted
 from .update_dialogs import UpdateAvailableDialog, WhatsNewDialog
+
+logger = logging.getLogger(__name__)
 
 
 class _WorkerSignals(QObject):
@@ -226,6 +231,21 @@ class PoE2OverlayController(QObject):
 
         self._game_hwnd_to_restore: int = 0
         self._active_workers: set[QRunnable] = set()
+        self._shutting_down = False
+        self._whats_new_timer: QTimer | None = None
+        self._update_check_timer: QTimer | None = None
+        self._ctx_history_ids: dict[int, str] = {}
+        init_layout = self.config.ui_layout if isinstance(self.config.ui_layout, dict) else {}
+        init_dock = init_layout.get("dock_pos")
+        self._last_dock_pos: list[int] | None = (
+            [int(init_dock[0]), int(init_dock[1])]
+            if isinstance(init_dock, (list, tuple)) and len(init_dock) == 2
+            else None
+        )
+        init_overlay = init_layout.get("overlay")
+        self._last_overlay_layout: dict[str, Any] | None = (
+            dict(init_overlay) if isinstance(init_overlay, dict) and init_overlay else None
+        )
         self._batch_cancel = threading.Event()
         self._shop_league: str = ""
         self._shop_rates: CurrencyRates | None = None
@@ -421,12 +441,18 @@ class PoE2OverlayController(QObject):
 
         def _cleanup_done(res: Any) -> None:
             self._active_workers.discard(worker)
+            if self._shutting_down:
+                return
             on_done(res)
 
         def _cleanup_err(msg: str) -> None:
             self._active_workers.discard(worker)
+            if self._shutting_down:
+                return
             if on_err:
                 on_err(msg)
+            else:
+                logger.warning("Background worker failed: %s", msg)
 
         worker.signals.finished.connect(_cleanup_done)
         worker.signals.failed.connect(_cleanup_err)
@@ -460,10 +486,22 @@ class PoE2OverlayController(QObject):
             bool(updated_from)
             or (self.config.show_whats_new and self.config.last_seen_version != __version__)
         ):
-            QTimer.singleShot(350, lambda: self.show_whats_new_dialog(updated_from=updated_from))
+            if self._whats_new_timer is not None:
+                self._whats_new_timer.stop()
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(lambda: self.show_whats_new_dialog(updated_from=updated_from))
+            self._whats_new_timer = timer
+            timer.start(350)
 
         if check_updates and self.config.auto_check_updates:
-            QTimer.singleShot(2500, lambda: self.check_for_updates(manual=False))
+            if self._update_check_timer is not None:
+                self._update_check_timer.stop()
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(lambda: self.check_for_updates(manual=False))
+            self._update_check_timer = timer
+            timer.start(2500)
 
     def show_dashboard(self, tab_index: int | None = None) -> None:
         if tab_index is not None and 0 <= tab_index < self.dashboard.tabs.count():
@@ -525,8 +563,10 @@ class PoE2OverlayController(QObject):
         self._sync_dock_visibility()
 
     def _save_dock_position(self, x: int, y: int) -> None:
+        pos = [int(x), int(y)]
+        self._last_dock_pos = pos
         layout = dict(self.config.ui_layout) if isinstance(self.config.ui_layout, dict) else {}
-        layout["dock_pos"] = [int(x), int(y)]
+        layout["dock_pos"] = pos
         self.config.ui_layout = layout
         self.config.save()
 
@@ -587,21 +627,29 @@ class PoE2OverlayController(QObject):
                 budget, goal = self.dashboard.current_craft_options()
                 self._recompute_craft_plan(self._current_craft_item, budget, goal)
 
-        self._spawn(_task, _done)
+        self._spawn(_task, _done, lambda msg: logger.warning("refresh_economy failed: %s", msg))
 
     def _update_dashboard_market(self, query: str, category: str, include_all: bool) -> None:
         def _task():
             active = self.economy.resolve_league(self.config.league)
             return self.economy.search_market(active, query, category, include_all=include_all)
 
-        self._spawn(_task, self.dashboard.set_market_rows)
+        self._spawn(
+            _task,
+            self.dashboard.set_market_rows,
+            lambda msg: logger.warning("dashboard market update failed: %s", msg),
+        )
 
     def _update_quick_search(self, query: str) -> None:
         def _task():
             active = self.economy.resolve_league(self.config.league)
             return self.economy.search_market(active, query, "ALL", include_all=False)
 
-        self._spawn(_task, self.overlay.set_quick_results)
+        self._spawn(
+            _task,
+            self.overlay.set_quick_results,
+            lambda msg: logger.warning("quick search failed: %s", msg),
+        )
 
     def _open_quote_in_overlay(self, quote_obj: EconomyQuote) -> None:
         active = self.economy.resolve_league(self.config.league)
@@ -713,7 +761,11 @@ class PoE2OverlayController(QObject):
                 self.overlay.show_shop_market_hint(audit.market_exalted, sample_size=audit.market_sample_size)
             self.overlay.show_near_cursor(None)
 
-        self._spawn(_task, _done)
+        self._spawn(
+            _task,
+            _done,
+            lambda msg: logger.warning("open shop item in overlay failed: %s", msg),
+        )
 
     def _open_shop_in_browser(self, account_name: str) -> None:
         acct = account_name.strip() or self.config.account_name
@@ -1003,24 +1055,35 @@ class PoE2OverlayController(QObject):
             self.overlay.open_quick_search()
             return
 
-        overlay_hwnds = self._known_overlay_hwnds()
-        trigger_vk = self._hotkey_vk(hotkey_id)
-        _copied, game_hwnd, cursor = trigger_poe2_copy(overlay_hwnds, trigger_vk=trigger_vk)
-        self._game_hwnd_to_restore = game_hwnd
-        clip_text = self.app.clipboard().text()
-        if not is_poe2_item_text(clip_text):
+        def _notify_copy_failed() -> None:
             msg = t("app.err.copy_item")
             if self.dashboard.isVisible():
                 self.dashboard.ticker_lbl.setText(msg)
             if QSystemTrayIcon.isSystemTrayAvailable():
                 self.tray.showMessage("PoE2 Exalt Overlay", msg, QSystemTrayIcon.MessageIcon.Information, 4000)
+
+        overlay_hwnds = self._known_overlay_hwnds()
+        trigger_vk = self._hotkey_vk(hotkey_id)
+        copied, game_hwnd, cursor = trigger_poe2_copy(overlay_hwnds, trigger_vk=trigger_vk)
+        if not copied:
+            _notify_copy_failed()
+            return
+        if game_hwnd:
+            self._game_hwnd_to_restore = game_hwnd
+        clip_text = self.app.clipboard().text()
+        if not is_poe2_item_text(clip_text):
+            _notify_copy_failed()
             return
 
         if hotkey_id == self.HK_OPEN_TRADE:
             def _task():
                 return self.pricer.prepare_check(clip_text)
 
-            self._spawn(_task, lambda ctx: self._open_url(ctx.trade_url))
+            self._spawn(
+                _task,
+                lambda ctx: self._open_url(ctx.trade_url),
+                lambda msg: logger.warning("open trade url failed: %s", msg),
+            )
             return
 
         if hotkey_id == self.HK_PRICE_CHECK:
@@ -1030,6 +1093,40 @@ class PoE2OverlayController(QObject):
         txt = self.app.clipboard().text()
         if txt.strip():
             self.check_clipboard_text(txt, None)
+
+    def _bind_context_history_id(self, ctx: PriceCheckContext, entry_id: str) -> None:
+        ctx_id = id(ctx)
+        self._ctx_history_ids[ctx_id] = entry_id
+
+        def _drop(cid: int = ctx_id, eid: str = entry_id) -> None:
+            if self._ctx_history_ids.get(cid) == eid:
+                self._ctx_history_ids.pop(cid, None)
+
+        try:
+            weakref.finalize(ctx, _drop)
+        except TypeError:
+            pass
+
+    def _find_history_entry_for_context(self, ctx: PriceCheckContext) -> dict[str, Any] | None:
+        entry_id = self._ctx_history_ids.get(id(ctx))
+        if entry_id:
+            for entry in self.config.history:
+                if isinstance(entry, dict) and entry.get("id") == entry_id:
+                    return entry
+        raw_text = (ctx.item.raw_text or "").strip() if ctx.item is not None else ""
+        if raw_text:
+            for entry in self.config.history:
+                if (
+                    isinstance(entry, dict)
+                    and str(entry.get("raw_text") or "").strip() == raw_text
+                    and (not ctx.league or entry.get("league") == ctx.league)
+                ):
+                    return entry
+        if ctx.trade_url:
+            for entry in self.config.history:
+                if isinstance(entry, dict) and entry.get("trade_url") == ctx.trade_url:
+                    return entry
+        return None
 
     def check_clipboard_text(self, raw_text: str, cursor_pos: tuple[int, int] | None) -> None:
         def _task() -> PriceCheckContext:
@@ -1049,7 +1146,10 @@ class PoE2OverlayController(QObject):
             else:
                 price_str = t("app.price.trade_filter")
 
+            entry_id = uuid.uuid4().hex
+            self._bind_context_history_id(ctx, entry_id)
             self.config.add_history({
+                "id": entry_id,
                 "time": datetime.now().strftime("%H:%M"),
                 "title": ctx.item.display_title,
                 "rarity": ctx.item.rarity,
@@ -1060,7 +1160,11 @@ class PoE2OverlayController(QObject):
             })
             self.dashboard.set_history(self.config.history)
 
-        self._spawn(_task, _done)
+        self._spawn(
+            _task,
+            _done,
+            lambda msg: logger.warning("check_clipboard_text failed: %s", msg),
+        )
 
     def _run_trade_search(
         self,
@@ -1082,9 +1186,11 @@ class PoE2OverlayController(QObject):
         def _done(res: TradeSearchResult) -> None:
             self.overlay.set_trade_result(res)
             if res.median_exalted is not None and self.config.history:
-                self.config.history[0]["price"] = f"~{format_exalted(res.median_exalted)}"
-                self.config.save()
-                self.dashboard.set_history(self.config.history)
+                target_entry = self._find_history_entry_for_context(ctx)
+                if target_entry is not None:
+                    target_entry["price"] = f"~{format_exalted(res.median_exalted)}"
+                    self.config.save()
+                    self.dashboard.set_history(self.config.history)
 
         def _err(msg: str) -> None:
             self.overlay.set_trade_result(
@@ -1166,26 +1272,41 @@ class PoE2OverlayController(QObject):
         self.refresh_economy(force=False, include_all=False)
 
     def _save_ui_layout(self, layout: dict[str, Any]) -> None:
-        if isinstance(layout, dict) and layout:
-            merged = dict(layout)
-            prev_dock = (self.config.ui_layout or {}).get("dock_pos")
-            if "dock_pos" not in merged and isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2:
-                merged["dock_pos"] = [int(prev_dock[0]), int(prev_dock[1])]
-            prev_overlay = (self.config.ui_layout or {}).get("overlay")
-            if "overlay" not in merged and isinstance(prev_overlay, dict) and prev_overlay:
-                merged["overlay"] = dict(prev_overlay)
-            self.config.ui_layout = merged
-        else:
-            self.config.ui_layout = {}
-            self.dock.position_default()
-            self.overlay.reset_ui_layout(emit_signal=False)
+        prev_layout = self.config.ui_layout if isinstance(self.config.ui_layout, dict) else {}
+        prev_dock = prev_layout.get("dock_pos")
+        if not (isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2):
+            prev_dock = self._last_dock_pos
+        prev_overlay = prev_layout.get("overlay")
+        if not (isinstance(prev_overlay, dict) and prev_overlay):
+            prev_overlay = self._last_overlay_layout
+
+        merged = (
+            {k: v for k, v in layout.items() if k != "_scope"}
+            if isinstance(layout, dict)
+            else {}
+        )
+        if "dock_pos" in merged and isinstance(merged["dock_pos"], (list, tuple)) and len(merged["dock_pos"]) == 2:
+            self._last_dock_pos = [int(merged["dock_pos"][0]), int(merged["dock_pos"][1])]
+            merged["dock_pos"] = list(self._last_dock_pos)
+        elif isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2:
+            merged["dock_pos"] = [int(prev_dock[0]), int(prev_dock[1])]
+
+        if "overlay" in merged and isinstance(merged["overlay"], dict) and merged["overlay"]:
+            self._last_overlay_layout = dict(merged["overlay"])
+            merged["overlay"] = dict(self._last_overlay_layout)
+        elif isinstance(prev_overlay, dict) and prev_overlay:
+            merged["overlay"] = dict(prev_overlay)
+
+        self.config.ui_layout = merged
         self.config.save()
 
     def _save_overlay_layout(self, overlay_layout: dict[str, Any]) -> None:
         current = dict(self.config.ui_layout) if isinstance(self.config.ui_layout, dict) else {}
         if isinstance(overlay_layout, dict) and overlay_layout:
+            self._last_overlay_layout = dict(overlay_layout)
             current["overlay"] = dict(overlay_layout)
         else:
+            self._last_overlay_layout = None
             current.pop("overlay", None)
         self.config.ui_layout = current
         self.config.save()
@@ -1248,6 +1369,8 @@ class PoE2OverlayController(QObject):
             self._game_hwnd_to_restore = 0
 
     def show_whats_new_dialog(self, updated_from: str = "") -> None:
+        if self._shutting_down:
+            return
         if self._whats_new_dlg is not None and self._whats_new_dlg.isVisible():
             self._whats_new_dlg.raise_()
             self._whats_new_dlg.activateWindow()
@@ -1277,7 +1400,7 @@ class PoE2OverlayController(QObject):
         dlg.activateWindow()
 
     def check_for_updates(self, manual: bool = False) -> None:
-        if self._update_check_in_flight:
+        if self._shutting_down or self._update_check_in_flight:
             return
         self._update_check_in_flight = True
         if manual:
@@ -1394,13 +1517,26 @@ class PoE2OverlayController(QObject):
         QThreadPool.globalInstance().start(worker)
 
     def _cleanup(self) -> None:
+        self._shutting_down = True
         self._dock_watch_timer.stop()
+        if self._whats_new_timer is not None:
+            self._whats_new_timer.stop()
+        if self._update_check_timer is not None:
+            self._update_check_timer.stop()
         self.dock.hide()
         self.dashboard.flush_ui_layout()
         self.overlay.flush_ui_layout()
         self._batch_cancel.set()
         self._update_cancel.set()
         self.hotkey_filter.unregister_all()
-        self.economy.close()
-        self.trade.close()
-        self.updater.close()
+        if not QThreadPool.globalInstance().waitForDone(1500):
+            logger.warning("Timed out waiting for background workers before closing HTTP clients.")
+        for client_name, client in (
+            ("economy", self.economy),
+            ("trade", self.trade),
+            ("updater", self.updater),
+        ):
+            try:
+                client.close()
+            except Exception as exc:
+                logger.warning("Error closing %s client: %s", client_name, exc)

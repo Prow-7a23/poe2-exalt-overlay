@@ -49,21 +49,57 @@ class UpdateCheckResult:
     error: str = ""
 
 
-def parse_version(version_str: str) -> tuple[int, ...]:
+def _parse_version_key(
+    version_str: str,
+) -> tuple[tuple[int, ...], int, tuple[tuple[int, int | str], ...]]:
     clean = (version_str or "").strip().lstrip("vV")
-    nums = [int(x) for x in re.findall(r"\d+", clean)]
+    clean = clean.split("+", 1)[0]
+    if "-" in clean:
+        base_part, pre_part = clean.split("-", 1)
+    else:
+        base_part, pre_part = clean, ""
+    nums = [int(x) for x in re.findall(r"\d+", base_part)]
     while len(nums) < 3:
         nums.append(0)
-    return tuple(nums[:4])
+    base = tuple(nums[:4])
+    if not pre_part:
+        return base, 1, ()
+    pre_tokens: list[tuple[int, int | str]] = []
+    for tok in pre_part.split("."):
+        tok = tok.strip()
+        if not tok:
+            continue
+        if tok.isdigit():
+            pre_tokens.append((0, int(tok)))
+        else:
+            pre_tokens.append((1, tok.lower()))
+    return base, 0, tuple(pre_tokens)
+
+
+def parse_version(version_str: str) -> tuple[int, ...]:
+    base, _is_final, _pre = _parse_version_key(version_str)
+    return base
 
 
 def is_newer_version(latest: str, current: str) -> bool:
-    lv = parse_version(latest)
-    cv = parse_version(current)
-    max_len = max(len(lv), len(cv))
-    lv_pad = lv + (0,) * (max_len - len(lv))
-    cv_pad = cv + (0,) * (max_len - len(cv))
-    return lv_pad > cv_pad
+    l_base, l_final, l_pre = _parse_version_key(latest)
+    c_base, c_final, c_pre = _parse_version_key(current)
+    max_len = max(len(l_base), len(c_base))
+    l_pad = l_base + (0,) * (max_len - len(l_base))
+    c_pad = c_base + (0,) * (max_len - len(c_base))
+    if l_pad != c_pad:
+        return l_pad > c_pad
+    if l_final != c_final:
+        return l_final > c_final
+    if l_pre == c_pre:
+        return False
+    for lp, cp in zip(l_pre, c_pre):
+        if lp == cp:
+            continue
+        if lp[0] != cp[0]:
+            return lp[0] > cp[0]
+        return lp[1] > cp[1]  # type: ignore[operator]
+    return len(l_pre) > len(c_pre)
 
 
 def parse_sha256sums(text: str) -> dict[str, str]:
@@ -222,16 +258,24 @@ class AppUpdater:
         except Exception as exc:
             return UpdateCheckResult(info=None, status="error", error=str(exc))
 
+        if not isinstance(data, dict):
+            return UpdateCheckResult(info=None, status="error", error="Invalid release payload")
+
         tag = str(data.get("tag_name") or "").strip()
         latest_ver = tag.lstrip("vV") or str(data.get("name") or "").strip()
         if not latest_ver:
             return UpdateCheckResult(info=None, status="error", error="Empty release tag")
 
-        assets = data.get("assets") or []
+        raw_assets = data.get("assets")
+        assets = [a for a in raw_assets if isinstance(a, dict)] if isinstance(raw_assets, list) else []
         best_asset, asset_kind = select_best_asset(assets)
         asset_name = str(best_asset.get("name") or "") if best_asset else ""
         asset_url = str(best_asset.get("browser_download_url") or "") if best_asset else ""
-        asset_size = int(best_asset.get("size") or 0) if best_asset else 0
+        raw_size = best_asset.get("size") if best_asset else 0
+        try:
+            asset_size = max(0, int(raw_size or 0)) if not isinstance(raw_size, bool) else 0
+        except (TypeError, ValueError):
+            asset_size = 0
 
         newer = is_newer_version(latest_ver, current_version)
         expected_sha = ""
@@ -264,7 +308,7 @@ class AppUpdater:
         if (
             not ignore_skipped
             and skipped_version
-            and parse_version(skipped_version) == parse_version(latest_ver)
+            and _parse_version_key(skipped_version) == _parse_version_key(latest_ver)
         ):
             return UpdateCheckResult(info=info, status="skipped")
         return UpdateCheckResult(info=info, status="update_available")
@@ -274,9 +318,16 @@ class AppUpdater:
         info: UpdateInfo,
         progress_cb: Callable[[int, int], None] | None = None,
         cancel_event: threading.Event | None = None,
+        require_sha256: bool = True,
     ) -> Path:
         if not info.asset_url or not info.asset_name:
             raise ValueError("No downloadable asset URL available.")
+
+        expected_sha = (info.expected_sha256 or "").strip().lower()
+        if require_sha256 and not expected_sha:
+            raise ValueError("Missing expected SHA-256 checksum for update asset.")
+        if expected_sha and not re.fullmatch(r"[a-f0-9]{64}", expected_sha):
+            raise ValueError("Invalid expected SHA-256 checksum format.")
 
         self.updates_dir.mkdir(parents=True, exist_ok=True)
         safe_name = Path(info.asset_name).name
@@ -308,12 +359,12 @@ class AppUpdater:
             part_path.unlink(missing_ok=True)
             raise
 
-        if info.expected_sha256:
+        if expected_sha:
             actual = compute_file_sha256(part_path)
-            if actual != info.expected_sha256.lower():
+            if actual != expected_sha:
                 part_path.unlink(missing_ok=True)
                 raise ValueError(
-                    f"SHA-256 mismatch: expected {info.expected_sha256[:12]}..., got {actual[:12]}..."
+                    f"SHA-256 mismatch: expected {expected_sha[:12]}..., got {actual[:12]}..."
                 )
 
         if target_path.exists():

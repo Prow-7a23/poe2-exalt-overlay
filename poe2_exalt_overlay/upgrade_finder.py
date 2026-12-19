@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,6 +77,20 @@ _CLASS_TO_SLOT: dict[str, str] = {
 }
 
 _OFFHAND_CLASSES = {"Shields", "Targes", "Tower Shields", "Crest Shields", "Foci", "Bucklers", "Quivers"}
+_CASTER_WEAPON_CLASSES = {"Wands", "Sceptres", "Staves"}
+_OFFHAND_EXCLUDED_WEAPONS = {
+    "Bows",
+    "Crossbows",
+    "Staves",
+    "Quarterstaves",
+    "Two Hand Swords",
+    "Two Hand Axes",
+    "Two Hand Maces",
+    "Talismans",
+    "Traps",
+    "All Weapons",
+    "Two Hand Melee",
+}
 
 SLOT_ITEM_CLASSES: dict[str, tuple[str, ...]] = {
     "Silah (Ana El)": (
@@ -122,6 +138,7 @@ _MOVEMENT_SPEED_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Movement\s+Spee
 _SKILL_LEVEL_RE = re.compile(r"\+?(\d+)\s+to\s+Level\s+of\s+all.*Skills", re.IGNORECASE)
 _SPELL_DMG_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Spell\s+Damage", re.IGNORECASE)
 _CAST_SPD_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Cast\s+Speed", re.IGNORECASE)
+_CHAOS_RES_RE = re.compile(r"([+-]?\d+(?:\.\d+)?)%\s+to\s+Chaos\s+Resistance", re.IGNORECASE)
 
 
 def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
@@ -132,7 +149,7 @@ def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
     if slot in ("Silah (Ana El)", "Silah II (Ana El)"):
         return cls in WEAPON_CLASSES
     if slot in ("İkinci El", "İkinci El II"):
-        return cls in _OFFHAND_CLASSES or cls in (WEAPON_CLASSES - {"Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Swords", "Two Hand Axes", "Two Hand Maces"})
+        return cls in _OFFHAND_CLASSES or cls in (WEAPON_CLASSES - _OFFHAND_EXCLUDED_WEAPONS)
     if slot in ("Yüzük 1", "Yüzük 2"):
         return cls == "Rings"
     if slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3"):
@@ -210,7 +227,26 @@ class EquippedGearStore:
 
     def _write_raw(self, payload: dict[str, dict[str, Any]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_path: str | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.path.parent,
+                prefix=f".{self.path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as fh:
+                tmp_path = fh.name
+                fh.write(json.dumps(payload, ensure_ascii=False, indent=2))
+                fh.flush()
+            os.replace(tmp_path, self.path)
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     def load_all(self) -> dict[str, ParsedItem]:
         raw = self._read_raw()
@@ -262,6 +298,7 @@ def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
     skill_lv = 0.0
     spell_dmg = 0.0
     cast_spd = 0.0
+    chaos_res = 0.0
     for mod in item.mods:
         txt = mod.clean_text
         m_ms = _MOVEMENT_SPEED_RE.search(txt)
@@ -276,6 +313,12 @@ def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
         m_cs = _CAST_SPD_RE.search(txt)
         if m_cs:
             cast_spd += float(m_cs.group(1))
+        m_cr = _CHAOS_RES_RE.search(txt)
+        if m_cr:
+            chaos_res += float(m_cr.group(1))
+
+    if "total_chaos_res" in item.pseudo_totals:
+        chaos_res = float(item.pseudo_totals["total_chaos_res"])
 
     return {
         "dps": float(w.total_dps) if w else 0.0,
@@ -292,12 +335,17 @@ def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
         "life": float(item.pseudo_totals.get("total_life", 0.0)),
         "ele_res": float(item.pseudo_totals.get("total_ele_res", 0.0)),
         "all_res": float(item.pseudo_totals.get("total_all_res", 0.0)),
+        "chaos_res": round(chaos_res, 1),
         "attributes": float(item.pseudo_totals.get("total_attributes", 0.0)),
         "move_speed": round(move_spd, 1),
         "skill_levels": round(skill_lv, 1),
         "spell_damage": round(spell_dmg, 1),
         "cast_speed": round(cast_spd, 1),
         "sockets": float(item.rune_sockets),
+        "req_level": float(item.req_level or 0),
+        "req_str": float(item.req_str or 0),
+        "req_dex": float(item.req_dex or 0),
+        "req_int": float(item.req_int or 0),
     }
 
 
@@ -522,6 +570,20 @@ class UpgradeFinder:
         rows.sort(key=_row_priority)
         return rows
 
+    @staticmethod
+    def _resolve_sort_order(sort_mode: str, target_class: str) -> dict[str, str]:
+        sort_map: dict[str, dict[str, str]] = {
+            "cheapest_upgrade": {"price": "asc"},
+            "best_in_budget": {"price": "desc"},
+            "dps_desc": {"dps": "desc"},
+            "pdps_desc": {"pdps": "desc"},
+            "newest": {"indexed": "desc"},
+        }
+        order = sort_map.get(sort_mode, {"price": "asc"})
+        if sort_mode in ("dps_desc", "pdps_desc") and target_class not in ATTACK_WEAPON_CLASSES:
+            return {"price": "asc"}
+        return dict(order)
+
     def build_upgrade_query(
         self,
         item: ParsedItem,
@@ -529,7 +591,8 @@ class UpgradeFinder:
         options: UpgradeSearchOptions,
     ) -> dict[str, Any]:
         price_cur = None if options.budget_currency == "exalted_eq" else options.budget_currency
-        sort_order = {"price": "desc"} if options.sort_mode == "best_in_budget" else {"price": "asc"}
+        target_cls = options.item_class_override or item.item_class
+        sort_order = self._resolve_sort_order(options.sort_mode, target_cls)
         target_item = item
         if options.item_class_override and options.item_class_override != item.item_class:
             target_item = replace(item, item_class=options.item_class_override)
@@ -557,14 +620,7 @@ class UpgradeFinder:
         """Seçilen slot/sınıf ve özel affix/suffix filtreleriyle Trade2 sorgu JSON'u oluşturur."""
         price_cur = None if options.budget_currency == "exalted_eq" else options.budget_currency
         target_cls = options.item_class_override or item_class or "All Weapons"
-        sort_map: dict[str, dict[str, str]] = {
-            "cheapest_upgrade": {"price": "asc"},
-            "best_in_budget": {"price": "desc"},
-            "dps_desc": {"dps": "desc"},
-            "pdps_desc": {"pdps": "desc"},
-            "newest": {"indexed": "desc"},
-        }
-        sort_order = sort_map.get(options.sort_mode, {"price": "asc"})
+        sort_order = self._resolve_sort_order(options.sort_mode, target_cls)
         placeholder = ParsedItem(
             raw_text="",
             item_class=target_cls,
@@ -599,7 +655,11 @@ class UpgradeFinder:
         m_cur = extract_item_metrics(current)
         m_cand = extract_item_metrics(cand)
 
-        is_atk = (current.item_class in ATTACK_WEAPON_CLASSES) or (m_cur["dps"] > 0 and m_cur["total_def"] <= 0)
+        is_caster = current.item_class in _CASTER_WEAPON_CLASSES
+        is_atk = (not is_caster) and (
+            (current.item_class in ATTACK_WEAPON_CLASSES)
+            or (m_cur["dps"] > 0 and m_cur["total_def"] <= 0)
+        )
         if primary_metric in ("dps", "pdps", "edps"):
             p_key = primary_metric
             p_label = t(f"upg.metric.{p_key}")
@@ -640,13 +700,20 @@ class UpgradeFinder:
             ("spirit", "Spirit", "", 0),
             ("life", t("upg.stat.life"), "", 0),
             ("ele_res", t("upg.stat.ele_res"), "%", 0),
+            ("chaos_res", "Chaos Res", "%", 0),
             ("all_res", t("upg.stat.all_res"), "%", 0),
             ("move_speed", t("upg.stat.move_speed"), "%", 0),
             ("skill_levels", t("upg.stat.skill_levels"), "", 0),
             ("spell_damage", t("upg.stat.spell_damage"), "%", 0),
             ("cast_speed", t("upg.stat.cast_speed"), "%", 0),
             ("attributes", t("upg.stat.attributes"), "", 0),
+            ("sockets", "Sockets", "", 0),
+            ("req_level", "Req Lv", "", 0),
+            ("req_str", "Req Str", "", 0),
+            ("req_dex", "Req Dex", "", 0),
+            ("req_int", "Req Int", "", 0),
         )
+        req_keys = {"req_level", "req_str", "req_dex", "req_int"}
 
         deltas: list[UpgradeStatDelta] = []
         pros: list[str] = []
@@ -661,19 +728,34 @@ class UpgradeFinder:
             if abs(d) < (0.04 if dec == 2 else 0.5):
                 continue
             val_str = f"{abs(d):.{dec}f}" if dec > 0 else f"{int(round(abs(d)))}"
+            if key in req_keys:
+                if d > 0:
+                    cons.append(f"+{val_str}{unit} {lbl}")
+                continue
             if d > 0:
                 pros.append(f"+{val_str}{unit} {lbl}")
             else:
                 cons.append(f"-{val_str}{unit} {lbl}")
 
-        life_res_penalty = 0.0
-        if m_cand["ele_res"] < m_cur["ele_res"]:
-            life_res_penalty += (m_cur["ele_res"] - m_cand["ele_res"]) * 0.25
-        if m_cand["life"] < m_cur["life"]:
-            life_res_penalty += (m_cur["life"] - m_cand["life"]) * 0.15
+        loss_penalty = (
+            max(0.0, m_cur["ele_res"] - m_cand["ele_res"]) * 0.25
+            + max(0.0, m_cur["chaos_res"] - m_cand["chaos_res"]) * 0.25
+            + max(0.0, m_cur["life"] - m_cand["life"]) * 0.15
+            + max(0.0, m_cur["skill_levels"] - m_cand["skill_levels"]) * 20.0
+            + max(0.0, m_cur["move_speed"] - m_cand["move_speed"]) * 1.0
+            + max(0.0, m_cur["spirit"] - m_cand["spirit"]) * 0.5
+            + max(0.0, m_cur["spell_damage"] - m_cand["spell_damage"]) * 0.3
+            + max(0.0, m_cur["cast_speed"] - m_cand["cast_speed"]) * 0.8
+            + max(0.0, m_cur["sockets"] - m_cand["sockets"]) * 5.0
+        )
 
-        bonus_pts = max(0.0, (m_cand["life"] - m_cur["life"]) * 0.15) + max(0.0, (m_cand["ele_res"] - m_cur["ele_res"]) * 0.25) + max(0.0, (m_cand["skill_levels"] - m_cur["skill_levels"]) * 20.0)
-        score = round((gain_pct if gain_pct is not None else 0.0) + bonus_pts - life_res_penalty, 1)
+        bonus_pts = (
+            max(0.0, m_cand["life"] - m_cur["life"]) * 0.15
+            + max(0.0, m_cand["ele_res"] - m_cur["ele_res"]) * 0.25
+            + max(0.0, m_cand["chaos_res"] - m_cur["chaos_res"]) * 0.25
+            + max(0.0, m_cand["skill_levels"] - m_cur["skill_levels"]) * 20.0
+        )
+        score = round((gain_pct if gain_pct is not None else 0.0) + bonus_pts - loss_penalty, 1)
 
         eff_gain = gain_pct if gain_pct is not None else score
         if eff_gain >= 25.0:
@@ -791,6 +873,7 @@ class UpgradeFinder:
             rates=rates,
             max_listings=20,
             exclude_account=self.config.account_name,
+            sort_by_price=(options.sort_mode != "newest"),
         )
         target_cls = options.item_class_override or item_class or "All Weapons"
         placeholder = ParsedItem(raw_text="", item_class=target_cls, rarity="Rare")
@@ -813,7 +896,7 @@ class UpgradeFinder:
         elif options.sort_mode in ("dps_desc", "pdps_desc", "best_in_budget"):
             candidates.sort(key=lambda c: (-c.candidate_primary, -c.score, c.listing.exalted_value))
         elif options.sort_mode == "newest":
-            pass
+            candidates.sort(key=lambda c: c.listing.indexed or "", reverse=True)
         else:
             candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
 
@@ -869,6 +952,7 @@ class UpgradeFinder:
                     rates=rates,
                     max_listings=12,
                     exclude_account=self.config.account_name,
+                    sort_by_price=(options.sort_mode != "newest"),
                 )
                 if not first_url and sub_res.trade_url:
                     first_url = sub_res.trade_url
@@ -904,6 +988,8 @@ class UpgradeFinder:
             ]
             if options.sort_mode == "cheapest_upgrade":
                 candidates.sort(key=lambda c: (0 if (c.primary_gain_pct or 0.0) >= 0 else 1, c.listing.exalted_value, -c.score))
+            elif options.sort_mode == "newest":
+                candidates.sort(key=lambda c: c.listing.indexed or "", reverse=True)
             else:
                 candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
             return UpgradeSearchResult(
@@ -923,6 +1009,7 @@ class UpgradeFinder:
             rates=rates,
             max_listings=20,
             exclude_account=self.config.account_name,
+            sort_by_price=(options.sort_mode != "newest"),
         )
         if res.error:
             return UpgradeSearchResult(
@@ -942,6 +1029,8 @@ class UpgradeFinder:
         if options.sort_mode == "cheapest_upgrade":
             # En azından eşdeğer/daha iyi olanları ucuzdan pahalıya öne al
             candidates.sort(key=lambda c: (0 if (c.primary_gain_pct or 0.0) >= 0 else 1, c.listing.exalted_value, -c.score))
+        elif options.sort_mode == "newest":
+            candidates.sort(key=lambda c: c.listing.indexed or "", reverse=True)
         else:
             candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
 

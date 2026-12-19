@@ -21,6 +21,52 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.14.0",
+        date="2026-12-19",
+        title={
+            "tr": "Trade2 Filtre Düzeltmeleri, UI/UX İyileştirmeleri ve Kararlılık Güncellemesi",
+            "en": "Trade2 Filter Fixes, UI/UX Polish & Runtime Safety Update",
+            "zh": "Trade2 筛选修复、界面体验优化与稳定性更新",
+        },
+        features={
+            "tr": [
+                "Ekipman sınıfına göre akıllı sıralama: Zırh/Takı/Mücevher gibi saldırı silahı olmayan sınıflarda DPS/pDPS sıralama seçenekleri gizlenir ve varsayılan olarak fiyata göre sıralanır; özel arama modunda Maks. Lv ayarı artık Ayarlar'daki karakter seviyesini sessizce değiştirmez.",
+                "34 eşya sınıfı, [STAT] filtre satırları ve hızlı istatistik çipleri TR/EN/ZH dillerinde yerelleştirildi; arayüz alt sınır yüksekliği küçültülerek 1280×720 ekranlara rahat sığacak hale getirildi ve durum banner renkleri düzeltildi.",
+                "İndirme paketlemesine (`package-data`) tüm `data/client_maps/*.json` dil haritaları dahil edildi.",
+            ],
+            "en": [
+                "Class-aware sorting: DPS/pDPS sort options are hidden on non-weapon classes (armour, jewellery, jewels, flasks) and fall back to price ascending; custom-search max level no longer silently mutates Settings character level.",
+                "Localized all 34 item classes, `[STAT]` filter rows, and quick-stat chips across TR/EN/ZH; tightened Dashboard height to fit 1280×720 laptops and fixed overlay status banner colors & dynamic header drag zone.",
+                "Added `data/client_maps/*.json` to `pyproject.toml` `package-data` so wheel/sdist installs include all 10 client language maps.",
+            ],
+            "zh": [
+                "按装备类别智能排序：护甲、饰品、珠宝等非武器类别自动隐藏 DPS/pDPS 排序并默认按价格升序；自定义搜索的最高等级不再静默修改设置页的角色等级。",
+                "补全 34 个物品类别、`[STAT]` 筛选行与快捷词缀按钮的 TR/EN/ZH 本地化；优化面板最小高度以适配 1280×720 屏幕，并修复悬浮窗状态栏配色与顶部拖动区域。",
+                "在 `pyproject.toml` 的 `package-data` 中补充 `data/client_maps/*.json`，确保源码/wheel 安装包含全部 10 种客户端语言映射。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Trade2 `HTTP 400: Invalid filter: armour/evasion` hatası giderildi: filtre anahtarları `ar`/`ev` olarak eşlendi ve tam sayıya yuvarlandı; `min > max` doğrulaması, boş `stats` bloğunun kaldırılması ve `corrupted`/`jewel` düzeltmeleri eklendi.",
+                "Çok satırlı `Requirements:` bloklarının çevirisi, TR/FR sözlüklerindeki ters/bozuk kayıtlar (`reduced`↔`increased`, noktasız `ı`, `Jewel`→`Jewels`), virgüllü ondalık sayılar, aralık (`5-10%`) ayrıştırması ve `Client.txt` Türkçe `SIĞINAK` / `bölgesine girdiniz.` algılaması düzeltildi.",
+                "Çalışma zamanı güvenliği: `Ctrl+D`/`Ctrl+Alt+D` kopyalama başarısızsa eski pano açılmaz, Trade2 sonucu artık doğru geçmiş kaydını günceller, `config.json`/önbellek yazımları atomik (`os.replace`) hale getirildi, `Ctrl+D` düzen sıfırlama overlay/dock konumunu korur, kapanışta `QThreadPool` beklenir ve F5 sohbet komutu görsel/dosya panosunu silmez.",
+                "Ağ ve güncelleyici dayanıklılığı: Trade2 HTML/bozuk JSON ve sayısal olmayan fiyat/stash alanları güvenle yakalanır, `EconomyClient` iş parçacığı güvenli hale getirildi ve `HTTP 429 Retry-After` desteği eklendi, güncelleyici ön-sürüm karşılaştırması ve SHA-256 doğrulama sıkılaştırıldı.",
+            ],
+            "en": [
+                "Fixed `HTTP 400: Invalid filter: armour/evasion` by mapping to `ar`/`ev` integer equipment filters, whitelisting valid keys, validating `min > max`, omitting empty `stats`, and fixing `corrupted`/`jewel` query handling.",
+                "Fixed multi-line `Requirements:` translation across non-English locales, corrupted/inverted entries in `tr.json` and `fr.json` (dotless-`ı`, `reduced`↔`increased`, `Jewel`→`Jewels`), comma-decimal & hyphen-range parsing, and Turkish `Client.txt` (`SIĞINAK`, `bölgesine girdiniz.`, false `map_sunken_town_01` town match).",
+                "Hardened runtime safety: guard `_copied` on `Ctrl+D`/`Ctrl+Alt+D`, match Trade2 history updates by entry ID instead of index `0`, atomic temp-file + `os.replace()` saves for config/caches/gear/snapshots, preserve `overlay`/`dock_pos` on dashboard reset, await `QThreadPool` on shutdown, protect non-text clipboards on F5, release Win keys, and warn on UIPI `SendInput` failure.",
+                "Improved network & updater resilience: guarded Trade2/ShopTracker JSON & numeric parsing against HTML 200 responses, made `EconomyClient`/`Trade2Client`/`StatMatcher` thread-safe with HTTP 429 `Retry-After` handling, fixed SemVer prerelease ordering in `updater.py`, validated release JSON, and fail-closed on missing SHA-256.",
+            ],
+            "zh": [
+                "修复 Trade2 `HTTP 400: Invalid filter: armour/evasion`：将筛选键修正为整数型 `ar`/`ev`，加入白名单与 `min > max` 校验，移除空 `stats` 块并修复 `corrupted`/`jewel` 查询。",
+                "修复多行 `Requirements:` 翻译、`tr.json`/`fr.json` 词典异常（无点 `ı`、`reduced`↔`increased`、`Jewel`→`Jewels`）、逗号小数与区间（`5-10%`）解析，以及 `Client.txt` 土耳其语 `SIĞINAK` 区域识别。",
+                "增强运行时安全性：检查 `Ctrl+D`/`Ctrl+Alt+D` 复制结果防止读取旧剪贴板，按条目 ID 更新历史价格，配置与缓存改为原子写入（`os.replace`），重置面板时保留悬浮窗/停靠栏位置，退出前等待后台线程池，保护 F5 时的非文本剪贴板，释放 Win 键并提示 UIPI 拦截。",
+                "提升网络与更新器稳定性：防止 Trade2/ShopTracker 在返回 HTML 或异常字段时崩溃，为 `EconomyClient`/`Trade2Client`/`StatMatcher` 加锁并支持 HTTP 429 `Retry-After`，修复预发布版本比较并强制校验 SHA-256。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.13.0",
         date="2026-12-19",
         title={

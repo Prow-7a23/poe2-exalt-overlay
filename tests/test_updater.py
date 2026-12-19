@@ -161,3 +161,64 @@ def test_config_update_fields_roundtrip(tmp_path: Path) -> None:
     assert loaded.show_whats_new is False
     assert loaded.last_seen_version == "1.9.0"
     assert loaded.skipped_version == "2.0.1"
+
+
+def test_version_prerelease_comparison() -> None:
+    assert parse_version("1.13.0-beta.1") == (1, 13, 0)
+    assert is_newer_version("1.13.0-beta.1", "1.13.0") is False
+    assert is_newer_version("1.13.0", "1.13.0-beta.1") is True
+    assert is_newer_version("1.13.0-beta.2", "1.13.0-beta.1") is True
+    assert is_newer_version("1.13.0-beta.10", "1.13.0-beta.2") is True
+    assert is_newer_version("1.13.0-rc.1", "1.13.0-beta.9") is True
+    assert is_newer_version("1.13.1-alpha.1", "1.13.0") is True
+    assert is_newer_version("1.13.0+build.5", "1.13.0") is False
+
+
+def test_updater_bad_json_and_non_numeric_asset_size(tmp_path: Path) -> None:
+    for payload in ([1, 2, 3], None, "not-a-dict"):
+        client = httpx.Client(
+            transport=httpx.MockTransport(lambda _req, p=payload: httpx.Response(200, json=p))
+        )
+        updater = AppUpdater(http_client=client, updates_dir=tmp_path / "updates")
+        try:
+            res = updater.check_for_updates(current_version="1.9.0")
+            assert res.status == "error"
+            assert res.info is None
+        finally:
+            updater.close()
+            client.close()
+
+    def _bad_asset_handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).endswith("/releases/latest"):
+            return httpx.Response(
+                200,
+                json={
+                    "tag_name": "v2.0.0",
+                    "assets": [
+                        "garbage",
+                        {
+                            "name": "PoE2-Exalt-Overlay-Setup.exe",
+                            "browser_download_url": "https://example.com/setup.exe",
+                            "size": "not-a-number",
+                        },
+                    ],
+                },
+            )
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(_bad_asset_handler))
+    updater = AppUpdater(http_client=client, updates_dir=tmp_path / "updates")
+    try:
+        res = updater.check_for_updates(current_version="1.9.0", skipped_version="2.0.0-beta.1")
+        assert res.status == "update_available"
+        assert res.info is not None
+        assert res.info.asset_size == 0
+        # Missing expected_sha256 must fail closed on download
+        with pytest.raises(ValueError, match="Missing expected SHA-256"):
+            updater.download_update(res.info)
+        bad_fmt = type(res.info)(**{**res.info.__dict__, "expected_sha256": "xyz"})
+        with pytest.raises(ValueError, match="Invalid expected SHA-256"):
+            updater.download_update(bad_fmt)
+    finally:
+        updater.close()
+        client.close()

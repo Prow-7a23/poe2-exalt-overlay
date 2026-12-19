@@ -118,3 +118,89 @@ Bozulmuş
     assert item.base_type == "Colosseum Plate"
     assert item.item_level == 60
     assert item.corrupted is True
+
+
+def test_tr_dictionary_fixes_and_headers() -> None:
+    data = load_tr_client_map()
+    assert "gain #% of elemental damage as extra cold damage" not in data["mods"]
+    assert "#% increased movement speed penalty while readied" not in data["mods"]
+    assert "#% increased duration of ıgnite, shock and chill on enemies" not in data["mods"]
+    assert "#% increased ıgnite magnitude" not in data["mods"]
+    assert data["mods"].get("%# daha fazla maksimum can") == "#% more maximum Life"
+    for ck in ("Emerald", "Ruby", "Sapphire"):
+        assert data["classes"].get(ck) == "Jewels"
+    assert data["headers"].get("Canavar Seviyesi") == "Monster Level"
+    assert data["headers"].get("Kalan Dirilme") == "Revives Available"
+    assert data["headers"].get("Paket Boyutu") == "Pack Size"
+    assert data["headers"].get("Sınırlı") == "Limited to"
+    assert data["headers"].get("Yetenek Verir") == "Grants Skill"
+    assert data["headers"].get("Beceri Verir") == "Grants Skill"
+
+
+def test_tr_multiline_req_spaced_roll_sign_variant_and_comma_decimal() -> None:
+    tr_item = """Eşya Sınıfı: Gövde Zırhı
+Nadirlik: Nadir
+Bramble Coat
+Kolezyum Zırhı
+--------
+Zırh: 727 (artırılmış)
+--------
+Gereksinimler:
+Seviye: 54
+Kuv: 86
+Çev: 40
+Zek: 20
+--------
+Eşya Seviyesi: 57
+--------
+%74 (68-79) zırh artışı
+Soğuk Direncine +%26
+Fiziksel hasarın %5,03 kadarını can olarak sömürürsün
+"""
+    item = parse_item_text(tr_item)
+    assert item.req_level == 54
+    assert item.req_str == 86
+    assert item.req_dex == 40
+    assert item.req_int == 20
+    texts = [m.clean_text for m in item.mods]
+    assert "74% increased Armour" in texts
+    assert "+26% to Cold Resistance" in texts
+    assert "Leeches 5.03% of Physical Damage as Life" in texts
+    armour_mod = next(m for m in item.mods if m.clean_text == "74% increased Armour")
+    assert armour_mod.roll_min == 68.0
+    assert armour_mod.roll_max == 79.0
+    assert armour_mod.values == [74.0]
+    leech_mod = next(m for m in item.mods if "Leeches" in m.clean_text)
+    assert leech_mod.values == [5.03]
+
+
+def test_tr_waystone_headers_and_emerald_class() -> None:
+    tr_ws = """Eşya Sınıfı: Yoltaşı
+Nadirlik: Büyülü
+Yoltaşı (Kademe 5)
+--------
+Canavar Seviyesi: 69
+Kalan Dirilme: 5
+Paket Boyutu: +%12 (artırılmış)
+--------
+Eşya Seviyesi: 69
+"""
+    ws = parse_item_text(tr_ws)
+    assert ws.monster_level == 69
+    assert ws.waystone_revives == 5
+    assert ws.waystone_pack_size == 12
+    assert ws.mods == []
+
+    tr_jewel = """Eşya Sınıfı: Emerald
+Nadirlik: Nadir
+Zümrüt Parıltı
+Zümrüt
+--------
+Sınırlı: 1
+--------
+Eşya Seviyesi: 78
+"""
+    jewel = parse_item_text(tr_jewel)
+    assert jewel.item_class == "Jewels"
+    assert jewel.mods == []
+

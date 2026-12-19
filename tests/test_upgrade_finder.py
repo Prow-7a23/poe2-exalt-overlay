@@ -367,7 +367,7 @@ Adds 15(12-18) to 26(22-30) Fire Damage
         query = finder.build_upgrade_query(item, rows, UpgradeSearchOptions(max_budget=50.0, max_level=45))
         assert query["query"]["type"] == "Flourished Longsword"
         assert "intrinsic_skill" not in query["query"]["filters"].get("equipment_filters", {}).get("filters", {})
-        stat_filters = query["query"]["stats"][0]["filters"]
+        stat_filters = (query["query"].get("stats") or [{}])[0].get("filters", [])
         assert {"id": "skill.parry"} not in stat_filters
 
         # Seviyeli Grants Skill: Level 12 Parry hâlâ skill.parry ID'si ile eşleşmeli
@@ -769,3 +769,123 @@ def test_paperdoll_new_slots_flask_charm_and_set2(tmp_path: Path) -> None:
         assert expected in loaded
 
 
+def test_upgrade_finder_sort_fallbacks_newest_caster_penalties_and_offhand(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.models import ItemMod, ParsedItem, TradeListing, WeaponStats
+    from poe2_exalt_overlay.upgrade_finder import is_slot_compatible
+
+    cfg = AppConfig()
+    matcher = StatMatcher(cache_dir=tmp_path)
+    econ = EconomyClient(cache_dir=tmp_path)
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if "/search/poe2/" in str(req.url):
+            return httpx.Response(200, json={"id": "UQ1", "total": 2, "result": ["new", "old"]})
+        return httpx.Response(
+            200,
+            json={
+                "result": [
+                    {
+                        "id": "new",
+                        "listing": {
+                            "price": {"amount": 40, "currency": "exalted"},
+                            "account": {"name": "SellerA"},
+                            "indexed": "2026-12-19T12:00:00Z",
+                        },
+                        "item": {"frameType": 2, "name": "New Chest", "typeLine": "Plate", "baseType": "Plate"},
+                    },
+                    {
+                        "id": "old",
+                        "listing": {
+                            "price": {"amount": 5, "currency": "exalted"},
+                            "account": {"name": "SellerB"},
+                            "indexed": "2026-12-18T12:00:00Z",
+                        },
+                        "item": {"frameType": 2, "name": "Old Chest", "typeLine": "Plate", "baseType": "Plate"},
+                    },
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    trade = Trade2Client(http_client=client)
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+    try:
+        # 1. Non-weapon classes fall back DPS sorts to price asc
+        for cls in ("Body Armours", "Rings", "Jewels", "Life Flasks"):
+            q = finder.build_custom_query(cls, [], UpgradeSearchOptions(sort_mode="pdps_desc", rarity_filter="nonunique"))
+            assert q["sort"] == {"price": "asc"}
+
+        # 2. build_upgrade_query respects dps_desc/pdps_desc/newest on weapons
+        sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+        assert finder.build_upgrade_query(sword, [], UpgradeSearchOptions(sort_mode="dps_desc"))["sort"] == {"dps": "desc"}
+        assert finder.build_upgrade_query(sword, [], UpgradeSearchOptions(sort_mode="pdps_desc"))["sort"] == {"pdps": "desc"}
+        assert finder.build_upgrade_query(sword, [], UpgradeSearchOptions(sort_mode="newest"))["sort"] == {"indexed": "desc"}
+
+        # 3. search_custom with sort_mode="newest" keeps indexed desc order (not clobbered by price asc)
+        res = finder.search_custom(
+            "Body Armours",
+            [],
+            UpgradeSearchOptions(sort_mode="newest", rarity_filter="nonunique"),
+            league="Standard",
+            rates=CurrencyRates(league="Standard", exalted_per_divine=100.0),
+        )
+        assert [c.listing.listing_id for c in res.candidates] == ["new", "old"]
+
+        # 4. compare_candidate excludes caster weapons from is_atk & penalizes lost key stats
+        cur_wand = ParsedItem(
+            raw_text="",
+            item_class="Wands",
+            rarity="Rare",
+            weapon=WeaponStats(total_dps=50.0, phys_dps=50.0),
+            rune_sockets=2,
+            req_level=40,
+            req_int=60,
+            mods=[
+                ItemMod(raw_text="+2 to Level of all Spell Skills", clean_text="+2 to Level of all Spell Skills", values=[2.0]),
+                ItemMod(raw_text="40% increased Spell Damage", clean_text="40% increased Spell Damage", values=[40.0]),
+                ItemMod(raw_text="15% increased Cast Speed", clean_text="15% increased Cast Speed", values=[15.0]),
+                ItemMod(raw_text="+20% to Chaos Resistance", clean_text="+20% to Chaos Resistance", values=[20.0]),
+            ],
+        )
+        cand_wand = ParsedItem(
+            raw_text="",
+            item_class="Wands",
+            rarity="Rare",
+            weapon=WeaponStats(total_dps=80.0, phys_dps=80.0),
+            rune_sockets=1,
+            req_level=55,
+            req_int=90,
+            mods=[],
+        )
+        lst = TradeListing(
+            listing_id="w1",
+            seller="S",
+            indexed="",
+            age_text="",
+            original_amount=10,
+            original_currency="exalted",
+            exalted_value=10,
+            divine_value=0.1,
+            parsed_item=cand_wand,
+        )
+        comp = finder.compare_candidate(cur_wand, lst)
+        assert comp.primary_label != "DPS"
+        assert comp.score < 0
+        delta_labels = {d.label for d in comp.deltas}
+        assert {"Chaos Res", "Sockets", "Req Lv", "Req Int"}.issubset(delta_labels)
+
+        # 5. Offhand rejects 2H Talismans, Traps, All Weapons, Two Hand Melee
+        for bad_cls in ("Talismans", "Traps", "All Weapons", "Two Hand Melee"):
+            assert is_slot_compatible(ParsedItem(raw_text="", item_class=bad_cls), "İkinci El") is False
+            assert is_slot_compatible(ParsedItem(raw_text="", item_class=bad_cls), "İkinci El II") is False
+        assert is_slot_compatible(ParsedItem(raw_text="", item_class="Shields"), "İkinci El") is True
+
+        # 6. Atomic save leaves no .tmp files
+        store = EquippedGearStore(path=tmp_path / "equipped.json")
+        store.save_item(sword)
+        assert (tmp_path / "equipped.json").exists()
+        assert not list(tmp_path.glob("*.tmp"))
+    finally:
+        trade.close()
+        client.close()
+        econ.close()

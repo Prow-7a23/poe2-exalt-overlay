@@ -75,6 +75,8 @@ _NUM_WITH_ROLL_RE = re.compile(
     r"\d+(?:\.\d+)?(?:\s*[（(]\s*-?\d+(?:\.\d+)?\s*(?:[-–—−]\s*-?\d+(?:\.\d+)?)?\s*[）)])?"
 )
 _WS_RE = re.compile(r"\s+")
+_COMMA_DECIMAL_RE = re.compile(r"(?<=\d),(?=\d{1,2}(?!\d))")
+_EUROPEAN_DECIMAL_LANGS = frozenset({"tr", "de", "fr", "ru", "es", "pt"})
 
 _FALLBACK_TR_MODS: dict[str, str] = {
     "%# zırh artışı": "#% increased Armour",
@@ -161,7 +163,11 @@ def load_client_lang_map(lang: str) -> dict[str, Any]:
     if lang == "tr":
         mods.update(_FALLBACK_TR_MODS)
     for k, v in (raw.get("mods") or {}).items():
-        mods[lang_lower(str(k), lang)] = str(v)
+        k_str = str(k)
+        v_str = str(v)
+        mods[lang_lower(k_str, lang)] = v_str
+        if lang == "tr" and k_str.isascii():
+            mods[k_str.lower()] = v_str
 
     # Also build punctuation-stripped fallback index for CJK/noisy spacing
     markers = tuple(raw.get("item_class_markers") or _LANG_ITEM_CLASS_MARKERS.get(lang, ()))
@@ -326,17 +332,26 @@ def _translate_stat_line(line: str, data: dict[str, Any]) -> str:
 
     def _capture(m: re.Match[str]) -> str:
         raw_v = m.group(0).replace("（", "(").replace("）", ")").replace("−", "-")
+        raw_v = re.sub(r"\s+\(", "(", raw_v)
         values.append(raw_v)
         return "#"
 
-    tpl = _NUM_WITH_ROLL_RE.sub(_capture, body.replace("\u3000", " ").replace("％", "%"))
-    key = lang_lower(_WS_RE.sub(" ", tpl).strip(), lang)
+    norm_body = body.replace("\u3000", " ").replace("％", "%")
+    if lang in _EUROPEAN_DECIMAL_LANGS:
+        norm_body = _COMMA_DECIMAL_RE.sub(".", norm_body)
+    tpl = _NUM_WITH_ROLL_RE.sub(_capture, norm_body)
+    tpl_norm = _WS_RE.sub(" ", tpl).strip()
+    key = lang_lower(tpl_norm, lang)
     mods = data["mods"]
 
     en_tpl = mods.get(key)
+    if en_tpl is None and lang == "tr" and tpl_norm.isascii():
+        en_tpl = mods.get(tpl_norm.lower())
     if en_tpl is None:
         # Try sign/percent normalization variants across locales
         candidates = [
+            key.replace("+%", "%+").replace("-%", "%-"),
+            key.replace("%+", "+%").replace("%-", "-%"),
             key.replace("+%#", "+#%").replace("-%#", "-#%"),
             key.replace("%+#", "%#").replace("%-#", "%#"),
             key.replace("%+#", "+%#").replace("%-#", "-%#"),
@@ -376,10 +391,15 @@ def _normalize_property_or_line(line: str, data: dict[str, Any]) -> str:
     kv = _split_kv(stripped)
     if kv:
         key_clean, en_val = kv
-        en_key = data["headers"].get(key_clean) or data["headers_low"].get(lang_lower(key_clean, lang))
+        en_key = (
+            data["headers"].get(key_clean)
+            or data["headers_low"].get(lang_lower(key_clean, lang))
+            or (data["headers_low"].get(key_clean.lower()) if lang == "tr" and key_clean.isascii() else None)
+        )
         if en_key:
             if en_key == "Requirements":
                 en_val = _translate_requirements(en_val, data)
+                return f"Requirements: {en_val}" if en_val else "Requirements:"
             else:
                 en_val = en_val.replace("％", "%").replace("（", "(").replace("）", ")")
                 m_tag = _TRAILING_TAG_RE.search(en_val)
@@ -442,7 +462,16 @@ def normalize_poe2_clipboard_text(raw_text: str) -> str:
                     out_lines.append(_translate_base_or_magic_name(nl, rarity, data))
             out_blocks.append("\n".join(out_lines))
         else:
-            out_lines = [_normalize_property_or_line(ln, data) for ln in lines]
+            out_lines = []
+            in_requirements_block = False
+            for ln in lines:
+                if in_requirements_block:
+                    out_lines.append(_translate_requirements(ln, data))
+                    continue
+                norm_ln = _normalize_property_or_line(ln, data)
+                if norm_ln == "Requirements:" or norm_ln.startswith("Requirements: "):
+                    in_requirements_block = True
+                out_lines.append(norm_ln)
             out_blocks.append("\n".join(out_lines))
 
     return "\n--------\n".join(out_blocks)

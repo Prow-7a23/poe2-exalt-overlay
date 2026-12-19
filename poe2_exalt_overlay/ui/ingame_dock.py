@@ -155,6 +155,22 @@ class IngameDockWidget(QWidget):
         self.btn_collapse.clicked.connect(self.toggle_collapsed)
         lay.addWidget(self.btn_collapse)
 
+    def _fit_size(self) -> None:
+        if self.buttons_wrap.layout() is not None:
+            self.buttons_wrap.layout().invalidate()
+            self.buttons_wrap.layout().activate()
+        if self.root.layout() is not None:
+            self.root.layout().invalidate()
+            self.root.layout().activate()
+        if self.layout() is not None:
+            self.layout().invalidate()
+            self.layout().activate()
+        self.root.adjustSize()
+        self.adjustSize()
+        hint = self.sizeHint()
+        if hint.isValid():
+            self.resize(hint)
+
     def retranslate_ui(self) -> None:
         self.setWindowTitle(t("dock.title"))
         self.drag_handle.setToolTip(t("dock.drag_tip"))
@@ -168,11 +184,7 @@ class IngameDockWidget(QWidget):
         self.btn_craft.setToolTip(t("dock.tip.craft"))
         self.btn_collapse.setToolTip(t("dock.tip.collapse"))
         self.set_hotkey_label(self._hotkey_label)
-        self.root.layout().invalidate()
-        self.root.layout().activate()
-        self.layout().invalidate()
-        self.layout().activate()
-        self.resize(self.sizeHint())
+        self._fit_size()
 
     def set_hotkey_label(self, hotkey: str) -> None:
         cleaned = (hotkey or "F9").strip() or "F9"
@@ -187,8 +199,7 @@ class IngameDockWidget(QWidget):
         self._collapsed = bool(collapsed)
         self.buttons_wrap.setVisible(not self._collapsed)
         self.btn_collapse.setText("»" if self._collapsed else "«")
-        self.layout().activate()
-        self.adjustSize()
+        self._fit_size()
 
     def toggle_collapsed(self) -> None:
         self.set_collapsed(not self._collapsed)

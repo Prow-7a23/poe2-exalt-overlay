@@ -507,3 +507,183 @@ Leeches 6.11% of Physical Damage as Mana
     q_no_skill = matcher.build_trade_query(item, rows, instant_only=True, match_all=True)
     assert q_no_skill["query"].get("type") is None
     assert q_no_skill["query"]["filters"]["type_filters"]["filters"]["category"]["option"] == "weapon.trap"
+
+
+def test_equipment_filter_alias_whitelist_int_cast_and_empty_stats(tmp_path) -> None:
+    from poe2_exalt_overlay.models import ParsedItem, TradeFilterRow
+    from poe2_exalt_overlay.stat_matcher import CATEGORIES
+
+    matcher = StatMatcher(cache_dir=tmp_path)
+    assert CATEGORIES["Jewel"] == "jewel"
+
+    chest = ParsedItem(raw_text="", item_class="Body Armours", rarity="Rare", corrupted=False)
+    rows = [
+        TradeFilterRow(label="Total Armour", filter_kind="armour", min_val=600.4, enabled=True),
+        TradeFilterRow(label="Total Evasion", filter_kind="evasion", min_val=300.6, enabled=True),
+        TradeFilterRow(label="ES", filter_kind="es", min_val=150.2, enabled=True),
+        TradeFilterRow(label="Sockets", filter_kind="sockets", min_val=2.0, enabled=True),
+        TradeFilterRow(label="Item Level", filter_kind="ilvl", min_val=75.0, enabled=True),
+        TradeFilterRow(label="Quality", filter_kind="quality", min_val=20.0, enabled=True),
+        TradeFilterRow(label="Gem Level", filter_kind="gem_level", min_val=18.0, enabled=True),
+        TradeFilterRow(label="Corrupted", filter_kind="corrupted", value=1.0, enabled=True),
+        TradeFilterRow(label="Unknown", filter_kind="bogus_filter", min_val=10.0, enabled=True),
+    ]
+    q = matcher.build_trade_query(chest, rows, rarity_filter="nonunique", instant_only=True)
+    eq = q["query"]["filters"]["equipment_filters"]["filters"]
+    assert eq == {
+        "ar": {"min": 600},
+        "ev": {"min": 301},
+        "es": {"min": 150},
+        "rune_sockets": {"min": 2},
+    }
+    assert all(isinstance(v["min"], int) for v in eq.values())
+    assert "armour" not in eq and "evasion" not in eq and "bogus_filter" not in eq
+
+    tf = q["query"]["filters"]["type_filters"]["filters"]
+    assert tf["ilvl"] == {"min": 75} and isinstance(tf["ilvl"]["min"], int)
+    assert tf["quality"] == {"min": 20} and isinstance(tf["quality"]["min"], int)
+    mf = q["query"]["filters"]["misc_filters"]["filters"]
+    assert mf["gem_level"] == {"min": 18} and isinstance(mf["gem_level"]["min"], int)
+    assert mf["corrupted"] == {"option": "true"}
+    assert "stats" not in q["query"]
+
+
+def test_unique_name_pops_rare_and_catalog_hides_noise_and_weapon_locals(tmp_path) -> None:
+    from poe2_exalt_overlay.models import ParsedItem
+
+    matcher = StatMatcher(cache_dir=tmp_path)
+    unique_name = next(iter(matcher._unique_items.keys()))
+    placeholder = ParsedItem(raw_text="", item_class="Body Armours", rarity="Rare")
+    q = matcher.build_trade_query(placeholder, [], name_query=unique_name, rarity_filter="rare")
+    assert q["query"]["name"] == unique_name
+    assert "rarity" not in q["query"]["filters"]["type_filters"]["filters"]
+
+    body_cat = matcher.catalog_entries_for_class("Body Armours")
+    ids = {e["stat_id"] for e in body_cat}
+    refs_low = {e["ref"].lower() for e in body_cat}
+    assert "explicit.stat_518292764" not in ids
+    assert "explicit.stat_1509134228" not in ids
+    assert not any("dnt-unused" in r for r in refs_low)
+    assert not any(str(e.get("id", "")).startswith("dummy_") for e in body_cat)
+
+
+def test_build_filter_rows_keeps_negative_mod_unchecked(tmp_path) -> None:
+    matcher = StatMatcher(cache_dir=tmp_path)
+    item = parse_item_text(SAMPLE_RARE_BOW)
+    item.mods = [
+        ItemMod(
+            raw_text="-15% to Fire Resistance",
+            clean_text="-15% to Fire Resistance",
+            values=[-15.0],
+            origin=ModOrigin.EXPLICIT,
+        )
+    ]
+    rows = matcher.build_filter_rows(item)
+    neg_row = next(r for r in rows if "Fire Resistance" in r.label)
+    assert neg_row.enabled is False
+
+
+def test_refresh_from_trade2_api_infers_scope_and_atomic_cache(tmp_path) -> None:
+    payload = {
+        "result": [
+            {
+                "id": "explicit",
+                "entries": [
+                    {"id": "explicit.stat_999001", "text": "#% increased Deflection Rating"},
+                    {"id": "explicit.stat_999002", "text": "+# to Foo (Local)"},
+                ],
+            }
+        ]
+    }
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload)))
+    matcher = StatMatcher(cache_dir=tmp_path)
+    try:
+        assert matcher.refresh_from_trade2_api(client) is True
+    finally:
+        client.close()
+
+    cache_file = tmp_path / "trade2_stats.json"
+    assert cache_file.exists()
+    assert not list(tmp_path.glob("*.tmp"))
+    body_cat = matcher.catalog_entries_for_class("Body Armours")
+    assert any(e["stat_id"] == "explicit.stat_999001" for e in body_cat)
+    local_matches = matcher._index.get("+# to foo (local)") or []
+    assert any(m["scope"] == "local" for m in local_matches)
+
+
+def test_trade2_client_guards_bad_json_amount_order_league_and_ua() -> None:
+    from poe2_exalt_overlay import __version__
+
+    # 1. HTTP 200 HTML block returns clean error instead of JSONDecodeError
+    html_client = httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, text="<html>blocked</html>"))
+    )
+    t_html = Trade2Client(http_client=html_client)
+    try:
+        res = t_html.search_and_fetch("A/B League", {"query": {}}, CurrencyRates(league="A/B League"))
+        assert res.error and "invalid JSON" in res.error
+        shop_res = t_html.fetch_account_listings("A/B League", "Tester#1234", CurrencyRates(league="A/B League"))
+        assert shop_res["error"] and "invalid JSON" in shop_res["error"]
+    finally:
+        t_html.close()
+        html_client.close()
+
+    # 2. Malformed price.amount skipped, sort_by_price=False preserves server order, league encoded safely
+    seen_urls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(req.url))
+        if "/search/poe2/" in str(req.url):
+            return httpx.Response(200, json={"id": "Q99", "total": 3, "result": ["bad", "new", "old"]})
+        return httpx.Response(
+            200,
+            json={
+                "result": [
+                    {
+                        "id": "bad",
+                        "listing": {"price": {"amount": "oops", "currency": "exalted"}, "account": {"name": "B"}},
+                        "item": {"name": "Bad"},
+                    },
+                    {
+                        "id": "new",
+                        "listing": {
+                            "price": {"amount": 50, "currency": "exalted"},
+                            "account": {"name": "S1"},
+                            "indexed": "2026-12-19T12:00:00Z",
+                        },
+                        "item": {"name": "NewerItem", "typeLine": "Plate"},
+                    },
+                    {
+                        "id": "old",
+                        "listing": {
+                            "price": {"amount": 5, "currency": "exalted"},
+                            "account": {"name": "S2"},
+                            "indexed": "2026-12-18T12:00:00Z",
+                        },
+                        "item": {"name": "OlderItem", "typeLine": "Plate"},
+                    },
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    trade = Trade2Client(http_client=client)
+    default_trade = Trade2Client()
+    try:
+        assert __version__ in default_trade.http.headers["User-Agent"]
+        res = trade.search_and_fetch(
+            "League/One",
+            {"query": {}},
+            CurrencyRates(league="League/One", exalted_per_divine=100.0),
+            sort_by_price=False,
+        )
+        assert res.error is None
+        assert "League%2FOne" in seen_urls[0]
+        assert [lst.listing_id for lst in res.listings] == ["new", "old"]
+        assert res.min_exalted == 5.0
+        assert res.max_exalted == 50.0
+    finally:
+        trade.close()
+        client.close()
+        default_trade.close()
+

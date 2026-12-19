@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QStringListModel, Qt, QTimer, Signal
@@ -214,11 +215,14 @@ class _UpgradeFilterRowWidget(QWidget):
         text_lbl.setMinimumWidth(80)
         text_lbl.setStyleSheet("color:#D4DAE8;background:transparent;font-size:11px;")
         lay.addWidget(text_lbl, 1)
+        self.text_lbl = text_lbl
 
+        self.note_lbl: QLabel | None = None
         if row.note:
             note_lbl = QLabel(row.note)
             note_lbl.setStyleSheet("color:#7E879E;background:transparent;font-size:10px;")
             lay.addWidget(note_lbl)
+            self.note_lbl = note_lbl
 
         self.min_edit: _OptionalFloatEdit | None = None
         self.max_edit: _OptionalFloatEdit | None = None
@@ -401,8 +405,8 @@ class DashboardWindow(QMainWindow):
         central = QWidget()
         self.setCentralWidget(central)
         main_lay = QVBoxLayout(central)
-        main_lay.setContentsMargins(14, 12, 14, 12)
-        main_lay.setSpacing(10)
+        main_lay.setContentsMargins(12, 8, 12, 8)
+        main_lay.setSpacing(6)
 
         # Üst başlık
         hdr = QFrame()
@@ -789,8 +793,8 @@ class DashboardWindow(QMainWindow):
         crit_card = QFrame()
         crit_card.setObjectName("GoldCard")
         crit_lay = QVBoxLayout(crit_card)
-        crit_lay.setContentsMargins(10, 8, 10, 8)
-        crit_lay.setSpacing(6)
+        crit_lay.setContentsMargins(10, 6, 10, 6)
+        crit_lay.setSpacing(4)
 
         # Üst Mod Değiştirici + Eşya Sınıfı Seçici
         mode_hdr = QHBoxLayout()
@@ -861,7 +865,6 @@ class DashboardWindow(QMainWindow):
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
         self.upg_max_lvl_spin.setFixedWidth(114)
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
-        self.upg_max_lvl_spin.valueChanged.connect(self._sync_upg_lvl_to_settings)
         row1.addWidget(self.upg_max_lvl_spin)
 
         self.upg_gain_lbl = QLabel(t("dash.upg.min_gain_lbl"))
@@ -1001,6 +1004,7 @@ class DashboardWindow(QMainWindow):
         usb_lay.setContentsMargins(10, 5, 10, 5)
         self.upg_status_lbl = QLabel(t("dash.upg.status_default"))
         self.upg_status_lbl.setWordWrap(True)
+        self.upg_status_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.upg_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upg_status_lbl.setStyleSheet("color:#F3CA63;background:transparent;font-size:11px;")
         usb_lay.addWidget(self.upg_status_lbl)
@@ -1009,7 +1013,7 @@ class DashboardWindow(QMainWindow):
         # Affix / Stat Filtre Stüdyosu + Bulunan İlanlar (Boyutlandırılabilir Splitter)
         self.upg_filter_studio = QFrame()
         self.upg_filter_studio.setObjectName("FilterStudioCard")
-        self.upg_filter_studio.setMinimumHeight(82)
+        self.upg_filter_studio.setMinimumHeight(68)
         fs_lay = QVBoxLayout(self.upg_filter_studio)
         fs_lay.setContentsMargins(6, 5, 6, 5)
         fs_lay.setSpacing(5)
@@ -1144,7 +1148,7 @@ class DashboardWindow(QMainWindow):
         self.upg_results_table.viewport().setMouseTracking(True)
         self.upg_results_table.viewport().installEventFilter(self)
         self._configure_resizable_table("upg_results", self.upg_results_table)
-        self.upg_results_table.setMinimumHeight(140)
+        self.upg_results_table.setMinimumHeight(110)
         self.upg_results_table.cellEntered.connect(self._on_upgrade_cell_entered)
         self.upg_results_table.cellClicked.connect(self._on_upgrade_row_clicked)
         self.upg_results_table.cellDoubleClicked.connect(self._on_upgrade_row_double_clicked)
@@ -1857,16 +1861,7 @@ class DashboardWindow(QMainWindow):
             },
         )
         self.upg_sort_lbl.setText(t("dash.upg.sort_lbl"))
-        self._set_combo_labels(
-            self.upg_sort_combo,
-            {
-                "best_in_budget": t("dash.upg.sort.best"),
-                "cheapest_upgrade": t("dash.upg.sort.cheap"),
-                "dps_desc": t("dash.upg.sort.dps"),
-                "pdps_desc": t("dash.upg.sort.pdps"),
-                "newest": t("dash.upg.sort.newest"),
-            },
-        )
+        self._sync_sort_combo(preserve_value=True)
         self.upg_instant_chk.setText(t("dash.upg.instant_chk"))
         self.upg_uniques_chk.setText(t("dash.upg.uniques_chk"))
         self.upg_same_base_chk.setText(t("dash.upg.same_base_chk"))
@@ -1902,10 +1897,32 @@ class DashboardWindow(QMainWindow):
         self.upg_open_listing_btn.setText(t("dash.upg.open_listing_btn"))
         self.upg_hideout_btn.setText(t("dash.upg.hideout_btn"))
         self.upg_hideout_btn.setToolTip(t("dash.upg.hideout_tip"))
+        stat_key_map = {
+            "pdps": "dash.upg.stat.pdps",
+            "dps": "dash.upg.stat.dps",
+            "edps": "dash.upg.stat.edps",
+            "ar": "dash.upg.stat.ar",
+            "armour": "dash.upg.stat.ar",
+            "ev": "dash.upg.stat.ev",
+            "evasion": "dash.upg.stat.ev",
+            "es": "dash.upg.stat.es",
+            "sockets": "dash.upg.stat.sockets",
+            "ilvl": "dash.upg.stat.ilvl",
+        }
         for fw in (*self._upgrade_filter_widgets, *self._custom_filter_widgets):
             fw.checkbox.setToolTip(
                 fw.row.note if fw.row.note and not (fw.row.stat_id or fw.row.filter_kind) else t("dash.upg.flt_tip")
             )
+            sk = stat_key_map.get(fw.row.filter_kind) if fw.row.origin_tag == "STAT" else None
+            if sk:
+                localized_lbl = t(sk)
+                fw.row.label = localized_lbl
+                fw.text_lbl.setText(localized_lbl)
+                fw.text_lbl.setToolTip(localized_lbl)
+            else:
+                fw.text_lbl.setToolTip(fw.row.label)
+            if fw.note_lbl is not None and fw.row.note:
+                fw.note_lbl.setText(fw.row.note)
             if fw.min_edit is not None:
                 fw.min_edit.setPlaceholderText(t("dash.upg.min_ph"))
             if fw.max_edit is not None:
@@ -2449,9 +2466,99 @@ class DashboardWindow(QMainWindow):
             "Two Hand Melee": "dash.upg.cls.two_melee",
             "All Armour": "dash.upg.cls.all_armour",
             "All Accessories": "dash.upg.cls.all_acc",
+            "Body Armours": "dash.upg.cls.body_armours",
+            "Helmets": "dash.upg.cls.helmets",
+            "Gloves": "dash.upg.cls.gloves",
+            "Boots": "dash.upg.cls.boots",
+            "Shields": "dash.upg.cls.shields",
+            "Bucklers": "dash.upg.cls.bucklers",
+            "Targes": "dash.upg.cls.targes",
+            "Foci": "dash.upg.cls.foci",
+            "Quivers": "dash.upg.cls.quivers",
+            "Amulets": "dash.upg.cls.amulets",
+            "Rings": "dash.upg.cls.rings",
+            "Belts": "dash.upg.cls.belts",
+            "Life Flasks": "dash.upg.cls.life_flasks",
+            "Mana Flasks": "dash.upg.cls.mana_flasks",
+            "Charms": "dash.upg.cls.charms",
+            "Jewels": "dash.upg.cls.jewels",
+            "Flasks": "dash.upg.cls.flasks",
+            "Two Hand Swords": "dash.upg.cls.two_swords",
+            "One Hand Swords": "dash.upg.cls.one_swords",
+            "Bows": "dash.upg.cls.bows",
+            "Crossbows": "dash.upg.cls.crossbows",
+            "Spears": "dash.upg.cls.spears",
+            "Quarterstaves": "dash.upg.cls.quarterstaves",
+            "Two Hand Maces": "dash.upg.cls.two_maces",
+            "One Hand Maces": "dash.upg.cls.one_maces",
+            "Two Hand Axes": "dash.upg.cls.two_axes",
+            "One Hand Axes": "dash.upg.cls.one_axes",
+            "Wands": "dash.upg.cls.wands",
+            "Sceptres": "dash.upg.cls.sceptres",
+            "Staves": "dash.upg.cls.staves",
+            "Claws": "dash.upg.cls.claws",
+            "Daggers": "dash.upg.cls.daggers",
+            "Flails": "dash.upg.cls.flails",
+            "Talismans": "dash.upg.cls.talismans",
         }
         key = mapping.get(cls)
         return t(key) if key else cls
+
+    @staticmethod
+    def _is_weapon_class(cls: str) -> bool:
+        return (not cls) or (cls in WEAPON_CLASSES) or (cls in ("All Weapons", "One Hand Weapons", "One Hand Melee", "Two Hand Melee"))
+
+    def _sync_sort_combo(self, preserve_value: bool = True) -> None:
+        if not hasattr(self, "upg_sort_combo"):
+            return
+        cls = self._selected_custom_class()
+        is_weapon = self._is_weapon_class(cls)
+        is_custom = self._upgrade_mode == "custom"
+        prev = str(self.upg_sort_combo.currentData() or "") if preserve_value else ""
+
+        if is_custom:
+            if is_weapon:
+                items = [
+                    ("price_asc", t("dash.upg.sort.price_asc")),
+                    ("dps_desc", t("dash.upg.sort.dps")),
+                    ("pdps_desc", t("dash.upg.sort.pdps")),
+                    ("newest", t("dash.upg.sort.newest")),
+                ]
+            else:
+                items = [
+                    ("price_asc", t("dash.upg.sort.price_asc")),
+                    ("newest", t("dash.upg.sort.newest")),
+                ]
+            default_val = "price_asc"
+        else:
+            if is_weapon:
+                items = [
+                    ("best_in_budget", t("dash.upg.sort.best")),
+                    ("cheapest_upgrade", t("dash.upg.sort.cheap")),
+                    ("dps_desc", t("dash.upg.sort.dps")),
+                    ("pdps_desc", t("dash.upg.sort.pdps")),
+                    ("newest", t("dash.upg.sort.newest")),
+                ]
+            else:
+                items = [
+                    ("best_in_budget", t("dash.upg.sort.best")),
+                    ("cheapest_upgrade", t("dash.upg.sort.cheap")),
+                    ("price_asc", t("dash.upg.sort.price_asc")),
+                    ("newest", t("dash.upg.sort.newest")),
+                ]
+            default_val = "best_in_budget"
+
+        valid_codes = {code for code, _lbl in items}
+        chosen = prev if prev in valid_codes else default_val
+
+        self.upg_sort_combo.blockSignals(True)
+        self.upg_sort_combo.clear()
+        for code, lbl in items:
+            self.upg_sort_combo.addItem(lbl, code)
+        idx = self.upg_sort_combo.findData(chosen)
+        if idx >= 0:
+            self.upg_sort_combo.setCurrentIndex(idx)
+        self.upg_sort_combo.blockSignals(False)
 
     def _selected_custom_class(self) -> str:
         if not hasattr(self, "upg_class_combo"):
@@ -2472,11 +2579,12 @@ class DashboardWindow(QMainWindow):
         if idx >= 0:
             self.upg_class_combo.setCurrentIndex(idx)
         self.upg_class_combo.blockSignals(False)
+        self._sync_sort_combo(preserve_value=True)
         self._refresh_custom_mod_catalog()
         self._refresh_quick_chips()
 
     def _special_stat_entries_for_class(self, cls: str) -> list[dict[str, Any]]:
-        is_weapon = (not cls) or (cls in WEAPON_CLASSES) or (cls in ("All Weapons", "One Hand Weapons", "One Hand Melee", "Two Hand Melee"))
+        is_weapon = self._is_weapon_class(cls)
         is_armour = (not cls) or (cls in ARMOUR_CLASSES) or (cls in ("All Armour", "Shields", "Bucklers", "Targes", "Foci"))
         out: list[dict[str, Any]] = []
         if is_weapon:
@@ -2485,21 +2593,21 @@ class DashboardWindow(QMainWindow):
                     "ref": "Physical DPS (pDPS)",
                     "filter_kind": "pdps",
                     "tag": "STAT",
-                    "display": "[STAT] Physical DPS (pDPS)",
+                    "display": t("dash.upg.stat.pdps"),
                     "search_text": "fiziksel dps pdps toplam fiziksel hasar physical dps 物理 dps",
                 },
                 {
                     "ref": "Total DPS (DPS)",
                     "filter_kind": "dps",
                     "tag": "STAT",
-                    "display": "[STAT] Total DPS (DPS)",
+                    "display": t("dash.upg.stat.dps"),
                     "search_text": "toplam dps total dps toplam hasar 总 dps",
                 },
                 {
                     "ref": "Elemental DPS (eDPS)",
                     "filter_kind": "edps",
                     "tag": "STAT",
-                    "display": "[STAT] Elemental DPS (eDPS)",
+                    "display": t("dash.upg.stat.edps"),
                     "search_text": "elemental dps edps 元素 dps",
                 },
             ])
@@ -2507,23 +2615,23 @@ class DashboardWindow(QMainWindow):
             out.extend([
                 {
                     "ref": "Total Armour",
-                    "filter_kind": "armour",
+                    "filter_kind": "ar",
                     "tag": "STAT",
-                    "display": "[STAT] Total Armour",
-                    "search_text": "armour zırh zirh savunma 护甲",
+                    "display": t("dash.upg.stat.ar"),
+                    "search_text": "armour ar zırh zirh savunma 护甲",
                 },
                 {
                     "ref": "Total Evasion",
-                    "filter_kind": "evasion",
+                    "filter_kind": "ev",
                     "tag": "STAT",
-                    "display": "[STAT] Total Evasion",
-                    "search_text": "evasion kaçınma kacinma 闪避",
+                    "display": t("dash.upg.stat.ev"),
+                    "search_text": "evasion ev kaçınma kacinma 闪避",
                 },
                 {
                     "ref": "Total Energy Shield",
                     "filter_kind": "es",
                     "tag": "STAT",
-                    "display": "[STAT] Total Energy Shield",
+                    "display": t("dash.upg.stat.es"),
                     "search_text": "energy shield es kalkan 能量护盾",
                 },
             ])
@@ -2533,14 +2641,14 @@ class DashboardWindow(QMainWindow):
                     "ref": "Rune Sockets",
                     "filter_kind": "sockets",
                     "tag": "STAT",
-                    "display": "[STAT] Rune Sockets",
+                    "display": t("dash.upg.stat.sockets"),
                     "search_text": "rune sockets soket delik 符文孔",
                 },
                 {
                     "ref": "Item Level",
                     "filter_kind": "ilvl",
                     "tag": "STAT",
-                    "display": "[STAT] Item Level",
+                    "display": t("dash.upg.stat.ilvl"),
                     "search_text": "item level ilvl eşya seviyesi 物品等级",
                 },
             ])
@@ -2601,11 +2709,20 @@ class DashboardWindow(QMainWindow):
         return None
 
     def _on_add_custom_mod_clicked(self) -> None:
-        rec = self._resolve_custom_entry(self.upg_mod_picker_combo.currentText())
+        raw_txt = self.upg_mod_picker_combo.currentText().strip()
+        rec = self._resolve_custom_entry(raw_txt)
         if rec is None:
+            if raw_txt:
+                self.set_upgrade_status(t("dash.upg.custom_mod_not_found", text=raw_txt), kind="warning")
             return
         lo = self.upg_mod_min_edit.value()
         hi = self.upg_mod_max_edit.value()
+        if lo is not None and hi is not None and lo > hi:
+            self.set_upgrade_status(
+                t("dash.upg.err_min_gt_max", label=rec.get("display") or rec.get("ref") or raw_txt, min=lo, max=hi),
+                kind="warning",
+            )
+            return
         if rec.get("filter_kind"):
             row = TradeFilterRow(
                 label=rec["display"],
@@ -2689,7 +2806,7 @@ class DashboardWindow(QMainWindow):
                 w.deleteLater()
 
         cls = self._selected_custom_class()
-        is_weapon = (not cls) or (cls in WEAPON_CLASSES) or (cls in ("All Weapons", "One Hand Weapons", "One Hand Melee", "Two Hand Melee"))
+        is_weapon = self._is_weapon_class(cls)
         is_armour = (cls in ARMOUR_CLASSES) or (cls in ("All Armour", "Shields", "Bucklers", "Targes", "Foci"))
 
         if is_weapon:
@@ -2706,25 +2823,35 @@ class DashboardWindow(QMainWindow):
                 (t("dash.upg.q_ele_res"), "#% total Elemental Resistance", "ref"),
                 (t("dash.upg.q_move"), "#% increased Movement Speed", "ref"),
                 (t("dash.upg.q_es"), "es", "kind"),
-                (t("dash.upg.q_evasion"), "evasion", "kind"),
+                (t("dash.upg.q_evasion"), "ev", "kind"),
             ]
         elif is_armour:
             specs = [
                 (t("dash.upg.q_life"), "# to maximum Life", "ref"),
                 (t("dash.upg.q_ele_res"), "#% total Elemental Resistance", "ref"),
-                (t("dash.upg.q_armour"), "armour", "kind"),
-                (t("dash.upg.q_evasion"), "evasion", "kind"),
+                (t("dash.upg.q_armour"), "ar", "kind"),
+                (t("dash.upg.q_evasion"), "ev", "kind"),
                 (t("dash.upg.q_es"), "es", "kind"),
+            ]
+        elif cls in ("Life Flasks", "Mana Flasks", "Charms", "Flasks"):
+            specs = []
+        elif cls == "Jewels":
+            specs = [
+                (t("dash.upg.q_life"), "# to maximum Life", "ref"),
+                (t("dash.upg.q_ele_res"), "#% total Elemental Resistance", "ref"),
+                (t("dash.upg.q_crit"), "#% increased Critical Hit Chance", "ref"),
             ]
         else:
             specs = [
                 (t("dash.upg.q_life"), "# to maximum Life", "ref"),
                 (t("dash.upg.q_ele_res"), "#% total Elemental Resistance", "ref"),
                 (t("dash.upg.q_aps"), "#% increased Attack Speed", "ref"),
-                (t("dash.upg.q_crit"), "#% to Critical Hit Chance", "ref"),
-                (t("dash.upg.q_es"), "es", "kind"),
+                (t("dash.upg.q_crit"), "#% increased Critical Hit Chance", "ref"),
+                (t("dash.upg.q_es"), "# to maximum Energy Shield", "ref"),
             ]
 
+        if hasattr(self, "upg_quick_lbl"):
+            self.upg_quick_lbl.setVisible(bool(specs))
         for label, target, mode in specs:
             btn = QPushButton(label)
             btn.setObjectName("QuickStatChip")
@@ -2781,6 +2908,7 @@ class DashboardWindow(QMainWindow):
                 is_key_mod=True,
             )
         else:
+            self.set_upgrade_status(t("dash.upg.custom_mod_not_found", text=fallback_label.lstrip("+ ").strip()), kind="warning")
             return
 
         fw = self.add_custom_filter_row(row)
@@ -2788,6 +2916,7 @@ class DashboardWindow(QMainWindow):
             fw.min_edit.setFocus()
 
     def _on_custom_class_changed(self, _idx: int = 0) -> None:
+        self._sync_sort_combo(preserve_value=True)
         self._refresh_custom_mod_catalog()
         self._refresh_quick_chips()
         cls = self._selected_custom_class()
@@ -2868,6 +2997,7 @@ class DashboardWindow(QMainWindow):
             self.upg_mode_custom_btn.setChecked(target == "custom")
             self._upg_mode_group.blockSignals(False)
         self._apply_mode_visibility()
+        self._sync_sort_combo(preserve_value=True)
         self._refresh_upgrade_summary_label()
 
     def _apply_mode_visibility(self) -> None:
@@ -3092,7 +3222,11 @@ class DashboardWindow(QMainWindow):
         self._apply_upgrade_result_headers(is_custom)
 
         if result.error:
-            self.set_upgrade_status(result.error, kind="error")
+            err_msg = result.error
+            m_inv = re.search(r"Invalid filter:\s*([a-zA-Z0-9_.\-]+)", err_msg, re.IGNORECASE)
+            if m_inv:
+                err_msg = f"{err_msg}\n{t('dash.upg.err_invalid_filter_hint', name=m_inv.group(1))}"
+            self.set_upgrade_status(err_msg, kind="error")
         elif result.warning:
             self.set_upgrade_status(result.warning, kind="warning")
         elif not result.candidates:
@@ -3104,7 +3238,7 @@ class DashboardWindow(QMainWindow):
             if is_custom:
                 self.set_upgrade_status(
                     t("dash.upg.found_custom", total=result.total, cand=len(result.candidates)),
-                    kind="warning",
+                    kind="success",
                 )
             else:
                 better_cnt = sum(1 for c in result.candidates if c.verdict in ("big_upgrade", "upgrade"))
@@ -3115,7 +3249,7 @@ class DashboardWindow(QMainWindow):
                         cand=len(result.candidates),
                         better=better_cnt,
                     ),
-                    kind="warning",
+                    kind="success",
                 )
 
         self._upg_row_hideout_buttons.clear()
@@ -3345,6 +3479,13 @@ class DashboardWindow(QMainWindow):
             if not rows and not opts.name_query:
                 self.set_upgrade_status(t("dash.upg.need_custom_filter"), kind="warning")
                 return
+            for r in rows:
+                if r.min_val is not None and r.max_val is not None and r.min_val > r.max_val:
+                    self.set_upgrade_status(
+                        t("dash.upg.err_min_gt_max", label=r.label, min=r.min_val, max=r.max_val),
+                        kind="warning",
+                    )
+                    return
             cls = self._selected_custom_class() or "All Weapons"
             self.set_upgrade_busy(True, t("dash.upg.custom_searching_msg"))
             self.upgrade_custom_search_requested.emit(cls, rows, opts)
@@ -3365,6 +3506,7 @@ class DashboardWindow(QMainWindow):
             self.upgrade_custom_open_trade_requested.emit(cls, rows, opts)
             return
         if not self._upgrade_current_item:
+            self.set_upgrade_status(t("dash.upg.need_gear"), kind="warning")
             return
         rows = [fw.row for fw in self._upgrade_filter_widgets]
         self.upgrade_open_trade_requested.emit(self._upgrade_current_item, rows, opts)
@@ -3384,7 +3526,8 @@ class DashboardWindow(QMainWindow):
                 d_str = f"{sign}{d.delta:.1f}" if d.delta != int(d.delta) else f"{sign}{int(d.delta)}"
                 c0 = f"{d.current_val:.1f}" if d.current_val != int(d.current_val) else f"{int(d.current_val)}"
                 segs.append(f"{d.label}: {c0}→{c1}{d.unit} ({d_str}{d.unit})")
-        tip = t("dash.upg.sale_instant") if cand.listing.sale_type == "securable" else t("dash.upg.sale_whisper")
+        is_sec = cand.listing.sale_type == "securable" or bool(cand.listing.hideout_token)
+        tip = t("dash.upg.sale_instant") if is_sec else t("dash.upg.sale_whisper")
         fallback_txt = (cand.item.rarity or cand.verdict_label) if is_custom else upgrade_verdict_label(cand.verdict)
         self.upg_diff_lbl.setText(
             f"[{tip}] {cand.item.display_title}:  "
@@ -3959,16 +4102,24 @@ class DashboardWindow(QMainWindow):
 
     def reset_ui_layout(self) -> None:
         self._layout_save_timer.stop()
+        prev_cfg = self.config.ui_layout if isinstance(self.config.ui_layout, dict) else {}
+        preserved: dict[str, Any] = {}
+        prev_dock = prev_cfg.get("dock_pos")
+        if isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2:
+            preserved["dock_pos"] = [int(prev_dock[0]), int(prev_dock[1])]
+        prev_overlay = prev_cfg.get("overlay")
+        if isinstance(prev_overlay, dict) and prev_overlay:
+            preserved["overlay"] = dict(prev_overlay)
         prev = self._restoring_layout
         self._restoring_layout = True
         try:
             if self.isMaximized():
                 self.showNormal()
-            self.config.ui_layout = {}
+            self.config.ui_layout = dict(preserved)
             self.apply_ui_layout({})
         finally:
             self._restoring_layout = prev
-        self.layout_changed.emit({})
+        self.layout_changed.emit(preserved)
         self.reset_layout_btn.setText(t("dash.btn.reset_done"))
         QTimer.singleShot(1800, lambda: self.reset_layout_btn.setText(t("dash.btn.reset_layout")))
         self.save_status_lbl.setText(t("dash.save_reset_ok"))

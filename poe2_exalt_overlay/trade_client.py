@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from datetime import datetime, timezone
 from statistics import median
@@ -10,10 +11,34 @@ from urllib.parse import quote
 
 import httpx
 
+from . import __version__
 from .i18n import format_duration_short, t
 from .item_parser import normalize_currency_alias, parse_trade_api_item
 from .models import CurrencyRates, TradeActionResult, TradeListing, TradeSearchResult
 from .stat_matcher import build_seller_trade_url, build_trade_site_url
+
+
+class Trade2Error(RuntimeError):
+    """Trade2 API yanıtı ayrıştırılamadığında veya geçersiz olduğunda fırlatılır."""
+
+
+def _safe_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_json_dict(resp: httpx.Response) -> dict[str, Any]:
+    try:
+        data = resp.json()
+    except Exception as exc:
+        raise Trade2Error(f"{t('trade.search_err', code=resp.status_code)}: invalid JSON response") from exc
+    if not isinstance(data, dict):
+        raise Trade2Error(f"{t('trade.search_err', code=resp.status_code)}: unexpected JSON payload")
+    return data
 
 
 class RateLimitWaitError(RuntimeError):
@@ -28,12 +53,14 @@ class RateLimiter:
     """X-Rate-Limit-Ip ve X-Rate-Limit-Ip-State başlıklarını takip eder."""
 
     def __init__(self) -> None:
+        self._lock = threading.RLock()
         self._rules: dict[str, list[tuple[int, int, int]]] = {}
         self._blocked_until: dict[str, float] = {}
 
     def check(self, bucket: str) -> None:
         now = time.monotonic()
-        until = self._blocked_until.get(bucket, 0.0)
+        with self._lock:
+            until = self._blocked_until.get(bucket, 0.0)
         if now < until:
             wait = until - now
             raise RateLimitWaitError(
@@ -43,39 +70,40 @@ class RateLimiter:
 
     def update_from_headers(self, bucket: str, headers: httpx.Headers, status_code: int = 200) -> None:
         now = time.monotonic()
-        retry_after = headers.get("Retry-After")
-        if retry_after:
-            try:
-                sec = float(retry_after)
-                self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + sec)
-            except ValueError:
-                pass
+        with self._lock:
+            retry_after = headers.get("Retry-After")
+            if retry_after:
+                try:
+                    sec = float(retry_after)
+                    self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + sec)
+                except ValueError:
+                    pass
 
-        limit_hdr = headers.get("X-Rate-Limit-Ip")
-        state_hdr = headers.get("X-Rate-Limit-Ip-State")
-        if not limit_hdr or not state_hdr:
-            if status_code == 429:
-                self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + 15.0)
-            return
+            limit_hdr = headers.get("X-Rate-Limit-Ip")
+            state_hdr = headers.get("X-Rate-Limit-Ip-State")
+            if not limit_hdr or not state_hdr:
+                if status_code == 429:
+                    self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + 15.0)
+                return
 
-        limit_parts = limit_hdr.split(",")
-        state_parts = state_hdr.split(",")
-        for lim_str, st_str in zip(limit_parts, state_parts):
-            try:
-                max_hits, period, penalty = (int(x) for x in lim_str.strip().split(":"))
-                cur_hits, _st_period, active_penalty = (int(x) for x in st_str.strip().split(":"))
-            except ValueError:
-                continue
+            limit_parts = limit_hdr.split(",")
+            state_parts = state_hdr.split(",")
+            for lim_str, st_str in zip(limit_parts, state_parts):
+                try:
+                    max_hits, period, penalty = (int(x) for x in lim_str.strip().split(":"))
+                    cur_hits, _st_period, active_penalty = (int(x) for x in st_str.strip().split(":"))
+                except ValueError:
+                    continue
 
-            if active_penalty > 0:
-                self._blocked_until[bucket] = max(
-                    self._blocked_until.get(bucket, 0.0),
-                    now + float(active_penalty),
-                )
-            elif max_hits >= 2 and cur_hits >= (max_hits - 1):
-                # 1 istek güvenlik payı bırakılır
-                wait = max(2.0, min(float(period), 15.0))
-                self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + wait)
+                if active_penalty > 0:
+                    self._blocked_until[bucket] = max(
+                        self._blocked_until.get(bucket, 0.0),
+                        now + float(active_penalty),
+                    )
+                elif max_hits >= 2 and cur_hits >= (max_hits - 1):
+                    # 1 istek güvenlik payı bırakılır
+                    wait = max(2.0, min(float(period), 15.0))
+                    self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + wait)
 
 
 def parse_age_hours(iso_ts: str) -> float | None:
@@ -146,13 +174,14 @@ class Trade2Client:
         poesessid: str = "",
         http_client: httpx.Client | None = None,
     ) -> None:
+        self._lock = threading.RLock()
         self.poesessid = poesessid.strip()
         self.limiter = RateLimiter()
         self._owns_client = http_client is None
         self.http = http_client or httpx.Client(
             timeout=12.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.13.0 (desktop-price-checker)",
+                "User-Agent": f"PoE2-Exalt-Overlay/{__version__} (desktop-price-checker)",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
             },
@@ -160,7 +189,8 @@ class Trade2Client:
         )
 
     def set_poesessid(self, poesessid: str) -> None:
-        self.poesessid = poesessid.strip()
+        with self._lock:
+            self.poesessid = poesessid.strip()
 
     def close(self) -> None:
         if self._owns_client:
@@ -168,9 +198,11 @@ class Trade2Client:
 
     def _request_headers(self) -> dict[str, str]:
         headers: dict[str, str] = {}
+        with self._lock:
+            sess = self.poesessid
         # Bos POESESSID kesinlikle gonderilmez
-        if self.poesessid:
-            headers["Cookie"] = f"POESESSID={self.poesessid}"
+        if sess:
+            headers["Cookie"] = f"POESESSID={sess}"
         return headers
 
     def search_and_fetch(
@@ -180,6 +212,7 @@ class Trade2Client:
         rates: CurrencyRates,
         max_listings: int = 10,
         exclude_account: str = "",
+        sort_by_price: bool = True,
     ) -> TradeSearchResult:
         trade_url = build_trade_site_url(league, query_payload)
 
@@ -193,7 +226,8 @@ class Trade2Client:
                 error=str(exc),
             )
 
-        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{quote(league)}"
+        encoded_league = quote(league, safe="")
+        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{encoded_league}"
         try:
             resp = self.http.post(search_url, json=query_payload, headers=self._request_headers())
             self.limiter.update_from_headers("search", resp.headers, resp.status_code)
@@ -240,11 +274,21 @@ class Trade2Client:
                 error=msg,
             )
 
-        search_data = resp.json()
+        try:
+            search_data = _safe_json_dict(resp)
+        except Trade2Error as exc:
+            return TradeSearchResult(
+                query_id="",
+                total=0,
+                trade_url=trade_url,
+                error=str(exc),
+            )
+
         query_id = str(search_data.get("id") or "")
-        total = int(search_data.get("total") or 0)
-        result_ids = [str(x) for x in (search_data.get("result") or [])[:max_listings]]
-        direct_url = f"https://www.pathofexile.com/trade2/search/poe2/{quote(league)}/{query_id}" if query_id else trade_url
+        total = _safe_int(search_data.get("total")) or 0
+        raw_result = search_data.get("result")
+        result_ids = [str(x) for x in (raw_result if isinstance(raw_result, list) else [])[:max_listings]]
+        direct_url = f"https://www.pathofexile.com/trade2/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
 
         if not result_ids:
             return TradeSearchResult(
@@ -271,7 +315,7 @@ class Trade2Client:
                     error=str(exc),
                 )
 
-            fetch_url = f"https://www.pathofexile.com/api/trade2/fetch/{','.join(chunk)}?query={quote(query_id)}&realm=poe2"
+            fetch_url = f"https://www.pathofexile.com/api/trade2/fetch/{','.join(chunk)}?query={quote(query_id, safe='')}&realm=poe2"
             try:
                 fresp = self.http.get(fetch_url, headers=self._request_headers())
                 self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
@@ -297,7 +341,19 @@ class Trade2Client:
                     error=t("trade.fetch_http", code=fresp.status_code),
                 )
 
-            fetch_data = fresp.json()
+            try:
+                fetch_data = _safe_json_dict(fresp)
+            except Trade2Error as exc:
+                if raw_entries:
+                    chunk_warn = t("trade.partial_fetch_err", count=len(raw_entries), err=exc)
+                    break
+                return TradeSearchResult(
+                    query_id=query_id,
+                    total=total,
+                    trade_url=direct_url,
+                    error=str(exc),
+                )
+
             for entry in fetch_data.get("result") or []:
                 if isinstance(entry, dict):
                     raw_entries.append(entry)
@@ -308,7 +364,10 @@ class Trade2Client:
         for entry in raw_entries:
             listing_obj = entry.get("listing") or {}
             price_obj = listing_obj.get("price") or {}
-            amount = float(price_obj.get("amount") or 0.0)
+            try:
+                amount = float(price_obj.get("amount") or 0.0)
+            except (TypeError, ValueError):
+                continue
             currency = str(price_obj.get("currency") or "exalted").lower()
             if amount <= 0:
                 continue
@@ -356,9 +415,9 @@ class Trade2Client:
                     exalted_value=ex_val,
                     divine_value=div_val,
                     sale_type=sale_type,
-                    gold_fee=int(fee) if fee is not None else None,
+                    gold_fee=_safe_int(fee),
                     item_name=item_name,
-                    item_level=int(item_obj["ilvl"]) if item_obj.get("ilvl") is not None else None,
+                    item_level=_safe_int(item_obj.get("ilvl")),
                     corrupted=bool(item_obj.get("corrupted", False)),
                     seller_url=build_seller_trade_url(league, query_payload, seller),
                     parsed_item=parsed,
@@ -370,12 +429,14 @@ class Trade2Client:
                 )
             )
 
-        listings.sort(key=lambda x: x.exalted_value)
+        if sort_by_price:
+            listings.sort(key=lambda x: x.exalted_value)
 
         # Fiyat manipülasyonuna (price-fixer) karşı tekil satıcı medyanı
+        price_sorted = listings if sort_by_price else sorted(listings, key=lambda x: x.exalted_value)
         unique_seller_prices: list[float] = []
         seen_sellers: set[str] = set()
-        for lst in listings:
+        for lst in price_sorted:
             s_key = lst.seller.lower()
             if s_key not in seen_sellers:
                 seen_sellers.add(s_key)
@@ -574,7 +635,8 @@ class Trade2Client:
                 "warning": None,
             }
 
-        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{quote(league)}"
+        encoded_league = quote(league, safe="")
+        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{encoded_league}"
         try:
             resp = self.http.post(search_url, json=payload, headers=self._request_headers())
             self.limiter.update_from_headers("search", resp.headers, resp.status_code)
@@ -612,12 +674,23 @@ class Trade2Client:
                 "warning": None,
             }
 
-        search_data = resp.json()
+        try:
+            search_data = _safe_json_dict(resp)
+        except Trade2Error as exc:
+            return {
+                "total": 0,
+                "entries": [],
+                "shop_trade_url": shop_trade_url,
+                "error": str(exc),
+                "warning": None,
+            }
+
         query_id = str(search_data.get("id") or "")
-        total = int(search_data.get("total") or 0)
-        result_ids = [str(x) for x in (search_data.get("result") or [])[:max_items]]
+        total = _safe_int(search_data.get("total")) or 0
+        raw_result = search_data.get("result")
+        result_ids = [str(x) for x in (raw_result if isinstance(raw_result, list) else [])[:max_items]]
         direct_url = (
-            f"https://www.pathofexile.com/trade2/search/poe2/{quote(league)}/{query_id}"
+            f"https://www.pathofexile.com/trade2/search/poe2/{encoded_league}/{query_id}"
             if query_id
             else shop_trade_url
         )
@@ -651,7 +724,7 @@ class Trade2Client:
 
             fetch_url = (
                 f"https://www.pathofexile.com/api/trade2/fetch/{','.join(chunk)}"
-                f"?query={quote(query_id)}&realm=poe2"
+                f"?query={quote(query_id, safe='')}&realm=poe2"
             )
             try:
                 fresp = self.http.get(fetch_url, headers=self._request_headers())
@@ -680,7 +753,20 @@ class Trade2Client:
                     "warning": None,
                 }
 
-            batch_data = fresp.json()
+            try:
+                batch_data = _safe_json_dict(fresp)
+            except Trade2Error as exc:
+                if raw_entries:
+                    warning = t("trade.shop_partial_err", count=len(raw_entries), err=exc)
+                    break
+                return {
+                    "total": total,
+                    "entries": [],
+                    "shop_trade_url": direct_url,
+                    "error": str(exc),
+                    "warning": None,
+                }
+
             for entry in batch_data.get("result") or []:
                 if isinstance(entry, dict):
                     raw_entries.append(entry)

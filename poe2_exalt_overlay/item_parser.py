@@ -20,7 +20,7 @@ _ELE_PART_RE = re.compile(
     re.IGNORECASE,
 )
 _INLINE_ROLL_RE = re.compile(
-    r"(-?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?))?\)"
+    r"(-?\d+(?:\.\d+)?)\s*\((-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?))?\)"
 )
 _ADV_HEADER_RE = re.compile(
     r'^\{\s*((?:(?:Fractured|Desecrated|Crafted|Implicit|Enchant|Rune|Unique|Mastercrafted|Prefix|Suffix)\s+)*)Modifier'
@@ -33,7 +33,7 @@ _ORIGIN_TAG_RE = re.compile(
     r"\s*\((implicit|rune|augment|enchant|fractured|desecrated|crafted)\)\s*$",
     re.IGNORECASE,
 )
-_SCALAR_VAL_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
+_SCALAR_VAL_RE = re.compile(r"(?:(?<!\d)-|\+)?\d+(?:\.\d+)?")
 _PRICE_NOTE_RE = re.compile(
     r"^(?:Note:\s*)?~(price|b/o|exact)\s+(\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?)?)\s+(.+?)\s*$",
     re.IGNORECASE,
@@ -507,6 +507,8 @@ def _is_property_line(line: str) -> bool:
         "Spirit:",
         "Reload Time:",
         "Ward:",
+        "Runic Ward:",
+        "Charges:",
         "Limited to:",
         "Radius:",
         "Area Level:",
@@ -552,13 +554,13 @@ def _compute_pseudo_totals(mods: Iterable[ItemMod]) -> dict[str, float]:
 
     for mod in mods:
         txt = mod.clean_text.strip()
-        m_life = re.fullmatch(r"\+?(\d+(?:\.\d+)?)\s+to maximum Life", txt, re.IGNORECASE)
+        m_life = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)\s+to maximum Life", txt, re.IGNORECASE)
         if m_life:
             total_life += float(m_life.group(1))
             continue
 
         m_res = re.fullmatch(
-            r"\+?(\d+(?:\.\d+)?)%\s+to\s+(Fire|Cold|Lightning|Chaos)\s+Resistance",
+            r"([+-]?\d+(?:\.\d+)?)%\s+to\s+(Fire|Cold|Lightning|Chaos)\s+Resistance",
             txt,
             re.IGNORECASE,
         )
@@ -575,8 +577,26 @@ def _compute_pseudo_totals(mods: Iterable[ItemMod]) -> dict[str, float]:
                 chaos_res += val
             continue
 
+        m_dual_res = re.fullmatch(
+            r"([+-]?\d+(?:\.\d+)?)%\s+to\s+(Fire|Cold|Lightning|Chaos)\s+and\s+(Fire|Cold|Lightning|Chaos)\s+Resistances?",
+            txt,
+            re.IGNORECASE,
+        )
+        if m_dual_res:
+            val = float(m_dual_res.group(1))
+            for kind in (m_dual_res.group(2).lower(), m_dual_res.group(3).lower()):
+                if kind == "fire":
+                    fire_res += val
+                elif kind == "cold":
+                    cold_res += val
+                elif kind == "lightning":
+                    light_res += val
+                elif kind == "chaos":
+                    chaos_res += val
+            continue
+
         m_all_ele = re.fullmatch(
-            r"\+?(\d+(?:\.\d+)?)%\s+to\s+all\s+Elemental\s+Resistances",
+            r"([+-]?\d+(?:\.\d+)?)%\s+to\s+all\s+Elemental\s+Resistances",
             txt,
             re.IGNORECASE,
         )
@@ -585,7 +605,7 @@ def _compute_pseudo_totals(mods: Iterable[ItemMod]) -> dict[str, float]:
             continue
 
         m_attr = re.fullmatch(
-            r"\+?(\d+(?:\.\d+)?)\s+to\s+(Strength|Dexterity|Intelligence|all Attributes)",
+            r"([+-]?\d+(?:\.\d+)?)\s+to\s+(Strength|Dexterity|Intelligence|all Attributes)",
             txt,
             re.IGNORECASE,
         )
@@ -600,6 +620,22 @@ def _compute_pseudo_totals(mods: Iterable[ItemMod]) -> dict[str, float]:
                 int_val += val
             else:
                 all_attr += val
+            continue
+
+        m_dual_attr = re.fullmatch(
+            r"([+-]?\d+(?:\.\d+)?)\s+to\s+(Strength|Dexterity|Intelligence)\s+and\s+(Strength|Dexterity|Intelligence)",
+            txt,
+            re.IGNORECASE,
+        )
+        if m_dual_attr:
+            val = float(m_dual_attr.group(1))
+            for kind in (m_dual_attr.group(2).lower(), m_dual_attr.group(3).lower()):
+                if kind == "strength":
+                    str_val += val
+                elif kind == "dexterity":
+                    dex_val += val
+                elif kind == "intelligence":
+                    int_val += val
 
     ele_sum = fire_res + cold_res + light_res + (all_ele_res * 3.0)
     all_res_sum = ele_sum + chaos_res

@@ -343,3 +343,47 @@ def test_live_api_poe2db_fallback_smoke(tmp_path: Path) -> None:
     finally:
         econ.close()
         client.close()
+
+
+def test_economy_client_429_transient_backoff_and_ua(tmp_path: Path) -> None:
+    from poe2_exalt_overlay import __version__
+
+    default_econ = EconomyClient(cache_dir=tmp_path)
+    try:
+        assert __version__ in default_econ.http.headers["User-Agent"]
+    finally:
+        default_econ.close()
+
+    # Single 5xx/timeout must not trip the 300s global block
+    econ = EconomyClient(cache_dir=tmp_path, http_client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(503))))
+    try:
+        econ._fetch_json_cached("https://poe.ninja/poe2/api/economy/leagues", tmp_path / "l.json")
+        econ._record_fetch_outcome(hard_block=False)
+        assert econ._is_ninja_blocked() is False
+        econ._record_fetch_outcome(hard_block=False)
+        assert econ._is_ninja_blocked() is True
+    finally:
+        econ.close()
+
+    # HTTP 429 respects Retry-After
+    econ429 = EconomyClient(
+        cache_dir=tmp_path,
+        http_client=httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(429, headers={"Retry-After": "12"}))
+        ),
+    )
+    try:
+        econ429._fetch_json_cached("https://poe.ninja/poe2/api/economy/leagues", tmp_path / "l429.json")
+        assert getattr(econ429._tls, "retry_after", 0.0) == pytest.approx(12.0)
+        econ429._record_fetch_outcome(retry_after=12.0)
+        assert econ429._is_ninja_blocked() is True
+    finally:
+        econ429.close()
+
+    # Atomic write swallows OSError cleanly
+    from poe2_exalt_overlay.economy_client import _atomic_write_text
+
+    unwritable = tmp_path / "a_dir"
+    unwritable.mkdir()
+    _atomic_write_text(unwritable, "{}")
+

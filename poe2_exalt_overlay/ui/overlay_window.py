@@ -99,8 +99,8 @@ class _ComparisonToggle(QFrame):
     )
     _BTN_INACTIVE = (
         "QPushButton { background:#141822; border:1px solid #283044; border-radius:2px; "
-        "color:#6E7891; font-size:11px; font-weight:600; padding:0px; }"
-        "QPushButton:hover { background:#202738; border-color:#445170; color:#C4CEE3; }"
+        "color:#8C97B0; font-size:11px; font-weight:600; padding:0px; }"
+        "QPushButton:hover { background:#202738; border-color:#445170; color:#D4DCEB; }"
     )
 
     def __init__(
@@ -315,7 +315,7 @@ class _FilterRowWidget(QWidget):
             self.min_spin.setPrefix(prefix)
         if unbounded:
             self.min_spin.setToolTip(t("overlay.cmp.tip_any"))
-            self.min_spin.setStyleSheet("color:#667085;")
+            self.min_spin.setStyleSheet("color:#8C97B0;")
         else:
             self.min_spin.setToolTip("")
             self.min_spin.setStyleSheet("")
@@ -492,6 +492,8 @@ class OverlayWindow(QWidget):
         # 1. Üst başlık çubuğu (sürüklenebilir)
         self.header_bar = QWidget()
         self.header_bar.setStyleSheet("background:transparent;")
+        self.header_bar.setCursor(Qt.CursorShape.SizeAllCursor)
+        self.header_bar.setToolTip(t("overlay.tip.drag_header"))
         self.header_bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         hdr_lay = QHBoxLayout(self.header_bar)
         hdr_lay.setContentsMargins(0, 0, 0, 2)
@@ -641,20 +643,24 @@ class OverlayWindow(QWidget):
 
         # Aksiyon Butonları (b/o kopyala + trade aç + upgrade + craft)
         hero_btns = QHBoxLayout()
-        hero_btns.setSpacing(5)
+        hero_btns.setSpacing(4)
+        hero_btn_qss = "QPushButton { padding: 3px 7px; font-size: 11px; }"
         self.copy_bo_btn = QPushButton("~b/o Kopyala")
         self.copy_bo_btn.setFixedHeight(28)
+        self.copy_bo_btn.setStyleSheet(hero_btn_qss)
         self.copy_bo_btn.clicked.connect(self._copy_bo_note)
         hero_btns.addWidget(self.copy_bo_btn)
 
         self.open_trade_hero_btn = QPushButton("Trade ↗")
         self.open_trade_hero_btn.setFixedHeight(28)
+        self.open_trade_hero_btn.setStyleSheet(hero_btn_qss)
         self.open_trade_hero_btn.setToolTip("Trade2'de ilanları tarayıcıda aç")
         self.open_trade_hero_btn.clicked.connect(self._emit_open_trade_url)
         hero_btns.addWidget(self.open_trade_hero_btn)
 
         self.find_upgrade_btn = QPushButton("Daha İyisini Bul")
         self.find_upgrade_btn.setFixedHeight(28)
+        self.find_upgrade_btn.setStyleSheet(hero_btn_qss)
         self.find_upgrade_btn.setToolTip("Bu eşyadan bütçenize göre daha iyisini Trade2'de ara")
         self.find_upgrade_btn.clicked.connect(self._emit_find_upgrade)
         self.find_upgrade_btn.hide()
@@ -662,6 +668,7 @@ class OverlayWindow(QWidget):
 
         self.craft_advice_btn = QPushButton("Craft Önerisi")
         self.craft_advice_btn.setFixedHeight(28)
+        self.craft_advice_btn.setStyleSheet(hero_btn_qss)
         self.craft_advice_btn.setToolTip("Bu eşyaya hangi currency / omen / rune uygulanacağını analiz et")
         self.craft_advice_btn.clicked.connect(self._emit_craft_advice)
         self.craft_advice_btn.hide()
@@ -1048,11 +1055,21 @@ class OverlayWindow(QWidget):
     def reset_ui_layout(self, emit_signal: bool = True) -> None:
         self._layout_save_timer.stop()
         self.apply_ui_layout({})
+        if self.isVisible():
+            self._recenter_on_screen()
         if emit_signal:
             self.layout_changed.emit({})
         if hasattr(self, "reset_layout_btn"):
             self.reset_layout_btn.setText("✓")
             QTimer.singleShot(1400, lambda: self.reset_layout_btn.setText("↺"))
+
+    def _recenter_on_screen(self) -> None:
+        screen = QGuiApplication.screenAt(self.frameGeometry().center()) or QGuiApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            x = max(avail.left() + 8, avail.center().x() - self.width() // 2)
+            y = max(avail.top() + 8, avail.center().y() - self.height() // 2)
+            self.move(x, y)
 
     def retranslate_ui(self) -> None:
         was_quick = self.quick_page.isVisible()
@@ -1062,6 +1079,7 @@ class OverlayWindow(QWidget):
         last_tr = self._last_trade_result
         last_shop = self._last_shop_hint
 
+        self.header_bar.setToolTip(t("overlay.tip.drag_header"))
         self.tab_price_btn.setText(t("overlay.tab.price"))
         self.tab_quick_btn.setText(t("overlay.tab.quick"))
         self.reset_layout_btn.setToolTip(t("overlay.tip.reset_layout"))
@@ -1685,9 +1703,7 @@ class OverlayWindow(QWidget):
             self._ctx.trade_url = result.trade_url
 
         if result.error:
-            self.status_banner.setObjectName("ErrorBanner")
-            self.status_banner.style().unpolish(self.status_banner)
-            self.status_banner.style().polish(self.status_banner)
+            self._apply_status_banner_style("error")
             self.status_banner_lbl.setText(result.error)
             self.status_banner.show()
             self.listings_card.hide()
@@ -1695,9 +1711,7 @@ class OverlayWindow(QWidget):
             return
 
         if result.warning:
-            self.status_banner.setObjectName("WarningBanner")
-            self.status_banner.style().unpolish(self.status_banner)
-            self.status_banner.style().polish(self.status_banner)
+            self._apply_status_banner_style("warning")
             self.status_banner_lbl.setText(result.warning)
             self.status_banner.show()
         else:
@@ -1734,9 +1748,10 @@ class OverlayWindow(QWidget):
             orig_amt = int(lst.original_amount) if lst.original_amount == int(lst.original_amount) else lst.original_amount
             self.listings_table.setItem(r, 1, QTableWidgetItem(f"{orig_amt} {lst.original_currency}"))
 
-            tip_txt = t("overlay.sale.instant") if lst.sale_type == "securable" else t("overlay.sale.whisper")
+            is_securable = lst.sale_type == "securable" or bool(lst.hideout_token)
+            tip_txt = t("overlay.sale.instant") if is_securable else t("overlay.sale.whisper")
             tip_item = QTableWidgetItem(tip_txt)
-            tip_item.setForeground(QColor("#3DDC84" if lst.sale_type == "securable" else "#AEB7CC"))
+            tip_item.setForeground(QColor("#3DDC84" if is_securable else "#AEB7CC"))
             self.listings_table.setItem(r, 2, tip_item)
 
             self.listings_table.setItem(r, 3, QTableWidgetItem(lst.age_text))
@@ -1801,20 +1816,27 @@ class OverlayWindow(QWidget):
         self._row_hideout_buttons.append((lst, ho_btn))
         return wrap
 
-    def _on_listing_hideout_clicked(self, listing: TradeListing, _btn: QPushButton) -> None:
-        self.status_banner.setObjectName("WarningBanner")
+    def _apply_status_banner_style(self, kind: str) -> None:
+        if kind == "success":
+            obj, color = "SuccessBanner", "#6EE7A8"
+        elif kind == "error":
+            obj, color = "ErrorBanner", "#F48B8B"
+        else:
+            obj, color = "WarningBanner", "#F3CA63"
+        self.status_banner.setObjectName(obj)
         self.status_banner.style().unpolish(self.status_banner)
         self.status_banner.style().polish(self.status_banner)
+        self.status_banner_lbl.setStyleSheet(f"color:{color};background:transparent;font-size:11px;")
+
+    def _on_listing_hideout_clicked(self, listing: TradeListing, _btn: QPushButton) -> None:
+        self._apply_status_banner_style("warning")
         self.status_banner_lbl.setText(t("trade.action.sending", seller=listing.seller))
         self.status_banner.show()
         self._resize_to_content()
         self.hideout_travel_requested.emit(listing)
 
     def show_action_feedback(self, message: str, kind: str = "warning", listing: TradeListing | None = None) -> None:
-        obj = "SuccessBanner" if kind == "success" else ("ErrorBanner" if kind == "error" else "WarningBanner")
-        self.status_banner.setObjectName(obj)
-        self.status_banner.style().unpolish(self.status_banner)
-        self.status_banner.style().polish(self.status_banner)
+        self._apply_status_banner_style(kind)
         self.status_banner_lbl.setText(message)
         self.status_banner.show()
         if listing is not None:
@@ -1875,10 +1897,19 @@ class OverlayWindow(QWidget):
             return Qt.CursorShape.SizeVerCursor
         return None
 
+    def _is_in_header_drag_zone(self, pos: QPoint) -> bool:
+        if hasattr(self, "header_bar") and self.header_bar.isVisible():
+            hdr_tl = self.header_bar.mapTo(self, QPoint(0, 0))
+            hdr_rect = QRect(hdr_tl, self.header_bar.size()).adjusted(-2, -10, 2, 4)
+            return hdr_rect.contains(pos)
+        return pos.y() <= 72
+
     def _update_hover_cursor(self, pos: QPoint) -> None:
         shape = self._cursor_for_edges(self._hit_test_edges(pos))
         if shape is not None:
             self.setCursor(shape)
+        elif self._is_in_header_drag_zone(pos):
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
         else:
             self.unsetCursor()
 
@@ -2110,7 +2141,7 @@ class OverlayWindow(QWidget):
                 self._begin_edge_resize(edges, event.globalPosition().toPoint())
                 event.accept()
                 return
-            if pos.y() <= 62:
+            if self._is_in_header_drag_zone(pos):
                 self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
                 event.accept()
                 return

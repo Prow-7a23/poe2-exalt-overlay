@@ -63,3 +63,40 @@ def test_config_hideout_fields_roundtrip(tmp_path: Path) -> None:
     loaded = AppConfig.load(cfg_path)
     assert loaded.hotkey_hideout == "F6"
     assert loaded.hideout_f5_open_world_map is False
+
+
+def test_turkish_hideout_casefolding_and_entered_lines() -> None:
+    from poe2_exalt_overlay.client_log import _is_hideout_area
+
+    assert _is_hideout_area("SIĞINAK") is True
+    assert _is_hideout_area("Sığınağa") is True
+    assert _is_hideout_area("Shoreline Hideout") is True
+    assert _is_hideout_area("Clearfell Encampment") is False
+
+    tr_log = """
+2026/12/19 11:00:05 101 [INFO Client 1234] : Clearfell Encampment bölgesine girdiniz.
+2026/12/19 11:05:00 102 [INFO Client 1234] Generating level 65 area "map_sunken_town_01" with seed 7
+2026/12/19 11:06:00 103 [INFO Client 1234] : Sığınağa girdiniz.
+"""
+    status = parse_zone_status_from_text(tr_log)
+    assert status.in_hideout is True
+    assert status.last_town == "Clearfell Encampment"
+
+    tr_log_named = """
+2026/12/19 11:00:05 101 [INFO Client 1234] : Clearfell Encampment bölgesine girdiniz.
+2026/12/19 11:06:00 103 [INFO Client 1234] : Shoreline Sığınağına girdiniz.
+"""
+    status_named = parse_zone_status_from_text(tr_log_named)
+    assert status_named.in_hideout is True
+    assert status_named.last_town == "Clearfell Encampment"
+
+
+def test_map_town_area_id_not_mistaken_for_town() -> None:
+    log_text = """
+2026/12/19 11:00:00 100 [INFO Client 1234] Generating level 1 area "G1_town" with seed 1
+2026/12/19 11:05:00 101 [INFO Client 1234] Generating level 79 area "map_sunken_town_01" with seed 2
+"""
+    status = parse_zone_status_from_text(log_text)
+    assert status.in_hideout is False
+    assert status.last_town == "Clearfell Encampment"
+

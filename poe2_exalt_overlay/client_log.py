@@ -11,7 +11,13 @@ from pathlib import Path
 _TAIL_BYTES = 512 * 1024  # 512 KB — büyük Client.txt dosyalarında bile anlık okuma
 
 _ENTERED_RE = re.compile(r"\]\s*:\s*You have entered (.+?)\.\s*$")
+_ENTERED_PATTERNS: tuple[re.Pattern[str], ...] = (
+    _ENTERED_RE,
+    re.compile(r"\]\s*:\s*(.+?)\s+bölgesine girdiniz\.\s*$", re.IGNORECASE),
+    re.compile(r"\]\s*:\s*(Sığınağa|.+?Sığınağına)\s+girdiniz\.\s*$", re.IGNORECASE),
+)
 _GENERATING_RE = re.compile(r'Generating level \d+ area "([^"]+)"')
+_TOWN_AREA_ID_RE = re.compile(r"^(?:g\d+|act\d+|endgame)_town(?:_\d+)?$", re.IGNORECASE)
 
 # Dil bağımsız dahili bölge kimlikleri (Generating level ... area "...")
 _TOWN_AREA_ID_MAP: dict[str, str] = {
@@ -44,27 +50,43 @@ class ZoneStatus:
     log_path: str = ""
 
 
+def _tr_lower(text: str) -> str:
+    return text.replace("İ", "i").replace("I", "ı").lower()
+
+
 def _is_hideout_area(area: str) -> bool:
-    low = area.strip().lower()
-    if not low:
+    stripped = area.strip()
+    if not stripped:
         return False
-    return "hideout" in low or "sığınak" in low
+    low = stripped.lower()
+    tr_low = _tr_lower(stripped)
+    return "hideout" in low or "sığınak" in tr_low or "sığınağ" in tr_low
 
 
 def _town_name_from_area_id(area_id: str) -> str | None:
     low = area_id.strip().lower()
     if low in _TOWN_AREA_ID_MAP:
         return _TOWN_AREA_ID_MAP[low]
-    if low.endswith("_town") or "_town_" in low:
+    if low.startswith(("map_", "maps_")):
+        return None
+    if _TOWN_AREA_ID_RE.match(low):
         return area_id
     return None
 
 
 def _is_entered_town_name(name: str) -> bool:
-    low = name.strip().lower()
+    low = _tr_lower(name.strip())
     if not low or _is_hideout_area(low):
         return False
     return any(t in low for t in _KNOWN_TOWN_NAMES_LOW if t != "sığınak")
+
+
+def _match_entered_area(line: str) -> str | None:
+    for pat in _ENTERED_PATTERNS:
+        m = pat.search(line)
+        if m:
+            return m.group(1).strip()
+    return None
 
 
 def candidate_poe2_log_paths() -> list[Path]:
@@ -138,9 +160,8 @@ def parse_zone_status_from_text(log_text: str, log_path: str = "") -> ZoneStatus
                     in_hideout = False
             continue
 
-        m_ent = _ENTERED_RE.search(line)
-        if m_ent:
-            entered = m_ent.group(1).strip()
+        entered = _match_entered_area(line)
+        if entered:
             if _is_hideout_area(entered):
                 current_area = entered
                 in_hideout = True

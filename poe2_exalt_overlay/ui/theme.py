@@ -233,10 +233,20 @@ QFrame#WarningBanner {
     border-radius: 6px;
 }
 
+QFrame#WarningBanner QLabel {
+    color: #F3CA63;
+    background: transparent;
+}
+
 QFrame#ErrorBanner {
     background-color: #2A1518;
     border: 1px solid #8A353D;
     border-radius: 6px;
+}
+
+QFrame#ErrorBanner QLabel {
+    color: #F48B8B;
+    background: transparent;
 }
 
 QLabel#MutedLabel {
@@ -313,6 +323,10 @@ QPushButton#ChipButton {
     font-size: 11px;
     font-weight: 600;
     color: #AEB7CC;
+}
+
+QPushButton#ChipButton:focus {
+    border-color: #C89B3C;
 }
 
 QPushButton#ChipButton:checked {
@@ -543,6 +557,11 @@ QFrame#SuccessBanner {
     background-color: #12281D;
     border: 1px solid #2E8B57;
     border-radius: 6px;
+}
+
+QFrame#SuccessBanner QLabel {
+    color: #6EE7A8;
+    background: transparent;
 }
 
 QPushButton#RowTradeBtn {

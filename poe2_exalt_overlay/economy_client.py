@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
+import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -12,6 +15,7 @@ from urllib.parse import quote
 
 import httpx
 
+from . import __version__
 from .config import get_cache_dir
 from .i18n import category_label
 from .models import CurrencyRates, EconomyQuote, ParsedItem
@@ -127,6 +131,32 @@ def _norm_key(text: str) -> str:
     return " ".join(text.strip().lower().replace("’", "'").split())
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp_path: str | None = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = fh.name
+            fh.write(text)
+            fh.flush()
+        os.replace(tmp_path, path)
+    except OSError:
+        pass
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 class EconomyClient:
     """PoE 2 ekonomi fiyatlarını poe.ninja (ve erişilemezse poe2db.tw yedeği) üzerinden çeker ve Exalted Orb'a normalize eder."""
 
@@ -143,18 +173,48 @@ class EconomyClient:
         self.http = http_client or httpx.Client(
             timeout=10.0,
             headers={
-                "User-Agent": "PoE2-Exalt-Overlay/1.13.0 (desktop-price-checker)",
+                "User-Agent": f"PoE2-Exalt-Overlay/{__version__} (desktop-price-checker)",
                 "Accept": "application/json",
             },
             follow_redirects=True,
         )
+        self._lock = threading.RLock()
+        self._tls = threading.local()
         self._leagues_cache: list[dict[str, str]] = []
         self._leagues_fetched_at: float = 0.0
         self._league_quotes: dict[str, list[EconomyQuote]] = {}
         self._league_rates: dict[str, CurrencyRates] = {}
         self._loaded_categories: dict[str, set[str]] = {}
         self._ninja_blocked_until: float = 0.0
-        self._last_fetch_blocked: bool = False
+        self._consecutive_transient: int = 0
+
+    @property
+    def _last_fetch_blocked(self) -> bool:
+        return bool(getattr(self._tls, "blocked", False))
+
+    @_last_fetch_blocked.setter
+    def _last_fetch_blocked(self, value: bool) -> None:
+        self._tls.blocked = bool(value)
+
+    def _record_fetch_outcome(self, *, hard_block: bool = False, retry_after: float = 0.0, ok: bool = False) -> None:
+        now = time.time()
+        with self._lock:
+            if ok:
+                self._consecutive_transient = 0
+                return
+            if retry_after > 0:
+                self._ninja_blocked_until = max(self._ninja_blocked_until, now + min(float(retry_after), 60.0))
+                return
+            if hard_block:
+                self._ninja_blocked_until = max(self._ninja_blocked_until, now + min(self.cache_ttl, 300))
+                return
+            self._consecutive_transient += 1
+            if self._consecutive_transient >= 2:
+                self._ninja_blocked_until = max(self._ninja_blocked_until, now + min(self.cache_ttl, 30))
+
+    def _is_ninja_blocked(self) -> bool:
+        with self._lock:
+            return time.time() < self._ninja_blocked_until
 
     def close(self) -> None:
         if self._owns_client:
@@ -185,6 +245,8 @@ class EconomyClient:
         allow_stale: bool = True,
     ) -> dict[str, Any] | list[Any] | None:
         self._last_fetch_blocked = False
+        self._tls.retry_after = 0.0
+        self._tls.transient_err = False
         now = time.time()
         cached_obj: dict[str, Any] | None = None
         if cache_file.exists():
@@ -204,7 +266,7 @@ class EconomyClient:
             resp = self.http.get(url, headers=headers)
             if resp.status_code == 304 and cached_obj and "payload" in cached_obj:
                 cached_obj["fetched_at"] = now
-                cache_file.write_text(json.dumps(cached_obj), encoding="utf-8")
+                _atomic_write_text(cache_file, json.dumps(cached_obj))
                 return cached_obj["payload"]
             if resp.status_code == 200:
                 try:
@@ -219,10 +281,23 @@ class EconomyClient:
                         "etag": resp.headers.get("ETag", ""),
                         "payload": payload,
                     }
-                    cache_file.write_text(json.dumps(wrapper), encoding="utf-8")
+                    _atomic_write_text(cache_file, json.dumps(wrapper))
                     return payload
-            elif resp.status_code == 403 or resp.status_code >= 500:
+            elif resp.status_code == 429:
+                ra_raw = resp.headers.get("Retry-After")
+                wait = 5.0
+                if ra_raw:
+                    try:
+                        wait = max(1.0, min(float(ra_raw), 60.0))
+                    except ValueError:
+                        wait = 5.0
+                self._tls.retry_after = wait
+            elif resp.status_code == 403:
                 self._last_fetch_blocked = True
+            elif resp.status_code >= 500:
+                self._tls.transient_err = True
+        except httpx.TimeoutException:
+            self._tls.transient_err = True
         except Exception:
             self._last_fetch_blocked = True
 
@@ -257,7 +332,7 @@ class EconomyClient:
             resp = self.http.get(url, headers=headers)
             if resp.status_code == 304 and cached_obj and isinstance(cached_obj.get("text"), str):
                 cached_obj["fetched_at"] = now
-                cache_file.write_text(json.dumps(cached_obj), encoding="utf-8")
+                _atomic_write_text(cache_file, json.dumps(cached_obj))
                 return cached_obj["text"]
             if resp.status_code == 200 and "<tbody" in resp.text:
                 text = resp.text
@@ -266,7 +341,7 @@ class EconomyClient:
                     "etag": resp.headers.get("ETag", ""),
                     "text": text,
                 }
-                cache_file.write_text(json.dumps(wrapper), encoding="utf-8")
+                _atomic_write_text(cache_file, json.dumps(wrapper))
                 return text
         except Exception:
             pass
@@ -278,19 +353,25 @@ class EconomyClient:
     def get_leagues(self, force_refresh: bool = False) -> list[dict[str, str]]:
         """Aktif PoE 2 lig listesini döndürür (ilk sıra güncel challenge ligi)."""
         now = time.time()
-        if not force_refresh and self._leagues_cache and (now - self._leagues_fetched_at) < self.cache_ttl:
-            return list(self._leagues_cache)
-
-        if force_refresh:
-            self._ninja_blocked_until = 0.0
+        with self._lock:
+            if not force_refresh and self._leagues_cache and (now - self._leagues_fetched_at) < self.cache_ttl:
+                return list(self._leagues_cache)
+            if force_refresh:
+                self._ninja_blocked_until = 0.0
+                self._consecutive_transient = 0
 
         leagues: list[dict[str, str]] = []
-        if force_refresh or time.time() >= self._ninja_blocked_until:
+        if force_refresh or not self._is_ninja_blocked():
             cache_file = self.cache_dir / "leagues.json"
             data = self._fetch_json_cached(f"{POE_NINJA_BASE}/leagues", cache_file, force_refresh=force_refresh)
             if self._last_fetch_blocked:
-                self._ninja_blocked_until = time.time() + min(self.cache_ttl, 300)
-            if isinstance(data, list):
+                self._record_fetch_outcome(hard_block=True)
+            elif getattr(self._tls, "retry_after", 0.0) > 0:
+                self._record_fetch_outcome(retry_after=float(getattr(self._tls, "retry_after", 0.0)))
+            elif getattr(self._tls, "transient_err", False):
+                self._record_fetch_outcome(hard_block=False)
+            elif isinstance(data, list):
+                self._record_fetch_outcome(ok=True)
                 for entry in data:
                     if isinstance(entry, dict) and entry.get("id"):
                         leagues.append({
@@ -303,12 +384,12 @@ class EconomyClient:
             scout_file = self.cache_dir / "leagues_scout.json"
             scout_data = (
                 self._fetch_json_cached(f"{POE2SCOUT_BASE}/leagues", scout_file, force_refresh=force_refresh)
-                if (force_refresh or time.time() >= self._ninja_blocked_until)
+                if (force_refresh or not self._is_ninja_blocked())
                 else self._read_disk_cache_payload(scout_file)
             )
             if isinstance(scout_data, list):
-                current = [x for x in scout_data if x.get("IsCurrent")]
-                others = [x for x in scout_data if not x.get("IsCurrent")]
+                current = [x for x in scout_data if isinstance(x, dict) and x.get("IsCurrent")]
+                others = [x for x in scout_data if isinstance(x, dict) and not x.get("IsCurrent")]
                 for entry in current + others:
                     val = entry.get("Value")
                     if val:
@@ -321,8 +402,9 @@ class EconomyClient:
                 {"id": "Hardcore", "name": "Hardcore"},
             ]
 
-        self._leagues_cache = leagues
-        self._leagues_fetched_at = now
+        with self._lock:
+            self._leagues_cache = leagues
+            self._leagues_fetched_at = now
         return list(leagues)
 
     def resolve_league(self, configured_league: str) -> str:
@@ -684,37 +766,46 @@ class EconomyClient:
     ) -> None:
         """Seçili lig için ekonomi verilerini yükler (önbellekli, poe2db.tw yedekli)."""
         resolved = self.resolve_league(league)
-        loaded_set = self._loaded_categories.setdefault(resolved, set())
         ex_cats = ALL_EXCHANGE_CATEGORIES if include_all_categories else CORE_EXCHANGE_CATEGORIES
         st_cats = ALL_STASH_CATEGORIES if include_all_categories else CORE_STASH_CATEGORIES
 
-        if force_refresh:
-            loaded_set.clear()
-            self._ninja_blocked_until = 0.0
+        with self._lock:
+            loaded_set = set(self._loaded_categories.setdefault(resolved, set()))
+            if force_refresh:
+                loaded_set.clear()
+                self._loaded_categories[resolved].clear()
+                self._ninja_blocked_until = 0.0
+                self._consecutive_transient = 0
+            ninja_unavailable = (not force_refresh) and (time.time() < self._ninja_blocked_until)
+            if not force_refresh:
+                if ninja_unavailable and all(c in loaded_set for c in ex_cats if c in POE2DB_CATEGORY_SLUGS):
+                    return
+                if (not ninja_unavailable) and all(c in loaded_set for c in (*ex_cats, *st_cats)):
+                    return
+            existing = (
+                []
+                if force_refresh
+                else [
+                    q
+                    for q in self._league_quotes.get(resolved, [])
+                    if q.category not in set((*ex_cats, *st_cats)) or q.category in loaded_set
+                ]
+            )
+            prev_rates = self._league_rates.get(resolved)
+            rates_obj = CurrencyRates(
+                league=resolved,
+                exalted_per_divine=prev_rates.exalted_per_divine if prev_rates else 0.0,
+                exalted_per_chaos=prev_rates.exalted_per_chaos if prev_rates else 0.0,
+                currency_to_exalted=dict(prev_rates.currency_to_exalted) if prev_rates else {},
+                fetched_at=prev_rates.fetched_at if prev_rates else 0.0,
+                source=prev_rates.source if prev_rates else "poe.ninja",
+            )
 
-        ninja_unavailable = (not force_refresh) and (time.time() < self._ninja_blocked_until)
-
-        if not force_refresh:
-            if ninja_unavailable and all(c in loaded_set for c in ex_cats if c in POE2DB_CATEGORY_SLUGS):
-                return
-            if (not ninja_unavailable) and all(c in loaded_set for c in (*ex_cats, *st_cats)):
-                return
-
-        existing = (
-            []
-            if force_refresh
-            else [
-                q
-                for q in self._league_quotes.get(resolved, [])
-                if q.category not in set((*ex_cats, *st_cats)) or q.category in loaded_set
-            ]
-        )
-        rates_obj = self._league_rates.get(resolved) or CurrencyRates(league=resolved)
         rates_acc = dict(rates_obj.currency_to_exalted)
         rates_acc["exalted"] = 1.0
 
         new_quotes: list[EconomyQuote] = list(existing)
-        encoded_league = quote(resolved)
+        encoded_league = quote(resolved, safe="")
 
         # İlk olarak Currency yüklenerek güncel Divine/Chaos -> Exalt kuru çıkarılır
         for cat in ex_cats:
@@ -732,8 +823,16 @@ class EconomyClient:
                     allow_stale=(cat not in POE2DB_CATEGORY_SLUGS),
                 )
                 if self._last_fetch_blocked:
+                    self._record_fetch_outcome(hard_block=True)
                     ninja_unavailable = True
-                    self._ninja_blocked_until = time.time() + min(self.cache_ttl, 300)
+                elif getattr(self._tls, "retry_after", 0.0) > 0:
+                    self._record_fetch_outcome(retry_after=float(getattr(self._tls, "retry_after", 0.0)))
+                    ninja_unavailable = True
+                elif getattr(self._tls, "transient_err", False):
+                    self._record_fetch_outcome(hard_block=False)
+                    ninja_unavailable = self._is_ninja_blocked()
+                elif isinstance(payload, dict):
+                    self._record_fetch_outcome(ok=True)
 
             if isinstance(payload, dict):
                 qs, ex_div, ex_chaos = self._parse_exchange_payload(
@@ -803,8 +902,16 @@ class EconomyClient:
                     allow_stale=True,
                 )
                 if self._last_fetch_blocked:
+                    self._record_fetch_outcome(hard_block=True)
                     ninja_unavailable = True
-                    self._ninja_blocked_until = time.time() + min(self.cache_ttl, 300)
+                elif getattr(self._tls, "retry_after", 0.0) > 0:
+                    self._record_fetch_outcome(retry_after=float(getattr(self._tls, "retry_after", 0.0)))
+                    ninja_unavailable = True
+                elif getattr(self._tls, "transient_err", False):
+                    self._record_fetch_outcome(hard_block=False)
+                    ninja_unavailable = self._is_ninja_blocked()
+                elif isinstance(payload, dict):
+                    self._record_fetch_outcome(ok=True)
             else:
                 payload = self._read_disk_cache_payload(cache_file)
 
@@ -850,24 +957,29 @@ class EconomyClient:
         rates_obj.currency_to_exalted = rates_acc
         rates_obj.fetched_at = time.time()
 
-        self._league_rates[resolved] = rates_obj
-        self._league_quotes[resolved] = new_quotes
+        with self._lock:
+            self._loaded_categories[resolved] = loaded_set
+            self._league_rates[resolved] = rates_obj
+            self._league_quotes[resolved] = new_quotes
 
     def get_rates(self, league: str) -> CurrencyRates:
         resolved = self.resolve_league(league)
         self.ensure_loaded(resolved, include_all_categories=False)
-        return self._league_rates.get(resolved) or CurrencyRates(league=resolved, currency_to_exalted={"exalted": 1.0})
+        with self._lock:
+            return self._league_rates.get(resolved) or CurrencyRates(league=resolved, currency_to_exalted={"exalted": 1.0})
 
     def get_all_quotes(self, league: str, include_all: bool = False) -> list[EconomyQuote]:
         resolved = self.resolve_league(league)
         self.ensure_loaded(resolved, include_all_categories=include_all)
-        return list(self._league_quotes.get(resolved, []))
+        with self._lock:
+            return list(self._league_quotes.get(resolved, []))
 
     def lookup_item(self, league: str, item: ParsedItem) -> EconomyQuote | None:
         """Ayrıştırılmış bir eşyayı poe.ninja fiyat listesinde arar."""
         resolved = self.resolve_league(league)
         self.ensure_loaded(resolved, include_all_categories=False)
-        quotes = self._league_quotes.get(resolved, [])
+        with self._lock:
+            quotes = list(self._league_quotes.get(resolved, []))
 
         target_name = _norm_key(item.name or item.base_type)
         target_base = _norm_key(item.base_type)
@@ -915,7 +1027,9 @@ class EconomyClient:
         if match is None:
             # İkincil kategorileri de yükleyip tekrar dene (UncutGems, Abyss, Idols vb.)
             self.ensure_loaded(resolved, include_all_categories=True)
-            match = _find(self._league_quotes.get(resolved, []))
+            with self._lock:
+                all_quotes = list(self._league_quotes.get(resolved, []))
+            match = _find(all_quotes)
         return match
 
     def lookup_unidentified_unique(self, league: str, base_type: str) -> list[EconomyQuote]:
@@ -924,7 +1038,9 @@ class EconomyClient:
         self.ensure_loaded(resolved, include_all_categories=False)
         target = _norm_key(base_type)
         matches: dict[str, EconomyQuote] = {}
-        for q in self._league_quotes.get(resolved, []):
+        with self._lock:
+            quotes = list(self._league_quotes.get(resolved, []))
+        for q in quotes:
             if not q.category.startswith("Unique"):
                 continue
             if _norm_key(q.base_type) == target:
@@ -943,7 +1059,8 @@ class EconomyClient:
         """Piyasa gezgini ve hızlı arama için isim/kategori filtreler."""
         resolved = self.resolve_league(league)
         self.ensure_loaded(resolved, include_all_categories=include_all)
-        quotes = self._league_quotes.get(resolved, [])
+        with self._lock:
+            quotes = list(self._league_quotes.get(resolved, []))
         q_norm = _norm_key(query)
         results: list[EconomyQuote] = []
         for q in quotes:

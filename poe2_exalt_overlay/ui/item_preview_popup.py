@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..config import get_cache_dir
 from ..i18n import t
 from ..models import ModOrigin, ParsedItem, TradeListing
@@ -101,7 +102,7 @@ class _IconFetcher(QObject):
                 with httpx.Client(
                     timeout=6.0,
                     follow_redirects=True,
-                    headers={"User-Agent": "PoE2-Exalt-Overlay/1.13.0"},
+                    headers={"User-Agent": f"PoE2-Exalt-Overlay/{__version__}"},
                 ) as client:
                     resp = client.get(url)
                     if resp.status_code == 200 and resp.content:

@@ -151,3 +151,79 @@ def test_english_passthrough_and_tw_pseudo_preference() -> None:
         (Path("poe2_exalt_overlay/data/client_maps/tw.json")).read_text(encoding="utf-8")
     )["mods"]
     assert any("cold resistance" in v.lower() and "total" not in v.lower() for v in raw_tw_mods.values())
+
+
+def test_multiline_requirements_across_locales_and_fr_polarity() -> None:
+    samples = {
+        "de": (
+            """Gegenstandsklasse: Zweihandschwerter
+Seltenheit: Selten
+Test
+Langschwert
+--------
+Anforderungen:
+Stufe: 65
+Stärke: 120
+Geschicklichkeit: 80
+--------
+Gegenstandsstufe: 70""",
+            (65, 120, 80, None),
+        ),
+        "fr": (
+            """Classe d'objet: Armures
+Rareté: Rare
+Test
+Plastron
+--------
+Prérequis:
+Niveau: 65
+For: 120
+--------
+Niveau de l'objet: 70""",
+            (65, 120, None, None),
+        ),
+        "ru": (
+            """Класс предмета: Доспехи
+Редкость: Редкий
+Тест
+Латы
+--------
+Требования:
+Уровень: 65
+Сила: 120
+--------
+Уровень предмета: 70""",
+            (65, 120, None, None),
+        ),
+        "jp": (
+            """アイテムクラス：ボディアーマー
+レアリティ：レア
+テスト
+プレート
+--------
+装備条件：
+レベル：65
+筋力：120
+--------
+アイテムレベル：70""",
+            (65, 120, None, None),
+        ),
+    }
+    for lang, (text, (exp_lvl, exp_str, exp_dex, exp_int)) in samples.items():
+        assert detect_poe2_item_lang(text) == lang
+        parsed = parse_item_text(text)
+        assert (parsed.req_level, parsed.req_str, parsed.req_dex, parsed.req_int) == (
+            exp_lvl,
+            exp_str,
+            exp_dex,
+            exp_int,
+        ), f"Failed for {lang}"
+
+    fr = load_client_lang_map("fr")
+    inverted = [
+        (k, v)
+        for k, v in fr["mods"].items()
+        if "reduced " in k.lower() and "increased " in v.lower()
+    ]
+    assert inverted == []
+

@@ -3,11 +3,89 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+_VALID_BUDGET_CURRENCIES = ("exalted_eq", "exalted", "divine", "chaos")
+_BOOL_FIELDS = (
+    "dashboard_overlay_mode",
+    "show_ingame_dock",
+    "auto_check_updates",
+    "show_whats_new",
+    "instant_buyout_only",
+    "hideout_f5_open_world_map",
+    "show_dashboard_on_start",
+)
+_HOTKEY_FIELDS = (
+    "hotkey_price_check",
+    "hotkey_open_trade",
+    "hotkey_quick_search",
+    "hotkey_toggle_dashboard",
+    "hotkey_hideout",
+)
+
+
+def _parse_bool(val: Any, default: bool) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        if isinstance(val, float) and not math.isfinite(val):
+            return default
+        return bool(val)
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if low in ("1", "true", "yes", "on"):
+            return True
+        if low in ("0", "false", "no", "off", ""):
+            return False
+    return default
+
+
+def _parse_float(
+    val: Any,
+    default: float,
+    min_val: float | None = None,
+    max_val: float | None = None,
+) -> float:
+    if isinstance(val, bool):
+        return default
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(num):
+        return default
+    if min_val is not None:
+        num = max(min_val, num)
+    if max_val is not None:
+        num = min(max_val, num)
+    return num
+
+
+def _parse_int(
+    val: Any,
+    default: int,
+    min_val: int | None = None,
+    max_val: int | None = None,
+) -> int:
+    if isinstance(val, bool):
+        return default
+    if isinstance(val, float) and not math.isfinite(val):
+        return default
+    try:
+        num = int(val)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if min_val is not None:
+        num = max(min_val, num)
+    if max_val is not None:
+        num = min(max_val, num)
+    return num
 
 
 def get_config_dir() -> Path:
@@ -79,7 +157,7 @@ class AppConfig:
         for k, default_val in defaults.items():
             val = raw.get(k, default_val)
             if k == "language":
-                raw_lang = str(val or "tr").strip().lower()
+                raw_lang = val.strip().lower() if isinstance(val, str) else "tr"
                 if raw_lang in ("zh-cn", "zh_cn", "zh-hans", "zh"):
                     val = "zh"
                 elif raw_lang in ("tr", "en"):
@@ -87,34 +165,28 @@ class AppConfig:
                 else:
                     val = "tr"
             elif k == "overlay_opacity":
-                try:
-                    val = max(0.45, min(1.0, float(val)))
-                except (TypeError, ValueError):
-                    val = default_val
+                val = _parse_float(val, default_val, 0.45, 1.0)
             elif k == "dashboard_opacity":
-                try:
-                    val = max(0.55, min(1.0, float(val)))
-                except (TypeError, ValueError):
+                val = _parse_float(val, default_val, 0.55, 1.0)
+            elif k in _BOOL_FIELDS:
+                val = _parse_bool(val, default_val)
+            elif k in _HOTKEY_FIELDS:
+                val = val.strip() if isinstance(val, str) and val.strip() else default_val
+            elif k == "upgrade_budget_currency":
+                if isinstance(val, str) and val.strip() in _VALID_BUDGET_CURRENCIES:
+                    val = val.strip()
+                else:
                     val = default_val
-            elif k in ("dashboard_overlay_mode", "show_ingame_dock", "auto_check_updates", "show_whats_new"):
-                val = bool(val)
+            elif k in ("league", "poesessid", "account_name"):
+                val = val if isinstance(val, str) else default_val
             elif k in ("last_seen_version", "skipped_version"):
-                val = str(val or "").strip()
+                val = val.strip() if isinstance(val, str) else default_val
             elif k == "min_roll_ratio":
-                try:
-                    val = max(0.5, min(1.0, float(val)))
-                except (TypeError, ValueError):
-                    val = default_val
+                val = _parse_float(val, default_val, 0.5, 1.0)
             elif k == "character_level":
-                try:
-                    val = max(0, min(100, int(val)))
-                except (TypeError, ValueError):
-                    val = default_val
+                val = _parse_int(val, default_val, 0, 100)
             elif k == "upgrade_budget":
-                try:
-                    val = max(0.0, float(val))
-                except (TypeError, ValueError):
-                    val = default_val
+                val = _parse_float(val, default_val, 0.0, None)
             elif k == "history" and not isinstance(val, list):
                 val = []
             elif k == "ui_layout" and not isinstance(val, dict):
@@ -127,10 +199,24 @@ class AppConfig:
         target.parent.mkdir(parents=True, exist_ok=True)
         payload = asdict(self)
         payload["history"] = payload["history"][:50]
-        target.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2),
-            encoding="utf-8",
+        encoded = json.dumps(payload, ensure_ascii=False, indent=2)
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            dir=str(target.parent),
         )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(encoded)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, target)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
         return target
 
     def add_history(self, entry: dict[str, Any], max_items: int = 40) -> None:

@@ -549,3 +549,54 @@ def test_parse_trade_api_edge_cases() -> None:
     assert parsed_v2.mods[0].affix_type == "prefix"
     assert parsed_v2.mods[0].mod_name == "Tyrannical"
 
+
+def test_shop_tracker_non_numeric_stash_and_fee_and_atomic_save(tmp_path: Path) -> None:
+    snap_path = tmp_path / "shop_snapshots.json"
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if "/search/poe2/" in str(req.url):
+            return httpx.Response(200, json={"id": "SQ1", "total": 1, "result": ["L1"]})
+        return httpx.Response(
+            200,
+            json={
+                "result": [
+                    {
+                        "id": "L1",
+                        "listing": {
+                            "indexed": "2026-12-19T12:00:00Z",
+                            "price": {"amount": 10, "currency": "exalted"},
+                            "stash": {"name": "Sell", "x": "bad", "y": "nope"},
+                            "fee": "not_a_number",
+                            "account": {"name": "Tester"},
+                        },
+                        "item": {"frameType": 2, "name": "Test Blade", "typeLine": "Longsword", "baseType": "Longsword"},
+                    }
+                ]
+            },
+        )
+
+    econ = EconomyClient(cache_dir=tmp_path)
+    econ._league_rates["Standard"] = CurrencyRates(league="Standard", exalted_per_divine=100.0, currency_to_exalted={"exalted": 1.0})
+    econ._loaded_categories["Standard"] = set(
+        ("Currency", "Runes", "SoulCores", "Fragments", "Essences", "Ritual", "Breach", "Delirium", "Abyss",
+         "UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels")
+    )
+    econ._leagues_cache = [{"id": "Standard", "name": "Standard"}]
+    econ._leagues_fetched_at = 9e12
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    trade = Trade2Client(http_client=client)
+    matcher = StatMatcher(cache_dir=tmp_path)
+    tracker = ShopTracker(AppConfig(league="Standard"), econ, matcher, trade, snapshot_path=snap_path)
+    try:
+        res = tracker.scan_shop("Tester", league_override="Standard")
+        assert res.error is None
+        assert len(res.items) == 1
+        assert res.items[0].stash_x is None
+        assert res.items[0].stash_y is None
+        assert res.items[0].gold_fee is None
+        assert snap_path.exists()
+        assert not list(tmp_path.glob("*.tmp"))
+    finally:
+        trade.close()
+        client.close()
+        econ.close()

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 import sys
+import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -29,6 +32,7 @@ CATEGORIES: dict[str, str] = {
     "Rings": "accessory.ring",
     "Amulets": "accessory.amulet",
     "Belts": "accessory.belt",
+    "Jewel": "jewel",
     "Jewels": "jewel",
     "Bows": "weapon.bow",
     "Crossbows": "weapon.crossbow",
@@ -77,6 +81,52 @@ CATEGORIES: dict[str, str] = {
     "All Armour": "armour",
     "All Accessories": "accessory",
 }
+
+_EQUIPMENT_FILTER_ALIASES: dict[str, str] = {
+    "armour": "ar",
+    "evasion": "ev",
+}
+
+_VALID_EQUIPMENT_FILTERS: frozenset[str] = frozenset({
+    "dps",
+    "pdps",
+    "edps",
+    "crit",
+    "aps",
+    "damage",
+    "ar",
+    "ev",
+    "es",
+    "ward",
+    "block",
+    "spirit",
+    "rune_sockets",
+})
+
+_INT_FILTER_KEYS: frozenset[str] = frozenset({
+    "ar",
+    "ev",
+    "es",
+    "ward",
+    "ilvl",
+    "quality",
+    "gem_level",
+    "rune_sockets",
+})
+
+_WEAPON_ONLY_LOCAL_KEYWORDS: tuple[str, ...] = (
+    "increased physical damage",
+    "adds # to # physical damage",
+    "adds # to # fire damage",
+    "adds # to # cold damage",
+    "adds # to # lightning damage",
+    "adds # to # chaos damage",
+    "increased attack speed",
+    "to critical hit chance",
+    "to critical strike chance",
+    "increased critical hit chance",
+    "increased critical strike chance",
+)
 
 WEAPON_CLASSES = {
     "All Weapons", "One Hand Weapons", "One Hand Melee", "Two Hand Melee",
@@ -318,12 +368,68 @@ def _round_min_val(val: float, ratio: float) -> float:
     return round(scaled, 1)
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Dosyayı geçici dosya + os.replace ile atomik olarak yazar."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = fh.name
+            fh.write(text)
+            fh.flush()
+        os.replace(tmp_path, path)
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
+def _infer_scope_from_text(text: str) -> str:
+    low = text.strip().lower()
+    if "(local)" in low:
+        return "local"
+    if any(
+        kw in low
+        for kw in (
+            "increased armour",
+            "to armour",
+            "increased evasion",
+            "to evasion rating",
+            "increased energy shield",
+            "to maximum energy shield",
+        )
+    ):
+        return "armour"
+    return "any"
+
+
+def _cast_filter_range(key: str, rng: dict[str, float]) -> dict[str, int | float]:
+    if key in _INT_FILTER_KEYS:
+        out: dict[str, int | float] = {}
+        if "min" in rng:
+            out["min"] = int(round(rng["min"]))
+        if "max" in rng:
+            out["max"] = int(round(rng["max"]))
+        return out
+    return dict(rng)
+
+
 class StatMatcher:
     """PoE 2 mod satırlarını Trade2 stat ID'lerine eşler ve sorgu JSON'u oluşturur."""
 
     def __init__(self, cache_dir: Path | None = None) -> None:
         self.cache_dir = cache_dir or get_cache_dir()
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         # template_lower -> list of entry dicts {ids, scope, negate, value, ref}
         self._index: dict[str, list[dict[str, Any]]] = {}
         self._catalog_entries: list[dict[str, Any]] = []
@@ -464,6 +570,7 @@ class StatMatcher:
                         except (TypeError, ValueError):
                             first_val = None
                 self._catalog_entries.append({
+                    "id": str(entry.get("id") or ""),
                     "ref": ref,
                     "ids": dict(ids),
                     "scope": scope,
@@ -500,44 +607,55 @@ class StatMatcher:
             try:
                 resp = http_client.get("https://www.pathofexile.com/api/trade2/data/stats", timeout=8.0)
                 if resp.status_code == 200:
-                    payload = resp.json()
-                    cache_file.write_text(
-                        json.dumps({"fetched_at": now, "payload": payload}),
-                        encoding="utf-8",
-                    )
+                    data = resp.json()
+                    if isinstance(data, dict):
+                        payload = data
+                        try:
+                            _atomic_write_text(cache_file, json.dumps({"fetched_at": now, "payload": payload}))
+                        except OSError:
+                            pass
             except Exception:
                 pass
 
         if not payload or not isinstance(payload.get("result"), list):
             return False
 
-        existing_refs = {str(e.get("ref") or "").lower() for e in self._catalog_entries}
-        for group in payload["result"]:
-            g_id = str(group.get("id") or "explicit")
-            for st in group.get("entries") or []:
-                text = st.get("text")
-                sid = st.get("id")
-                if not text or not sid:
+        with self._lock:
+            existing_refs = {str(e.get("ref") or "").lower() for e in self._catalog_entries}
+            for group in payload["result"]:
+                if not isinstance(group, dict):
                     continue
-                tmpl = normalize_mod_template(text)
-                self._register_entry(tmpl, ids={g_id: sid}, scope="any", ref=text)
-                if text.lower() not in existing_refs and g_id in ("explicit", "pseudo", "implicit", "skill"):
-                    self._catalog_entries.append({
-                        "ref": text,
-                        "ids": {g_id: sid},
-                        "scope": "any",
-                        "negate": False,
-                        "fixed_value": None,
-                    })
-                    existing_refs.add(text.lower())
-        self._catalog_class_cache.clear()
+                g_id = str(group.get("id") or "explicit")
+                for st in group.get("entries") or []:
+                    if not isinstance(st, dict):
+                        continue
+                    text = st.get("text")
+                    sid = st.get("id")
+                    if not text or not sid:
+                        continue
+                    inferred_scope = _infer_scope_from_text(text)
+                    tmpl = normalize_mod_template(text)
+                    self._register_entry(tmpl, ids={g_id: sid}, scope=inferred_scope, ref=text)
+                    if text.lower() not in existing_refs and g_id in ("explicit", "pseudo", "implicit", "skill"):
+                        self._catalog_entries.append({
+                            "id": str(sid),
+                            "ref": text,
+                            "ids": {g_id: sid},
+                            "scope": inferred_scope,
+                            "negate": False,
+                            "fixed_value": None,
+                        })
+                        existing_refs.add(text.lower())
+            self._catalog_class_cache.clear()
         return True
 
     def catalog_entries_for_class(self, item_class: str = "") -> list[dict[str, Any]]:
         """Affix / Stat seçici için eşya sınıfına uygun scope'lu, TR/EN/ZH aranabilir mod listesi üretir."""
         cls = item_class.strip()
-        if cls in self._catalog_class_cache:
-            return self._catalog_class_cache[cls]
+        with self._lock:
+            if cls in self._catalog_class_cache:
+                return list(self._catalog_class_cache[cls])
+            catalog_snapshot = list(self._catalog_entries)
 
         is_weapon = cls in WEAPON_CLASSES
         is_armour = cls in ARMOUR_CLASSES or cls == "All Armour"
@@ -563,11 +681,15 @@ class StatMatcher:
             "# to evasion",
         )
 
-        for entry in self._catalog_entries:
+        for entry in catalog_snapshot:
+            entry_id = str(entry.get("id") or "")
             ref = str(entry.get("ref") or "").strip().replace("\n", " ")
             ids = entry.get("ids") or {}
             scope = str(entry.get("scope") or "any")
             if not ref or not ids:
+                continue
+            ref_low = ref.lower()
+            if entry_id.startswith("dummy_") or "dnt-unused" in ref_low:
                 continue
 
             # Silah seçiliyken zırh local modlarını veya tam tersini ele
@@ -578,6 +700,10 @@ class StatMatcher:
                     continue
                 if (not is_weapon and not is_armour) and scope == "local":
                     continue
+                if is_armour and not is_weapon and scope == "local":
+                    norm_ref_low = normalize_mod_template(ref_low).lstrip("+")
+                    if any(kw in norm_ref_low for kw in _WEAPON_ONLY_LOCAL_KEYWORDS):
+                        continue
 
             if "pseudo" in ids and len(ids) == 1:
                 stat_id = str(ids["pseudo"])
@@ -657,8 +783,9 @@ class StatMatcher:
         items.sort(key=lambda d: (d["_pri"], d["ref"].lower()))
         for d in items:
             d.pop("_pri", None)
-        self._catalog_class_cache[cls] = items
-        return items
+        with self._lock:
+            self._catalog_class_cache[cls] = items
+            return list(items)
 
     def match_mod(self, mod: ItemMod, item_class: str) -> tuple[str | None, bool, float | None]:
         """Mod satırını uygun Trade2 stat ID'lerine eşler -> (stat_id, invert, fixed_value)."""
@@ -666,8 +793,9 @@ class StatMatcher:
         if tmpl.strip().lower() in _INTRINSIC_NO_TRADE_SKILLS:
             return None, False, None
         candidates: list[dict[str, Any]] = []
-        for key in _lookup_variants(tmpl):
-            candidates.extend(self._index.get(key, []))
+        with self._lock:
+            for key in _lookup_variants(tmpl):
+                candidates.extend(self._index.get(key, []))
 
         if not candidates:
             return None, False, None
@@ -1031,6 +1159,7 @@ class StatMatcher:
                         and mod.origin != ModOrigin.RUNE
                         and is_key
                         and not (ele_res_count >= 2 and is_single_ele_res)
+                        and not (val is not None and val < 0)
                     )
                 )
             )
@@ -1206,7 +1335,7 @@ class StatMatcher:
             fallback_base_type=item.base_type,
         )
         if resolved_name_kind == "unique":
-            if type_filters.get("rarity", {}).get("option") == "nonunique":
+            if type_filters.get("rarity", {}).get("option") in ("nonunique", "rare"):
                 type_filters.pop("rarity", None)
             type_filters.pop("category", None)
         elif resolved_name_kind == "base":
@@ -1258,10 +1387,17 @@ class StatMatcher:
             if not row.enabled:
                 continue
             if row.filter_kind:
-                if row.filter_kind == "intrinsic_skill":
+                fk = _EQUIPMENT_FILTER_ALIASES.get(row.filter_kind, row.filter_kind)
+                if fk == "intrinsic_skill":
                     continue
-                if row.filter_kind == "corrupted":
-                    misc_filters["corrupted"] = {"option": "true" if item.corrupted else "false"}
+                if fk == "corrupted":
+                    if row.value is not None:
+                        is_corr = bool(row.value)
+                    elif row.min_val is not None:
+                        is_corr = bool(row.min_val)
+                    else:
+                        is_corr = bool(item.corrupted)
+                    misc_filters["corrupted"] = {"option": "true" if is_corr else "false"}
                     continue
                 rng: dict[str, float] = {}
                 if row.min_val is not None:
@@ -1270,23 +1406,25 @@ class StatMatcher:
                     rng["max"] = row.max_val
                 if not rng:
                     continue
-                if row.filter_kind in map_filter_kinds:
+                if fk in map_filter_kinds:
                     map_rng: dict[str, int] = {}
                     if "min" in rng:
                         map_rng["min"] = int(round(rng["min"]))
                     if "max" in rng:
                         map_rng["max"] = int(round(rng["max"]))
-                    map_filters[row.filter_kind] = map_rng
-                elif row.filter_kind == "ilvl":
-                    type_filters["ilvl"] = rng
-                elif row.filter_kind == "quality":
-                    type_filters["quality"] = rng
-                elif row.filter_kind == "gem_level":
-                    misc_filters["gem_level"] = rng
-                elif row.filter_kind == "sockets":
-                    equipment_filters["rune_sockets"] = rng
+                    map_filters[fk] = map_rng
+                elif fk == "ilvl":
+                    type_filters["ilvl"] = _cast_filter_range("ilvl", rng)
+                elif fk == "quality":
+                    type_filters["quality"] = _cast_filter_range("quality", rng)
+                elif fk == "gem_level":
+                    misc_filters["gem_level"] = _cast_filter_range("gem_level", rng)
+                elif fk == "sockets":
+                    equipment_filters["rune_sockets"] = _cast_filter_range("rune_sockets", rng)
+                elif fk in _VALID_EQUIPMENT_FILTERS:
+                    equipment_filters[fk] = _cast_filter_range(fk, rng)
                 else:
-                    equipment_filters[row.filter_kind] = rng
+                    continue
             elif row.stat_id:
                 lo = (-row.max_val if row.max_val is not None else None) if row.invert else row.min_val
                 hi = (-row.min_val if row.min_val is not None else None) if row.invert else row.max_val
@@ -1300,22 +1438,21 @@ class StatMatcher:
                     entry["value"] = val_obj
                 stat_filters.append(entry)
 
-        if match_all or len(stat_filters) <= 2:
-            stats_block = [{"type": "and", "filters": stat_filters}]
-        else:
-            stats_block = [{
-                "type": "count",
-                "filters": stat_filters,
-                "value": {"min": default_match_count(len(stat_filters))},
-            }]
-
         query_obj: dict[str, Any] = {
             "status": {"option": "securable" if instant_only else "available"},
-            "stats": stats_block,
             "filters": {
                 "type_filters": {"filters": type_filters},
             },
         }
+        if stat_filters:
+            if match_all or len(stat_filters) <= 2:
+                query_obj["stats"] = [{"type": "and", "filters": stat_filters}]
+            else:
+                query_obj["stats"] = [{
+                    "type": "count",
+                    "filters": stat_filters,
+                    "value": {"min": default_match_count(len(stat_filters))},
+                }]
         if resolved_name_kind == "unique":
             query_obj["name"] = resolved_name_val
         elif resolved_name_kind == "base":

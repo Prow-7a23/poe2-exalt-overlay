@@ -162,3 +162,70 @@ Can be used in a Map Device, allowing you to enter a Map. Waystones can only be 
     assert api_ws.waystone_pack_size == 7
     assert api_ws.waystone_drop_chance == 15
 
+
+def test_pseudo_totals_negative_and_dual_mods() -> None:
+    item = parse_item_text(
+        """Item Class: Body Armours
+Rarity: Rare
+Cursed Vest
+Vaal Regalia
+--------
+Energy Shield: 200
+--------
+Item Level: 75
+--------
++40% to Fire Resistance
+-15% to Fire Resistance
+-10% to all Elemental Resistances
++15% to Fire and Cold Resistances
++100 to maximum Life
+-25 to maximum Life
++12 to Strength and Dexterity
+"""
+    )
+    # Life: 100 - 25 = 75
+    assert item.pseudo_totals["total_life"] == 75.0
+    # Ele res: (40 - 15 + 15) fire + 15 cold + (-10 * 3) all ele = 55 - 30 = 25
+    assert item.pseudo_totals["total_ele_res"] == 25.0
+    assert item.pseudo_totals["total_all_res"] == 25.0
+    # Attr: 12 str + 12 dex = 24
+    assert item.pseudo_totals["total_attributes"] == 24.0
+
+
+def test_property_lines_charges_runic_ward_and_range_edge_cases() -> None:
+    flask = parse_item_text(
+        """Item Class: Life Flasks
+Rarity: Magic
+Greater Life Flask
+--------
+Charges: 60
+--------
+Item Level: 50
+"""
+    )
+    assert flask.mods == []
+
+    helm = parse_item_text(
+        """Item Class: Helmets
+Rarity: Rare
+Ward Helm
+Iron Helm
+--------
+Runic Ward: 150 (augmented)
+--------
+Item Level: 75
+--------
+74 (68-79)% increased Armour
+5-10% increased Evasion Rating
+"""
+    )
+    assert [m.clean_text for m in helm.mods] == [
+        "74% increased Armour",
+        "5-10% increased Evasion Rating",
+    ]
+    assert helm.mods[0].roll_min == 68.0
+    assert helm.mods[0].roll_max == 79.0
+    assert helm.mods[0].values == [74.0]
+    assert helm.mods[1].values == [5.0, 10.0]
+
+
