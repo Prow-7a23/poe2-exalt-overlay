@@ -12,7 +12,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
 ![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
 
-### ⬇️ [下载最新版 Windows 独立可执行文件 (`PoE2-Exalt-Overlay.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
+### ⬇️ [下载 Windows 安装程序 (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [便携版 ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [全部版本](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
 </div>
 
