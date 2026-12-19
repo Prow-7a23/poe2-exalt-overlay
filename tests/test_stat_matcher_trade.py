@@ -446,3 +446,64 @@ def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
     assert r_401.status == "auth_required"
 
 
+def test_trap_class_inline_plus_and_shrapnel_trap_skill(tmp_path) -> None:
+    trap_txt = """Item Class: Traps
+Rarity: Rare
+Oblivion Gear
+Clockwork Trap
+--------
+Physical Damage: 53-89 (augmented)
+Cold Damage: 29-60 (augmented)
+Critical Hit Chance: 10.00%
+Attacks per Second: 1.91 (augmented)
+--------
+Requirements: Level 58
+--------
+Item Level: 58
+--------
+Skills which Throw Traps have +1 Cooldown Use (implicit)
+--------
+Grants Skill: Shrapnel Trap
+--------
+Adds 22 to 31 Physical Damage
++326 to Accuracy Rating
+Adds 29 to 60 Cold Damage
+Leeches 6.11% of Physical Damage as Mana
+15% reduced Attribute Requirements
+6% increased Attack Speed"""
+
+    item = parse_item_text(trap_txt)
+    assert item.item_class == "Traps"
+    matcher = StatMatcher(cache_dir=tmp_path)
+    from poe2_exalt_overlay.stat_matcher import category_for
+
+    assert category_for(item.item_class) == "weapon.trap"
+
+    rows = matcher.build_filter_rows(item)
+    by_label = {r.label: r for r in rows}
+
+    # 1. Inline +# mod matched cleanly
+    cd_row = by_label["Skills which Throw Traps have +1 Cooldown Use"]
+    assert cd_row.stat_id == "implicit.stat_4001105802"
+
+    # 2. Reduced Attribute Requirements matched with invert=True
+    attr_row = by_label["15% reduced Attribute Requirements"]
+    assert attr_row.stat_id == "explicit.stat_3639275092"
+    assert attr_row.invert is True
+
+    # 3. Base-granted Shrapnel Trap skill is selectable as intrinsic_skill
+    shrapnel_row = by_label["Grants Skill: Shrapnel Trap"]
+    assert shrapnel_row.origin_tag == "SKILL"
+    assert shrapnel_row.filter_kind == "intrinsic_skill"
+    assert shrapnel_row.enabled is True
+    assert "eşleşmedi" not in shrapnel_row.note.lower()
+
+    # Query routes to exact base type when intrinsic skill is checked
+    q_with_skill = matcher.build_trade_query(item, rows, instant_only=True, match_all=True)
+    assert q_with_skill["query"].get("type") == "Clockwork Trap"
+
+    # And falls back to weapon.trap category when unchecked
+    shrapnel_row.enabled = False
+    q_no_skill = matcher.build_trade_query(item, rows, instant_only=True, match_all=True)
+    assert q_no_skill["query"].get("type") is None
+    assert q_no_skill["query"]["filters"]["type_filters"]["filters"]["category"]["option"] == "weapon.trap"

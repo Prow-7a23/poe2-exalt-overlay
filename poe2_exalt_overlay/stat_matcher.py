@@ -47,6 +47,7 @@ CATEGORIES: dict[str, str] = {
     "Two Hand Axes": "weapon.twoaxe",
     "Two Hand Maces": "weapon.twomace",
     "Talismans": "weapon.talisman",
+    "Traps": "weapon.trap",
     "Targes": "armour.shield",
     "Tower Shields": "armour.shield",
     "Crest Shields": "armour.shield",
@@ -82,7 +83,7 @@ WEAPON_CLASSES = {
     "Bows", "Crossbows", "Wands", "Sceptres", "Staves", "Quarterstaves",
     "Claws", "Daggers", "One Hand Swords", "One Hand Axes", "One Hand Maces",
     "Spears", "Flails", "Two Hand Swords", "Two Hand Axes", "Two Hand Maces",
-    "Talismans",
+    "Talismans", "Traps",
 }
 
 ATTACK_WEAPON_CLASSES = WEAPON_CLASSES - {"Wands", "Sceptres", "Staves"}
@@ -167,6 +168,7 @@ _ITEM_CLASS_TO_CATALOG_CATEGORY: dict[str, str] = {
     "Claws": "Claw",
     "Daggers": "Dagger",
     "Talismans": "Talisman",
+    "Traps": "TrapTool",
     "Rings": "Ring",
     "Amulets": "Amulet",
     "Belts": "Belt",
@@ -191,10 +193,10 @@ _MACRO_CLASS_CATALOG_CATEGORIES: dict[str, tuple[str, ...]] = {
     "All Weapons": (
         "Two Hand Sword", "One Hand Sword", "Two Hand Axe", "One Hand Axe",
         "Two Hand Mace", "One Hand Mace", "Bow", "Crossbow", "Spear",
-        "Quarterstaff", "Staff", "Wand", "Sceptre", "Claw", "Dagger", "Flail", "Talisman",
+        "Quarterstaff", "Staff", "Wand", "Sceptre", "Claw", "Dagger", "Flail", "Talisman", "TrapTool",
     ),
     "Two Hand Melee": ("Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Quarterstaff", "Talisman"),
-    "One Hand Weapons": ("One Hand Sword", "One Hand Axe", "One Hand Mace", "Spear", "Wand", "Sceptre", "Dagger", "Claw", "Flail"),
+    "One Hand Weapons": ("One Hand Sword", "One Hand Axe", "One Hand Mace", "Spear", "Wand", "Sceptre", "Dagger", "Claw", "Flail", "TrapTool"),
     "One Hand Melee": ("One Hand Sword", "One Hand Axe", "One Hand Mace", "Spear", "Dagger", "Claw", "Flail"),
     "All Armour": ("Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Targe", "Buckler", "Focus"),
     "All Accessories": ("Amulet", "Ring", "Belt"),
@@ -273,6 +275,15 @@ def _lookup_variants(template: str) -> list[str]:
         variants.append(base[1:])
     elif base.startswith("#"):
         variants.append("+" + base)
+    # Handle mid-sentence "+#" vs "#" (e.g. "Skills which Throw Traps have +1 Cooldown Use")
+    if "+#" in base:
+        stripped_plus = base.replace("+#", "#")
+        if stripped_plus not in variants:
+            variants.append(stripped_plus)
+    elif "#" in base:
+        with_plus = re.sub(r"(?<!\S)#", "+#", base)
+        if with_plus not in variants:
+            variants.append(with_plus)
     if base.startswith("grants skill: level # "):
         skill_name = base[len("grants skill: level # "):].strip()
         if skill_name:
@@ -977,7 +988,10 @@ class StatMatcher:
                 tier_tag = f"T{mod.tier}"
 
             mod_low = mod.clean_text.strip().lower()
-            is_intrinsic_skill = mod_low in _INTRINSIC_NO_TRADE_SKILLS
+            is_intrinsic_skill = (
+                mod_low in _INTRINSIC_NO_TRADE_SKILLS
+                or (is_granted_skill and stat_id is None)
+            )
             row_filter_kind = "intrinsic_skill" if is_intrinsic_skill else ""
             if is_intrinsic_skill:
                 is_key = True
@@ -1221,6 +1235,14 @@ class StatMatcher:
             elif item.item_class == "Targes":
                 resolved_name_kind = "term"
                 resolved_name_val = "Targe"
+        elif (
+            not resolved_name_kind
+            and safe_base_for_query
+            and any(r.enabled and r.filter_kind == "intrinsic_skill" for r in filter_rows)
+        ):
+            resolved_name_kind = "base"
+            resolved_name_val = item.base_type
+            type_filters.pop("category", None)
 
         map_filter_kinds = {
             "map_tier",

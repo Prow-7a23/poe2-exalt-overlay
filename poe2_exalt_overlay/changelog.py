@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.11.0",
+        date="2026-12-19",
+        title={
+            "tr": "Tuzak (Trap) Sınıfı, Taban 'Grants Skill' ve Eksik Mod Eşleştirme Düzeltmeleri",
+            "en": "Trap Class Support, Base 'Grants Skill' Selection & Inline '+#' Stat Matching Fixes",
+            "zh": "支持陷阱 (Trap) 武器类别、底材自带技能勾选与句中 '+#' 词缀匹配修复",
+        },
+        features={
+            "tr": [
+                "PoE 2 1.0 ile eklenen Tuzak ('Traps' / 'TrapTool') silah sınıfı resmi 'weapon.trap' Trade2 kategorisiyle tam destekleniyor.",
+                "Trade2 istatistik kimliği bulunmayan tüm taban 'Grants Skill: ...' becerileri (ör. 'Grants Skill: Shrapnel Trap') artık seçilebilir 'SKILL / Taban/kategori becerisi' olarak işaretlenir ve seçildiğinde ilgili taban eşya türüne (ör. Clockwork Trap) göre arama yapar.",
+            ],
+            "en": [
+                "Added full support for the PoE 2 1.0 'Traps' ('TrapTool') weapon class mapped to Trade2 category 'weapon.trap'.",
+                "Any base-granted 'Grants Skill: ...' line without a Trade2 skill stat ID (such as 'Grants Skill: Shrapnel Trap') is now selectable as an intrinsic skill and filters by the exact item base type (e.g. Clockwork Trap) when enabled.",
+            ],
+            "zh": [
+                "新增对 PoE 2 1.0 陷阱（'Traps' / 'TrapTool'）武器类别的完整支持，对应官方 'weapon.trap' 分类。",
+                "所有没有独立 Trade2 ID 的底材自带 'Grants Skill: ...' 技能（如 'Grants Skill: Shrapnel Trap'）现均可勾选，并自动按对应底材（如 Clockwork Trap）检索。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Cümle ortasındaki '+# ' işaretli modların eşleşmemesine yol açan hata giderildi (ör. 'Skills which Throw Traps have +1 Cooldown Use' → implicit.stat_4001105802).",
+                "'% reduced Attribute Requirements' modu core_stats.json kataloğuna eklendi ('15% reduced Attribute Requirements' → explicit.stat_3639275092).",
+            ],
+            "en": [
+                "Fixed mid-sentence '+#' normalization in StatMatcher (e.g. 'Skills which Throw Traps have +1 Cooldown Use' → implicit.stat_4001105802).",
+                "Added 'local_attribute_requirements_+%' to core_stats.json so '% reduced Attribute Requirements' matches explicit.stat_3639275092 with inversion.",
+            ],
+            "zh": [
+                "修复 StatMatcher 中句中 '+#' 归一化问题（例如 'Skills which Throw Traps have +1 Cooldown Use' → implicit.stat_4001105802）。",
+                "在 core_stats.json 中补充 'local_attribute_requirements_+%'，使 '% reduced Attribute Requirements' 可正确匹配 explicit.stat_3639275092。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.10.0",
         date="2026-12-19",
         title={
