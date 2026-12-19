@@ -21,6 +21,46 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.9.2",
+        date="2026-12-19",
+        title={
+            "tr": "Tüm 11 Resmi PoE 2 Oyun İstemcisi Dili Desteği",
+            "en": "Full Support for All 11 Official PoE 2 Game Client Languages",
+            "zh": "全面支持全部 11 种官方 PoE 2 游戏客户端语言",
+        },
+        features={
+            "tr": [
+                "Ctrl+D, Yükseltme Bul ve Craft Rehberi artık PoE 2'nin tüm resmi istemci dillerini otomatik algılayıp destekliyor: English, Türkçe, Français, Deutsch, Português (Brasil), Русский, ไทย, 繁體中文, Español, 한국어 ve 日本語.",
+                "Exiled-Exchange-2 (MIT) ve poe2db.tw verilerinden üretilen çevrimdışı dil sözlükleri (her dilde ~3.700 mod şablonu, ~2.500 eşya/taban, ~470–515 eşsiz eşya ve ~45–55 eşya sınıfı) pakete eklendi.",
+            ],
+            "en": [
+                "Ctrl+D, Upgrade Finder, and Craft Advisor now auto-detect and support all 11 official PoE 2 client languages: English, Türkçe, Français, Deutsch, Português (Brasil), Русский, ไทย, 繁體中文, Español, 한국어, and 日本語.",
+                "Bundled compact offline dictionaries built from Exiled-Exchange-2 (MIT) and poe2db.tw (~3,700 mod templates, ~2,500 bases, ~470–515 uniques, and ~45–55 item classes per language).",
+            ],
+            "zh": [
+                "Ctrl+D 查价、提升查找与制作建议现已自动识别并支持全部 11 种官方 PoE 2 游戏客户端语言：English、Türkçe、Français、Deutsch、Português (Brasil)、Русский、ไทย、繁體中文、Español、한국어 与 日本語。",
+                "内置基于 Exiled-Exchange-2 (MIT) 与 poe2db.tw 构建的紧凑离线词典（每种语言约 3,700 条词缀模板、2,500 种底材与 470–515 件暗金）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Asya ve Tayca istemciler için tam genişlikli iki nokta ('：'), tam genişlikli parantezler ('（）') ve boşluksuz büyülü taban son ek eşleşmesi eklendi.",
+                "Korece ('아이템 희귀도:'), Tayca ('ชนิดไอเทม:') ve Geleneksel Çince ('普通' nadirliği) için tespit ve ayrıştırma hataları giderildi; Türkçe taban adlarındaki '/tr/' öneki temizlendi.",
+                "Mod şablonu eşleştirmesinde sahte 'pseudo' toplam satırları yerine gerçek 'explicit/implicit' mod şablonlarına öncelik verildi.",
+            ],
+            "en": [
+                "Added full-width colon ('：'), full-width parenthesis ('（）'), and CJK/Thai suffix base matching.",
+                "Fixed Korean ('아이템 희귀도:'), Thai ('ชนิดไอเทม:'), and Traditional Chinese ('普通' rarity) detection/parsing; cleaned '/tr/' prefixes from Turkish base entries.",
+                "Prioritized real explicit/implicit modifier templates over pseudo-only totals during dictionary generation.",
+            ],
+            "zh": [
+                "新增全角冒号（'：'）、全角括号（'（）'）以及中日泰语底材后缀匹配支持。",
+                "修复韩语、泰语与繁体中文稀有度/类别识别，并清理土耳其语底材中的 '/tr/' 前缀。",
+                "词典生成时优先保留真实 explicit/implicit 词缀模板，避免被 pseudo 汇总行覆盖。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.9.1",
         date="2026-12-19",
         title={
