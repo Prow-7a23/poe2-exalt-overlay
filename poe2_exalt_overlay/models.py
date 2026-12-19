@@ -282,7 +282,7 @@ class UpgradeSearchOptions:
     max_level: int | None = None
     min_gain_pct: float = 10.0
     primary_metric: Literal["auto", "dps", "pdps", "edps", "defence", "life_res"] = "auto"
-    sort_mode: Literal["best_in_budget", "cheapest_upgrade", "dps_desc", "pdps_desc", "newest"] = "best_in_budget"
+    sort_mode: str = "best_in_budget"
     instant_only: bool = True
     include_uniques: bool = True
     same_base_only: bool = False

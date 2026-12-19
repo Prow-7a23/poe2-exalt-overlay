@@ -573,19 +573,125 @@ class UpgradeFinder:
         rows.sort(key=_row_priority)
         return rows
 
+    _METRIC_SORT_KEYS: dict[str, tuple[str, bool]] = {
+        # sort_mode -> (extract_item_metrics key, descending)
+        "dps_desc": ("dps", True),
+        "pdps_desc": ("pdps", True),
+        "edps_desc": ("edps", True),
+        "aps_desc": ("aps", True),
+        "crit_desc": ("crit", True),
+        "spell_desc": ("spell_damage", True),
+        "cast_desc": ("cast_speed", True),
+        "skill_desc": ("skill_levels", True),
+        "def_desc": ("total_def", True),
+        "ar_desc": ("armour", True),
+        "ev_desc": ("evasion", True),
+        "es_desc": ("energy_shield", True),
+        "block_desc": ("block", True),
+        "life_desc": ("life", True),
+        "res_desc": ("ele_res", True),
+        "chaos_res_desc": ("chaos_res", True),
+        "spirit_desc": ("spirit", True),
+        "attr_desc": ("attributes", True),
+        "move_desc": ("move_speed", True),
+        "sockets_desc": ("sockets", True),
+        "req_lvl_asc": ("req_level", False),
+    }
+
     @staticmethod
     def _resolve_sort_order(sort_mode: str, target_class: str) -> dict[str, str]:
-        sort_map: dict[str, dict[str, str]] = {
+        """Map UI sort_mode to a guaranteed-valid PoE 2 Trade2 API sort object."""
+        direct_map: dict[str, dict[str, str]] = {
+            "price_asc": {"price": "asc"},
             "cheapest_upgrade": {"price": "asc"},
+            "value_ratio": {"price": "asc"},
+            "ilvl_desc": {"price": "asc"},
+            "req_lvl_asc": {"price": "asc"},
+            "price_desc": {"price": "desc"},
             "best_in_budget": {"price": "desc"},
+            "power_desc": {"price": "desc"},
+            "newest": {"indexed": "desc"},
             "dps_desc": {"dps": "desc"},
             "pdps_desc": {"pdps": "desc"},
-            "newest": {"indexed": "desc"},
+            "edps_desc": {"edps": "desc"},
         }
-        order = sort_map.get(sort_mode, {"price": "asc"})
-        if sort_mode in ("dps_desc", "pdps_desc") and target_class not in ATTACK_WEAPON_CLASSES:
-            return {"price": "asc"}
-        return dict(order)
+        if sort_mode in ("dps_desc", "pdps_desc", "edps_desc"):
+            if target_class not in ATTACK_WEAPON_CLASSES:
+                return {"price": "asc"}
+            return dict(direct_map[sort_mode])
+        if sort_mode in direct_map:
+            return dict(direct_map[sort_mode])
+        # Metric sorts (life/res/def/ar/ev/es/move/spirit/aps/crit/spell/etc.):
+        # pull the highest-value items inside the user's budget first, then rank locally.
+        return {"price": "desc"}
+
+    @classmethod
+    def _sort_candidates(
+        cls,
+        candidates: list[UpgradeCandidate],
+        sort_mode: str,
+        *,
+        is_custom: bool = False,
+    ) -> None:
+        """Sort fetched UpgradeCandidate entries deterministically for any sort_mode."""
+        if sort_mode == "price_asc":
+            candidates.sort(key=lambda c: (c.listing.exalted_value, -c.score))
+        elif sort_mode == "price_desc":
+            candidates.sort(key=lambda c: (-c.listing.exalted_value, -c.score))
+        elif sort_mode == "cheapest_upgrade":
+            if is_custom:
+                candidates.sort(key=lambda c: (c.listing.exalted_value, -c.candidate_primary))
+            else:
+                candidates.sort(
+                    key=lambda c: (
+                        0 if (c.primary_gain_pct or 0.0) >= 0 else 1,
+                        c.listing.exalted_value,
+                        -c.score,
+                    )
+                )
+        elif sort_mode == "newest":
+            candidates.sort(key=lambda c: c.listing.indexed or "", reverse=True)
+        elif sort_mode == "ilvl_desc":
+            candidates.sort(
+                key=lambda c: (
+                    -(c.item.item_level or c.listing.item_level or 0),
+                    -c.score,
+                    c.listing.exalted_value,
+                )
+            )
+        elif sort_mode == "value_ratio":
+            def _ratio_key(c: UpgradeCandidate) -> tuple[float, float, float]:
+                price = max(0.05, float(c.listing.exalted_value or 0.0))
+                base_val = c.candidate_primary if (is_custom and c.candidate_primary > 0) else max(0.0, c.score)
+                return (-(base_val / price), -base_val, price)
+            candidates.sort(key=_ratio_key)
+        elif sort_mode in cls._METRIC_SORT_KEYS:
+            m_key, descending = cls._METRIC_SORT_KEYS[sort_mode]
+            if descending:
+                candidates.sort(
+                    key=lambda c: (
+                        -float(extract_item_metrics(c.item).get(m_key, 0.0)),
+                        -c.score,
+                        c.listing.exalted_value,
+                    )
+                )
+            else:
+                # For req_lvl_asc put 0/missing at the bottom if others exist
+                candidates.sort(
+                    key=lambda c: (
+                        1 if float(extract_item_metrics(c.item).get(m_key, 0.0)) <= 0 else 0,
+                        float(extract_item_metrics(c.item).get(m_key, 0.0)),
+                        -c.score,
+                        c.listing.exalted_value,
+                    )
+                )
+        elif sort_mode in ("power_desc", "best_in_budget"):
+            if is_custom:
+                candidates.sort(key=lambda c: (-c.candidate_primary, -c.score, c.listing.exalted_value))
+            else:
+                candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
+        else:
+            candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
 
     def build_upgrade_query(
         self,
@@ -819,7 +925,39 @@ class UpgradeFinder:
         )
         m = extract_item_metrics(cand)
 
-        if (options.sort_mode == "pdps_desc" or options.primary_metric == "pdps") and m["pdps"] > 0:
+        sort_primary_labels: dict[str, tuple[str, str]] = {
+            "pdps_desc": ("pdps", t("upg.metric.pdps")),
+            "dps_desc": ("dps", t("upg.metric.dps")),
+            "edps_desc": ("edps", "Elemental DPS"),
+            "aps_desc": ("aps", "APS"),
+            "crit_desc": ("crit", "Crit %"),
+            "spell_desc": ("spell_damage", "Spell %"),
+            "cast_desc": ("cast_speed", "Cast %"),
+            "skill_desc": ("skill_levels", "+Skill"),
+            "def_desc": ("total_def", t("upg.metric.total_def")),
+            "ar_desc": ("armour", "Armour"),
+            "ev_desc": ("evasion", "Evasion"),
+            "es_desc": ("energy_shield", "ES"),
+            "block_desc": ("block", "Block %"),
+            "life_desc": ("life", t("upg.stat.life")),
+            "res_desc": ("ele_res", t("upg.stat.ele_res")),
+            "chaos_res_desc": ("chaos_res", "Chaos Res %"),
+            "spirit_desc": ("spirit", "Spirit"),
+            "attr_desc": ("attributes", "Attr"),
+            "move_desc": ("move_speed", "Move %"),
+            "sockets_desc": ("sockets", "Sockets"),
+        }
+        chosen_metric = sort_primary_labels.get(options.sort_mode)
+        if chosen_metric and m.get(chosen_metric[0], 0.0) > 0:
+            p_label = chosen_metric[1]
+            cand_p = float(m[chosen_metric[0]])
+        elif options.sort_mode == "ilvl_desc" and (cand.item_level or listing.item_level):
+            p_label = "iLvl"
+            cand_p = float(cand.item_level or listing.item_level or 0)
+        elif options.sort_mode == "req_lvl_asc" and m["req_level"] > 0:
+            p_label = "Req Lv"
+            cand_p = m["req_level"]
+        elif (options.sort_mode == "pdps_desc" or options.primary_metric == "pdps") and m["pdps"] > 0:
             p_label = t("upg.metric.pdps")
             cand_p = m["pdps"]
         elif m["dps"] > 0:
@@ -855,6 +993,10 @@ class UpgradeFinder:
             stat_deltas.append(UpgradeStatDelta(label=t("upg.stat.life"), current_val=0.0, candidate_val=m["life"], delta=m["life"]))
         if m["ele_res"] > 0:
             stat_deltas.append(UpgradeStatDelta(label=t("upg.stat.ele_res"), current_val=0.0, candidate_val=m["ele_res"], delta=m["ele_res"], unit="%"))
+        if m["chaos_res"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label="Chaos Res", current_val=0.0, candidate_val=m["chaos_res"], delta=m["chaos_res"], unit="%"))
+        if m["move_speed"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label="Move", current_val=0.0, candidate_val=m["move_speed"], delta=m["move_speed"], unit="%"))
 
         key_mods = [
             mod.clean_text
@@ -894,7 +1036,7 @@ class UpgradeFinder:
             rates=rates,
             max_listings=20,
             exclude_account=self.config.account_name,
-            sort_by_price=(options.sort_mode != "newest"),
+            sort_by_price=(options.sort_mode == "price_asc"),
         )
         target_cls = options.item_class_override or item_class or "All Weapons"
         placeholder = ParsedItem(raw_text="", item_class=target_cls, rarity="Rare")
@@ -912,14 +1054,7 @@ class UpgradeFinder:
             self._custom_candidate_from_listing(target_cls, lst, options)
             for lst in res.listings
         ]
-        if options.sort_mode == "cheapest_upgrade":
-            candidates.sort(key=lambda c: (c.listing.exalted_value, -c.candidate_primary))
-        elif options.sort_mode in ("dps_desc", "pdps_desc", "best_in_budget"):
-            candidates.sort(key=lambda c: (-c.candidate_primary, -c.score, c.listing.exalted_value))
-        elif options.sort_mode == "newest":
-            candidates.sort(key=lambda c: c.listing.indexed or "", reverse=True)
-        else:
-            candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
+        self._sort_candidates(candidates, options.sort_mode, is_custom=True)
 
         return UpgradeSearchResult(
             current_item=placeholder,
@@ -979,7 +1114,7 @@ class UpgradeFinder:
                     rates=rates,
                     max_listings=12,
                     exclude_account=self.config.account_name,
-                    sort_by_price=(options.sort_mode != "newest"),
+                    sort_by_price=(options.sort_mode == "price_asc"),
                 )
                 if not first_url and sub_res.trade_url:
                     first_url = sub_res.trade_url
@@ -1019,12 +1154,7 @@ class UpgradeFinder:
                 )
                 for lst in merged_listings
             ]
-            if options.sort_mode == "cheapest_upgrade":
-                candidates.sort(key=lambda c: (0 if (c.primary_gain_pct or 0.0) >= 0 else 1, c.listing.exalted_value, -c.score))
-            elif options.sort_mode == "newest":
-                candidates.sort(key=lambda c: c.listing.indexed or "", reverse=True)
-            else:
-                candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
+            self._sort_candidates(candidates, options.sort_mode, is_custom=False)
             return UpgradeSearchResult(
                 current_item=current_item,
                 league=league,
@@ -1042,7 +1172,7 @@ class UpgradeFinder:
             rates=rates,
             max_listings=20,
             exclude_account=self.config.account_name,
-            sort_by_price=(options.sort_mode != "newest"),
+            sort_by_price=(options.sort_mode == "price_asc"),
         )
         if res.error:
             return UpgradeSearchResult(
@@ -1065,13 +1195,7 @@ class UpgradeFinder:
             for lst in res.listings
         ]
 
-        if options.sort_mode == "cheapest_upgrade":
-            # En azından eşdeğer/daha iyi olanları ucuzdan pahalıya öne al
-            candidates.sort(key=lambda c: (0 if (c.primary_gain_pct or 0.0) >= 0 else 1, c.listing.exalted_value, -c.score))
-        elif options.sort_mode == "newest":
-            candidates.sort(key=lambda c: c.listing.indexed or "", reverse=True)
-        else:
-            candidates.sort(key=lambda c: (-c.score, c.listing.exalted_value))
+        self._sort_candidates(candidates, options.sort_mode, is_custom=False)
 
         return UpgradeSearchResult(
             current_item=current_item,

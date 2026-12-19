@@ -82,7 +82,7 @@ from ..models import (
 from ..samples import SAMPLES
 from ..shop_tracker import build_reprice_ladder
 from ..stat_matcher import ARMOUR_CLASSES, WEAPON_CLASSES
-from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, summarize_equipped_item
+from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, UpgradeFinder, summarize_equipped_item
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
 from .paperdoll_widget import EquipmentPaperdollWidget
@@ -1053,11 +1053,16 @@ class DashboardWindow(QMainWindow):
         row2.addWidget(self.upg_sort_lbl)
 
         self.upg_sort_combo = QComboBox()
+        self.upg_sort_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.upg_sort_combo.setMinimumContentsLength(18)
+        self.upg_sort_combo.view().setMinimumWidth(240)
+        self.upg_sort_combo.setToolTip(t("dash.upg.sort.tip"))
         self.upg_sort_combo.addItem(t("dash.upg.sort.best"), "best_in_budget")
         self.upg_sort_combo.addItem(t("dash.upg.sort.cheap"), "cheapest_upgrade")
         self.upg_sort_combo.addItem(t("dash.upg.sort.dps"), "dps_desc")
         self.upg_sort_combo.addItem(t("dash.upg.sort.pdps"), "pdps_desc")
         self.upg_sort_combo.addItem(t("dash.upg.sort.newest"), "newest")
+        self.upg_sort_combo.currentIndexChanged.connect(self._on_sort_combo_changed)
         row2.addWidget(self.upg_sort_combo)
 
         self.upg_instant_chk = QCheckBox(t("dash.upg.instant_chk"))
@@ -2195,6 +2200,7 @@ class DashboardWindow(QMainWindow):
         self.upg_clear_mods_btn.setText(t("dash.upg.clear_mods_btn"))
         self.upg_quick_lbl.setText(t("dash.upg.quick_lbl"))
         self.upg_custom_empty_lbl.setText(t("dash.upg.custom_empty_hint"))
+        self.upg_sort_combo.setToolTip(t("dash.upg.sort.tip"))
         self._refresh_quick_chips()
 
         self._apply_upgrade_result_headers(self._upg_last_result_was_custom)
@@ -2989,41 +2995,130 @@ class DashboardWindow(QMainWindow):
         if not hasattr(self, "upg_sort_combo"):
             return
         cls = self._selected_custom_class()
-        is_weapon = self._is_weapon_class(cls)
+        is_caster = cls in ("Wands", "Sceptres", "Staves")
+        is_attack_weapon = self._is_weapon_class(cls) and not is_caster
+        is_shield = cls in ("Shields", "Targes", "Tower Shields", "Crest Shields", "Bucklers")
+        is_focus = cls == "Foci"
+        is_quiver = cls == "Quivers"
+        is_boots = cls == "Boots"
+        is_helm = cls == "Helmets"
+        is_body = cls == "Body Armours"
+        is_gloves = cls == "Gloves"
+        is_amulet = cls == "Amulets"
+        is_ring = cls == "Rings"
+        is_belt = cls == "Belts"
+        is_flask_charm = cls in ("Life Flasks", "Mana Flasks", "Flasks", "Charms")
         is_custom = self._upgrade_mode == "custom"
         prev = str(self.upg_sort_combo.currentData() or "") if preserve_value else ""
 
         if is_custom:
-            if is_weapon:
-                items = [
-                    ("price_asc", t("dash.upg.sort.price_asc")),
-                    ("dps_desc", t("dash.upg.sort.dps")),
-                    ("pdps_desc", t("dash.upg.sort.pdps")),
-                    ("newest", t("dash.upg.sort.newest")),
-                ]
-            else:
-                items = [
-                    ("price_asc", t("dash.upg.sort.price_asc")),
-                    ("newest", t("dash.upg.sort.newest")),
-                ]
+            items: list[tuple[str, str]] = [
+                ("price_asc", t("dash.upg.sort.price_asc")),
+                ("price_desc", t("dash.upg.sort.price_desc")),
+                ("power_desc", t("dash.upg.sort.power_desc")),
+                ("value_ratio", t("dash.upg.sort.value_ratio")),
+                ("newest", t("dash.upg.sort.newest")),
+            ]
             default_val = "price_asc"
         else:
-            if is_weapon:
-                items = [
-                    ("best_in_budget", t("dash.upg.sort.best")),
-                    ("cheapest_upgrade", t("dash.upg.sort.cheap")),
-                    ("dps_desc", t("dash.upg.sort.dps")),
-                    ("pdps_desc", t("dash.upg.sort.pdps")),
-                    ("newest", t("dash.upg.sort.newest")),
-                ]
-            else:
-                items = [
-                    ("best_in_budget", t("dash.upg.sort.best")),
-                    ("cheapest_upgrade", t("dash.upg.sort.cheap")),
-                    ("price_asc", t("dash.upg.sort.price_asc")),
-                    ("newest", t("dash.upg.sort.newest")),
-                ]
+            items = [
+                ("best_in_budget", t("dash.upg.sort.best")),
+                ("cheapest_upgrade", t("dash.upg.sort.cheap")),
+                ("price_asc", t("dash.upg.sort.price_asc")),
+                ("price_desc", t("dash.upg.sort.price_desc")),
+                ("value_ratio", t("dash.upg.sort.value_ratio")),
+                ("newest", t("dash.upg.sort.newest")),
+            ]
             default_val = "best_in_budget"
+
+        if is_attack_weapon:
+            items.extend([
+                ("dps_desc", t("dash.upg.sort.dps")),
+                ("pdps_desc", t("dash.upg.sort.pdps")),
+                ("edps_desc", t("dash.upg.sort.edps")),
+                ("aps_desc", t("dash.upg.sort.aps")),
+                ("crit_desc", t("dash.upg.sort.crit")),
+                ("skill_desc", t("dash.upg.sort.skill")),
+                ("sockets_desc", t("dash.upg.sort.sockets")),
+            ])
+        elif is_caster:
+            items.extend([
+                ("spell_desc", t("dash.upg.sort.spell")),
+                ("cast_desc", t("dash.upg.sort.cast")),
+                ("skill_desc", t("dash.upg.sort.skill")),
+                ("spirit_desc", t("dash.upg.sort.spirit")),
+                ("sockets_desc", t("dash.upg.sort.sockets")),
+            ])
+        elif is_shield:
+            items.extend([
+                ("def_desc", t("dash.upg.sort.def")),
+                ("ar_desc", t("dash.upg.sort.ar")),
+                ("ev_desc", t("dash.upg.sort.ev")),
+                ("es_desc", t("dash.upg.sort.es")),
+                ("block_desc", t("dash.upg.sort.block")),
+                ("life_desc", t("dash.upg.sort.life")),
+                ("res_desc", t("dash.upg.sort.res")),
+                ("chaos_res_desc", t("dash.upg.sort.chaos_res")),
+                ("spirit_desc", t("dash.upg.sort.spirit")),
+                ("sockets_desc", t("dash.upg.sort.sockets")),
+            ])
+        elif is_focus:
+            items.extend([
+                ("es_desc", t("dash.upg.sort.es")),
+                ("spell_desc", t("dash.upg.sort.spell")),
+                ("cast_desc", t("dash.upg.sort.cast")),
+                ("skill_desc", t("dash.upg.sort.skill")),
+                ("life_desc", t("dash.upg.sort.life")),
+                ("res_desc", t("dash.upg.sort.res")),
+                ("chaos_res_desc", t("dash.upg.sort.chaos_res")),
+                ("sockets_desc", t("dash.upg.sort.sockets")),
+            ])
+        elif is_quiver:
+            items.extend([
+                ("life_desc", t("dash.upg.sort.life")),
+                ("aps_desc", t("dash.upg.sort.aps")),
+                ("crit_desc", t("dash.upg.sort.crit")),
+                ("res_desc", t("dash.upg.sort.res")),
+                ("attr_desc", t("dash.upg.sort.attr")),
+            ])
+        elif is_body or is_helm or is_gloves or is_boots:
+            items.extend([
+                ("def_desc", t("dash.upg.sort.def")),
+                ("ar_desc", t("dash.upg.sort.ar")),
+                ("ev_desc", t("dash.upg.sort.ev")),
+                ("es_desc", t("dash.upg.sort.es")),
+                ("life_desc", t("dash.upg.sort.life")),
+                ("res_desc", t("dash.upg.sort.res")),
+                ("chaos_res_desc", t("dash.upg.sort.chaos_res")),
+                ("attr_desc", t("dash.upg.sort.attr")),
+            ])
+            if is_boots:
+                items.append(("move_desc", t("dash.upg.sort.move")))
+            if is_body or is_helm:
+                items.append(("spirit_desc", t("dash.upg.sort.spirit")))
+            items.append(("sockets_desc", t("dash.upg.sort.sockets")))
+        elif is_amulet or is_ring or is_belt:
+            items.extend([
+                ("life_desc", t("dash.upg.sort.life")),
+                ("res_desc", t("dash.upg.sort.res")),
+                ("chaos_res_desc", t("dash.upg.sort.chaos_res")),
+                ("attr_desc", t("dash.upg.sort.attr")),
+                ("es_desc", t("dash.upg.sort.es")),
+            ])
+            if is_amulet:
+                items.append(("spirit_desc", t("dash.upg.sort.spirit")))
+                items.append(("skill_desc", t("dash.upg.sort.skill")))
+        elif not is_flask_charm:
+            items.extend([
+                ("life_desc", t("dash.upg.sort.life")),
+                ("res_desc", t("dash.upg.sort.res")),
+                ("def_desc", t("dash.upg.sort.def")),
+            ])
+
+        items.extend([
+            ("ilvl_desc", t("dash.upg.sort.ilvl")),
+            ("req_lvl_asc", t("dash.upg.sort.req_lvl_asc")),
+        ])
 
         valid_codes = {code for code, _lbl in items}
         chosen = prev if prev in valid_codes else default_val
@@ -3036,6 +3131,52 @@ class DashboardWindow(QMainWindow):
         if idx >= 0:
             self.upg_sort_combo.setCurrentIndex(idx)
         self.upg_sort_combo.blockSignals(False)
+
+    def _on_sort_combo_changed(self, _index: int) -> None:
+        """Instantly re-sort currently displayed results locally without an extra API call."""
+        res = self._last_upgrade_result
+        if res is None or not res.candidates:
+            return
+        sort_mode = str(self.upg_sort_combo.currentData() or "price_asc")
+        is_custom = self._upg_last_result_was_custom
+        if is_custom:
+            from ..upgrade_finder import extract_item_metrics
+            metric_labels: dict[str, tuple[str, str]] = {
+                "pdps_desc": ("pdps", t("upg.metric.pdps")),
+                "dps_desc": ("dps", t("upg.metric.dps")),
+                "edps_desc": ("edps", "Elemental DPS"),
+                "aps_desc": ("aps", "APS"),
+                "crit_desc": ("crit", "Crit %"),
+                "spell_desc": ("spell_damage", "Spell %"),
+                "cast_desc": ("cast_speed", "Cast %"),
+                "skill_desc": ("skill_levels", "+Skill"),
+                "def_desc": ("total_def", t("upg.metric.total_def")),
+                "ar_desc": ("armour", "Armour"),
+                "ev_desc": ("evasion", "Evasion"),
+                "es_desc": ("energy_shield", "ES"),
+                "block_desc": ("block", "Block %"),
+                "life_desc": ("life", t("upg.stat.life")),
+                "res_desc": ("ele_res", t("upg.stat.ele_res")),
+                "chaos_res_desc": ("chaos_res", "Chaos Res %"),
+                "spirit_desc": ("spirit", "Spirit"),
+                "attr_desc": ("attributes", "Attr"),
+                "move_desc": ("move_speed", "Move %"),
+                "sockets_desc": ("sockets", "Sockets"),
+            }
+            cm = metric_labels.get(sort_mode)
+            for cand in res.candidates:
+                m = extract_item_metrics(cand.item)
+                if cm and m.get(cm[0], 0.0) > 0:
+                    cand.primary_label = cm[1]
+                    cand.candidate_primary = round(float(m[cm[0]]), 1)
+                elif sort_mode == "ilvl_desc" and (cand.item.item_level or cand.listing.item_level):
+                    cand.primary_label = "iLvl"
+                    cand.candidate_primary = float(cand.item.item_level or cand.listing.item_level or 0)
+                elif sort_mode == "req_lvl_asc" and m["req_level"] > 0:
+                    cand.primary_label = "Req Lv"
+                    cand.candidate_primary = m["req_level"]
+        UpgradeFinder._sort_candidates(res.candidates, sort_mode, is_custom=is_custom)
+        self.set_upgrade_result(res)
 
     def _selected_custom_class(self) -> str:
         if not hasattr(self, "upg_class_combo"):

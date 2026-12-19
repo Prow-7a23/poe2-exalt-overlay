@@ -21,6 +21,46 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.21.0",
+        date="2026-12-19",
+        title={
+            "tr": "Gelişmiş Slot Bazlı Sıralama Seçenekleri & Anlık Yerel Sıralama",
+            "en": "Expanded Slot-Aware Sort Options & Instant Client-Side Re-Sorting",
+            "zh": "扩展按部位智能排序选项与即时本地重排",
+        },
+        features={
+            "tr": [
+                "Yükseltme Bul → Sırala (Özel Affix & Mevcut Eşya): Zırh/Eldiven/Kask/Çizme/Takı yuvalarında sadece 'En Ucuz Fiyat' ve 'En Yeni İlan' yerine 16+ bağlama özel PoE 2 sıralama seçeneği eklendi: En Pahalı Fiyat, En Güçlü (Bütçe İçi), Fiyat / Performans, Toplam Savunma, Zırh (Armour), Kaçınma (Evasion), Enerji Kalkanı (ES), Blok Şansı (kalkanlar), Maks. Can, Ele Direnç, Kaos Direnci, Ruh (Spirit), Özellik (Attr), Hareket Hızı (çizmeler), Rün Soketi, Eşya Seviyesi (iLvl) ve En Düşük Seviye Gereksinimi.",
+                "Silah ve Büyücü Sıralamaları: Saldırı silahlarına Elemental DPS (eDPS), Saldırı Hızı (APS), Kritik Şans, +Skill ve Soket; Wand/Sceptre/Staff ve Focus'a Büyü Hasarı, Büyü Hızı, +Skill ve Spirit eklendi.",
+                "Anlık Yerel Sıralama & Dinamik 'Ana Değer' Sütunu: Sıralama kutusu değiştirildiğinde ek API isteği atmadan mevcut liste anında yeniden sıralanır ve Özel Arama'da 'Ana Değer' sütunu seçilen metriği (örn. Ele Direnç, Maks. Can, Zırh, eDPS) doğrudan vurgular.",
+                "Güvenli Trade2 Sunucu Eşlemesi: Trade2 API'ye her zaman geçerli sunucu sıralama anahtarları (price:asc, price:desc, indexed:desc, dps/pdps/edps:desc) gönderilir; bütçe içi metrik sıralamalarında HTTP 400 hatası riski olmadan en güçlü adaylar çekilir.",
+            ],
+            "en": [
+                "Upgrade Finder → Sort (Custom Affix & Upgrade modes): Replaced the 2-option non-weapon list with 16+ slot-aware PoE 2 sort options: Highest Price, Strongest in Budget, Best Value (Score / Ex), Total Defence, Armour, Evasion, Energy Shield, Block Chance (shields), Max Life, Elemental Res, Chaos Res, Spirit, Attributes, Movement Speed (boots), Rune Sockets, Item Level (iLvl), and Lowest Req. Level.",
+                "Weapon & Caster Sorts: Added Elemental DPS (eDPS), Attack Speed (APS), Crit Chance, +Skill Levels, and Rune Sockets for attack weapons; Spell Damage, Cast Speed, +Skill Levels, and Spirit for Wands/Sceptres/Staves/Foci.",
+                "Instant Local Re-Sorting & Dynamic Primary Metric Column: Switching the sort dropdown immediately reorders currently displayed results without extra HTTP requests and updates the Primary Metric column in Custom mode to highlight the chosen stat.",
+                "Safe Trade2 Server Sort Mapping: Only guaranteed-valid Trade2 sort keys (price:asc, price:desc, indexed:desc, dps/pdps/edps:desc) are sent to the API, avoiding HTTP 400 errors while pulling high-tier candidates inside your budget.",
+            ],
+            "zh": [
+                "查找升级 → 排序（自定义词缀与升级模式）：将护甲/手套/头盔/鞋子/饰品部位原本仅有的 2 项排序扩展为 16+ 个按部位适配的 PoE 2 选项：最高价格、预算内综合最强、性价比、总防御、护甲、闪避、能量护盾、格挡率（盾牌）、最大生命、元素抗性、混沌抗性、精魂、全属性、移速（鞋子）、符文插槽、物品等级与最低等级要求。",
+                "武器与法系排序：攻击武器新增元素 DPS、攻击速度、暴击率、技能等级与符文插槽；魔杖/权杖/法杖/法器新增法术伤害、施法速度、技能等级与精魂。",
+                "即时本地重排与动态主数值列：切换排序下拉框时无需额外网络请求即可立即重排当前结果，并在自定义模式下突出显示所选属性。",
+                "安全的 Trade2 服务端排序映射：始终仅向 API 发送合法排序键，避免 HTTP 400 错误并优先拉取预算内的高品质物品。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Trade2 API yanıtından dönen sıralamanın price_asc dışındaki modlarda yerel fiyat sıralamasıyla ezilmesi düzeltildi.",
+            ],
+            "en": [
+                "Fixed search_custom / search_upgrades blindly overriding Trade2 server ordering with local price sorting for non-price_asc modes.",
+            ],
+            "zh": [
+                "修复非最低价格模式下本地按价格重排覆盖 Trade2 服务端排序的问题。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.20.0",
         date="2026-12-19",
         title={
