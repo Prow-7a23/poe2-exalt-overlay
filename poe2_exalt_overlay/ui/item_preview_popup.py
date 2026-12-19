@@ -101,7 +101,7 @@ class _IconFetcher(QObject):
                 with httpx.Client(
                     timeout=6.0,
                     follow_redirects=True,
-                    headers={"User-Agent": "PoE2-Exalt-Overlay/1.12.0"},
+                    headers={"User-Agent": "PoE2-Exalt-Overlay/1.13.0"},
                 ) as client:
                     resp = client.get(url)
                     if resp.status_code == 200 and resp.content:

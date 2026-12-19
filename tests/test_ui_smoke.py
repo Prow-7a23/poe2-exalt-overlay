@@ -1855,6 +1855,83 @@ def test_overlay_comparison_toggle_buttons(tmp_path: Path) -> None:
     widget.close()
 
 
+def test_overlay_position_persist_clamp_and_reset() -> None:
+    from PySide6.QtCore import QEvent, QPoint, QPointF
+    from PySide6.QtGui import QGuiApplication, QMouseEvent
 
+    app = _get_app()
+    screen = QGuiApplication.primaryScreen()
+    assert screen is not None
+    avail = screen.availableGeometry()
 
+    overlay = OverlayWindow()
+    assert overlay._pref_pos is None
+    assert "pos" not in overlay.capture_ui_layout()
+
+    saved_events: list[dict] = []
+    overlay.layout_changed.connect(saved_events.append)
+
+    # Dragging the header records the new window position and saves it
+    target_x = avail.left() + 40
+    target_y = avail.top() + 24
+    overlay.move(target_x, target_y)
+    overlay.show()
+    app.processEvents()
+    overlay._drag_offset = QPoint(10, 10)
+    release_ev = QMouseEvent(
+        QEvent.Type.MouseButtonRelease,
+        QPointF(20.0, 20.0),
+        QPointF(float(target_x + 20), float(target_y + 20)),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    overlay.mouseReleaseEvent(release_ev)
+    assert overlay._drag_offset is None
+    assert overlay._pref_pos == (overlay.x(), overlay.y())
+    drag_saved = overlay.capture_ui_layout()
+    assert drag_saved["pos"] == [overlay.x(), overlay.y()]
+
+    # Resizing from left or top edge updates the saved origin too
+    edge_x = avail.left() + 60
+    edge_y = avail.top() + 30
+    overlay.move(edge_x, edge_y)
+    overlay._resize_edges = OverlayWindow._EDGE_LEFT
+    overlay._end_edge_resize()
+    assert overlay._pref_pos == (overlay.x(), overlay.y())
+    overlay.close()
+
+    # Flush should have emitted the saved layout with "pos"
+    assert saved_events and "pos" in saved_events[-1]
+
+    # A new OverlayWindow restores the saved position instead of jumping to cursor
+    restored = OverlayWindow()
+    restored.apply_ui_layout({"pos": [target_x, target_y]})
+    assert restored._pref_pos == (target_x, target_y)
+    restored.show_near_cursor((avail.center().x(), avail.center().y()))
+    app.processEvents()
+    expected_x = max(avail.left() + 8, min(target_x, avail.right() - restored.width() - 8))
+    expected_y = max(avail.top() + 8, min(target_y, avail.bottom() - restored.height() - 8))
+    assert (restored.x(), restored.y()) == (expected_x, expected_y)
+    restored.close()
+
+    # Off-screen saved position (e.g. disconnected monitor) clamps safely inside primary screen
+    clamped = OverlayWindow()
+    clamped.apply_ui_layout({"pos": [99999, 99999]})
+    clamped.show_near_cursor(None)
+    app.processEvents()
+    assert avail.left() <= clamped.x() <= avail.right()
+    assert avail.top() <= clamped.y() <= avail.bottom()
+
+    # Reset layout clears saved position
+    clamped.reset_ui_layout()
+    assert clamped._pref_pos is None
+    assert "pos" not in clamped.capture_ui_layout()
+
+    # Invalid pos payload is ignored safely
+    clamped.apply_ui_layout({"pos": ["bad", "val"]})
+    assert clamped._pref_pos is None
+    clamped.apply_ui_layout({"pos": [123]})
+    assert clamped._pref_pos is None
+    clamped.close()
 

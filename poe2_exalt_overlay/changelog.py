@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.13.0",
+        date="2026-12-19",
+        title={
+            "tr": "Ctrl+D Overlay Pencere Konumunu Hatırlama",
+            "en": "Remember Ctrl+D Overlay Window Position",
+            "zh": "记住 Ctrl+D 查价悬浮窗上次位置",
+        },
+        features={
+            "tr": [
+                "Ctrl+D fiyat penceresi sürüklendiği (veya sol/üst kenardan yeniden boyutlandırıldığı) son konumu otomatik olarak config.json içinde saklar ve sonraki açılışlarda aynı yerde açılır.",
+                "Monitör değişikliğinde pencerenin ekran dışında kaybolmaması için kayıtlı konum geçerli ekran sınırları içine güvenle hizalanır; üst çubuktaki ↺ (Düzeni Sıfırla) butonu konumu da sıfırlar.",
+            ],
+            "en": [
+                "The Ctrl+D overlay window now saves its last dragged position (and top/left edge resize position) into config.json and reopens in the exact same spot.",
+                "Saved positions are safely clamped to the active screen bounds so the window never opens off-screen after monitor changes; clicking ↺ resets the position too.",
+            ],
+            "zh": [
+                "Ctrl+D 查价悬浮窗现会自动保存上次拖动（或从左/上边缘调整大小）的位置至 config.json，下次打开时恢复原位。",
+                "若更换显示器，位置会自动限制在可见屏幕范围内；点击右上角 ↺ 可一并重置位置与尺寸。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.12.0",
         date="2026-12-19",
         title={

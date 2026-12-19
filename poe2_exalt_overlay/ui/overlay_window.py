@@ -458,6 +458,7 @@ class OverlayWindow(QWidget):
         self._pref_listings_h = self._DEFAULT_LISTINGS_HEIGHT
         self._pref_unid_h = self._DEFAULT_UNID_HEIGHT
         self._pref_quick_h = self._DEFAULT_QUICK_HEIGHT
+        self._pref_pos: tuple[int, int] | None = None
         self._managed_tables: dict[str, QTableWidget] = {}
         self._restoring_layout = False
         self._syncing_geometry = False
@@ -977,7 +978,7 @@ class OverlayWindow(QWidget):
             elif has_lst and self.listings_card.height() > 0:
                 listings_h = max(125, min(680, int(self.listings_card.height())))
 
-        return {
+        payload: dict[str, Any] = {
             "width": max(self._MIN_WIDTH, min(self._MAX_WIDTH, int(self._pref_width))),
             "filter_height": int(filter_h),
             "listings_height": int(listings_h),
@@ -988,6 +989,9 @@ class OverlayWindow(QWidget):
                 for key, tbl in self._managed_tables.items()
             },
         }
+        if self._pref_pos is not None:
+            payload["pos"] = [int(self._pref_pos[0]), int(self._pref_pos[1])]
+        return payload
 
     def apply_ui_layout(self, layout: dict[str, Any] | None) -> None:
         data = layout if isinstance(layout, dict) else {}
@@ -1006,6 +1010,14 @@ class OverlayWindow(QWidget):
             self._pref_listings_h = _clamp_int("listings_height", self._DEFAULT_LISTINGS_HEIGHT, 125, 680)
             self._pref_unid_h = _clamp_int("unid_height", self._DEFAULT_UNID_HEIGHT, 120, 600)
             self._pref_quick_h = _clamp_int("quick_height", self._DEFAULT_QUICK_HEIGHT, 220, 760)
+            raw_pos = data.get("pos")
+            if isinstance(raw_pos, (list, tuple)) and len(raw_pos) == 2:
+                try:
+                    self._pref_pos = (int(raw_pos[0]), int(raw_pos[1]))
+                except (TypeError, ValueError):
+                    self._pref_pos = None
+            else:
+                self._pref_pos = None
 
             tables_cfg = data.get("tables") if isinstance(data.get("tables"), dict) else {}
             for key, tbl in self._managed_tables.items():
@@ -1914,8 +1926,11 @@ class OverlayWindow(QWidget):
     def _end_edge_resize(self) -> None:
         if not self._resize_edges:
             return
+        moved_origin = bool(self._resize_edges & (self._EDGE_LEFT | self._EDGE_TOP))
         self._resize_edges = 0
         self._record_current_section_prefs()
+        if moved_origin:
+            self._pref_pos = (int(self.x()), int(self.y()))
         self._is_user_resizing = False
         self._schedule_layout_save()
         self.unsetCursor()
@@ -2031,7 +2046,12 @@ class OverlayWindow(QWidget):
         self._hide_item_preview()
         self._resize_to_content()
         screen = QGuiApplication.primaryScreen()
-        if cursor_pos is not None:
+        if self._pref_pos is not None:
+            pt = QPoint(self._pref_pos[0], self._pref_pos[1])
+            target_screen = QGuiApplication.screenAt(pt)
+            if target_screen:
+                screen = target_screen
+        elif cursor_pos is not None:
             pt = QPoint(cursor_pos[0] + 18, cursor_pos[1] - 30)
             target_screen = QGuiApplication.screenAt(QPoint(cursor_pos[0], cursor_pos[1]))
             if target_screen:
@@ -2113,5 +2133,8 @@ class OverlayWindow(QWidget):
             self._end_edge_resize()
             event.accept()
             return
-        self._drag_offset = None
+        if self._drag_offset is not None:
+            self._drag_offset = None
+            self._pref_pos = (int(self.x()), int(self.y()))
+            self._schedule_layout_save()
         super().mouseReleaseEvent(event)
