@@ -38,6 +38,8 @@ class AppConfig:
     hotkey_open_trade: str = "Ctrl+Alt+D"
     hotkey_quick_search: str = "Ctrl+Shift+D"
     hotkey_toggle_dashboard: str = "F9"
+    hotkey_hideout: str = "F5"
+    hideout_f5_open_world_map: bool = True
     overlay_opacity: float = 0.94
     dashboard_overlay_mode: bool = True
     dashboard_opacity: float = 0.95

@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.12.0",
+        date="2026-12-19",
+        title={
+            "tr": "F5 Sığınak (Hideout) Kısayolu ve Son Kasaba Algılama",
+            "en": "F5 Hideout Hotkey & Last-Town Detection via Client.txt",
+            "zh": "F5 藏身处 (Hideout) 快捷键与 Client.txt 城镇识别",
+        },
+        features={
+            "tr": [
+                "Ayarlanabilir F5 kısayolu eklendi: Sığınak dışındayken tek tuşla /hideout komutunu gönderir (Türkçe Q dahil tüm klavye düzenlerinde '/' karakteri sorunsuz çalışsın diye panodan yapıştırıp eski panoyu geri yükler).",
+                "Pasif logs/Client.txt okuyucu eklendi: Sığınaktayken (Hideout) tekrar F5'e basıldığında (PoE 2'de resmi /town komutu bulunmadığından) Dünya Haritasını (U) açar ve en son ziyaret edilen kasaba adını bildirimle gösterir.",
+                "Ayarlar sekmesine 'Sığınak (Hideout) Kısayolu' ve 'Sığınaktayken F5 → Dünya Haritasını (U) aç' seçenekleri eklendi.",
+            ],
+            "en": [
+                "Added configurable F5 hotkey: sends /hideout when outside your Hideout using clipboard paste (works on every keyboard layout including Turkish Q) and restores the previous clipboard.",
+                "Added passive logs/Client.txt zone tracker: pressing F5 while already in Hideout opens the World Map (U) — since PoE 2 has no official /town chat command — and displays the last visited town name.",
+                "Added 'Hideout Hotkey' and 'Open World Map (U) when in Hideout' settings.",
+            ],
+            "zh": [
+                "新增可自定义 F5 快捷键：不在藏身处时通过剪贴板粘贴发送 /hideout（兼容所有键盘布局），并自动恢复原剪贴板内容。",
+                "新增被动 logs/Client.txt 区域追踪：已在藏身处时按 F5 会打开世界地图 (U)（因 PoE 2 无官方 /town 命令），并提示上次访问的城镇名称。",
+                "设置页新增藏身处快捷键与“在藏身处按 F5 打开世界地图 (U)”开关。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.11.0",
         date="2026-12-19",
         title={

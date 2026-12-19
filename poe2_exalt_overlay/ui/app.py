@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .. import __version__
+from ..client_log import get_current_zone_status
 from ..config import AppConfig
 from ..craft_advisor import CraftAdvisor
 from ..economy_client import EconomyClient
@@ -43,6 +44,7 @@ from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder
 from ..updater import AppUpdater, UpdateCheckResult, UpdateInfo
 from ..win_hook import (
     IS_WINDOWS,
+    VK_U,
     Win32HotkeyFilter,
     bring_window_to_front,
     find_poe2_hwnd,
@@ -50,6 +52,8 @@ from ..win_hook import (
     is_poe2_title,
     parse_hotkey,
     restore_window_focus,
+    send_poe2_chat_command,
+    send_poe2_key,
     set_window_topmost,
     trigger_poe2_copy,
 )
@@ -182,6 +186,7 @@ class PoE2OverlayController(QObject):
     HK_OPEN_TRADE = 2
     HK_QUICK_SEARCH = 3
     HK_TOGGLE_DASHBOARD = 4
+    HK_HIDEOUT = 5
 
     def __init__(self, qt_app: QApplication, config: AppConfig | None = None) -> None:
         super().__init__()
@@ -394,6 +399,7 @@ class PoE2OverlayController(QObject):
             self.HK_OPEN_TRADE: self.config.hotkey_open_trade,
             self.HK_QUICK_SEARCH: self.config.hotkey_quick_search,
             self.HK_TOGGLE_DASHBOARD: self.config.hotkey_toggle_dashboard,
+            self.HK_HIDEOUT: self.config.hotkey_hideout,
         }
         self.dock.set_hotkey_label(self.config.hotkey_toggle_dashboard)
         if hasattr(self, "_act_toggle_dash"):
@@ -952,13 +958,45 @@ class PoE2OverlayController(QObject):
             self.HK_OPEN_TRADE: self.config.hotkey_open_trade,
             self.HK_QUICK_SEARCH: self.config.hotkey_quick_search,
             self.HK_TOGGLE_DASHBOARD: self.config.hotkey_toggle_dashboard,
+            self.HK_HIDEOUT: self.config.hotkey_hideout,
         }
         parsed = parse_hotkey(hk_map.get(hotkey_id, ""))
         return parsed[1] if parsed else None
 
+    def _on_hideout_hotkey(self) -> None:
+        overlay_hwnds = self._known_overlay_hwnds()
+        zone = get_current_zone_status()
+        if zone.in_hideout and self.config.hideout_f5_open_world_map:
+            sent = send_poe2_key(VK_U, overlay_hwnds=overlay_hwnds)
+            if sent:
+                msg = (
+                    t("app.hideout.in_hideout_last_town", town=zone.last_town)
+                    if zone.last_town
+                    else t("app.hideout.in_hideout_map")
+                )
+                if self.dashboard.isVisible():
+                    self.dashboard.ticker_lbl.setText(msg)
+                if QSystemTrayIcon.isSystemTrayAvailable():
+                    self.tray.showMessage("PoE2 Exalt Overlay", msg, QSystemTrayIcon.MessageIcon.Information, 4000)
+            return
+
+        clip = self.app.clipboard()
+        sent = send_poe2_chat_command(
+            "/hideout",
+            overlay_hwnds=overlay_hwnds,
+            get_clipboard=clip.text,
+            set_clipboard=clip.setText,
+        )
+        if sent and self.dashboard.isVisible():
+            self.dashboard.ticker_lbl.setText(t("app.hideout.sent"))
+
     def _on_win32_hotkey(self, hotkey_id: int) -> None:
         if hotkey_id == self.HK_TOGGLE_DASHBOARD:
             self.toggle_dashboard_overlay()
+            return
+
+        if hotkey_id == self.HK_HIDEOUT:
+            self._on_hideout_hotkey()
             return
 
         if hotkey_id == self.HK_QUICK_SEARCH:
@@ -1066,6 +1104,12 @@ class PoE2OverlayController(QObject):
         self.config.hotkey_toggle_dashboard = str(
             payload.get("hotkey_toggle_dashboard", self.config.hotkey_toggle_dashboard) or "F9"
         ).strip()
+        self.config.hotkey_hideout = str(
+            payload.get("hotkey_hideout", self.config.hotkey_hideout) or "F5"
+        ).strip()
+        self.config.hideout_f5_open_world_map = bool(
+            payload.get("hideout_f5_open_world_map", self.config.hideout_f5_open_world_map)
+        )
         self.config.overlay_opacity = float(payload.get("overlay_opacity", 0.94))
         self.config.dashboard_overlay_mode = bool(
             payload.get("dashboard_overlay_mode", self.config.dashboard_overlay_mode)

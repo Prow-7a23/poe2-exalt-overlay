@@ -391,7 +391,99 @@ if IS_WINDOWS:
             time.sleep(0.02)
         return changed, fg_hwnd, cursor
 
+    VK_RETURN = 0x0D
+    VK_A = 0x41
+    VK_V = 0x56
+    VK_U = 0x55
+
+    def _release_modifiers() -> None:
+        mods = [
+            VK_LCONTROL, VK_RCONTROL, VK_CONTROL,
+            VK_LMENU, VK_RMENU, VK_MENU,
+            VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
+        ]
+        seq = [_key_input(vk, key_up=True) for vk in mods if user32.GetAsyncKeyState(vk) & 0x8000]
+        if seq:
+            _send_inputs(seq)
+            time.sleep(0.025)
+
+    def _ensure_poe2_foreground(overlay_hwnds: set[int] | None = None) -> bool:
+        fg_hwnd, fg_title = get_foreground_window_info()
+        if overlay_hwnds and fg_hwnd in overlay_hwnds:
+            poe_hwnd = find_poe2_hwnd()
+            if poe_hwnd:
+                restore_window_focus(poe_hwnd)
+                time.sleep(0.05)
+                fg_hwnd, fg_title = get_foreground_window_info()
+        return is_poe2_title(fg_title)
+
+    def send_poe2_chat_command(
+        command: str,
+        overlay_hwnds: set[int] | None = None,
+        get_clipboard: Callable[[], str] | None = None,
+        set_clipboard: Callable[[str], None] | None = None,
+    ) -> bool:
+        """GGG kurallarına uygun olarak (1 tuş = 1 sohbet komutu) panodan yapıştırarak sohbet komutu gönderir.
+
+        Türkçe Q dahil tüm klavye düzenlerinde '/' karakteri sorunsuz gönderilir.
+        """
+        cmd = command.strip()
+        if not cmd or not _ensure_poe2_foreground(overlay_hwnds):
+            return False
+        if get_clipboard is None or set_clipboard is None:
+            return False
+
+        _release_modifiers()
+        prev_clip = ""
+        try:
+            prev_clip = get_clipboard()
+        except Exception:
+            prev_clip = ""
+
+        try:
+            set_clipboard(cmd)
+            time.sleep(0.03)
+            # Enter (sohbeti aç) -> Ctrl+A (önceki #/@ önekini seç) -> Ctrl+V (yapıştır) -> Enter (gönder)
+            _send_inputs([_key_input(VK_RETURN, False), _key_input(VK_RETURN, True)])
+            time.sleep(0.045)
+            _send_inputs([
+                _key_input(VK_CONTROL, False),
+                _key_input(VK_A, False),
+                _key_input(VK_A, True),
+                _key_input(VK_CONTROL, True),
+            ])
+            time.sleep(0.025)
+            _send_inputs([
+                _key_input(VK_CONTROL, False),
+                _key_input(VK_V, False),
+                _key_input(VK_V, True),
+                _key_input(VK_CONTROL, True),
+            ])
+            time.sleep(0.03)
+            _send_inputs([_key_input(VK_RETURN, False), _key_input(VK_RETURN, True)])
+            time.sleep(0.04)
+            return True
+        except Exception:
+            return False
+        finally:
+            try:
+                set_clipboard(prev_clip)
+            except Exception:
+                pass
+
+    def send_poe2_key(vk: int, overlay_hwnds: set[int] | None = None) -> bool:
+        """Path of Exile 2 ön plandayken tekil bir tuş basımı gönderir (ör. U -> Dünya Haritası)."""
+        if not _ensure_poe2_foreground(overlay_hwnds):
+            return False
+        _release_modifiers()
+        _send_inputs([_key_input(vk, False)])
+        time.sleep(0.025)
+        _send_inputs([_key_input(vk, True)])
+        return True
+
 else:
+    VK_U = 0x55
+
     def get_foreground_window_info() -> tuple[int, str]:
         return 0, ""
 
@@ -415,6 +507,17 @@ else:
         trigger_vk: int | None = None,
     ) -> tuple[bool, int, tuple[int, int] | None]:
         return False, 0, None
+
+    def send_poe2_chat_command(
+        command: str,
+        overlay_hwnds: set[int] | None = None,
+        get_clipboard: Callable[[], str] | None = None,
+        set_clipboard: Callable[[str], None] | None = None,
+    ) -> bool:
+        return False
+
+    def send_poe2_key(vk: int, overlay_hwnds: set[int] | None = None) -> bool:
+        return False
 
 
 class Win32HotkeyFilter(QAbstractNativeEventFilter):

@@ -1549,10 +1549,14 @@ class DashboardWindow(QMainWindow):
         self.hk_trade_edit = QLineEdit()
         self.hk_quick_edit = QLineEdit()
         self.hk_dashboard_edit = QLineEdit()
+        self.hk_hideout_edit = QLineEdit()
+        self.hideout_map_chk = QCheckBox(t("dash.set.chk.hideout_map"))
         _add_form_row("dash.set.lbl.hk_check", self.hk_check_edit)
         _add_form_row("dash.set.lbl.hk_trade", self.hk_trade_edit)
         _add_form_row("dash.set.lbl.hk_quick", self.hk_quick_edit)
         _add_form_row("dash.set.lbl.hk_dash", self.hk_dashboard_edit)
+        _add_form_row("dash.set.lbl.hk_hideout", self.hk_hideout_edit)
+        _add_form_row("dash.set.lbl.hideout_map", self.hideout_map_chk)
 
         op_row = QHBoxLayout()
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
@@ -2005,6 +2009,8 @@ class DashboardWindow(QMainWindow):
         elif self.league_combo.count() > 0:
             self.league_combo.setItemText(0, t("dash.set.league_auto"))
         self.dash_overlay_chk.setText(t("dash.set.chk.dash_ovl"))
+        if hasattr(self, "hideout_map_chk"):
+            self.hideout_map_chk.setText(t("dash.set.chk.hideout_map"))
         self.ingame_dock_chk.setText(t("dash.set.chk.dock"))
         self.instant_only_chk.setText(t("dash.set.chk.instant"))
         self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
@@ -3726,6 +3732,8 @@ class DashboardWindow(QMainWindow):
         self.hk_trade_edit.setText(cfg.hotkey_open_trade)
         self.hk_quick_edit.setText(cfg.hotkey_quick_search)
         self.hk_dashboard_edit.setText(cfg.hotkey_toggle_dashboard)
+        self.hk_hideout_edit.setText(cfg.hotkey_hideout)
+        self.hideout_map_chk.setChecked(cfg.hideout_f5_open_world_map)
         self.opacity_slider.setValue(int(round(cfg.overlay_opacity * 100)))
         self.dash_overlay_chk.setChecked(cfg.dashboard_overlay_mode)
         self.dash_opacity_slider.setValue(int(round(cfg.dashboard_opacity * 100)))
@@ -3805,6 +3813,8 @@ class DashboardWindow(QMainWindow):
             "hotkey_open_trade": self.hk_trade_edit.text().strip() or "Ctrl+Alt+D",
             "hotkey_quick_search": self.hk_quick_edit.text().strip() or "Ctrl+Shift+D",
             "hotkey_toggle_dashboard": self.hk_dashboard_edit.text().strip() or "F9",
+            "hotkey_hideout": self.hk_hideout_edit.text().strip() or "F5",
+            "hideout_f5_open_world_map": self.hideout_map_chk.isChecked(),
             "overlay_opacity": self.opacity_slider.value() / 100.0,
             "dashboard_overlay_mode": self.dash_overlay_chk.isChecked(),
             "dashboard_opacity": self.dash_opacity_slider.value() / 100.0,
