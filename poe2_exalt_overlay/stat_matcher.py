@@ -533,10 +533,12 @@ class StatMatcher:
         negate: bool = False,
         fixed_value: float | None = None,
         ref: str = "",
+        entry_id: str = "",
     ) -> None:
         for key in _lookup_variants(matcher_str):
             bucket = self._index.setdefault(key, [])
             bucket.append({
+                "id": entry_id,
                 "ids": ids,
                 "scope": scope,
                 "negate": negate,
@@ -558,6 +560,7 @@ class StatMatcher:
             ids = entry.get("ids") or {}
             scope = entry.get("scope") or "any"
             ref = entry.get("ref") or ""
+            entry_id = str(entry.get("id") or "")
             if ids and ref:
                 first_neg = False
                 first_val: float | None = None
@@ -570,7 +573,7 @@ class StatMatcher:
                         except (TypeError, ValueError):
                             first_val = None
                 self._catalog_entries.append({
-                    "id": str(entry.get("id") or ""),
+                    "id": entry_id,
                     "ref": ref,
                     "ids": dict(ids),
                     "scope": scope,
@@ -587,6 +590,7 @@ class StatMatcher:
                         negate=bool(m.get("negate", False)),
                         fixed_value=float(m["value"]) if m.get("value") is not None else None,
                         ref=ref,
+                        entry_id=entry_id,
                     )
 
     def refresh_from_trade2_api(self, http_client: httpx.Client | None = None) -> bool:
@@ -802,12 +806,39 @@ class StatMatcher:
 
         is_weapon = item_class in WEAPON_CLASSES
         is_armour = item_class in ARMOUR_CLASSES
+        cls_lower = (item_class or "").strip().lower()
+        is_map_like = (
+            item_class in ("Waystones", "Precursor Tablets", "Tablets", "Maps", "Map")
+            or "waystone" in cls_lower
+            or "tablet" in cls_lower
+            or cls_lower in ("map", "maps")
+        )
         origin_key = mod.origin.value
         is_granted_skill = mod.clean_text.strip().lower().startswith("grants skill:")
 
-        def _score(cand: dict[str, Any]) -> tuple[int, int]:
+        def _score(cand: dict[str, Any]) -> tuple[int, int, int, int]:
             scope = cand.get("scope", "any")
             ids = cand.get("ids", {})
+            cand_id = str(cand.get("id") or "").strip().lower()
+            ref_lower = str(cand.get("ref") or "").strip().lower()
+
+            context_score = 0
+            if cand_id.startswith("dummy_"):
+                context_score = -2
+            elif (
+                cand_id.startswith("map_")
+                or cand_id.startswith("maps_")
+                or " in map" in ref_lower
+                or ref_lower.startswith("map contains ")
+            ):
+                context_score = 2 if is_map_like else -2
+            elif cand_id.startswith("foci_mod_"):
+                context_score = 2 if item_class == "Foci" else -1
+            elif cand_id.startswith("wand_mod_"):
+                context_score = 2 if item_class == "Wands" else -1
+            elif cand_id.startswith("staff_mod_"):
+                context_score = 2 if item_class == "Staves" else -1
+
             scope_score = 0
             if is_weapon:
                 if scope in ("weapon", "local"):
@@ -837,7 +868,7 @@ class StatMatcher:
                 origin_score = 1
             else:
                 origin_score = 0
-            return (scope_score, origin_score)
+            return (context_score, scope_score, origin_score, len(ids))
 
         best = max(candidates, key=_score)
         ids = best["ids"]
@@ -1051,6 +1082,8 @@ class StatMatcher:
             if re.search(r"to (Fire|Cold|Lightning) Resistance|to all Elemental Resistances", m.clean_text, re.I)
         )
 
+        merge_idx_by_stat: dict[str, int] = {}
+        merge_parts_by_idx: dict[int, list[str]] = {}
         for mod in item.mods:
             stat_id, invert, fixed_val = self.match_mod(mod, item.item_class)
             tmpl_lower = normalize_mod_template(mod.clean_text).lower().lstrip("+")
@@ -1164,6 +1197,49 @@ class StatMatcher:
                 )
             )
 
+            can_merge_explicit = (
+                mod.origin == ModOrigin.EXPLICIT
+                and not is_granted_skill
+                and not is_intrinsic_skill
+                and not is_in_dps
+                and not is_in_def
+                and not invert
+                and stat_id is not None
+                and fixed_val is None
+                and len(mod.values) == 1
+                and val is not None
+                and val > 0
+            )
+            if can_merge_explicit and stat_id in merge_idx_by_stat:
+                prev_idx = merge_idx_by_stat[stat_id]
+                prev = rows[prev_idx]
+                if prev.value is not None:
+                    fmt_prev = (
+                        str(int(prev.value))
+                        if float(prev.value).is_integer()
+                        else f"{prev.value:g}"
+                    )
+                    fmt_cur = str(int(val)) if float(val).is_integer() else f"{val:g}"
+                    new_val = prev.value + val
+                    fmt_new = str(int(new_val)) if float(new_val).is_integer() else f"{new_val:g}"
+                    parts = merge_parts_by_idx.setdefault(prev_idx, [fmt_prev])
+                    parts.append(fmt_cur)
+                    prev.value = new_val
+                    prev.min_val = new_val if is_unique else _round_min_val(new_val, min_roll_ratio)
+                    prev.label = re.sub(r"\d+(?:\.\d+)?", fmt_new, prev.label, count=1)
+                    prev.note = " + ".join(parts)
+                    if prev.tier_tag and tier_tag:
+                        prev_l = prev.tier_tag[0].upper()
+                        cur_l = tier_tag[0].upper()
+                        if prev_l != cur_l and {prev_l, cur_l} == {"P", "S"}:
+                            prev.tier_tag = "P+S"
+                        elif tier_tag not in prev.tier_tag:
+                            prev.tier_tag = f"{prev.tier_tag}+{tier_tag}"
+                    prev.enabled = prev.enabled or enabled
+                    prev.is_key_mod = prev.is_key_mod or is_key
+                    continue
+
+            new_idx = len(rows)
             rows.append(
                 TradeFilterRow(
                     label=mod.clean_text,
@@ -1180,6 +1256,8 @@ class StatMatcher:
                     is_low_value=is_low,
                 )
             )
+            if can_merge_explicit and stat_id is not None:
+                merge_idx_by_stat[stat_id] = new_idx
 
         # 4. Pseudo toplam satırları (Life ve Elemental Resistance)
         if not is_unique and not is_normal:

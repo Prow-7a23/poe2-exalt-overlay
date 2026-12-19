@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.16.0",
+        date="2026-12-19",
+        title={
+            "tr": "Rarity & Mod Eşleşme Hatası Düzeltmesi",
+            "en": "Fix Rarity & Duplicate Stat Matching",
+            "zh": "修复掉落稀有度与重复词缀匹配错误",
+        },
+        features={
+            "tr": [
+                "Kask, yüzük, kolye, çizme gibi ekipmanlarda '#% increased Rarity of Items found' modunun yanlışlıkla Waystone/Harita statı (explicit.stat_2306002879) ile eşleşip 0 sonuç döndürme hatası giderildi; artık doğru ekipman statı (explicit.stat_3917489142) seçiliyor.",
+                "Aynı eşyada hem Ön Ek (Prefix) hem Son Ek (Suffix) olarak gelen aynı stat (örn. 16% + 17% Rarity = 33% P+S) Trade2 API ile uyumlu tek bir toplam satırda birleştirildi.",
+                "Çakışan stat eşleşmeleri iyileştirildi: Waystone/ekipman ayrımı, Wand/Staff/Focus büyü hasarı ayrımı, Spirit (explicit.stat_3981240776), Charm Slot ve dummy kayıt filtrelemesi.",
+            ],
+            "en": [
+                "Fixed '#% increased Rarity of Items found' on Helmets, Rings, Amulets, Boots, etc. wrongly matching the Waystone/Map stat (explicit.stat_2306002879) and returning 0 results; it now correctly uses equipment Rarity (explicit.stat_3917489142).",
+                "Merged duplicate explicit mods sharing the same Trade2 stat ID (e.g., Prefix 16% + Suffix 17% Rarity → 33% P+S) into one combined filter row matching GGG Trade2 indexing.",
+                "Improved disambiguation across map vs equipment stats, Wand/Staff/Foci spell damage mods, Spirit (explicit.stat_3981240776), Charm Slots, and dummy entries.",
+            ],
+            "zh": [
+                "修复头盔、戒指、项链、靴子等装备上的 '#% increased Rarity of Items found' 误匹配为异界石/地图词缀（explicit.stat_2306002879）导致搜不到结果的错误，现已正确使用装备稀有度（explicit.stat_3917489142）。",
+                "将同装备上共享同一 Trade2 词缀 ID 的前缀与后缀合并为单行总计（例如 16% + 17% 稀有度 → 33% P+S），与 GGG Trade2 索引一致。",
+                "改进地图/装备词缀区分、法杖/长杖/聚能器法术伤害词缀、精魂（explicit.stat_3981240776）、护符槽及占位符条目优先级。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.15.0",
         date="2026-12-19",
         title={

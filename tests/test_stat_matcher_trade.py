@@ -687,3 +687,74 @@ def test_trade2_client_guards_bad_json_amount_order_league_and_ua() -> None:
         client.close()
         default_trade.close()
 
+
+def test_stat_collision_disambiguation_and_duplicate_rarity_merge(tmp_path) -> None:
+    from poe2_exalt_overlay.models import ItemMod, ModOrigin
+
+    matcher = StatMatcher(cache_dir=tmp_path)
+
+    # 1. Equipment vs Waystone/Map Rarity
+    rar_mod = ItemMod(
+        raw_text="16% increased Rarity of Items found",
+        clean_text="16% increased Rarity of Items found",
+        values=[16.0],
+        origin=ModOrigin.EXPLICIT,
+    )
+    for cls in ("Helmets", "Rings", "Amulets", "Boots", "Gloves", "Body Armours", "Belts", "One Hand Swords"):
+        assert matcher.match_mod(rar_mod, cls)[0] == "explicit.stat_3917489142"
+    assert matcher.match_mod(rar_mod, "Waystones")[0] == "explicit.stat_2306002879"
+    assert matcher.match_mod(rar_mod, "Precursor Tablets")[0] == "explicit.stat_2306002879"
+
+    # 2. Spirit & Charm Slot origin-breadth tie-break
+    spirit_mod = ItemMod(raw_text="+30 to Spirit", clean_text="+30 to Spirit", values=[30.0], origin=ModOrigin.EXPLICIT)
+    assert matcher.match_mod(spirit_mod, "Amulets")[0] == "explicit.stat_3981240776"
+    assert matcher.match_mod(spirit_mod, "Body Armours")[0] == "explicit.stat_3981240776"
+    charm_mod = ItemMod(raw_text="Has 2 Charm Slots", clean_text="Has 2 Charm Slots", values=[2.0], origin=ModOrigin.EXPLICIT)
+    assert matcher.match_mod(charm_mod, "Belts")[0] == "explicit.stat_1416292992"
+
+    # 3. Wand / Staff / Foci spell damage class disambiguation
+    spell_mod = ItemMod(raw_text="20% more Spell Damage", clean_text="20% more Spell Damage", values=[20.0], origin=ModOrigin.EXPLICIT)
+    assert matcher.match_mod(spell_mod, "Foci")[0] == "explicit.stat_3217704906"
+    assert matcher.match_mod(spell_mod, "Staves")[0] == "explicit.stat_2886964002"
+    assert matcher.match_mod(spell_mod, "Wands")[0] == "explicit.stat_586295982"
+
+    # 4. Exact Damnation Shelter helmet repro: Prefix 16% + Suffix 17% Rarity merged -> 33% P+S
+    helm_text = """Item Class: Helmets
+Rarity: Rare
+Damnation Shelter
+Sentinel Greathelm
+--------
+Armour: 329 (augmented)
+--------
+Item Level: 63
+--------
+{ Prefix Modifier "Dragon's" (Tier: 1) }
+16% increased Rarity of Items found
+{ Prefix Modifier "Sturdy" (Tier: 7) }
++55 to Armour
+{ Suffix Modifier "of Excavation" (Tier: 2) }
++22 to Accuracy Rating
+{ Suffix Modifier "of the Glow" (Tier: 2) }
+10% increased Light Radius
+{ Suffix Modifier "of Rarity" (Tier: 1) }
+17% increased Rarity of Items found
+"""
+    helm = parse_item_text(helm_text)
+    rows = matcher.build_filter_rows(helm, min_roll_ratio=0.85)
+    rarity_rows = [r for r in rows if r.stat_id == "explicit.stat_3917489142"]
+    assert len(rarity_rows) == 1
+    assert not any(r.stat_id == "explicit.stat_2306002879" for r in rows)
+    rar_row = rarity_rows[0]
+    assert rar_row.value == 33.0
+    assert rar_row.min_val == 28.0
+    assert rar_row.tier_tag == "P+S"
+    assert rar_row.note == "16 + 17"
+    assert "33% increased Rarity of Items found" in rar_row.label
+    assert rar_row.enabled is True
+
+    query = matcher.build_trade_query(helm, rows, match_all=True, instant_only=True)
+    stat_filters = query["query"]["stats"][0]["filters"]
+    assert {"id": "explicit.stat_3917489142", "value": {"min": 28.0}} in stat_filters
+    assert not any(f["id"] == "explicit.stat_2306002879" for f in stat_filters)
+
+
