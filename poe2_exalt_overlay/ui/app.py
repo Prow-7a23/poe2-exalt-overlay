@@ -16,8 +16,15 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .. import __version__
-from ..client_log import get_current_zone_status
-from ..config import AppConfig
+from ..build_profile import (
+    BUILD_PRESETS,
+    BuildProfile,
+    aggregate_equipped_profile,
+    load_build_profile,
+    save_build_profile,
+)
+from ..client_log import ClientLogTailer, get_current_zone_status
+from ..config import AppConfig, get_config_dir
 from ..craft_advisor import CraftAdvisor
 from ..economy_client import EconomyClient
 from ..i18n import set_language, slot_label, t
@@ -39,7 +46,8 @@ from ..models import (
 )
 from ..pricer import PriceChecker
 from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
-from ..shop_tracker import ShopTracker
+from ..session_tracker import SessionTracker, save_snapshot
+from ..shop_tracker import ShopTracker, compute_profit_ledger
 from ..stat_matcher import StatMatcher, build_trade_site_url
 from ..trade_client import Trade2Client, build_account_shop_query
 from ..tr_item_normalizer import is_poe2_item_text
@@ -208,7 +216,13 @@ class PoE2OverlayController(QObject):
         self.matcher = StatMatcher()
         self.trade = Trade2Client(poesessid=self.config.poesessid)
         self.pricer = PriceChecker(self.config, self.economy, self.matcher, self.trade)
-        self.shop_tracker = ShopTracker(self.config, self.economy, self.matcher, self.trade)
+        self.shop_tracker = ShopTracker(
+            self.config,
+            self.economy,
+            self.matcher,
+            self.trade,
+            max_sold_history=self.config.shop_max_sold_history,
+        )
         self.gear_store = EquippedGearStore()
         self.upgrade_finder = UpgradeFinder(self.config, self.economy, self.matcher, self.trade)
         self.craft_advisor = CraftAdvisor(self.economy)
@@ -219,11 +233,25 @@ class PoE2OverlayController(QObject):
         self._update_cancel = threading.Event()
         self._update_check_in_flight = False
 
+        # Faz 2: Session Tracker, Client.txt Tailer, Build Profile & Ledger state
+        self._session_state_path = get_config_dir() / "session_state.json"
+        self._client_log_tailer = ClientLogTailer(
+            self.config.client_log_path or None,
+            start_at_end=True,
+        )
+        self._session_tracker = SessionTracker()
+        self._session_last_sale_text: str = ""
+        self._seen_sold_ids: set[str] = set()
+        self._shop_sold_baseline_done: bool = False
+        self._last_sold_events: list[Any] = []
+        self._build_profile: BuildProfile = load_build_profile()
+
         self.overlay = OverlayWindow()
         self.overlay.apply_ui_layout((self.config.ui_layout or {}).get("overlay"))
         self.overlay.url_builder = self.pricer.build_trade_url
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.overlay.set_equipped_provider(self._lookup_equipped_for_item)
+        self.overlay.set_build_profile(self._build_profile)
         self.overlay.set_alert_settings(
             self.config.alerts_enabled,
             self.config.alerts_mid_exalted,
@@ -232,8 +260,10 @@ class PoE2OverlayController(QObject):
         self.dashboard = DashboardWindow(self.config)
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
         self.dashboard.set_stat_catalog_provider(self.matcher)
+        self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
         self.dock = IngameDockWidget(hotkey_label=self.config.hotkey_toggle_dashboard)
         self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
+        self.dock.set_hud_enabled(self.config.session_hud_enabled)
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
         self.stash_highlight = StashHighlightOverlay()
         self.stash_highlight.set_grid_config(
@@ -271,6 +301,11 @@ class PoE2OverlayController(QObject):
         self._dock_watch_timer.setInterval(600)
         self._dock_watch_timer.timeout.connect(self._sync_dock_visibility)
         self._dock_watch_timer.start()
+
+        self._session_timer = QTimer(self)
+        self._session_timer.setInterval(1500)
+        self._session_timer.timeout.connect(self._poll_session_tick)
+        self._session_timer.start()
 
         self._wire_signals()
         self._setup_tray()
@@ -343,6 +378,16 @@ class PoE2OverlayController(QObject):
         self.dashboard.craft_options_changed.connect(self._recompute_craft_plan)
         self.dashboard.craft_send_to_upgrade_requested.connect(self._send_overlay_item_to_upgrade)
         self.dashboard.craft_refresh_prices_requested.connect(self._refresh_craft_prices)
+
+        self.dashboard.session_tab.toggle_running_requested.connect(self._on_session_toggle_running)
+        self.dashboard.session_tab.reset_requested.connect(self._on_session_reset)
+        self.dashboard.session_tab.client_log_path_changed.connect(self._on_client_log_path_changed)
+
+        self.dashboard.build_tab.preset_applied.connect(self._on_build_preset_applied)
+        self.dashboard.build_tab.sync_equipped_requested.connect(self._on_build_sync_equipped)
+        self.dashboard.build_tab.profile_changed.connect(self._on_build_profile_changed)
+
+        self.dashboard.ledger_tab.craft_cost_changed.connect(self._on_ledger_craft_cost_changed)
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(create_exalt_icon(), self.app)
@@ -431,6 +476,120 @@ class PoE2OverlayController(QObject):
                 opts.min_gain_pct,
                 opts.primary_metric,
             )
+        self._push_session_ui()
+
+    def _format_timer_mmss(self, seconds: float) -> str:
+        total = max(0, int(seconds))
+        mins, secs = divmod(total, 60)
+        return f"{mins:02d}:{secs:02d}"
+
+    def _push_session_ui(self) -> None:
+        div_rate = 0.0
+        if self._shop_rates is not None and self._shop_rates.exalted_per_divine > 0:
+            div_rate = float(self._shop_rates.exalted_per_divine)
+        else:
+            try:
+                active_lg = self._shop_league or self.economy.resolve_league(self.config.league)
+                rt = self.economy.get_rates(active_lg)
+                if rt and rt.exalted_per_divine > 0:
+                    div_rate = float(rt.exalted_per_divine)
+            except Exception:
+                pass
+        if div_rate > 0:
+            self._session_tracker.set_divine_rate(div_rate)
+        snap = self._session_tracker.snapshot()
+        resolved_log = self._client_log_tailer.resolved_path()
+        log_str = str(resolved_log) if resolved_log is not None else (self.config.client_log_path or "")
+        self.dashboard.session_tab.update_snapshot(snap, log_path=log_str)
+        if div_rate > 0:
+            self.dashboard.session_tab.set_div_rate(div_rate)
+        map_timer = self._format_timer_mmss(snap.active_map_elapsed_s) if snap.active_map_name else ""
+        self.dock.update_hud_telemetry(
+            div_rate=div_rate,
+            map_timer_text=map_timer,
+            maps_per_hr=snap.maps_per_hour if snap.maps_per_hour > 0 else None,
+            last_sale_text=self._session_last_sale_text,
+        )
+
+    def _poll_session_tick(self) -> None:
+        if self._shutting_down:
+            return
+        try:
+            events = self._client_log_tailer.poll()
+            if events:
+                self._session_tracker.ingest_events(events)
+        except Exception as exc:
+            logger.debug("Session log poll failed: %s", exc)
+        self._push_session_ui()
+
+    def _on_session_toggle_running(self, run: bool) -> None:
+        if run:
+            self._session_tracker.start()
+        else:
+            self._session_tracker.pause()
+        self._push_session_ui()
+
+    def _on_session_reset(self) -> None:
+        self._session_tracker.reset()
+        self._session_last_sale_text = ""
+        self._push_session_ui()
+
+    def _on_client_log_path_changed(self, path: str) -> None:
+        cleaned = (path or "").strip()
+        self.config.client_log_path = cleaned
+        self.config.save()
+        if hasattr(self.dashboard, "client_log_edit"):
+            self.dashboard.client_log_edit.blockSignals(True)
+            self.dashboard.client_log_edit.setText(cleaned)
+            self.dashboard.client_log_edit.blockSignals(False)
+        self._client_log_tailer.set_path(cleaned or None, seek_end=True)
+        self._push_session_ui()
+
+    def _on_build_preset_applied(self, preset_key: str) -> None:
+        key = (preset_key or "custom").strip() or "custom"
+        self.config.active_build_preset = key
+        self.config.save()
+        self._build_profile.preset_key = key
+        save_build_profile(self._build_profile)
+        self.overlay.set_build_profile(self._build_profile)
+        preset = BUILD_PRESETS.get(key)
+        if preset is not None and preset.regex_chips:
+            self.dashboard.regex_tab.set_selected_keys(list(preset.regex_chips))
+
+    def _on_build_sync_equipped(self) -> None:
+        gear = self.gear_store.load_all()
+        updated = aggregate_equipped_profile(gear, base=self._build_profile)
+        self._build_profile = updated
+        save_build_profile(self._build_profile)
+        self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
+        self.overlay.set_build_profile(self._build_profile)
+
+    def _on_build_profile_changed(self, profile: object) -> None:
+        if not isinstance(profile, BuildProfile):
+            return
+        self._build_profile = profile
+        if self.config.active_build_preset != profile.preset_key:
+            self.config.active_build_preset = profile.preset_key
+            self.config.save()
+        save_build_profile(profile)
+        self.overlay.set_build_profile(profile)
+
+    def _refresh_ledger(self, sold_events: list[Any], rates: CurrencyRates | None) -> None:
+        self._last_sold_events = list(sold_events)
+        summary = compute_profit_ledger(self._last_sold_events, rates)
+        self.dashboard.ledger_tab.set_ledger(self._last_sold_events, summary)
+
+    def _on_ledger_craft_cost_changed(self, listing_id: str, cost_ex: float) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        acct = self.config.account_name
+        cost_val = float(cost_ex) if cost_ex > 0 else None
+        self.shop_tracker.update_sale_craft_cost(league, acct, listing_id, cost_val)
+        for ev in self._last_sold_events:
+            if getattr(ev, "listing_id", "") == listing_id and hasattr(ev, "craft_cost_exalted"):
+                ev.craft_cost_exalted = cost_val
+                break
+        rates = self._shop_rates or self.economy.get_rates(league)
+        self._refresh_ledger(self._last_sold_events, rates)
 
     def _on_stash_highlight_toggled(self, enabled: bool) -> None:
         self.config.stash_highlight_enabled = bool(enabled)
@@ -746,6 +905,24 @@ class PoE2OverlayController(QObject):
             self._shop_league = res.league
             self._shop_rates = self.economy.get_rates(res.league)
             self.dashboard.set_shop_result(res)
+            sold_events = list(getattr(res, "sold_events", None) or [])
+            self._refresh_ledger(sold_events, self._shop_rates)
+            if not self._shop_sold_baseline_done:
+                self._seen_sold_ids = {ev.listing_id for ev in sold_events if getattr(ev, "listing_id", "")}
+                self._shop_sold_baseline_done = True
+            else:
+                new_sales = [
+                    ev for ev in sold_events
+                    if getattr(ev, "listing_id", "") and ev.listing_id not in self._seen_sold_ids
+                ]
+                for ev in new_sales:
+                    self._seen_sold_ids.add(ev.listing_id)
+                    amt = float(getattr(ev, "listed_exalted", 0.0) or 0.0)
+                    if amt > 0:
+                        self._session_tracker.add_realized_profit(amt)
+                        self._session_last_sale_text = f"+{amt:.0f} Ex"
+                if new_sales:
+                    self._push_session_ui()
 
         def _err(msg: str) -> None:
             self.dashboard.set_shop_scan_busy(False)
@@ -935,12 +1112,20 @@ class PoE2OverlayController(QObject):
         self._persist_upgrade_prefs(options)
         league_override = self._shop_league
         cached_rates = self._shop_rates
+        build_profile = self._build_profile
 
         def _task() -> UpgradeSearchResult:
             league = league_override or self.economy.resolve_league(self.config.league)
             self.economy.ensure_loaded(league, include_all_categories=False, force_refresh=False)
             rates = cached_rates or self.economy.get_rates(league)
-            return self.upgrade_finder.search_upgrades(item, filter_rows, options, league=league, rates=rates)
+            return self.upgrade_finder.search_upgrades(
+                item,
+                filter_rows,
+                options,
+                league=league,
+                rates=rates,
+                build_profile=build_profile,
+            )
 
         def _done(res: UpgradeSearchResult) -> None:
             if res.league:
@@ -1299,6 +1484,10 @@ class PoE2OverlayController(QObject):
             min(1.0, float(payload.get("dashboard_opacity", self.config.dashboard_opacity))),
         )
         self.config.show_ingame_dock = bool(payload.get("show_ingame_dock", self.config.show_ingame_dock))
+        if "session_hud_enabled" in payload:
+            self.config.session_hud_enabled = bool(payload.get("session_hud_enabled", True))
+        if "client_log_path" in payload:
+            self.config.client_log_path = str(payload.get("client_log_path") or "").strip()
         self.config.instant_buyout_only = bool(payload.get("instant_buyout_only", True))
         self.config.min_roll_ratio = float(payload.get("min_roll_ratio", 0.85))
         self.config.character_level = max(0, min(100, int(payload.get("character_level", self.config.character_level))))
@@ -1349,6 +1538,9 @@ class PoE2OverlayController(QObject):
             self.config.alerts_high_divines,
         )
         self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
+        self.dock.set_hud_enabled(self.config.session_hud_enabled)
+        self._client_log_tailer.set_path(self.config.client_log_path or None, seek_end=True)
+        self._push_session_ui()
         if hasattr(self, "_act_ingame_dock"):
             self._act_ingame_dock.blockSignals(True)
             self._act_ingame_dock.setChecked(self.config.show_ingame_dock)
@@ -1625,6 +1817,12 @@ class PoE2OverlayController(QObject):
     def _cleanup(self) -> None:
         self._shutting_down = True
         self._dock_watch_timer.stop()
+        if hasattr(self, "_session_timer"):
+            self._session_timer.stop()
+        try:
+            save_snapshot(self._session_tracker.snapshot(), self._session_state_path)
+        except Exception as exc:
+            logger.debug("Could not persist session snapshot: %s", exc)
         if self._whats_new_timer is not None:
             self._whats_new_timer.stop()
         if self._update_check_timer is not None:

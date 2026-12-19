@@ -884,9 +884,12 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         dash.language_changed.connect(emitted_langs.append)
 
         # Verify initial Turkish
+        assert dash.tabs.count() == 10
         assert dash.tabs.tabText(0) == "Piyasa Gezgini"
         assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(7) == "Ayarlar"
+        assert dash.tabs.tabText(5) == "Oturum"
+        assert dash.tabs.tabText(6) == "Build"
+        assert dash.tabs.tabText(9) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
 
@@ -902,7 +905,9 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert emitted_langs[-1] == "en"
         assert dash.tabs.tabText(0) == "Market Explorer"
         assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(7) == "Settings"
+        assert dash.tabs.tabText(5) == "Session"
+        assert dash.tabs.tabText(6) == "Build"
+        assert dash.tabs.tabText(9) == "Settings"
         assert dash.gear_list_table.item(0, 0).text() == "Weapon (Main)"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "Market"
@@ -910,7 +915,7 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert overlay.tab_price_btn.text() == "Price"
         assert overlay.tab_quick_btn.text() == "Quick Search"
 
-        dash.tabs.setCurrentIndex(7)
+        dash.tabs.setCurrentIndex(9)
         dash.show()
         dock.show()
         dock.position_default()
@@ -931,7 +936,9 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert emitted_langs[-1] == "zh"
         assert dash.tabs.tabText(0) == "市集浏览"
         assert dash.tabs.tabText(4) == "正则"
-        assert dash.tabs.tabText(7) == "设置"
+        assert dash.tabs.tabText(5) == "会话"
+        assert dash.tabs.tabText(6) == "构筑"
+        assert dash.tabs.tabText(9) == "设置"
         assert dash.gear_list_table.item(0, 0).text() == "主手武器"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "市集"
@@ -950,7 +957,9 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         app.processEvents()
         assert dash.tabs.tabText(0) == "Piyasa Gezgini"
         assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(7) == "Ayarlar"
+        assert dash.tabs.tabText(5) == "Oturum"
+        assert dash.tabs.tabText(6) == "Build"
+        assert dash.tabs.tabText(9) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
     finally:
@@ -2157,5 +2166,130 @@ def test_overlay_drag_zone_banner_colors_and_dock_resize() -> None:
     assert dock.width() < sizes[2]
     dock.close()
     set_language("tr")
+
+
+def test_faz2_integration_smoke(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.build_profile import BuildProfile
+    from poe2_exalt_overlay.i18n import set_language
+
+    app = _get_app()
+    set_language("en")
+    try:
+        # 1. Config Faz 2 roundtrip & validation
+        cfg_path = tmp_path / "faz2_cfg.json"
+        cfg = AppConfig(
+            language="en",
+            client_log_path="/tmp/Client.txt",
+            active_build_preset="deadeye_lightning",
+            shop_max_sold_history=300,
+            session_hud_enabled=False,
+        )
+        cfg.save(cfg_path)
+        loaded = AppConfig.load(cfg_path)
+        assert loaded.client_log_path == "/tmp/Client.txt"
+        assert loaded.active_build_preset == "deadeye_lightning"
+        assert loaded.shop_max_sold_history == 300
+        assert loaded.session_hud_enabled is False
+
+        bad_path = tmp_path / "faz2_bad.json"
+        bad_path.write_text(
+            '{"active_build_preset":"bogus","shop_max_sold_history":5,"session_hud_enabled":"no"}',
+            encoding="utf-8",
+        )
+        bad_loaded = AppConfig.load(bad_path)
+        assert bad_loaded.active_build_preset == "custom"
+        assert bad_loaded.shop_max_sold_history == 50
+        assert bad_loaded.session_hud_enabled is False
+
+        # 2. Dashboard mounts Session (5), Build (6), and Shop Ledger sub-tab
+        dash = DashboardWindow(loaded)
+        assert dash.tabs.count() == 10
+        assert dash.tabs.tabText(5) == "Session"
+        assert dash.tabs.tabText(6) == "Build"
+        assert dash.shop_sub_stack.count() == 2
+        dash.shop_sub_ledger_btn.click()
+        app.processEvents()
+        assert dash.shop_sub_stack.currentIndex() == 1
+        assert dash.session_hud_chk.isChecked() is False
+        assert dash.client_log_edit.text() == "/tmp/Client.txt"
+        dash.close()
+
+        # 3. Dock Session Mini-HUD chips resize cleanly and respect enabled/collapsed
+        dock = IngameDockWidget("F9")
+        dock.show()
+        dock.set_hud_enabled(True)
+        dock.update_hud_telemetry(div_rate=195.0, map_timer_text="03:42", maps_per_hr=14.2, last_sale_text="+45 Ex")
+        app.processEvents()
+        assert dock.hud_wrap.isVisible()
+        assert dock.hud_div_lbl.text() == "1 Div = 195 Ex"
+        assert "03:42" in dock.hud_map_lbl.text()
+        assert "14.2" in dock.hud_rate_lbl.text()
+        assert "+45 Ex" in dock.hud_sale_lbl.text()
+        assert dock.width() == dock.sizeHint().width()
+        dock.set_hud_enabled(False)
+        app.processEvents()
+        assert not dock.hud_wrap.isVisible()
+        assert dock.width() == dock.sizeHint().width()
+        dock.close()
+
+        # 4. Overlay Build Cap / Req verdict chip (shown on gear, hidden on non-gear)
+        matcher = StatMatcher(cache_dir=tmp_path)
+        rates = CurrencyRates(league="Standard", exalted_per_divine=100.0, exalted_per_chaos=5.0)
+        profile = BuildProfile(
+            name="Test",
+            preset_key="deadeye_lightning",
+            fire_res=135,
+            cold_res=135,
+            lightning_res=135,
+            req_int=100,
+        )
+        ov = OverlayWindow()
+        ov.set_build_profile(profile)
+        bow = parse_item_text(SAMPLE_RARE_BOW)
+        ov.set_context(
+            PriceCheckContext(
+                item=bow,
+                league="Standard",
+                rates=rates,
+                filter_rows=matcher.build_filter_rows(bow),
+                trade_url="https://www.pathofexile.com/trade2",
+                mode="trade_rare",
+            )
+        )
+        ov.show()
+        app.processEvents()
+        assert ov.build_verdict_lbl.isVisible()
+
+        rune = parse_item_text(SAMPLE_ADEPT_RUNE)
+        ov.set_context(
+            PriceCheckContext(
+                item=rune,
+                league="Standard",
+                rates=rates,
+                economy_quote=EconomyQuote(
+                    name="Adept Rune",
+                    base_type="Adept Rune",
+                    category="Runes",
+                    exalted_value=5.0,
+                    divine_value=0.05,
+                    chaos_value=1.0,
+                ),
+                trade_url="https://www.pathofexile.com/trade2",
+                mode="economy",
+            )
+        )
+        app.processEvents()
+        assert not ov.build_verdict_lbl.isVisible()
+        # Direct non-gear guard (regression check for #64)
+        from poe2_exalt_overlay.samples import SAMPLE_MAGIC_WAYSTONE
+
+        ws = parse_item_text(SAMPLE_MAGIC_WAYSTONE)
+        ov._refresh_build_verdict(ws, None)
+        assert not ov.build_verdict_lbl.isVisible()
+        ov._refresh_build_verdict(rune, None)
+        assert not ov.build_verdict_lbl.isVisible()
+        ov.close()
+    finally:
+        set_language("tr")
 
 

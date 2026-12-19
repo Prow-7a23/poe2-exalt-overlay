@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import tempfile
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -20,7 +23,7 @@ from .models import (
     ParsedItem,
     ShopItemAudit,
     ShopScanResult,
-    SoldShopEvent,
+    SoldShopEvent as _BaseSoldShopEvent,
 )
 from .stat_matcher import StatMatcher, build_trade_site_url
 from .trade_client import (
@@ -31,6 +34,173 @@ from .trade_client import (
     convert_to_exalted,
     parse_age_hours,
 )
+
+_FP_WS_RE = re.compile(r"\s+")
+_FP_NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
+
+
+@dataclass
+class SoldShopEvent(_BaseSoldShopEvent):
+    """Backwards-compatible SoldShopEvent with optional ledger metadata."""
+
+    craft_cost_exalted: float | None = None
+    item_class: str = ""
+    divine_rate_at_sale: float = 0.0
+
+
+def _normalize_mod_template_for_fp(text: str) -> str:
+    low = _FP_WS_RE.sub(" ", (text or "").strip().lower())
+    return _FP_NUM_RE.sub("#", low)
+
+
+def item_content_fingerprint(item: ParsedItem) -> str:
+    """Return a stable SHA-256 fingerprint of an item's identity and modifiers.
+
+    Listing metadata (price, currency, tab, listing_id, indexed timestamp) is
+    intentionally excluded so repriced or moved listings are not misclassified
+    as sold events.
+    """
+    mod_parts: list[tuple[str, str, tuple[float, ...]]] = []
+    for mod in item.mods:
+        origin = mod.origin.value if isinstance(mod.origin, ModOrigin) else str(mod.origin or "")
+        tmpl = _normalize_mod_template_for_fp(mod.clean_text or mod.raw_text)
+        vals = tuple(round(float(v), 4) for v in (mod.values or []))
+        mod_parts.append((origin, tmpl, vals))
+    mod_parts.sort()
+
+    payload = {
+        "base_type": _FP_WS_RE.sub(" ", (item.base_type or "").strip().lower()),
+        "item_class": _FP_WS_RE.sub(" ", (item.item_class or "").strip().lower()),
+        "rarity": (item.rarity or "").strip().lower(),
+        "mods": mod_parts,
+    }
+    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+@dataclass
+class ProfitLedgerSummary:
+    """Aggregated profit & velocity metrics computed from sold shop events."""
+
+    today_exalted: float = 0.0
+    today_divines_at_sale: float = 0.0
+    today_divines_current: float = 0.0
+    week_exalted: float = 0.0
+    week_divines_at_sale: float = 0.0
+    week_divines_current: float = 0.0
+    league_exalted: float = 0.0
+    league_divines_at_sale: float = 0.0
+    league_divines_current: float = 0.0
+    total_craft_cost_exalted: float = 0.0
+    net_profit_exalted: float = 0.0
+    net_profit_divines_current: float = 0.0
+    sold_count: int = 0
+    today_count: int = 0
+    week_count: int = 0
+    avg_sell_hours: float | None = None
+    by_category: dict[str, tuple[int, float]] = field(default_factory=dict)
+
+
+def _parse_iso_utc(raw: str) -> datetime | None:
+    txt = (raw or "").strip()
+    if not txt:
+        return None
+    if txt.endswith("Z"):
+        txt = txt[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(txt)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def compute_profit_ledger(
+    events: list[_BaseSoldShopEvent],
+    rates: CurrencyRates | None = None,
+    *,
+    now: datetime | None = None,
+) -> ProfitLedgerSummary:
+    """Compute Today / 7d / League revenue, net profit, sell duration, and category breakdown."""
+    now_dt = now.astimezone(timezone.utc) if (now and now.tzinfo) else (
+        now.replace(tzinfo=timezone.utc) if now else datetime.now(timezone.utc)
+    )
+    week_cutoff = now_dt - timedelta(days=7)
+    current_div_rate = float(rates.exalted_per_divine) if (rates and rates.exalted_per_divine > 0) else 0.0
+
+    today_ex = 0.0
+    today_div_sale = 0.0
+    week_ex = 0.0
+    week_div_sale = 0.0
+    league_ex = 0.0
+    league_div_sale = 0.0
+    total_craft = 0.0
+    today_cnt = 0
+    week_cnt = 0
+    durations: list[float] = []
+    cat_agg: dict[str, list[float]] = {}
+
+    for ev in events:
+        ex_val = float(ev.listed_exalted or 0.0)
+        sale_rate = float(getattr(ev, "divine_rate_at_sale", 0.0) or 0.0)
+        eff_sale_rate = sale_rate if sale_rate > 0 else current_div_rate
+        div_at_sale = (ex_val / eff_sale_rate) if eff_sale_rate > 0 else 0.0
+
+        league_ex += ex_val
+        league_div_sale += div_at_sale
+
+        craft_cost = getattr(ev, "craft_cost_exalted", None)
+        if craft_cost is not None:
+            total_craft += max(0.0, float(craft_cost))
+
+        dur = getattr(ev, "duration_hours", None)
+        if dur is not None and float(dur) >= 0.0:
+            durations.append(float(dur))
+
+        cat = str(getattr(ev, "item_class", "") or "").strip() or "Other"
+        bucket = cat_agg.setdefault(cat, [0.0, 0.0])
+        bucket[0] += 1.0
+        bucket[1] += ex_val
+
+        sold_dt = _parse_iso_utc(ev.sold_detected_at)
+        if sold_dt is not None:
+            if sold_dt.date() == now_dt.date():
+                today_ex += ex_val
+                today_div_sale += div_at_sale
+                today_cnt += 1
+            if sold_dt >= week_cutoff:
+                week_ex += ex_val
+                week_div_sale += div_at_sale
+                week_cnt += 1
+
+    net_ex = league_ex - total_craft
+    div_cur = (lambda v: round(v / current_div_rate, 3) if current_div_rate > 0 else 0.0)
+    avg_h = round(sum(durations) / len(durations), 2) if durations else None
+
+    sorted_cats = sorted(cat_agg.items(), key=lambda kv: (-kv[1][1], kv[0].lower()))
+    by_category = {cat: (int(vals[0]), round(vals[1], 2)) for cat, vals in sorted_cats}
+
+    return ProfitLedgerSummary(
+        today_exalted=round(today_ex, 2),
+        today_divines_at_sale=round(today_div_sale, 3),
+        today_divines_current=div_cur(today_ex),
+        week_exalted=round(week_ex, 2),
+        week_divines_at_sale=round(week_div_sale, 3),
+        week_divines_current=div_cur(week_ex),
+        league_exalted=round(league_ex, 2),
+        league_divines_at_sale=round(league_div_sale, 3),
+        league_divines_current=div_cur(league_ex),
+        total_craft_cost_exalted=round(total_craft, 2),
+        net_profit_exalted=round(net_ex, 2),
+        net_profit_divines_current=div_cur(net_ex),
+        sold_count=len(events),
+        today_count=today_cnt,
+        week_count=week_cnt,
+        avg_sell_hours=avg_h,
+        by_category=by_category,
+    )
+
 
 
 def evaluate_pricing_verdict(
@@ -249,12 +419,14 @@ class ShopTracker:
         matcher: StatMatcher,
         trade: Trade2Client,
         snapshot_path: Path | None = None,
+        max_sold_history: int = 500,
     ) -> None:
         self.config = config
         self.economy = economy
         self.matcher = matcher
         self.trade = trade
         self.snapshot_path = snapshot_path or (get_config_dir() / "shop_snapshots.json")
+        self.max_sold_history = max(1, int(max_sold_history))
 
     def _load_snapshots(self) -> dict[str, Any]:
         if not self.snapshot_path.exists():
@@ -288,12 +460,41 @@ class ShopTracker:
                 except OSError:
                     pass
 
+    @staticmethod
+    def _event_from_dict(s: dict[str, Any]) -> SoldShopEvent:
+        raw_cost = s.get("craft_cost_exalted")
+        try:
+            craft_cost = round(max(0.0, float(raw_cost)), 2) if raw_cost is not None else None
+        except (TypeError, ValueError):
+            craft_cost = None
+        try:
+            div_rate = float(s.get("divine_rate_at_sale") or 0.0)
+        except (TypeError, ValueError):
+            div_rate = 0.0
+        return SoldShopEvent(
+            listing_id=str(s.get("listing_id") or ""),
+            title=str(s.get("title") or ""),
+            tab_name=str(s.get("tab_name") or ""),
+            listed_exalted=float(s.get("listed_exalted") or 0.0),
+            listed_raw=str(s.get("listed_raw") or ""),
+            first_seen=str(s.get("first_seen") or ""),
+            sold_detected_at=str(s.get("sold_detected_at") or ""),
+            duration_hours=s.get("duration_hours"),
+            duration_text=str(s.get("duration_text") or "?"),
+            speed_hint=str(s.get("speed_hint") or ""),
+            craft_cost_exalted=craft_cost,
+            item_class=str(s.get("item_class") or ""),
+            divine_rate_at_sale=div_rate,
+        )
+
     def _update_snapshots(
         self,
         league: str,
         account_name: str,
         audits: list[ShopItemAudit],
         total_listed: int,
+        *,
+        divine_rate: float = 0.0,
     ) -> list[SoldShopEvent]:
         all_snaps = self._load_snapshots()
         key = f"{league}::{account_name.strip().lower()}"
@@ -311,6 +512,7 @@ class ShopTracker:
             prev_rec = prev_active.get(a.listing_id) or {}
             first_seen = str(prev_rec.get("first_seen") or a.indexed or now_iso)
             amt_txt = int(a.listed_amount) if a.listed_amount == int(a.listed_amount) else a.listed_amount
+            fp = item_content_fingerprint(a.item)
             new_active[a.listing_id] = {
                 "title": a.item.display_title,
                 "tab_name": a.tab_name,
@@ -318,14 +520,36 @@ class ShopTracker:
                 "listed_raw": f"{amt_txt} {a.listed_currency}".strip(),
                 "indexed": a.indexed,
                 "first_seen": first_seen,
+                "fingerprint": fp,
+                "item_class": a.item.item_class or "",
             }
 
         new_sold: list[dict[str, Any]] = []
-        # Eğer tüm ilanlar kapsandıysa (cap aşımı yoksa) listeden eksilenleri satılmış say
+        # Eğer tüm ilanlar kapsandıysa (cap aşımı yoksa) listeden eksilenleri satılmış say;
+        # ancak aynı içerik parmak izine sahip YENİ bir listing_id geldiyse (fiyat/sekme değişimi)
+        # bunu satış olarak kaydetme, repriced/moved olarak değerlendir ve first_seen'i koru.
         if prev_active and total_listed <= len(audits):
+            new_id_by_fp: dict[str, list[str]] = {}
+            for lid, rec in new_active.items():
+                if lid in prev_active:
+                    continue
+                fp = str(rec.get("fingerprint") or "")
+                if fp:
+                    new_id_by_fp.setdefault(fp, []).append(lid)
+            available_new_fps = Counter({fp: len(lids) for fp, lids in new_id_by_fp.items()})
+
             for lid, old_rec in prev_active.items():
                 if lid in new_active:
                     continue
+                old_fp = str(old_rec.get("fingerprint") or "")
+                if old_fp and available_new_fps[old_fp] > 0:
+                    available_new_fps[old_fp] -= 1
+                    matched_new_lid = new_id_by_fp[old_fp].pop(0)
+                    old_first = str(old_rec.get("first_seen") or old_rec.get("indexed") or "")
+                    if old_first:
+                        new_active[matched_new_lid]["first_seen"] = old_first
+                    continue
+
                 first_seen = str(old_rec.get("first_seen") or old_rec.get("indexed") or now_iso)
                 dur_h = parse_age_hours(first_seen)
                 new_sold.append({
@@ -339,9 +563,13 @@ class ShopTracker:
                     "duration_hours": round(dur_h, 2) if dur_h is not None else None,
                     "duration_text": _format_duration_hours(dur_h),
                     "speed_hint": _sell_speed_hint(dur_h),
+                    "craft_cost_exalted": None,
+                    "item_class": str(old_rec.get("item_class") or ""),
+                    "divine_rate_at_sale": round(float(divine_rate or 0.0), 4),
                 })
 
-        combined_sold = (new_sold + prev_sold_raw)[:50]
+        cap = max(1, int(self.max_sold_history))
+        combined_sold = (new_sold + prev_sold_raw)[:cap]
         all_snaps[key] = {
             "updated_at": now_iso,
             "active": new_active,
@@ -349,46 +577,50 @@ class ShopTracker:
         }
         self._save_snapshots(all_snaps)
 
-        events: list[SoldShopEvent] = []
-        for s in combined_sold:
-            events.append(
-                SoldShopEvent(
-                    listing_id=str(s.get("listing_id") or ""),
-                    title=str(s.get("title") or ""),
-                    tab_name=str(s.get("tab_name") or ""),
-                    listed_exalted=float(s.get("listed_exalted") or 0.0),
-                    listed_raw=str(s.get("listed_raw") or ""),
-                    first_seen=str(s.get("first_seen") or ""),
-                    sold_detected_at=str(s.get("sold_detected_at") or ""),
-                    duration_hours=s.get("duration_hours"),
-                    duration_text=str(s.get("duration_text") or "?"),
-                    speed_hint=str(s.get("speed_hint") or ""),
-                )
-            )
-        return events
+        return [self._event_from_dict(s) for s in combined_sold]
 
     def load_cached_sold_events(self, account_name: str, league_override: str | None = None) -> list[SoldShopEvent]:
         league = self.economy.resolve_league(league_override or self.config.league)
         all_snaps = self._load_snapshots()
         key = f"{league}::{account_name.strip().lower()}"
         bucket = all_snaps.get(key) or {}
-        events: list[SoldShopEvent] = []
-        for s in bucket.get("sold") or []:
-            events.append(
-                SoldShopEvent(
-                    listing_id=str(s.get("listing_id") or ""),
-                    title=str(s.get("title") or ""),
-                    tab_name=str(s.get("tab_name") or ""),
-                    listed_exalted=float(s.get("listed_exalted") or 0.0),
-                    listed_raw=str(s.get("listed_raw") or ""),
-                    first_seen=str(s.get("first_seen") or ""),
-                    sold_detected_at=str(s.get("sold_detected_at") or ""),
-                    duration_hours=s.get("duration_hours"),
-                    duration_text=str(s.get("duration_text") or "?"),
-                    speed_hint=str(s.get("speed_hint") or ""),
-                )
-            )
-        return events
+        return [self._event_from_dict(s) for s in (bucket.get("sold") or [])]
+
+    def update_sale_craft_cost(
+        self,
+        league: str,
+        account: str,
+        listing_id: str,
+        cost_ex: float | None,
+    ) -> bool:
+        """Persist an editable craft cost (in Exalted) for a recorded sale event."""
+        if not listing_id:
+            return False
+        acct_norm = account.strip().lower()
+        all_snaps = self._load_snapshots()
+        raw_key = f"{league}::{acct_norm}"
+        if raw_key in all_snaps:
+            key = raw_key
+        else:
+            resolved = self.economy.resolve_league(league or self.config.league)
+            key = f"{resolved}::{acct_norm}"
+        bucket = all_snaps.get(key)
+        if not isinstance(bucket, dict):
+            return False
+        sold_list = bucket.get("sold")
+        if not isinstance(sold_list, list):
+            return False
+
+        updated = False
+        new_cost = None if cost_ex is None else round(max(0.0, float(cost_ex)), 2)
+        for rec in sold_list:
+            if isinstance(rec, dict) and str(rec.get("listing_id") or "") == listing_id:
+                rec["craft_cost_exalted"] = new_cost
+                updated = True
+                break
+        if updated:
+            self._save_snapshots(all_snaps)
+        return updated
 
     def _instant_market_price(
         self,
@@ -545,7 +777,13 @@ class ShopTracker:
             audits.append(audit)
 
         total_listed = int(raw.get("total") or len(audits))
-        sold_events = self._update_snapshots(league, acct, audits, total_listed=total_listed)
+        sold_events = self._update_snapshots(
+            league,
+            acct,
+            audits,
+            total_listed=total_listed,
+            divine_rate=rates.exalted_per_divine,
+        )
 
         return ShopScanResult(
             account_name=acct,

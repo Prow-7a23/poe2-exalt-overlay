@@ -9,7 +9,7 @@ import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .config import AppConfig, get_config_dir
 from .economy_client import EconomyClient
@@ -34,6 +34,9 @@ from .stat_matcher import (
     normalize_mod_template,
 )
 from .trade_client import Trade2Client
+
+if TYPE_CHECKING:
+    from .build_profile import BuildProfile
 
 SLOT_ORDER: tuple[str, ...] = (
     "Silah (Ana El)",
@@ -649,6 +652,9 @@ class UpgradeFinder:
         current: ParsedItem,
         listing: TradeListing,
         primary_metric: str = "auto",
+        *,
+        build_profile: BuildProfile | None = None,
+        keep_caps_and_reqs: bool = False,
     ) -> UpgradeCandidate:
         """Aday eşyayı mevcut giyilen eşyayla stat bazında kıyaslar."""
         cand = listing.parsed_item or ParsedItem(raw_text=listing.item_name, name=listing.item_name)
@@ -755,7 +761,20 @@ class UpgradeFinder:
             + max(0.0, m_cand["chaos_res"] - m_cur["chaos_res"]) * 0.25
             + max(0.0, m_cand["skill_levels"] - m_cur["skill_levels"]) * 20.0
         )
-        score = round((gain_pct if gain_pct is not None else 0.0) + bonus_pts - loss_penalty, 1)
+
+        build_issues: list[str] = []
+        build_penalty = 0.0
+        if build_profile is not None:
+            from .build_profile import evaluate_item_against_build
+
+            cap_res = evaluate_item_against_build(cand, build_profile, replaced_item=current)
+            if not cap_res.ok:
+                build_issues = list(cap_res.cap_breaks) + list(cap_res.req_fails)
+                per_issue = 50.0 if keep_caps_and_reqs else 15.0
+                build_penalty = per_issue * len(build_issues)
+                cons = build_issues + cons
+
+        score = round((gain_pct if gain_pct is not None else 0.0) + bonus_pts - loss_penalty - build_penalty, 1)
 
         eff_gain = gain_pct if gain_pct is not None else score
         if eff_gain >= 25.0:
@@ -765,6 +784,8 @@ class UpgradeFinder:
         elif eff_gain > -5.0:
             verdict = "sidegrade"
         else:
+            verdict = "uncertain"
+        if build_issues and keep_caps_and_reqs and verdict in ("big_upgrade", "upgrade"):
             verdict = "uncertain"
         verdict_lbl = upgrade_verdict_label(verdict)
 
@@ -917,9 +938,15 @@ class UpgradeFinder:
         options: UpgradeSearchOptions,
         league: str,
         rates: CurrencyRates,
+        *,
+        build_profile: BuildProfile | None = None,
+        keep_caps_and_reqs: bool = False,
     ) -> UpgradeSearchResult:
         """Trade2 üzerinden bütçe içindeki daha iyi adayları çeker ve kıyaslayıp sıralar."""
         self.trade.set_poesessid(self.config.poesessid)
+
+        eff_profile = build_profile if build_profile is not None else getattr(options, "build_profile", None)
+        eff_keep_caps = bool(keep_caps_and_reqs or getattr(options, "keep_caps_and_reqs", False))
 
         want_2h_parry_multi = (
             current_item.item_class == "Two Hand Swords"
@@ -983,7 +1010,13 @@ class UpgradeFinder:
                 warnings.append(last_error)
 
             candidates = [
-                self.compare_candidate(current_item, lst, primary_metric=options.primary_metric)
+                self.compare_candidate(
+                    current_item,
+                    lst,
+                    primary_metric=options.primary_metric,
+                    build_profile=eff_profile,
+                    keep_caps_and_reqs=eff_keep_caps,
+                )
                 for lst in merged_listings
             ]
             if options.sort_mode == "cheapest_upgrade":
@@ -1022,7 +1055,13 @@ class UpgradeFinder:
             )
 
         candidates = [
-            self.compare_candidate(current_item, lst, primary_metric=options.primary_metric)
+            self.compare_candidate(
+                current_item,
+                lst,
+                primary_metric=options.primary_metric,
+                build_profile=eff_profile,
+                keep_caps_and_reqs=eff_keep_caps,
+            )
             for lst in res.listings
         ]
 

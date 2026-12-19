@@ -758,3 +758,107 @@ Item Level: 63
     assert not any(f["id"] == "explicit.stat_2306002879" for f in stat_filters)
 
 
+def test_refresh_from_trade2_api_multigroup_preserve_and_negate(tmp_path) -> None:
+    from poe2_exalt_overlay.stat_matcher import _infer_scope_from_text
+
+    assert _infer_scope_from_text("+# to Foo (Local)") == "local"
+    assert _infer_scope_from_text("#% increased Foo (Global)") == "global"
+    assert _infer_scope_from_text("#% increased Armour") == "armour"
+    assert _infer_scope_from_text("#% increased Armour from Equipped Body Armour") == "any"
+    assert _infer_scope_from_text("#% increased Evasion Rating while Moving") == "any"
+    assert _infer_scope_from_text("#% increased Physical Damage") == "weapon"
+    assert _infer_scope_from_text("#% increased Physical Damage with Bows") == "any"
+    assert _infer_scope_from_text("Adds # to # Fire Damage") == "weapon"
+
+    payload = {
+        "result": [
+            {
+                "id": "explicit",
+                "entries": [
+                    {"id": "explicit.stat_3917489142", "text": "#% increased Rarity of Items found"},
+                    {"id": "explicit.stat_2306002879", "text": "#% increased Rarity of Items found"},
+                    {"id": "explicit.stat_888001", "text": "#% increased Nebula Velocity"},
+                    {"id": "explicit.stat_888002", "text": "#% less Nebula Drain"},
+                ],
+            },
+            {
+                "id": "fractured",
+                "entries": [{"id": "fractured.stat_991001", "text": "+# to Fractured Echo"}],
+            },
+            {
+                "id": "desecrated",
+                "entries": [{"id": "desecrated.stat_991002", "text": "#% more Abyssal Resonance"}],
+            },
+            {
+                "id": "rune",
+                "entries": [{"id": "rune.stat_991003", "text": "+# to Rune Resonance"}],
+            },
+            {
+                "id": "enchant",
+                "entries": [{"id": "enchant.stat_991004", "text": "#% faster Enchant Pulse"}],
+            },
+            {
+                "id": "crafted",
+                "entries": [{"id": "crafted.stat_991005", "text": "+# to Crafted Ward"}],
+            },
+            {
+                "id": "sanctum",
+                "entries": [{"id": "sanctum.stat_991006", "text": "#% increased Resolve Recovery"}],
+            },
+        ]
+    }
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload)))
+    matcher = StatMatcher(cache_dir=tmp_path)
+    try:
+        assert matcher.refresh_from_trade2_api(client) is True
+    finally:
+        client.close()
+
+    # 1. All 6 extra groups ingested into both catalog and matcher index with proper tags
+    cat = matcher.catalog_entries_for_class("Body Armours")
+    tags_by_sid = {e["stat_id"]: e["tag"] for e in cat}
+    assert tags_by_sid["fractured.stat_991001"] == "FRAC"
+    assert tags_by_sid["desecrated.stat_991002"] == "DES"
+    assert tags_by_sid["rune.stat_991003"] == "RUNE"
+    assert tags_by_sid["enchant.stat_991004"] == "ENC"
+    assert tags_by_sid["crafted.stat_991005"] == "CRFT"
+    assert tags_by_sid["sanctum.stat_991006"] == "SANCT"
+
+    # 2. Negate polarity detection for increased->reduced, more->less, faster->slower
+    sid, invert, _ = matcher.match_mod(
+        ItemMod(raw_text="12% reduced Nebula Velocity", clean_text="12% reduced Nebula Velocity", values=[12.0], origin=ModOrigin.EXPLICIT),
+        "Rings",
+    )
+    assert sid == "explicit.stat_888001" and invert is True
+
+    sid_less, invert_less, _ = matcher.match_mod(
+        ItemMod(raw_text="8% less Abyssal Resonance", clean_text="8% less Abyssal Resonance", values=[8.0], origin=ModOrigin.DESECRATED),
+        "Amulets",
+    )
+    assert sid_less == "desecrated.stat_991002" and invert_less is True
+
+    sid_slow, invert_slow, _ = matcher.match_mod(
+        ItemMod(raw_text="15% slower Enchant Pulse", clean_text="15% slower Enchant Pulse", values=[15.0], origin=ModOrigin.ENCHANT),
+        "Helmets",
+    )
+    assert sid_slow == "enchant.stat_991004" and invert_slow is True
+
+    # Standalone "less" entry stays negate=False
+    sid_standalone, invert_standalone, _ = matcher.match_mod(
+        ItemMod(raw_text="10% less Nebula Drain", clean_text="10% less Nebula Drain", values=[10.0], origin=ModOrigin.EXPLICIT),
+        "Rings",
+    )
+    assert sid_standalone == "explicit.stat_888002" and invert_standalone is False
+
+    # 3. Existing v1.16.0 equipment vs map Rarity disambiguation preserved after API refresh
+    rar_mod = ItemMod(
+        raw_text="16% increased Rarity of Items found",
+        clean_text="16% increased Rarity of Items found",
+        values=[16.0],
+        origin=ModOrigin.EXPLICIT,
+    )
+    assert matcher.match_mod(rar_mod, "Helmets")[0] == "explicit.stat_3917489142"
+    assert matcher.match_mod(rar_mod, "Waystones")[0] == "explicit.stat_2306002879"
+
+
+

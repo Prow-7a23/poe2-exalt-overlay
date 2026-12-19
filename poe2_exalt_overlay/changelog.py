@@ -21,6 +21,52 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.18.0",
+        date="2026-12-19",
+        title={
+            "tr": "Oturum Takibi, Build Profili & PoB2, Satış Defteri, Craft EV & Veri Yenileme",
+            "en": "Session Tracker, Build Profile & PoB2, Profit Ledger, Craft EV & Data Refresh",
+            "zh": "刷图会话追踪、构筑配置与PoB2导入、利润账本、制作EV与数据更新",
+        },
+        features={
+            "tr": [
+                "Client.txt Oturum Takibi & Mini-HUD: Artımlı bayt takipli ClientLogTailer (dosya döndürme/kesme korumalı), portal geri dönüşünde çift saymayan Harita/sa, Div/sa, Hideout % ve Ölüm takibi ile Mini Çubukta canlı HUD çipleri (1 Div = X Ex, Harita süresi, son satış). Act 5/6 gerçek kasaba adları (The Hideaway / All That Remains) doğrulandı.",
+                "Build Profili, 6 Başlangıç Şablonu & PoB2 / .build İçe Aktarma: Deadeye Lightning, Titan Slam, Witch Minions, Stormweaver ES, Invoker Crit ve Özel şablonlar (RegEx & Yükseltme Bul'a tek tık uygula); URL-safe base64+zlib PoB2 / JSON .build içe aktarma, 3 silah seti, -%60 Ele Res cezası (Chaos cezasız), overlay üzerinde 1 satır Cap Break / Req Fail / Spirit çipi ve cap-duyarlı yükseltme puanlaması.",
+                "Satış Defteri (Profit Ledger) & İçerik Parmak İzi: Dükkanım içinde İlanlar / Satış Defteri alt sekmeleri; SHA-256 içerik parmak izi sayesinde yeniden fiyatlandırılan ilanlar yanlışlıkla satıldı sayılmaz, 500 satışa kadar saklanır, Bugün/7g/Lig geliri ve düzenlenebilir Craft Maliyeti (Ex) ile gerçek Net Kâr hesaplanır.",
+                "PoE 2 1.0 Craft EV & Waystone/Tablet Notlama: Dürüst tahmini (Est./?) mod havuzlarıyla Normal/Greater (35+)/Perfect (50+) Exalt & Omen EV karşılaştırması (kaldırılan Homogenising Exaltation yok), Chaos/Annul/Vaal yıkıcı uyarılar, Forgemark iLv ≤ 35 uyarısı ve T1–14 sustain vs T15–16 juice + Nexus 4-mod değerlendirmesi.",
+                "Veri Altyapısı & Dokümantasyon: Trade2 API yenilemesi artık 10 grubu (fractured, desecrated, rune, enchant, crafted, sanctum dahil) mevcut ID/kapsamları koruyarak ve reduced/less negate tespitiyle işler; TR mod haritası 399 → 436 doğrulanmış moda genişletildi, TH/JP/KR/TW origin etiketleri eklendi, README TR/EN/ZH v1.18.0'a güncellendi.",
+            ],
+            "en": [
+                "Client.txt Session Tracker & Mini-HUD: Incremental byte-offset ClientLogTailer (rotation/truncation safe) with portal re-entry guard tracking Maps/hr, Div/hr, Hideout %, Deaths, and live Mini Bar HUD chips (Div rate, map timer, last sale). Verified PoE 2 1.0 Act 5/6 towns (The Hideaway / All That Remains).",
+                "Build Profile, 6 Starter Presets & PoB2 / .build Import: Deadeye Lightning, Titan Slam, Witch Minions, Stormweaver ES, Invoker Crit, and Custom presets (1-click apply to RegEx & Upgrade Finder); PoB2 base64+zlib XML & .build JSON importer, 3 weapon sets, -60% Ele Res penalty (0% Chaos penalty), 1-line overlay Cap Break / Req Fail / Spirit verdict chip, and cap-aware upgrade scoring.",
+                "Trade Profit Ledger & Content Fingerprinting: New Listings / Profit Ledger sub-tabs inside My Shop; SHA-256 content fingerprints prevent repriced/moved listings from falsely logging as sold, 500-sale retention, Today/7d/League totals, and editable Craft Cost (Ex) for true Net Profit.",
+                "PoE 2 1.0 Craft EV & Waystone/Tablet Grading: Honest estimated (Est./?) mod-pool EV options comparing Normal/Greater (35+)/Perfect (50+) Exalt + Omens (no removed Homogenising Exaltation), destructive warnings on Chaos/Annul/Vaal, Forgemark iLv ≤ 35 warning, and T1–14 sustain vs T15–16 juice + 4-mod Nexus grading.",
+                "Data Foundation & Docs: Trade2 refresh now ingests 10 groups (adding fractured, desecrated, rune, enchant, crafted, sanctum) while preserving existing IDs/scopes and detecting reduced/less negation; expanded TR verified mods 399 → 436, added TH/JP/KR/TW origin tags, and synced TR/EN/ZH READMEs to v1.18.0.",
+            ],
+            "zh": [
+                "Client.txt 会话追踪与快捷条 Mini-HUD：增量字节偏移日志监听（兼容截断/轮转），传送门重入不重复计数，实时统计图/时、神圣/时、藏身处占比与死亡次数，并在快捷条显示汇率、当前地图计时与最新成交。已验证 PoE 2 1.0 第5/6幕城镇（The Hideaway / All That Remains）。",
+                "构筑配置、6套预设与 PoB2 / .build 导入：内置 Deadeye Lightning、Titan Slam、Witch Minions、Stormweaver ES、Invoker Crit 与自定义预设（一键同步正则与装备提升）；支持 PoB2 分享码与 .build 文件导入、3套武器组、-60% 元素抗性惩罚（混沌无惩罚）、悬浮窗单行抗性/属性/精魂预警及抗性感知评分。",
+                "交易利润账本与内容指纹去重：我的商店新增「挂单 / 利润账本」切换；SHA-256 内容指纹防止改价/移动误记为售出，历史容量扩至 500 笔，提供今日/近7天/赛季统计及可编辑制作成本（Ex）计算净利润。",
+                "PoE 2 1.0 制作 EV 与引路石/石板评级：诚实标注（Est./?）估算词缀池，对比普通/高阶(35+)/完美(50+)崇高石与预兆（已排除移除的 Homogenising Exaltation）；新增混沌/剥离/瓦尔高危警示、Forgemark iLv≤35 提醒及 T1–14 续航/T15–16 收益/枢纽 4 词缀评级。",
+                "数据基础与文档同步：Trade2 刷新扩展至 10 个词缀组（含 fractured/desecrated/rune/enchant/crafted/sanctum），保留既有 ID/作用域并增强 reduced/less 反向词缀识别；TR 词缀库扩至 436 条，补充 TH/JP/KR/TW 来源标签，并更新 TR/EN/ZH 三语 README。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Build cap/req doğrulama çipinin Waystone ve Currency gibi ekipman dışı eşyalarda görünmesi düzeltildi.",
+                "Build profili değiştiğinde seçili aktif şablonun config.json dosyasına kalıcı kaydedilmesi sağlandı.",
+            ],
+            "en": [
+                "Fixed the build cap/req verdict chip showing on non-gear items (Waystones, Currency) when no chips were produced.",
+                "Persisted active_build_preset to config.json whenever the build profile changes.",
+            ],
+            "zh": [
+                "修复构筑抗性/需求提示条在异界石、通货等非装备物品上误显示的问题。",
+                "修复构筑配置变更时未将 active_build_preset 持久化至 config.json 的问题。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.17.0",
         date="2026-12-19",
         title={

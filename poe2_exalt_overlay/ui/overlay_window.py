@@ -500,6 +500,7 @@ class OverlayWindow(QWidget):
         # Faz 1: Grading / D4 Compare / Jackpot Alerts
         self._equipped_provider: Callable[[ParsedItem], tuple[str, ParsedItem] | None] | None = None
         self._equipped_override: tuple[str, ParsedItem] | None = None
+        self._build_profile: Any = None
         self._alerts_enabled: bool = True
         self._alerts_mid_ex: float = 15.0
         self._alerts_high_div: float = 1.0
@@ -742,6 +743,17 @@ class OverlayWindow(QWidget):
         )
         self.delta_strip_lbl.hide()
         hero_lay.addWidget(self.delta_strip_lbl)
+
+        # Faz 2: 1-Satır Build Cap / Req Kontrol Çipi
+        self.build_verdict_lbl = QLabel("")
+        self.build_verdict_lbl.setWordWrap(True)
+        self.build_verdict_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.build_verdict_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.build_verdict_lbl.setStyleSheet(
+            "background:#111722;border:1px solid #2A354D;border-radius:5px;padding:3px 8px;font-size:10px;font-weight:700;"
+        )
+        self.build_verdict_lbl.hide()
+        hero_lay.addWidget(self.build_verdict_lbl)
 
         # Aksiyon Butonları (b/o kopyala + trade aç + upgrade + craft)
         hero_btns = QHBoxLayout()
@@ -1523,6 +1535,18 @@ class OverlayWindow(QWidget):
             self._refresh_grade_and_spotlight(median_exalted=median)
             self._resize_to_content()
 
+    def set_build_profile(self, profile: Any) -> None:
+        """Aktif BuildProfile nesnesini bağlar ve cap/req çipini günceller."""
+        self._build_profile = profile
+        if self._ctx is not None:
+            median = (
+                self._last_trade_result.median_exalted
+                if self._last_trade_result is not None
+                else (self._ctx.economy_quote.exalted_value if self._ctx.economy_quote else None)
+            )
+            self._refresh_grade_and_spotlight(median_exalted=median)
+            self._resize_to_content()
+
     def set_alert_settings(self, enabled: bool, mid_ex: float, high_div: float) -> None:
         """Jackpot sesli/görsel uyarı eşiklerini günceller."""
         self._alerts_enabled = bool(enabled)
@@ -1536,6 +1560,7 @@ class OverlayWindow(QWidget):
         self.spotlight_lbl.hide()
         self.divine_roi_lbl.hide()
         self.delta_strip_lbl.hide()
+        self.build_verdict_lbl.hide()
 
     def _resolve_equipped_pair(self, item: ParsedItem) -> tuple[str, ParsedItem] | None:
         if self._equipped_override is not None:
@@ -1546,6 +1571,49 @@ class OverlayWindow(QWidget):
             except Exception:
                 return None
         return None
+
+    def _refresh_build_verdict(self, item: ParsedItem, equipped_item: ParsedItem | None) -> None:
+        profile = self._build_profile
+        if profile is None:
+            self.build_verdict_lbl.hide()
+            return
+        if (
+            item.waystone_tier is not None
+            or item.rarity in ("Currency", "Gem")
+            or any(tok in (item.item_class or "") for tok in ("Socketable", "Gem", "Rune", "Soul Core", "Waystone", "Tablet"))
+        ):
+            self.build_verdict_lbl.hide()
+            return
+        try:
+            from ..build_profile import evaluate_item_against_build
+        except ImportError:
+            self.build_verdict_lbl.hide()
+            return
+        try:
+            check = evaluate_item_against_build(item, profile, replaced_item=equipped_item)
+        except Exception:
+            self.build_verdict_lbl.hide()
+            return
+
+        if check.chips:
+            parts: list[str] = []
+            for sym, lbl, col in check.chips:
+                parts.append(
+                    f"<span style='color:{html.escape(col)};font-weight:700;'>"
+                    f"{html.escape(sym)} {html.escape(lbl)}</span>"
+                )
+            border_col = "#2A6B47" if check.ok else "#8F2F3B"
+            bg_col = "#102119" if check.ok else "#261216"
+            self.build_verdict_lbl.setStyleSheet(
+                f"background:{bg_col};border:1px solid {border_col};border-radius:5px;"
+                "padding:3px 8px;font-size:10px;font-weight:700;"
+            )
+            self.build_verdict_lbl.setText(" &nbsp;|&nbsp; ".join(parts))
+            tips = list(check.cap_breaks) + list(check.req_fails)
+            self.build_verdict_lbl.setToolTip("\n".join(tips) if tips else t("overlay.build.ok"))
+            self.build_verdict_lbl.show()
+        else:
+            self.build_verdict_lbl.hide()
 
     def _refresh_grade_and_spotlight(self, median_exalted: float | None = None) -> None:
         ctx = self._ctx
@@ -1642,6 +1710,8 @@ class OverlayWindow(QWidget):
             self.delta_strip_lbl.show()
         else:
             self.delta_strip_lbl.hide()
+
+        self._refresh_build_verdict(item, eq_item)
 
     def _refresh_waystone_badges(self, item: ParsedItem) -> None:
         try:

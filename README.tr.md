@@ -21,18 +21,20 @@
 **PoE2 Exalt Overlay**, **Path of Exile 2** için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
 
 > [!NOTE]
-> **Çoklu Dil (`v1.6.0+`), `poe2db.tw` Yedek (`v1.6.1+`) & Eşya Önizleme + Tek Tık Hideout (`v1.7.0+`):** Tüm arayüz ve motorlar **Türkçe (varsayılan)**, **English** ve **简体中文** destekler; **Ayarlar → `Dil / Language / 语言`** üzerinden canlı değişir. Bulunan ilanların üzerine geldiğinizde odağı oyundan çalmayan PoE 2 tarzı **Eşya Önizleme Penceresi** (`P#`/`S#` tier'ları, renkli statlar, soketler & Gold ücret) açılır; satırdaki **`Trade ↗`** veya **`Hideout` / `Fısıltı`** butonlarıyla tek tıkla siteye gidebilir ya da doğrudan satıcının Hideout'una geçebilirsiniz. **`poe.ninja`** engellendiğinde ekonomi verileri otomatik olarak **`poe2db.tw`**'den çekilir.
+> **`v1.18.0` Güncel Özellik Özeti:** Canlı 3 arayüz dili (**Türkçe**, **English**, **简体中文**) + **11 resmi PoE 2 istemci dili** (`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`), **`S/A/B/C` derecelendirme** ve **`▲/▼` D4 tarzı fark**, **`< | = | >` karşılaştırma anahtarları**, **Oyun İçi Depo Vurgulama & Heatmap + Reprice Ladder**, **250 karakterlik RegEx Oluşturucu**, **Jackpot Uyarıları & isteğe bağlı Hızlı Yanıtlar**, **`Client.txt` Oturum Takibi & Mini-HUD**, **Build Profili (PoB2 / `.build` içe aktarım)**, **Satış Kâr Defteri (Profit Ledger)**, **Craft EV & Waystone/Tablet derecelendirme**, **`F5` Hideout/kasaba kısayolu**, **`poe2db.tw` ekonomi yedeği** ve **SHA-256 Otomatik Güncelleyici**.
 
 ---
 
 ## ✨ Öne Çıkan Özellikler
 
 ### 1. Oyun İçi Anlık Fiyat Sorgulama Overlay'i (`Ctrl + D`)
-- **Hibrit Fiyatlandırma Motoru**: Rune, Soul Core, Currency, Fragment, Essence, Omen ve Unique eşyaları **`poe.ninja`** PoE 2 Economy API (erişilemezse Currency/Exchange kategorileri için otomatik **`poe2db.tw`** yedeği) üzerinden anlık çeker; Rare/Magic ekipman, beceri taşları (Gem) ve Waystone'ları ise resmi **`/api/trade2`** ilanları üzerinden canlı Exalted fiyatlarıyla sorgular.
-- **Detaylı Eşya & DPS Analizi**: **Q20 projeksiyonlu DPS** (`Total DPS`, `Q20`, `pDPS`, `eDPS`), Crit/APS, savunma değerleri (`Armour`, `Evasion`, `Energy Shield`, `Spirit`), Rune soketleri ve mod tier bilgilerini (`P T2`, `S T1`) otomatik çıkarır.
-- **`Grants Skill: Parry` ve Özel Modlar**: Silah/kalkan üzerindeki **`Grants Skill: Parry`** ve **210+ PoE 2 `skill.*` yeteneğini** (`SKILL` rozeti) ile `{ Fractured Prefix Modifier ... }` gibi çok kelimeli başlıkları eksiksiz tanır.
-- **Waystone (`Tier 1–16`) & Magic Eşya Desteği**: `Waystone (Tier 1) of Drought` gibi Magic ekli haritalarda `Monster Level`, `Revives Available`, `Pack Size` ve `Waystone Drop Chance` değerlerini **Harita Özeti** çubuğunda gösterir; Trade2 `map.waystone` kategorisi ve `map_filters` (`TIER` / `MAP` rozetleri + `T{n}` tam tier seçici) ile **HTTP 400** hatası olmadan arama yapar.
-- **Üzerine Gelince Önizleme, `Trade ↗` & Tek Tık `Hideout` (`v1.7.0+`)**: Canlı ilan satırlarının üzerine geldiğinizde eşya ikonu, soket rünleri, renkli hasar/savunma verileri, `P#`/`S#` mod tier'ları, Gold ücreti ve satıcı bilgisiyle PoE 2 tarzı önizleme açılır; **`Trade ↗`** butonuyla ilanı tarayıcıda görüntüleyin veya **`Hideout` / `Fısıltı`** butonuyla (Ayarlar'da `POESESSID` tanımlıysa doğrudan `/api/trade2/whisper` üzerinden) satıcının Hideout'una geçin.
+- **Hibrit Fiyatlandırma Motoru**: Rune, Soul Core, Currency, Fragment, Essence, Omen ve Unique eşyaları **`poe.ninja`** PoE 2 Economy API (erişilemezse Exchange kategorileri için otomatik **`poe2db.tw`** yedeği) üzerinden anlık çeker; Rare/Magic ekipman, beceri taşları (Gem) ve Waystone'ları resmi **`/api/trade2`** ilanları üzerinden canlı Exalted fiyatlarıyla sorgular.
+- **11 Resmi PoE 2 İstemci Dili**: **İngilizce, Türkçe, Fransızca, Almanca, Portekizce, Rusça, Tayca, Geleneksel Çince, İspanyolca, Korece ve Japonca** oyun istemcilerinden kopyalanan eşya metinlerini otomatik algılar ve normalleştirir.
+- **Detaylı Eşya & DPS Analizi**: **Q20 projeksiyonlu DPS** (`Total DPS`, `Q20`, `pDPS`, `eDPS`), Crit/APS, savunma değerleri (`Armour`, `Evasion`, `Energy Shield`, `Spirit`), Rune soketleri, mod tier'ları (`P T2`, `S T1`), çift explicit mod birleştirme (`P+S`) ve ekipman/harita stat ayrıştırması yapar.
+- **`S/A/B/C` Derecelendirme & `▲/▼` D4 Kıyaslama**: Eşyayı `S/A/B/C` ile puanlar, takılı eşyaya göre **`▲/▼` fark** satırlarını ve tek satırlık **Build Cap / Req / Spirit** durumunu (`CAP BREAK!`, `REQ FAIL`, `All Caps OK`) gösterir.
+- **`< | = | >` Karşılaştırma Anahtarları & Konum Hafızası**: Her filtre satırını minimum (`>`), eşit (`=`) veya maksimum (`<`) yapın; **210+ `Grants Skill` yeteneğini**, Tuzakları (`weapon.trap`), `fractured`/`desecrated`/`rune`/`enchant`/`crafted`/`sanctum` modlarını ve `reduced`/`less` ters çevrimlerini destekler; son pencere konumunu otomatik hatırlar.
+- **Waystone (`Tier 1–16`) & Magic Eşya Desteği**: `Monster Level`, `Revives Available`, `Pack Size` ve `Waystone Drop Chance` değerlerini **Harita Özeti** çubuğunda gösterir; `map.waystone` ve tam sayı `map_filters` (`TIER` / `MAP` rozetleri + `T{n}` seçici) ile temiz sorgular üretir.
+- **Üzerine Gelince Önizleme, `Trade ↗` & Tek Tık `Hideout`**: İlan satırlarının üzerine geldiğinizde odağı oyundan çalmayan PoE 2 önizlemesi (`P#`/`S#` tier'ları, ikon, soketler, Gold ücret, satıcı adı) açılır; **`Trade ↗`** ve **`Hideout` / `Fısıltı`** butonlarıyla tek tıkla işlem yapılır.
 
 <div align="center">
 <table>
@@ -40,7 +42,7 @@
     <td align="center" width="50%">
       <img src="docs/images/tr/overlay_rare.png" alt="Rare Yay Fiyat Overlay Önizlemesi" width="400"/>
       <br/>
-      <sub><b>Nadir Eşya Overlay'i:</b> Q20 DPS özeti, mod tier'ları (<code>P T1</code>/<code>P T2</code>) ve satır içi <code>Trade ↗</code> / <code>Hideout</code> butonlu canlı ilan tablosu.</sub>
+      <sub><b>Nadir Eşya Overlay'i:</b> Q20 DPS özeti, mod tier'ları (<code>P T1</code>/<code>P T2</code>), <code>&lt; | = | &gt;</code> anahtarları ve satır içi <code>Trade ↗</code> / <code>Hideout</code> butonlu canlı ilan tablosu.</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/tr/overlay_waystone.png" alt="Magic Waystone Overlay Önizlemesi" width="400"/>
@@ -52,7 +54,7 @@
 <br/>
 <img src="docs/images/tr/item_preview_popup.png" alt="PoE 2 Eşya Önizleme Popup Görünümü" width="500"/>
 <br/>
-<sub><b>Üzerine Gelince Eşya Önizleme (v1.7.0+):</b> İlan satırının üzerine gelince açılan, odağı oyundan çalmayan PoE 2 tooltip önizlemesi (<code>P#</code>/<code>S#</code> tier, renkli statlar, soketler &amp; Gold ücret).</sub>
+<sub><b>Üzerine Gelince Eşya Önizleme:</b> İlan satırının üzerine gelince açılan, odağı oyundan çalmayan PoE 2 tooltip önizlemesi (<code>P#</code>/<code>S#</code> tier, renkli statlar, soketler &amp; Gold ücret).</sub>
 </div>
 
 ### 2. Anlık Ekonomi Fiyatları & Stack Hesaplayıcı
@@ -65,25 +67,26 @@
   <sub><b>Ekonomi Overlay'i:</b> Canlı Exalted fiyatı, stack toplamı, 7 günlük trend ve tek tıkla <code>~b/o</code> notu kopyalama.</sub>
 </div>
 
-### 3. Yükseltme Bul — Bütçeye ve Seviyeye Göre Ekipman Geliştirme
-- **Slot Bazlı Ekipman Profili**: Oyun içinde kullandığınız silah, kalkan, zırh, kask, eldiven, bot veya takı üzerinde `Ctrl + C` yapıp **Panodan Ekle (Ctrl+C)** butonuna basarak (ya da overlay içindeki **Daha İyisini Bul** butonuyla) profilinize kaydedin.
-- **Bütçe, Seviye & Eşya/Silah Adı Filtresi**: Maksimum bütçenizi (`Exalted Eşdeğer`, `Sadece Exalted`, `Divine` veya `Chaos`), karakterinizin **Maks. Lv** sınırını, minimum gelişim yüzdesini (`+10%`, `+20%`, `+35%`), **Eşya / Silah Adı** kutusunu (`Flourished Longsword`, `Balanced Longsword`, Unique veya kısmi `Longsword` aramaları için PoE 2 1.0 otomatik tamamlama) ve seviyeli beceri modlarını seçin.
-- **Artı / Eksi Kıyaslama Tablosu + Önizleme & Hideout**: Trade2'deki adayları `+58% Büyük Yükseltme` gibi skorlarla sıralar; satır üzerine gelince zengin eşya önizlemesi gösterir ve satır içi / alt panel **`Trade ↗`** ve **`Seçili Hideout'a Git`** butonlarıyla anında işlem yapmanızı sağlar.
+### 3. Ekipman Paperdoll, Yükseltme Bul & Build Profili (`PoB2 / .build`)
+- **Paperdoll & Slot Bazlı Profil**: Ekipmanlarınızı görsel olarak yönetin, `Ctrl + C` (veya overlay'deki **Daha İyisini Bul**) ile kaydedin; **Maks. Bütçe**, **Maks. Lv**, **Min. Gelişim**, **Eşya / Silah Adı** otomatik tamamlama ve çift modlu **Özel Affix/Suffix Arama Stüdyosu** ile filtreleyin.
+- **Build Profili & PoB2 / `.build` İçe Aktarım**: 6 başlangıç önayarı (`Deadeye Lightning`, `Titan Slam`, `Witch Minions`, `Stormweaver ES`, `Invoker Crit`, `Custom`), **PoB2** kodu ve `.build` dosyası desteği (3 silah seti, `-60%` Elemental direnç cezası, `0%` Kaos cezası), takılı eşyalardan senkronizasyon ve **Yükseltme Bul** / overlay içinde canlı cap/req/Spirit kontrolü.
+- **Artı / Eksi Kıyaslama Tablosu + Önizleme & Hideout**: Adayları puanlayıp cap-break uyarılarını, önizlemeleri ve tek tık **`Trade ↗`** / **`Hideout`** butonlarını sunar.
 
 <div align="center">
   <img src="docs/images/tr/dashboard_upgrade.png" alt="Yükseltme Bul Sekmesi Önizlemesi" width="840"/>
   <br/>
-  <sub><b>Yükseltme Bul Paneli:</b> Bütçe ve seviye sınırı belirleyin, <code>Grants Skill: Parry</code> gibi becerileri koruyun, adayları önizleyip tek tıkla <code>Trade ↗</code> veya <code>Hideout</code> butonlarını kullanın.</sub>
+  <sub><b>Yükseltme Bul Paneli:</b> Bütçe, seviye ve build cap sınırı belirleyin, <code>Grants Skill: Parry</code> gibi becerileri koruyun, adayları önizleyip tek tıkla <code>Trade ↗</code> veya <code>Hideout</code> butonlarını kullanın.</sub>
 </div>
 
-### 4. Dükkanım (Merchant Shop) Satış Takibi & Kendi Fiyatını Kıyaslama
-- **Oyun İçi Anlık İlan Kıyaslama (`Ctrl + D`)**: Merchant Shop veya Public Stash sekmenizde satışa koyduğunuz eşyanın üzerinde `Ctrl + D` yaptığınızda `Note: ~price / ~b/o` fiyatınızı okur; piyasa medyanına göre **Çok Düşük! / Düşük / İdeal / Biraz Pahalı / Çok Pahalı** şeridini önerilen Exalted fiyatıyla gösterir.
-- **Toplu Dükkan Denetimi**: Hesap adınızı (`OyuncuAdi#1234`) girerek tüm aktif ilanlarınızı sekme bazında tarayabilir; 48 saati aşan bayat ilanları ve çok hızlı satıldığı için *"ucuza koymuş olabileceğiniz"* eşyaları görebilirsiniz.
+### 4. Dükkanım, Depo Heatmap, Reprice Ladder & Satış Kâr Defteri (`Dükkanım`)
+- **Oyun İçi Anlık İlan Kıyaslama (`Ctrl + D`)**: `Note: ~price / ~b/o` fiyatınızı piyasa medyanına göre (**Çok Düşük! / Düşük / İdeal / Biraz Pahalı / Çok Pahalı**) değerlendirir.
+- **Toplu Denetim, Depo Vurgulama & Heatmap + Reprice Ladder**: Tüm aktif ilanları sekme bazında tarar (`OyuncuAdi#1234`), oyun içi **Depo/Merchant Vurgulama & Heatmap** çizer ve bayat (`48s+`) ilanlar için kademeli **Reprice Ladder** fiyat önerileri üretir.
+- **Satış Kâr Defteri (Profit Ledger)**: SHA-256 içerik parmak izi ile fiyat değiştirilen/taşınan ilanların yanlışlıkla satıldı sayılmasını önler (`500` satış geçmişi), **Bugün / 7 Gün / Lig / Net Kâr / Ort. Satış Süresi** metriklerini Ex & Div cinsinden hesaplar, düzenlenebilir **Craft Maliyeti (Ex)** alanı sunar ve gerçekleşen kârı **Oturum Takibi**ne aktarır.
 
 <div align="center">
   <img src="docs/images/tr/dashboard_shop.png" alt="Dükkanım Satış Takibi Sekmesi" width="840"/>
   <br/>
-  <sub><b>Dükkanım Kontrol Paneli:</b> Tüm satış sekmelerinizi tarayın, pahalı/ucuz/bayat ilanları ve son satış hızı uyarılarını inceleyin.</sub>
+  <sub><b>Dükkanım Kontrol Paneli:</b> Satış sekmelerini tarayın, Depo Heatmap &amp; Reprice Ladder önerilerini görün ve Satış Defterinde net kârı izleyin.</sub>
   <br/><br/>
   <img src="docs/images/tr/overlay_shop_compare.png" alt="Kendi İlan Fiyatını Piyasa ile Kıyaslama" width="400"/>
   <br/>
@@ -92,7 +95,7 @@
 
 ### 5. Piyasa Gezgini & Kişiselleştirilebilir Arayüz
 - **Canlı Piyasa Gezgini**: Currency, Rune, Soul Core, Fragment, Essence, Omen, Abyss ve Unique kategorilerinde arama yapın; Exalted/Divine/Chaos değerlerini ve 7 günlük değişimleri tek tabloda takip edin.
-- **Sürükle-Bırak Kolonlar & Düzeni Sıfırla**: Tüm tablo sütunları, panel bölücüleri (*splitter*) ve pencere boyutları sürükleyerek özelleştirilebilir, otomatik hatırlanır ve üstteki **Düzeni Sıfırla** butonuyla tek tıkla sıfırlanır.
+- **Sürükle-Bırak Kolonlar & Düzeni Sıfırla**: Tablo sütunları, panel bölücüleri ve pencere boyutları otomatik hatırlanır, tek tıkla **Düzeni Sıfırla** ile geri alınır.
 
 <div align="center">
   <img src="docs/images/tr/dashboard_market.png" alt="Piyasa Gezgini Sekmesi Önizlemesi" width="840"/>
@@ -100,33 +103,38 @@
   <sub><b>Piyasa Gezgini:</b> Canlı Divine/Chaos/Exalted kurları ve filtrelenebilir PoE 2 piyasa listesi.</sub>
 </div>
 
-### 6. Craft Önerisi — Adım Adım Currency, Abyss & Omen Rehberi
-- **Otomatik Slot & Mod Analizi**: Oyun içinde `Ctrl + C` ile kopyaladığınız (veya `Ctrl + D` overlay / **Yükseltme Bul** üzerinden gönderdiğiniz) silah, zırh, takı veya Waystone'un açık Prefix/Suffix mod yuvalarını, eksik Quality (`%20`), boş Rune soketi ve **açılmamış Desecrated Mod** (`Well of Souls`) durumunu analiz eder (`Sanctified` / `Corrupted` kilitlerini tanır).
-- **Canlı Exalted Maliyeti & Risk Filtresi**: Önce ücretsiz/güvenli adımları (`Well of Souls`, `Whetstone` / `Scrap`, `Artificer's Orb`, en fiyat/performans Rünler, `Exalted Orb`, `Abyssal Bone`), ardından riskli veya pahalı endgame seçeneklerini (`Perfect Essence`, `Chaos Orb`, `Omen of Abyssal Echoes`, `Omen of Light`, `Vaal Orb`) canlı fiyatlarla sıralar ve seviye atlama (leveling) eşyalarında gereksiz masrafa karşı uyarır.
+### 6. Craft Önerisi — Craft EV & Waystone/Tablet Derecelendirme
+- **Otomatik Slot & Mod Analizi**: Açık Prefix/Suffix yuvalarını, eksik Quality (`%20`), boş Rune soketi ve **açılmamış Desecrated Mod** (`Well of Souls`) durumunu (`Sanctified` / `Corrupted` kilitleri dahil) inceler.
+- **Craft EV & Risk Uyarıları**: `Normal / Greater (ilvl 35+) / Perfect (ilvl 50+) Exalted Orb` ve güncel PoE 2 Omen seçeneklerini canlı fiyatlarla karşılaştırır (yayınlanmamış/Desecrated ağırlıkları dürüstçe `Est./?` olarak işaretler); `Chaos`/`Annul`/`Vaal` ve düşük `ilvl <= 35` yükseltme risklerini uyarır; **Waystone & Precursor Tablet** için özel juice/güvenlik derecelendirmesi (`Exalt / Desecrate / Vaal / Run As-Is / Bulk-Sell`, T15–T16 ve 4-mod Corrupted Nexus dahil) sunar.
 
 <div align="center">
   <img src="docs/images/tr/dashboard_craft.png" alt="Craft Önerisi Sekmesi Önizlemesi" width="840"/>
   <br/>
-  <sub><b>Craft Önerisi Paneli:</b> Açık Prefix/Suffix sayısı, Quality/Soket eksiği, Well of Souls algılama, güvenli temel maliyet ve canlı currency önerileri.</sub>
+  <sub><b>Craft Önerisi Paneli:</b> Açık Prefix/Suffix sayısı, Craft EV karşılaştırması, Waystone/Tablet derecelendirmesi, Well of Souls algılama ve canlı currency maliyetleri.</sub>
 </div>
 
-### 7. Alt+Tab'sız Oyun Üstü Panel (`F9` / `Esc`) & Yüzer Hızlı Çubuk
-- **Oyun Üstü Kontrol Paneli (`Oyun Üstü: AÇIK`)**: PoE 2 (**Windowed Fullscreen** / **Windowed**) içindeyken **`F9`** tuşuna basarak tam Kontrol Panelini (`Piyasa Gezgini`, `Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`) Always-on-Top ve ayarlanabilir şeffaflıkla oyunun üzerine açabilirsiniz; **`Esc`** veya **`Oyuna Dön (Esc)`** butonu paneli gizleyip odağı doğrudan oyuna geri verir.
-- **Sürüklenebilir Oyun İçi Hızlı Çubuk (Mini Bar)**: PoE 2 ön plandayken ekranın üstünde otomatik görünür, tarayıcıya veya masaüstüne geçtiğinizde gizlenir; tek tıkla istediğiniz sekmeyi açabilir, tutup taşıyabilir veya **`« / »`** ile daraltabilirsiniz.
+### 7. 250 Karakter RegEx Oluşturucu, Jackpot Uyarıları & Hızlı Yanıtlar
+- **RegEx Oluşturucu (`RegEx`)**: Satıcı ve depo aramaları için tehlike/ganimet çiplerinden oyun içi **250 karakter** sınırına uyan RegEx dizeleri üretir (**Build Önayarı** ile tek tık senkronize).
+- **Jackpot Uyarıları & İsteğe Bağlı Hızlı Yanıtlar**: Değerli düşüş/mesajlarda sesli-görsel uyarı verir ve tamamen kullanıcı kontrollü (opt-in) hızlı yanıt şablonları sunar.
+
+### 8. `Client.txt` Oturum Takibi, `F5` Hideout, Oyun Üstü Panel (`F9`) & Mini-HUD
+- **Oturum Takibi (`Oturum`)**: `Client.txt` dosyasını bayt-offset ile artımlı okur (EN/TR + bölge-ID yedeği, log döndürme güvenli, portal dönüşünde çift sayım korumalı) ve **Aktif Harita Süresi, Harita/sa, Div/sa, Hideout %, Ölüm, Seviye** istatistiklerini gösterir.
+- **Oyun Üstü Kontrol Paneli (`F9` / `Esc`) & Yüzer Mini-HUD**: **`F9`** ile paneli oyunun üzerine açın; **Mini Bar** üzerinde isteğe bağlı canlı Session Mini-HUD çipleri (`1 Div`, `Harita süresi`, `Harita/sa`, `Son satış`) görüntülenir.
+- **`F5` Hideout / Kasaba Kısayolu**: Tek tuşla `/hideout` gönderir ve `Client.txt` üzerinden son kasaba bilgisini sağlar.
 
 <div align="center">
   <img src="docs/images/tr/ingame_dock.png" alt="Oyun İçi Yüzer Hızlı Çubuk Önizlemesi" width="520"/>
   <br/>
-  <sub><b>Oyun İçi Hızlı Çubuk:</b> PoE 2 üzerindeyken otomatik belirir — tek tıkla <code>Piyasa</code>, <code>Dükkanım</code>, <code>Yükseltme</code>, <code>Craft</code> ve <code>F9</code> geçişi.</sub>
+  <sub><b>Oyun İçi Hızlı Çubuk:</b> PoE 2 üzerindeyken otomatik belirir — tek tıkla sekmeler, <code>F9</code> geçişi ve isteğe bağlı Session Mini-HUD.</sub>
 </div>
 
-### 8. Canlı Çoklu Dil Desteği (`Türkçe / English / 简体中文`)
-- **Ayarlar → `Dil / Language / 语言`** menüsünden **Türkçe (varsayılan)**, **English** ve **简体中文** arasında yeniden başlatma gerekmeden anlık geçiş yapabilirsiniz; tüm sekmeler, overlay kartları, Hızlı Çubuk, tepsi menüsü ve analiz motorları anında güncellenir.
+### 9. Canlı Çoklu Dil Desteği (`Türkçe / English / 简体中文`)
+- **Ayarlar → `Dil / Language / 语言`** menüsünden **Türkçe (varsayılan)**, **English** ve **简体中文** arasında yeniden başlatma gerekmeden anlık geçiş yapabilirsiniz.
 
 <div align="center">
   <img src="docs/images/tr/dashboard_settings.png" alt="Çoklu Dil Ayarlar Sekmesi Önizlemesi" width="840"/>
   <br/>
-  <sub><b>Ayarlar Sekmesi:</b> Canlı dil seçici, kısayol özelleştirme, saydamlık ayarları ve hesap/lig yapılandırması.</sub>
+  <sub><b>Ayarlar Sekmesi:</b> Canlı dil seçici, kısayollar, <code>Client.txt</code> yolu, Session Mini-HUD anahtarı, saydamlık ayarları ve hesap/lig yapılandırması.</sub>
 </div>
 
 ---
@@ -138,17 +146,17 @@
 
 ### Seçenek 1: Windows Kurulum Sihirbazı (`Setup.exe` — Önerilen)
 1. [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) sayfasından güncel **`PoE2-Exalt-Overlay-Setup.exe`** dosyasını indirin.
-2. Kurulumu çalıştırın — yönetici izni (UAC) istemeden `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay` dizinine kurulur. Antivirüs yanlış uyarılarını azaltmak için UPX ve `%TEMP%`'e açılan `--onefile` yerine temiz **`--onedir` + Inno Setup** yapısı kullanılır (Başlat Menüsü / Masaüstü kısayolu ve temiz Kaldırıcı dahil).
-3. Oyun içinde bir eşyanın üzerine gelip **`Ctrl + D`** tuşlarına veya tüm sekmeleri oyun üstünde açmak için **`F9`** tuşuna basın.
-4. **Otomatik Güncelleme & Yenilikler**: Uygulama açılışta (veya **Ayarlar → Güncellemeleri Kontrol Et** ile) yeni sürümü kontrol eder, `SHA256SUMS.txt` doğrulaması yapar, kurup otomatik yeniden başlatır ve açılışta **Yenilikler & Düzeltmeler** penceresini gösterir.
+2. Yönetici izni (UAC) istemeden `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay` dizinine kurulur (UPX'siz temiz `--onedir` + Inno Setup yapısı).
+3. Eşya üzerinde **`Ctrl + D`**, tüm sekmeler için **`F9`**, Hideout için **`F5`** tuşuna basın.
+4. **Otomatik Güncelleyici & Yenilikler**: Açılışta (veya **Ayarlar → Güncellemeleri Kontrol Et**) `SHA256SUMS.txt` doğrulamasıyla yeni sürümü kurup yeniden başlatır ve **Yenilikler & Düzeltmeler** özetini gösterir.
 
 ### Seçenek 2: Taşınabilir ZIP (`--onedir`)
 - **`PoE2-Exalt-Overlay-Portable-Windows.zip`** arşivini istediğiniz klasöre çıkarıp `PoE2-Exalt-Overlay.exe` dosyasını çalıştırın.
 
 ### Seçenek 3: Kaynak Koddan Çalıştırma veya Yerel Kurulum Üretme
 - **Gereksinimler**: Windows 10/11 ve [Python 3.11 veya 3.12+](https://www.python.org/downloads/) (*"Add Python to PATH"* işaretli olmalı).
-- **Tek Tıkla Başlat**: `setup_and_run.bat` dosyasına çift tıklayın; `.venv` ortamını kurar ve uygulamayı başlatır.
-- **Yerel Kurulum Üret**: `build_exe.bat` dosyasına çift tıklayarak `dist\PoE2-Exalt-Overlay\` ve (Inno Setup 6 kuruluysa) `dist\PoE2-Exalt-Overlay-Setup.exe` çıktısını alabilirsiniz.
+- **Tek Tıkla Başlat**: `setup_and_run.bat` dosyasına çift tıklayın.
+- **Yerel Kurulum Üret**: `build_exe.bat` dosyasına çift tıklayın (`dist\PoE2-Exalt-Overlay\` ve Inno Setup 6 kuruluysa `dist\PoE2-Exalt-Overlay-Setup.exe`).
 
 ---
 
@@ -156,19 +164,20 @@
 
 | Kısayol | İşlev |
 | :--- | :--- |
-| **`Ctrl + D`** | Oyun içinde farenin altındaki eşyayı kopyalar ve fiyat overlay'ini açar. (Oyun odakta değilse panodaki son metni sorgular.) |
-| **`Ctrl + Alt + D`** | Oluşturulan filtrelerle resmi `pathofexile.com/trade2` aramasını doğrudan tarayıcıda açar. |
-| **`Ctrl + Shift + D`** | Oyundan çıkmadan Rune, Unique veya Currency aramak için **Hızlı Ara** modunda overlay'i açar. |
-| **`F9`** | Alt+Tab yapmadan tam Kontrol Panelini (`Piyasa Gezgini`, `Dükkanım`, `Yükseltme Bul`, `Craft Önerisi`) oyun üzerinde açar / gizler. |
-| **`Esc`** | Açık fiyat overlay'ini veya Oyun Üstü Modundaki Kontrol Panelini kapatır ve odağı PoE 2'ye geri verir. |
+| **`Ctrl + D`** | Oyun içinde farenin altındaki eşyayı kopyalar ve fiyat overlay'ini açar. |
+| **`Ctrl + Alt + D`** | Oluşturulan filtrelerle resmi `pathofexile.com/trade2` aramasını tarayıcıda açar. |
+| **`Ctrl + Shift + D`** | Rune, Unique veya Currency aramak için **Hızlı Ara** modunda overlay'i açar. |
+| **`F5`** | PoE 2 odaktayken `/hideout` gönderir (`Client.txt` son kasaba yardımcısı dahil). |
+| **`F9`** | Alt+Tab yapmadan tam Kontrol Panelini oyun üzerinde açar / gizler. |
+| **`Esc`** | Açık fiyat overlay'ini veya Oyun Üstü Panelini kapatır ve odağı PoE 2'ye geri verir. |
 
 ---
 
 ## 🛡️ GGG Kuralları (ToS) ve Opsiyonel `POESESSID`
 
-- **Tam ToS Uyumu**: Her kısayol basışında yalnızca tek bir kopyalama eylemi (`Ctrl+Alt+C`, gerekirse `Ctrl+C`) gönderilir. Oyun belleği okunmaz, istemci dosyalarına dokunulmaz, otomatik tıklama veya makro yapılmaz.
+- **Tam ToS Uyumu**: Her kısayol basışında yalnızca tek bir kopyalama eylemi (`Ctrl+Alt+C`, gerekirse `Ctrl+C`) gönderilir. Oyun belleği okunmaz, istemci dosyalarına dokunulmaz, otomatik tıklama veya kontrolsüz makro yapılmaz. Hızlı yanıtlar ve `/hideout` tamamen kullanıcı tetiklemelidir (opt-in).
 - **Akıllı Hız Limiti (Rate Limit) Koruması**: GGG `X-Rate-Limit-Ip` başlıklarını okur, güvenlik payı bırakır ve Trade2 HTTP hatalarının sunucu nedenini anlaşılır şekilde gösterir.
-- **Opsiyonel `POESESSID`**: Varsayılan olarak çerez gerekmeden çalışır. Eğer GGG/Cloudflare IP adresinizde canlı `/api/trade2` isteklerini (`HTTP 403`) engellerse **"Trade Sitesinde Aç ↗"** butonunu kullanabilir veya **Ayarlar** sekmesinden kendi `POESESSID` çerezinizi yerel olarak ekleyebilirsiniz (yalnızca kendi diskinizde saklanır, asla paylaşılmaz).
+- **Opsiyonel `POESESSID`**: Varsayılan olarak çerez gerekmeden çalışır. `HTTP 403` durumunda **"Trade Sitesinde Aç ↗"** butonunu kullanabilir veya **Ayarlar**'dan kendi `POESESSID` çerezinizi yalnızca yerel diskinizde saklayabilirsiniz.
 
 ## 🧪 Geliştirici Testleri
 

@@ -19,18 +19,20 @@
 ---
 
 > [!NOTE]
-> **多语言界面 (`v1.6.0+`)、`poe2db.tw` 备用数据源 (`v1.6.1+`) 与 悬停物品预览 + 一键传送藏身处 (`v1.7.0+`)：** 整个桌面端原生支持 **简体中文**、**English** 与 **Türkçe（默认）**，可随时在 **设置 → `Dil / Language / 语言`** 实时切换。鼠标悬停任意挂单即可弹出 PoE 2 风格的**物品详情预览窗**（`P#`/`S#` 词缀阶级、彩色攻防属性、符文插槽与金币手续费），配合每行独立的 **`网页 ↗`** 与 **`藏身处` / `密语`** 按钮即可一键直达网页或直飞卖家藏身处；当 **`poe.ninja`** 受限时，程序会自动切换至 **`poe2db.tw`**。
+> **`v1.18.0` 功能总览：** 实时三语界面（**简体中文**、**English**、**Türkçe**）+ **11 种 PoE 2 官方客户端剪贴板语言**（`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`）、**`S/A/B/C` 评分与 `▲/▼` D4 对比差值**、**`< | = | >` 比较切换按钮**、**游戏内仓库高亮 / 热力图与改价阶梯 (Reprice Ladder)**、**250 字符 RegEx 构建器**、**高价值掉落提醒与可选快捷回复**、**`Client.txt` 刷图会话追踪与 Mini-HUD**、**Build 配置（支持 PoB2 / `.build` 导入）**、**交易利润账本 (Profit Ledger)**、**Craft EV 与引路石/碑牌评级**、**`F5` 回藏身处快捷键**、**`poe2db.tw` 备用数据源** 以及 **SHA-256 自动更新器**。
 
 ---
 
 ## ✨ 核心功能
 
 ### 1. 游戏内实时查价悬浮窗 (`Ctrl + D`)
-- **混合精准估价引擎**：符文 (Rune)、灵魂核心 (Soul Core)、通货 (Currency)、碎片 (Fragment)、精华 (Essence)、预兆 (Omen) 与暗金装备通过 **`poe.ninja`** PoE 2 经济接口实时获取崇高石均价（`poe.ninja` 不可用时通货及市集分类自动回退至 **`poe2db.tw`**）；稀有/魔法装备、技能宝石及 **引路石 (Waystone)** 直接请求官方 **`/api/trade2`** 实时挂单价格（同步显示神圣石与混沌石换算）。
-- **深度装备与 DPS 解析**：自动计算 **20% 品质投影 DPS** (`Total DPS`、`Q20`、`pDPS`、`eDPS`)、暴击率/攻速、护甲/闪避/能量护盾/精魂 (Spirit)、符文插槽以及精确词缀阶级 (`P T2`、`S T1`)。
-- **`Grants Skill` 与特殊词缀识别**：完整支持 `Grants Skill: Parry` 等 **210+ 种 PoE 2 `skill.*` 技能**（`SKILL` 标签）、破裂词缀 (`Fractured`) 及降低类词缀反向匹配。
-- **引路石 (`Waystone T1–16`) 与魔法物品支持**：自动解析 `Monster Level`、`Revives Available`、`Pack Size`、`Waystone Drop Chance` 并展示在 **地图摘要** 栏中；查询 Trade2 时自动归类至 `map.waystone` 与整数 `map_filters`（`TIER` / `MAP` 标签与 `T{n}` 精确阶级选择），彻底解决如 `Waystone (Tier 1) of Drought` 触发 HTTP 400 的问题。
-- **悬停物品预览、`网页 ↗` 与一键 `藏身处` (`v1.7.0+`)**：将鼠标移至任意实时挂单上，即可显示不抢夺游戏焦点的 PoE 2 风格**物品预览弹窗**（含图标/符文、彩色元素伤害、精准 `P#`/`S#` 前后缀阶级、手续费与账号名）；点击 **`网页 ↗`** 打开官网挂单页，或点击 **`藏身处` / `密语`**（设置中配置 `POESESSID` 后可直接调用 `/api/trade2/whisper` 飞往卖家藏身处，否则自动复制密语或网页回退）。
+- **混合精准估价引擎**：符文、灵魂核心、通货、碎片、精华、预兆与暗金通过 **`poe.ninja`** 实时报价（不可用时自动回退 **`poe2db.tw`**）；稀有/魔法装备、技能宝石及引路石直接请求官方 **`/api/trade2`** 实时挂单（同步神圣石/混沌石换算）。
+- **11 种官方 PoE 2 客户端语言**：自动识别并标准化 **英、土、法、德、葡、俄、泰、繁中、西、韩、日** 客户端复制的物品文本。
+- **深度装备与 DPS 解析**：计算 **Q20 投影 DPS** (`Total DPS`、`Q20`、`pDPS`、`eDPS`)、暴击/攻速、护甲/闪避/护盾/精魂、符文插槽、词缀阶级 (`P T2`/`S T1`)、同词缀前后缀合并 (`P+S`) 及装备/地图词缀消歧。
+- **`S/A/B/C` 评分与 `▲/▼` D4 对比**：显示 `S/A/B/C` 装备评分及与当前穿戴装备的 **`▲/▼` 差值**，并在下方提供单行 **抗性/属性/精魂** 校验条（`CAP BREAK!`、`REQ FAIL` 或 `All Caps OK`）。
+- **`< | = | >` 比较切换与窗口位置记忆**：每个筛选行可在 `>` / `=` / `<` 间切换；完整支持 **210+ `Grants Skill`**、陷阱 (`weapon.trap`)、`fractured`/`desecrated`/`rune`/`enchant`/`crafted`/`sanctum` 词缀与反向词缀，并自动记忆上次悬浮窗位置。
+- **引路石 (`T1–16`) 与魔法物品支持**：解析 `Monster Level`、`Revives Available`、`Pack Size`、`Waystone Drop Chance` 并使用 `map.waystone` + 整数 `map_filters` (`TIER` / `MAP` 标签)。
+- **悬停物品预览、`网页 ↗` 与一键 `藏身处`**：悬停任意挂单显示不抢焦点的 PoE 2 详情预览窗（`P#`/`S#` 阶级、图标/符文、彩色数值、手续费、卖家账号），配合独立 **`网页 ↗`** 与 **`藏身处` / `密语`** 按钮。
 
 <div align="center">
 <table>
@@ -38,24 +40,24 @@
     <td align="center" width="50%">
       <img src="docs/images/zh/overlay_rare.png" alt="稀有弓查价悬浮窗预览" width="400"/>
       <br/>
-      <sub><b>稀有装备悬浮窗：</b>展示 Q20 DPS 汇总、词缀阶级 (<code>P T1</code>/<code>P T2</code>) 与带独立 <code>网页 ↗</code> / <code>藏身处</code> 按钮的实时挂单列表。</sub>
+      <sub><b>稀有装备悬浮窗：</b>Q20 DPS、词缀阶级 (<code>P T1</code>/<code>P T2</code>)、<code>&lt; | = | &gt;</code> 切换与 <code>网页 ↗</code> / <code>藏身处</code> 按钮。</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/zh/overlay_waystone.png" alt="魔法引路石查价悬浮窗预览" width="400"/>
       <br/>
-      <sub><b>魔法引路石悬浮窗：</b>顶部地图摘要栏、精确 <code>T1</code> 阶级过滤 (<code>map_filters</code>) 与可选 <code>MAP</code> 加成词缀。</sub>
+      <sub><b>魔法引路石悬浮窗：</b>地图摘要栏、精确 <code>T1</code> 阶级过滤 (<code>map_filters</code>) 与可选 <code>MAP</code> 词缀。</sub>
     </td>
   </tr>
 </table>
 <br/>
 <img src="docs/images/zh/item_preview_popup.png" alt="PoE 2 悬停物品预览弹窗" width="500"/>
 <br/>
-<sub><b>悬停物品预览窗 (v1.7.0+)：</b>不抢焦点的 PoE 2 物品详情悬浮框，展示图标与符文孔、彩色元素数值、<code>P#</code>/<code>S#</code> 词缀阶级、手续费及卖家账号。</sub>
+<sub><b>悬停物品预览窗：</b>不抢焦点的 PoE 2 详情悬浮框，展示图标与符文孔、彩色元素数值、<code>P#</code>/<code>S#</code> 词缀阶级、手续费及卖家账号。</sub>
 </div>
 
 ### 2. 通货/暗金实时行情与堆叠计算
-- **一键市集报价**：鼠标悬停在符文、灵魂核心、通货、碎片或暗金物品上按下 **`Ctrl + D`**，立即显示单价、堆叠总价 (`5个总计 = 31.7 Ex`)、7 天价格走势图以及一键复制一口价备注 (`~b/o`)。
-- **未鉴定暗金范围查询**：自动列出同基底所有可能开出的暗金装备及对应崇高石价格区间。
+- **一键市集报价**：对符文、灵魂核心、通货、碎片或暗金按 **`Ctrl + D`** 显示单价、堆叠总价、7 天趋势图与一键复制 `~b/o` 备注。
+- **未鉴定暗金范围查询**：列出同基底所有可能开出的暗金及崇高石价格区间。
 
 <div align="center">
   <img src="docs/images/zh/overlay_rune.png" alt="符文堆叠行情悬浮窗" width="480"/>
@@ -63,34 +65,35 @@
   <sub><b>通货行情悬浮窗：</b>实时崇高石价格、堆叠总价、7 天趋势曲线与一键复制定价备注。</sub>
 </div>
 
-### 3. 装备提升搜索 (`装备提升`)
-- **分部位保存当前装备**：在游戏中对着身上的武器、副手、胸甲、头盔、手套、鞋子、戒指或护身符按 `Ctrl + C` 复制并点击 **从剪贴板添加 (Ctrl+C)**（或在悬浮窗点击 **查找更佳装备**）导入配置。
-- **按预算、等级与装备/武器名称筛选**：自由设定 **最高预算**（崇高石折合 / 仅限崇高石 / 神圣石 / 混沌石）、**等级上限**、**最小提升幅度**（`+10%` / `+20%` / `+35%`），并可通过 **装备 / 武器名称** 自动补全直接检索 `Flourished Longsword`、`Balanced Longsword`、暗金名称或模糊关键字以及带等级的赋予技能词缀。
-- **优缺点直观对比 + 悬停预览 & 藏身处**：自动按性价比排序候选装备（如 `+58% 大幅提升`），悬停即可预览候选装备完整词缀与 `P#`/`S#` 阶级，并提供行内与底部 **`网页 ↗`** 及 **`前往选中藏身处`** 快捷按钮。
+### 3. 装备纸娃娃、提升搜索与 Build 配置 (`PoB2 / .build`)
+- **纸娃娃与分部位管理**：可视化管理当前穿戴装备，通过 **最高预算**、**等级上限**、**最小提升幅度**、**装备/武器名称自动补全** 及双模式 **自定义词缀搜索工作室** 查找提升。
+- **Build 配置与 PoB2 / `.build` 导入**：内置 6 套预设（`Deadeye Lightning`、`Titan Slam`、`Witch Minions`、`Stormweaver ES`、`Invoker Crit`、`Custom`），支持 **PoB2** 分享码与 `.build` 文件（3 套武器组、`-60%` 元素抗性惩罚、`0%` 混沌惩罚），可从已装备物品同步并在提升搜索与悬浮窗中实时提示破抗/缺属性/缺精魂。
+- **优缺点对比 + 悬停预览 & 藏身处**：直观排序候选装备并附带 `Trade ↗` 与 `藏身处` 快捷按钮。
 
 <div align="center">
   <img src="docs/images/zh/dashboard_upgrade.png" alt="装备提升搜索面板" width="840"/>
   <br/>
-  <sub><b>装备提升面板：</b>限制预算与等级上限、保留核心赋予技能（如 <code>Grants Skill: Parry</code>），悬停预览并用 <code>网页 ↗</code> / <code>藏身处</code> 直接下单。</sub>
+  <sub><b>装备提升面板：</b>限制预算、等级与抗性安全约束，保留核心赋予技能（如 <code>Grants Skill: Parry</code>），悬停预览并一键下单。</sub>
 </div>
 
-### 4. 商店定价监控与自助比价 (`我的商店`)
-- **游戏内自查定价 (`Ctrl + D`)**：对准你自己市集摊位或公开仓库页中已标价 (`Note: ~price / ~b/o`) 的物品按 `Ctrl + D`，立即与市场中位价对比并给出直观评级提示（**严重偏低 / 偏低 / 合理 / 略贵 / 偏高**）。
-- **全店摊位批量巡检**：输入你的 PoE 账号名（如 `Player#1234`），一键拉取所有售卖页签的在售物品，自动对比市价（Trade2 查询时自动排除你自己），标记超过 48 小时的滞销挂单，并在物品极快售出时提醒是否标价过低。
+### 4. 商店监控、仓库热力图、改价阶梯与利润账本 (`我的商店`)
+- **游戏内自查定价 (`Ctrl + D`)**：读取 `Note: ~price / ~b/o` 并对比市场中位价（**严重偏低 / 偏低 / 合理 / 略贵 / 偏高**）。
+- **全店巡检、仓库高亮/热力图与改价阶梯**：批量扫描摊位（`Player#1234`，自动排除本人），在游戏仓库格上叠加 **高亮与热力图**，并为滞销（`48h+`）物品生成 **Reprice Ladder** 降价阶梯建议。
+- **交易利润账本 (`销售账本` 子标签)**：通过 SHA-256 内容指纹去重（避免改价/移动被误判为已售，最高保留 `500` 条成交记录），汇总 **今日 / 7 天 / 赛季 / 净收益 / 平均售出耗时**（Ex 与 Div），支持手动编辑 **制作成本 (Ex)** 并联动 **会话追踪**。
 
 <div align="center">
   <img src="docs/images/zh/dashboard_shop.png" alt="商店定价监控面板" width="840"/>
   <br/>
-  <sub><b>我的商店监控面板：</b>批量审计所有货架页签，一眼定位低价漏卖、高价滞销与快速成交物品。</sub>
+  <sub><b>我的商店监控面板：</b>审计所有售卖页签、查看仓库热力图与改价阶梯，并在利润账本中追踪净收益。</sub>
   <br/><br/>
   <img src="docs/images/zh/overlay_shop_compare.png" alt="个人标价与市场中位价对比横幅" width="400"/>
   <br/>
-  <sub><b>自查比价横幅：</b>直接将你的当前标价 (<code>95.0 Ex</code>) 与市场中位价进行对比并给出建议标价。</sub>
+  <sub><b>自查比价横幅：</b>直接对比当前标价 (<code>95.0 Ex</code>) 与市场中位价并给出建议标价。</sub>
 </div>
 
 ### 5. 实时市集浏览器与可自定义布局 (`市集浏览`)
-- **PoE 2 全品类行情浏览**：快速检索通货、符文、灵魂核心、碎片、精华、预兆、深渊骨头与暗金装备分类，查看 7 日涨跌幅与交易量。
-- **自由调整界面布局**：所有表格列宽、分栏分隔条 (Splitter) 及窗口大小均可拖拽调节并自动保存，点击顶部 **重置布局** 可随时一键恢复默认布局。
+- **PoE 2 全品类行情浏览**：检索通货、符文、灵魂核心、碎片、精华、预兆、深渊骨头与暗金分类，查看 7 日涨跌与交易量。
+- **自由调整布局**：列宽、分栏分隔条与窗口大小均可调节并自动保存，支持一键 **重置布局**。
 
 <div align="center">
   <img src="docs/images/zh/dashboard_market.png" alt="PoE 2 市集浏览器界面" width="840"/>
@@ -98,33 +101,38 @@
   <sub><b>市集浏览器：</b>实时崇高石/神圣石/混沌石汇率与可检索的 PoE 2 全品类行情表。</sub>
 </div>
 
-### 6. 制作建议 (`制作建议`) — 分步通货、深渊与预兆规划
-- **一键分析装备潜力**：通过游戏内 `Ctrl + C` 粘贴（或直接点击 `Ctrl + D` 悬浮窗 / **装备提升** 中的 **制作建议** 按钮），自动识别当前装备剩余前后缀空位、缺失品质（`%20`）、空余符文插槽以及**未揭示的亵渎词缀**（`Well of Souls`）与锁定状态（`Sanctified` / `Corrupted`）。
-- **实时崇高石成本与风险过滤**：自动将零成本与安全步骤（`Well of Souls` 揭示、磨刀石/护甲片、工匠石、高性价比符文、崇高石、深渊骨头）排在前面，同时结合实时报价列出高成本/高风险选项（`Perfect Essence`、`Chaos Orb`、`Omen of Abyssal Echoes`、`Omen of Light`、`Vaal Orb`）并对练级过渡装备发出防浪费提示。
+### 6. 制作建议 (`制作建议`) — Craft EV 与引路石/碑牌评级
+- **一键分析装备潜力**：识别前后缀空位、缺失品质（`%20`）、空符文槽、**未揭示亵渎词缀**（`Well of Souls`）及锁定状态（`Sanctified` / `Corrupted`）。
+- **Craft EV 对比与风险提示**：按实时价格对比 `普通 / 高阶 (ilvl 35+) / 完美 (ilvl 50+) 崇高石` 与现行预兆（未公开/亵渎权重明确标注 `Est./?`），对 `混沌/剥离/瓦尔` 与低 `ilvl <= 35` 强化发出警告，并提供 **引路石与先驱碑牌** 收益/安全性评级（`Exalt / Desecrate / Vaal / Run As-Is / Bulk-Sell`，含 T15–T16 与 4 词缀腐化枢纽检查）。
 
 <div align="center">
   <img src="docs/images/zh/dashboard_craft.png" alt="制作建议界面预览" width="840"/>
   <br/>
-  <sub><b>制作建议面板：</b>前后缀空位统计、品质与插槽缺口、灵魂之井检测、安全基础成本及实时通货/预兆推荐表。</sub>
+  <sub><b>制作建议面板：</b>前后缀空位、Craft EV 对比、引路石/碑牌评级、灵魂之井检测及实时通货成本。</sub>
 </div>
 
-### 7. 免 Alt+Tab 游戏内覆盖控制面板 (`F9` / `Esc`) 与悬浮快捷工具条
-- **游戏内覆盖模式 (`覆盖模式: 开`)**：在《流放之路 2》（**无边框窗口** / **窗口模式**）中按下 **`F9`** 即可直接在游戏画面上方置顶弹出完整主控面板（市集浏览、我的商店、装备提升、制作建议），支持在设置页调节透明度；按 **`Esc`** 或点击 **`返回游戏 (Esc)`** 可隐藏面板并将焦点立即交还游戏窗口。
-- **可拖动悬浮快捷条 (Floating Mini Bar)**：当《流放之路 2》处于前台时自动浮现在屏幕上方，切到浏览器或其他桌面软件时自动隐藏；可单手点击直达各个功能页 (`市集`、`商店`、`提升`、`制作`、`F9`)，支持拖动定位以及 **`« / »`** 折叠收起。
+### 7. 250 字符 RegEx 构建器、掉落提醒与快捷回复
+- **RegEx 构建器 (`RegEx`)**：用危险/掉落词条标签快速生成符合游戏内 **250 字符** 上限的搜索正则（支持从 **Build 预设** 一键同步）。
+- **高价值提醒与可选快捷回复**：对高价值掉落或密语触发声光提醒，并提供纯手动/可选的快捷回复模板。
+
+### 8. `Client.txt` 会话追踪、`F5` 回藏身处、游戏内主控面板 (`F9`) 与 Mini-HUD
+- **会话追踪 (`会话`)**：以字节偏移增量读取 `Client.txt`（支持日志轮转/截断与 EN/TR + 区域 ID 回退，传送门重进防重复计数），统计 **当前地图耗时、图/时、Div/时、藏身处占比、死亡次数、升级数**。
+- **游戏内覆盖面板 (`F9` / `Esc`) 与悬浮 Mini-HUD**：在 **无边框窗口 / 窗口模式** 下按 **`F9`** 置顶呼出主控面板；悬浮 **Mini Bar** 提供紧凑会话遥测芯片（`1 Div`、`地图耗时`、`图/时`、`最近成交`）。
+- **`F5` 回藏身处快捷键**：游戏处于前台时一键发送 `/hideout`，并结合 `Client.txt` 记录最后所在城镇。
 
 <div align="center">
   <img src="docs/images/zh/ingame_dock.png" alt="游戏内悬浮快捷条预览" width="520"/>
   <br/>
-  <sub><b>游戏内悬浮快捷条：</b>仅在 PoE 2 处于前台时自动显示 — 一键呼出 <code>市集</code>、<code>商店</code>、<code>提升</code>、<code>制作</code> 与 <code>F9</code> 面板开关。</sub>
+  <sub><b>游戏内悬浮快捷条：</b>仅在 PoE 2 处于前台时自动显示 — 一键切换功能页、<code>F9</code> 面板与可选 Session Mini-HUD。</sub>
 </div>
 
-### 8. 实时多语言界面切换 (`Türkçe / English / 简体中文`)
-- 在 **设置 → `Dil / Language / 语言`** 中即可随时在 **Türkçe（默认）**、**English** 与 **简体中文** 之间无缝切换；所有面板标签、悬浮窗卡片、快捷条、系统托盘菜单与制作/商店/提升分析引擎均会立即同步刷新，无需重启程序。
+### 9. 实时多语言界面切换 (`Türkçe / English / 简体中文`)
+- 在 **设置 → `Dil / Language / 语言`** 中实时切换三语界面与分析引擎，无需重启。
 
 <div align="center">
   <img src="docs/images/zh/dashboard_settings.png" alt="多语言设置面板预览" width="840"/>
   <br/>
-  <sub><b>设置面板：</b>实时语言切换、自定义快捷键、悬浮窗/主控面板透明度调节以及账号与赛季配置。</sub>
+  <sub><b>设置面板：</b>实时语言切换、快捷键、<code>Client.txt</code> 路径、Session Mini-HUD 开关、透明度与账号设置。</sub>
 </div>
 
 ---
@@ -132,21 +140,21 @@
 ## 🚀 快速开始 (Windows 10 / 11)
 
 > [!IMPORTANT]
-> 请务必将《流放之路 2》的显示模式设置为 **无边框窗口模式 (Windowed Fullscreen)** 或 **窗口模式 (Windowed)**。独占全屏模式下任何桌面悬浮窗都无法显示在游戏画面之上。
+> 请将《流放之路 2》显示模式设为 **无边框窗口 (Windowed Fullscreen)** 或 **窗口模式 (Windowed)**。独占全屏模式下悬浮窗无法置顶显示。
 
 ### 方案 1：Windows 安装向导（`Setup.exe`，推荐）
-1. 前往 [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) 下载最新的 **`PoE2-Exalt-Overlay-Setup.exe`**。
-2. 运行安装向导：默认安装到 `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay`（无需管理员权限，采用无 UPX 压缩的纯净 **`--onedir` + Inno Setup** 打包，显著降低杀毒软件误报，并提供开始菜单 / 桌面快捷方式与完整卸载程序）。
-3. 在游戏中将鼠标悬停在任意物品上按 **`Ctrl + D`** 查价，或按 **`F9`** 在游戏上方随时开关完整控制面板。
-4. **自动更新与更新日志**：启动时（或在 **设置 → 检查更新**）自动检测 GitHub Releases 新版本，通过 `SHA256SUMS.txt` 校验后自动安装并重启，并弹出 **更新日志 / 新功能** 说明窗口。
+1. 前往 [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) 下载最新 **`PoE2-Exalt-Overlay-Setup.exe`**。
+2. 无需管理员权限，默认安装到 `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay`（纯净无 UPX `--onedir` + Inno Setup 打包）。
+3. 悬停物品按 **`Ctrl + D`** 查价，按 **`F9`** 开关主控面板，按 **`F5`** 返回藏身处。
+4. **自动更新与更新日志**：启动时（或 **设置 → 检查更新**）通过 `SHA256SUMS.txt` 校验并自动更新重启，同时弹出 **更新日志 / 新功能** 提示。
 
 ### 方案 2：便携 ZIP 版（`--onedir`）
-- 下载 **`PoE2-Exalt-Overlay-Portable-Windows.zip`**，解压到任意目录后运行 `PoE2-Exalt-Overlay.exe`。
+- 下载 **`PoE2-Exalt-Overlay-Portable-Windows.zip`**，解压后运行 `PoE2-Exalt-Overlay.exe`。
 
 ### 方案 3：从源码运行或本地打包
-- **环境要求**：Windows 10/11 与 [Python 3.11 或 3.12+](https://www.python.org/downloads/)（安装时勾选 *"Add Python to PATH"*）。
-- **一键启动**：双击 `setup_and_run.bat`，脚本会自动创建 `.venv`、安装 `PySide6` 与 `httpx` 并启动程序。
-- **本地生成安装包**：双击 `build_exe.bat` 即可生成 `dist\PoE2-Exalt-Overlay\`；若已安装 Inno Setup 6，还会同时生成 `dist\PoE2-Exalt-Overlay-Setup.exe`。
+- **环境要求**：Windows 10/11 与 [Python 3.11 或 3.12+](https://www.python.org/downloads/)（勾选 *"Add Python to PATH"*）。
+- **一键启动**：双击 `setup_and_run.bat`。
+- **本地打包**：双击 `build_exe.bat` 生成 `dist\PoE2-Exalt-Overlay\`（安装 Inno Setup 6 后同步生成 `Setup.exe`）。
 
 ---
 
@@ -154,19 +162,20 @@
 
 | 快捷键 | 功能说明 |
 | :--- | :--- |
-| **`Ctrl + D`** | 在游戏内复制鼠标悬停物品文本并弹出查价悬浮窗（若游戏未处于前台，则直接查询剪贴板文本）。 |
-| **`Ctrl + Alt + D`** | 根据当前勾选的词缀条件，直接在浏览器打开官方 `pathofexile.com/trade2` 搜索页面。 |
-| **`Ctrl + Shift + D`** | 打开**快速搜索**模式悬浮窗，无需切出游戏即可查询符文、暗金或通货价格。 |
-| **`F9`** | 免切出游戏直接置顶展开或隐藏完整主控面板（市集浏览、我的商店、装备提升、制作建议）。 |
-| **`Esc`** | 关闭当前查价悬浮窗或隐藏游戏内覆盖主控面板，并将焦点返回给 PoE 2 窗口。 |
+| **`Ctrl + D`** | 复制悬停物品文本并弹出查价悬浮窗（游戏未聚焦时读取剪贴板）。 |
+| **`Ctrl + Alt + D`** | 在浏览器打开带当前筛选条件的官方 `pathofexile.com/trade2` 搜索页。 |
+| **`Ctrl + Shift + D`** | 打开**快速搜索**模式悬浮窗查询符文、暗金或通货。 |
+| **`F5`** | PoE 2 在前台时发送 `/hideout`（含 `Client.txt` 最近城镇助手）。 |
+| **`F9`** | 免切出游戏直接置顶展开或隐藏完整主控面板。 |
+| **`Esc`** | 关闭当前查价悬浮窗或隐藏游戏内覆盖面板并交还焦点给 PoE 2。 |
 
 ---
 
 ## 🛡️ GGG 服务条款合规与可选 `POESESSID`
 
-- **严格遵守 GGG 开发者规范**：每次按下快捷键仅发送一次标准复制按键（`Ctrl+Alt+C`，必要时回退为 `Ctrl+C`）。绝不读取游戏内存、绝不修改客户端文件、不包含任何自动点击或宏操作。
-- **智能限流保护**：实时读取官方 API 返回的 `X-Rate-Limit-Ip` 限流头并预留安全余量，同时在发生 HTTP 错误时直接展示官方详细报错原因。
-- **可选 `POESESSID`**：默认无需任何登录 Cookie 即可使用。仅当 Cloudflare/GGG 对你的 IP 限制匿名 `/api/trade2` 请求（返回 `HTTP 403`）时，才可在 **设置** 页面本地填入浏览器 Cookie 或点击 **Trade 网页 ↗** 直接跳转官方搜索（Cookie 仅保存在本地配置文件中，绝不上传或写入日志）。
+- **严格遵守规范**：每次快捷键仅发送一次标准复制按键（`Ctrl+Alt+C`，必要时 `Ctrl+C`），绝不读取游戏内存、不修改客户端文件、不含自动点击或无人值守宏。快捷回复与 `/hideout` 均需用户主动触发。
+- **智能限流保护**：实时读取 `X-Rate-Limit-Ip` 响应头并预留安全余量，清晰显示官方 HTTP 错误详情。
+- **可选 `POESESSID`**：默认免登录 Cookie 使用；遇 `HTTP 403` 时可点 **Trade 网页 ↗** 或在 **设置** 本地填入 Cookie（仅保存于本地磁盘，绝不上传或记入日志）。
 
 ## 🧪 开发者测试
 
@@ -174,4 +183,4 @@
 pytest -v
 ```
 
-*（在 Linux 或无图形界面环境下运行测试请使用 `QT_QPA_PLATFORM=offscreen pytest -v`。）*
+*（Linux 或无图形环境请使用 `QT_QPA_PLATFORM=offscreen pytest -v`。）*

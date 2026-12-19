@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QCompleter,
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
     QFrame,
     QGridLayout,
@@ -85,7 +86,10 @@ from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, summarize_equipped_i
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
 from .paperdoll_widget import EquipmentPaperdollWidget
+from .tabs.build_tab import BuildTabWidget
+from .tabs.ledger_tab import LedgerTabWidget
 from .tabs.regex_tab import RegexTabWidget
+from .tabs.session_tab import SessionTabWidget
 from .theme import (
     DarkDoubleSpinBox,
     DarkSpinBox,
@@ -525,11 +529,36 @@ class DashboardWindow(QMainWindow):
 
         self.tabs.addTab(market_tab, t("dash.tab.market"))
 
-        # --- Sekme 2: Dükkanım (Satış Takibi) ---
+        # --- Sekme 2: Dükkanım (Satış Takibi & Satış Defteri) ---
         shop_tab = QWidget()
         self._shop_tab = shop_tab
-        sh_lay = QVBoxLayout(shop_tab)
-        sh_lay.setContentsMargins(10, 10, 10, 10)
+        shop_outer_lay = QVBoxLayout(shop_tab)
+        shop_outer_lay.setContentsMargins(10, 10, 10, 10)
+        shop_outer_lay.setSpacing(8)
+
+        # Sub-tab toggle strip: İlanlar / Satış Defteri
+        shop_sub_row = QHBoxLayout()
+        shop_sub_row.setSpacing(6)
+        self.shop_sub_group = QButtonGroup(self)
+        self.shop_sub_group.setExclusive(True)
+        self.shop_sub_listings_btn = QPushButton(t("dash.shop.sub.listings"))
+        self.shop_sub_listings_btn.setObjectName("ChipButton")
+        self.shop_sub_listings_btn.setCheckable(True)
+        self.shop_sub_listings_btn.setChecked(True)
+        self.shop_sub_ledger_btn = QPushButton(t("dash.shop.sub.ledger"))
+        self.shop_sub_ledger_btn.setObjectName("ChipButton")
+        self.shop_sub_ledger_btn.setCheckable(True)
+        self.shop_sub_group.addButton(self.shop_sub_listings_btn, 0)
+        self.shop_sub_group.addButton(self.shop_sub_ledger_btn, 1)
+        shop_sub_row.addWidget(self.shop_sub_listings_btn)
+        shop_sub_row.addWidget(self.shop_sub_ledger_btn)
+        shop_sub_row.addStretch(1)
+        shop_outer_lay.addLayout(shop_sub_row)
+
+        self.shop_sub_stack = QStackedWidget()
+        shop_listings_page = QWidget()
+        sh_lay = QVBoxLayout(shop_listings_page)
+        sh_lay.setContentsMargins(0, 0, 0, 0)
         sh_lay.setSpacing(8)
 
         shop_ctrl = QHBoxLayout()
@@ -710,6 +739,12 @@ class DashboardWindow(QMainWindow):
         self.shop_v_splitter.addWidget(sold_bottom)
         self._register_splitter("shop_v", self.shop_v_splitter)
         sh_lay.addWidget(self.shop_v_splitter, 1)
+
+        self.ledger_tab = LedgerTabWidget()
+        self.shop_sub_stack.addWidget(shop_listings_page)
+        self.shop_sub_stack.addWidget(self.ledger_tab)
+        self.shop_sub_group.idClicked.connect(self.shop_sub_stack.setCurrentIndex)
+        shop_outer_lay.addWidget(self.shop_sub_stack, 1)
 
         self.tabs.addTab(shop_tab, t("dash.tab.shop"))
 
@@ -1474,7 +1509,15 @@ class DashboardWindow(QMainWindow):
         self.regex_tab = RegexTabWidget()
         self.tabs.addTab(self.regex_tab, t("dash.tab.regex"))
 
-        # --- Sekme 6: Test & Pano Sorgula ---
+        # --- Sekme 6: Oturum Takibi (Session) ---
+        self.session_tab = SessionTabWidget()
+        self.tabs.addTab(self.session_tab, t("dash.tab.session"))
+
+        # --- Sekme 7: Build Profili & PoB2 ---
+        self.build_tab = BuildTabWidget()
+        self.tabs.addTab(self.build_tab, t("dash.tab.build"))
+
+        # --- Sekme 8: Test & Pano Sorgula ---
         test_tab = QWidget()
         t_lay = QVBoxLayout(test_tab)
         t_lay.setContentsMargins(10, 10, 10, 10)
@@ -1627,6 +1670,19 @@ class DashboardWindow(QMainWindow):
 
         self.ingame_dock_chk = QCheckBox(t("dash.set.chk.dock"))
         _add_form_row("dash.set.lbl.dock", self.ingame_dock_chk)
+
+        self.session_hud_chk = QCheckBox(t("dash.set.session_hud_en"))
+        form.addRow(QLabel(""), self.session_hud_chk)
+
+        cl_row = QHBoxLayout()
+        cl_row.setSpacing(6)
+        self.client_log_edit = QLineEdit()
+        self.client_log_edit.setPlaceholderText(t("dash.set.client_log_ph"))
+        self.client_log_browse_btn = QPushButton(t("dash.set.client_log_browse"))
+        self.client_log_browse_btn.clicked.connect(self._browse_client_log_settings)
+        cl_row.addWidget(self.client_log_edit, 1)
+        cl_row.addWidget(self.client_log_browse_btn)
+        _add_form_row("dash.set.client_log_lbl", cl_row)
 
         self.instant_only_chk = QCheckBox(t("dash.set.chk.instant"))
         _add_form_row("dash.set.lbl.instant", self.instant_only_chk)
@@ -1806,6 +1862,8 @@ class DashboardWindow(QMainWindow):
             "dash.tab.upgrade",
             "dash.tab.craft",
             "dash.tab.regex",
+            "dash.tab.session",
+            "dash.tab.build",
             "dash.tab.test",
             "dash.tab.history",
             "dash.tab.settings",
@@ -1843,6 +1901,11 @@ class DashboardWindow(QMainWindow):
             self.set_market_rows(self._market_rows)
 
         # Shop Tracker tab
+        if hasattr(self, "shop_sub_listings_btn"):
+            self.shop_sub_listings_btn.setText(t("dash.shop.sub.listings"))
+            self.shop_sub_ledger_btn.setText(t("dash.shop.sub.ledger"))
+        if hasattr(self, "ledger_tab"):
+            self.ledger_tab.retranslate_ui()
         self.shop_acct_lbl.setText(t("dash.shop.acct_lbl"))
         self.shop_account_edit.setPlaceholderText(t("dash.shop.acct_ph"))
         self.shop_scan_btn.setText(
@@ -2108,9 +2171,13 @@ class DashboardWindow(QMainWindow):
             if self._craft_status_is_default:
                 self.craft_warning_lbl.setText(t("dash.craft.warn_default"))
 
-        # RegEx tab
+        # RegEx / Session / Build tabs
         if hasattr(self, "regex_tab"):
             self.regex_tab.retranslate_ui()
+        if hasattr(self, "session_tab"):
+            self.session_tab.retranslate_ui()
+        if hasattr(self, "build_tab"):
+            self.build_tab.retranslate_ui()
 
         # Test & History tabs
         self.test_sample_info_lbl.setText(t("dash.test.info"))
@@ -2139,6 +2206,11 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "hideout_map_chk"):
             self.hideout_map_chk.setText(t("dash.set.chk.hideout_map"))
         self.ingame_dock_chk.setText(t("dash.set.chk.dock"))
+        if hasattr(self, "session_hud_chk"):
+            self.session_hud_chk.setText(t("dash.set.session_hud_en"))
+        if hasattr(self, "client_log_edit"):
+            self.client_log_edit.setPlaceholderText(t("dash.set.client_log_ph"))
+            self.client_log_browse_btn.setText(t("dash.set.client_log_browse"))
         self.instant_only_chk.setText(t("dash.set.chk.instant"))
         self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
         self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
@@ -2210,6 +2282,28 @@ class DashboardWindow(QMainWindow):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def open_session_tab(self) -> None:
+        self.tabs.setCurrentIndex(5)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def open_build_tab(self) -> None:
+        self.tabs.setCurrentIndex(6)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _browse_client_log_settings(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            t("dash.set.client_log_lbl"),
+            self.client_log_edit.text().strip() or "",
+            "Client Log (Client.txt *.txt);;All Files (*)",
+        )
+        if path:
+            self.client_log_edit.setText(path)
 
     def open_market_search_for(self, query: str) -> None:
         self.tabs.setCurrentIndex(0)
@@ -4096,6 +4190,10 @@ class DashboardWindow(QMainWindow):
         self.dash_overlay_chk.setChecked(cfg.dashboard_overlay_mode)
         self.dash_opacity_slider.setValue(int(round(cfg.dashboard_opacity * 100)))
         self.ingame_dock_chk.setChecked(cfg.show_ingame_dock)
+        if hasattr(self, "session_hud_chk"):
+            self.session_hud_chk.setChecked(bool(cfg.session_hud_enabled))
+        if hasattr(self, "client_log_edit"):
+            self.client_log_edit.setText(cfg.client_log_path or "")
         self.instant_only_chk.setChecked(cfg.instant_buyout_only)
         self.roll_ratio_spin.setValue(round(cfg.min_roll_ratio * 100))
         self.char_level_spin.setValue(cfg.character_level)
@@ -4192,6 +4290,8 @@ class DashboardWindow(QMainWindow):
             "dashboard_overlay_mode": self.dash_overlay_chk.isChecked(),
             "dashboard_opacity": self.dash_opacity_slider.value() / 100.0,
             "show_ingame_dock": self.ingame_dock_chk.isChecked(),
+            "session_hud_enabled": self.session_hud_chk.isChecked() if hasattr(self, "session_hud_chk") else True,
+            "client_log_path": self.client_log_edit.text().strip() if hasattr(self, "client_log_edit") else "",
             "instant_buyout_only": self.instant_only_chk.isChecked(),
             "min_roll_ratio": self.roll_ratio_spin.value() / 100.0,
             "character_level": int(self.char_level_spin.value()),

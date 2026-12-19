@@ -2,21 +2,94 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
-from typing import Iterable
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Iterable, Literal
 
 from .economy_client import EconomyClient, _norm_key
 from .i18n import craft_budget_label, craft_risk_label, t
 from .models import (
     CraftItemAnalysis,
-    CraftPlanResult,
+    CraftPlanResult as _BaseCraftPlanResult,
     CraftRecommendation,
     CurrencyRates,
     EconomyQuote,
     ItemMod,
     ModOrigin,
     ParsedItem,
+)
+
+_CRAFT_POOLS_PATH = Path(__file__).resolve().parent / "data" / "craft_pools.json"
+
+
+@lru_cache(maxsize=1)
+def load_craft_pools() -> dict[str, Any]:
+    """Load the versioned PoE 2 1.0 estimated crafting mod-pool metadata."""
+    try:
+        raw = _CRAFT_POOLS_PATH.read_text(encoding="utf-8")
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+@dataclass
+class CraftEVOption:
+    """Honest EV comparison entry for an exalt/omen/reroll crafting action."""
+
+    option_id: str
+    label: str
+    currencies: list[str]
+    total_cost_ex: float | None
+    est_hit_chance_pct: float | None
+    estimated: bool = True
+    odds_marker: str = "Est."
+    expected_cost_per_hit_ex: float | None = None
+    risk: Literal["safe", "medium", "high"] = "safe"
+    note: str = ""
+
+
+@dataclass
+class WaystoneGradeResult:
+    """Juice-vs-Safety craft grade for Waystones and Precursor Tablets."""
+
+    kind: Literal["waystone", "tablet"]
+    tier: int | None
+    bucket: Literal["sustain_t1_14", "juice_t15_16", "tablet"]
+    mod_count: int
+    nexus_ready: bool
+    juice_score: int
+    danger_count: int
+    action: Literal["Exalt", "Desecrate", "Vaal", "Run As-Is", "Bulk-Sell"]
+    reason: str
+
+
+@dataclass
+class CraftPlanResult(_BaseCraftPlanResult):
+    """Backwards-compatible CraftPlanResult enriched with EV options and Waystone/Tablet grading."""
+
+    ev_options: list[CraftEVOption] = field(default_factory=list)
+    waystone_grade: WaystoneGradeResult | None = None
+
+
+_DANGER_WAYSTONE_PATTERNS = (
+    "cannot regenerate",
+    "no regen",
+    "minus maximum",
+    "-max",
+    "elemental weakness",
+    "temporal chains",
+    "penetrate",
+    "penetration",
+    "critical hit chance",
+    "critical damage",
+    "less recovery",
+    "reduced recovery",
+    "reflect",
 )
 
 _MARTIAL_WEAPON_CLASSES = {
@@ -109,6 +182,8 @@ def _classify_item_category(item: ParsedItem) -> str:
         return "jewel"
     if cls == "Waystones" or item.waystone_tier is not None:
         return "waystone"
+    if cls == "Precursor Tablets" or "precursor tablet" in cls.lower():
+        return "tablet"
     if cls in _FLASK_CHARM_CLASSES:
         return "flask"
 
@@ -129,6 +204,8 @@ def _classify_item_category(item: ParsedItem) -> str:
         return "jewel"
     if "waystone" in bt:
         return "waystone"
+    if "tablet" in bt:
+        return "tablet"
     if "flask" in bt:
         return "flask"
     return "other"
@@ -673,7 +750,7 @@ class CraftAdvisor:
             family = "Collarbone"
         elif cat == "jewel":
             return "Preserved Cranium", t("craft.bone.jewel")
-        elif cat == "waystone":
+        elif cat in ("waystone", "tablet"):
             return "Preserved Vertebrae", t("craft.bone.waystone")
         else:
             return "", ""
@@ -732,6 +809,391 @@ class CraftAdvisor:
             ))
         return out
 
+    @staticmethod
+    def _pool_key_for_item(item: ParsedItem, category: str) -> str:
+        cls = (item.item_class or "").strip()
+        pools = load_craft_pools().get("item_pools") or {}
+        for pool_name, pool_data in pools.items():
+            if cls and cls in (pool_data.get("classes") or []):
+                return pool_name
+        fallback = {
+            "martial_weapon": "Weapons",
+            "caster_weapon": "Weapons",
+            "armour": "Body Armour",
+            "shield": "Body Armour",
+            "waystone": "Waystones",
+            "tablet": "Tablets",
+        }
+        if category == "jewellery":
+            bt = (item.base_type or "").lower()
+            if "ring" in bt:
+                return "Rings"
+            if "amulet" in bt:
+                return "Amulets"
+            return "Belts"
+        return fallback.get(category, "Weapons")
+
+    @staticmethod
+    def _estimate_hit_chance_pct(
+        pool_key: str,
+        *,
+        goal: str,
+        side: str = "any",
+        min_mod_level: int = 0,
+        item_level: int = 0,
+    ) -> float | None:
+        """Compute honest community-estimated desired-tag hit % from craft_pools.json.
+
+        Never claims exact GGG odds; always accompanied by estimated=True / 'Est.'.
+        """
+        pools = load_craft_pools().get("item_pools") or {}
+        pool_entry = pools.get(pool_key)
+        if not isinstance(pool_entry, dict):
+            return None
+        mods = pool_entry.get("mods") or []
+        if not mods:
+            return None
+
+        total_w = 0.0
+        desired_w = 0.0
+        eff_floor = min_mod_level if min_mod_level > 0 else 0
+        eff_cap = item_level if item_level > 0 else 100
+
+        for m in mods:
+            m_side = str(m.get("side") or "")
+            if side in ("prefix", "suffix") and m_side != side:
+                continue
+            tiers = [int(x) for x in (m.get("min_ilvl_tiers") or [1])]
+            eligible_tiers = [lv for lv in tiers if lv >= eff_floor and lv <= eff_cap]
+            if not eligible_tiers:
+                continue
+            # Higher tier floors shrink junk tiers slightly relative to total pool weight.
+            tier_ratio = max(0.35, len(eligible_tiers) / max(1, len(tiers)))
+            w = float(m.get("est_weight") or 0.0) * tier_ratio
+            total_w += w
+            desired_for = set(m.get("desired_for") or [])
+            if goal in desired_for:
+                desired_w += w
+
+        if total_w <= 0:
+            return None
+        pct = (desired_w / total_w) * 100.0
+        return round(max(1.0, min(95.0, pct)), 1)
+
+    def grade_waystone_or_tablet(self, item: ParsedItem) -> WaystoneGradeResult | None:
+        """Grade Waystones (T1-14 sustain vs T15-16 juice & 4-mod Nexus readiness) and Precursor Tablets."""
+        cat = _classify_item_category(item)
+        if cat not in ("waystone", "tablet"):
+            return None
+
+        affix_mods = [
+            m
+            for m in item.mods
+            if m.origin in _AFFIX_ORIGINS and not m.clean_text.strip().lower().startswith("grants skill:")
+        ]
+        mod_count = len(affix_mods)
+        low_text = " ".join((m.clean_text or m.raw_text).lower() for m in affix_mods)
+        danger_count = sum(1 for pat in _DANGER_WAYSTONE_PATTERNS if pat in low_text)
+        has_desec = bool(item.unrevealed_desecrated or any(m.origin == ModOrigin.DESECRATED for m in item.mods))
+
+        if cat == "tablet":
+            juice = 0
+            if "quantity" in low_text:
+                juice += 28
+            if "rarity" in low_text:
+                juice += 22
+            if "pack size" in low_text:
+                juice += 20
+            if "rare monster" in low_text:
+                juice += 18
+            if "additional" in low_text:
+                juice += 15
+            if "waystone" in low_text:
+                juice += 12
+            juice = min(100, juice + min(20, mod_count * 8))
+
+            if item.corrupted:
+                action: Literal["Exalt", "Desecrate", "Vaal", "Run As-Is", "Bulk-Sell"] = "Run As-Is"
+                reason = "Corrupted tablet — cannot modify further; run as-is."
+            elif mod_count < 2 and item.rarity in ("Magic", "Rare"):
+                action = "Exalt"
+                reason = f"Tablet has only {mod_count} mod(s); add mods before running."
+            elif juice >= 55:
+                action = "Run As-Is"
+                reason = f"Strong juice score ({juice}/100) — slot into high-tier tower setup."
+            elif juice < 25:
+                action = "Bulk-Sell"
+                reason = f"Low juice score ({juice}/100) — sell in bulk rather than investing currency."
+            else:
+                action = "Run As-Is"
+                reason = f"Solid utility tablet ({juice}/100) — ready to run."
+
+            return WaystoneGradeResult(
+                kind="tablet",
+                tier=None,
+                bucket="tablet",
+                mod_count=mod_count,
+                nexus_ready=False,
+                juice_score=juice,
+                danger_count=danger_count,
+                action=action,
+                reason=reason,
+            )
+
+        # Waystone grading (T1-14 sustain vs T15-16 juice & 4-mod Corrupted Nexus readiness)
+        tier = item.waystone_tier
+        if tier is None:
+            m_tier = re.search(r"tier\s*(\d+)", f"{item.base_type} {item.raw_text}".lower())
+            if m_tier:
+                tier = int(m_tier.group(1))
+        bucket: Literal["sustain_t1_14", "juice_t15_16", "tablet"] = (
+            "juice_t15_16" if (tier is not None and tier >= 15) else "sustain_t1_14"
+        )
+        nexus_ready = mod_count >= 4
+
+        juice = 0
+        juice += min(30, int(item.waystone_rarity or 0) // 3)
+        juice += min(25, int(item.waystone_pack_size or 0))
+        juice += min(25, int(item.waystone_rare_monsters or 0) // 2)
+        juice += min(20, int(item.waystone_drop_chance or 0) // 8)
+        if juice == 0:
+            if "rarity" in low_text:
+                juice += 18
+            if "pack size" in low_text:
+                juice += 18
+            if "rare monster" in low_text:
+                juice += 18
+            if "waystone" in low_text:
+                juice += 12
+        juice = min(100, juice + min(24, mod_count * 4))
+
+        if item.corrupted:
+            action = "Run As-Is" if danger_count < 3 else "Bulk-Sell"
+            reason = (
+                "Corrupted Waystone — cannot craft further. "
+                + ("4+ mods: Nexus ready." if nexus_ready else f"Only {mod_count}/4 mods (NOT Nexus ready).")
+            )
+        elif bucket == "sustain_t1_14":
+            if not nexus_ready:
+                action = "Exalt"
+                reason = (
+                    f"Sustain T{tier or '?'} has {mod_count}/4 mods — NOT Corrupted Nexus ready; "
+                    "Exalt/Regal up to 4 mods before entering a Nexus."
+                )
+            elif danger_count >= 2:
+                action = "Bulk-Sell"
+                reason = f"Sustain T{tier or '?'} has {danger_count} dangerous mods — bulk-sell or skip."
+            else:
+                action = "Run As-Is"
+                reason = f"Sustain T{tier or '?'} ({mod_count} mods, Nexus ready, safe) — run as-is."
+        else:
+            if not nexus_ready:
+                action = "Exalt"
+                reason = (
+                    f"Juice T{tier} has {mod_count}/4 mods — NOT Nexus ready; "
+                    "Exalt to reach 4+ mods before juicing or running Nexus."
+                )
+            elif item.unrevealed_desecrated:
+                action = "Desecrate"
+                reason = f"Juice T{tier} has an unrevealed Desecrated mod — reveal at Well of Souls first."
+            elif danger_count >= 3:
+                action = "Bulk-Sell"
+                reason = f"Juice T{tier} has {danger_count} rippy mods — high rip risk, bulk-sell."
+            elif mod_count < 6 and not has_desec and juice >= 45:
+                action = "Desecrate"
+                reason = f"Juice T{tier} ({mod_count} mods, juice {juice}/100) — Desecrate for extra upside."
+            elif mod_count >= 6 and juice >= 60 and danger_count <= 1:
+                action = "Vaal"
+                reason = f"High-juice safe T{tier} ({mod_count} mods, juice {juice}/100) — Vaal Orb candidate for T16!"
+            else:
+                action = "Run As-Is"
+                reason = f"Juice T{tier} ({mod_count} mods, Nexus ready, juice {juice}/100) — run as-is."
+
+        return WaystoneGradeResult(
+            kind="waystone",
+            tier=tier,
+            bucket=bucket,
+            mod_count=mod_count,
+            nexus_ready=nexus_ready,
+            juice_score=juice,
+            danger_count=danger_count,
+            action=action,
+            reason=reason,
+        )
+
+    def compute_craft_ev_options(
+        self,
+        item: ParsedItem,
+        economy_rates: CurrencyRates | None = None,
+        *,
+        quotes: list[EconomyQuote] | None = None,
+        rates: CurrencyRates | None = None,
+        league: str = "",
+        goal: str = "auto",
+    ) -> list[CraftEVOption]:
+        """Compare Normal/Greater/Perfect Exalt + Omens using live prices and honest Est./? markers.
+
+        Removed PoE 2 mechanics (such as Homogenising Exaltation) are intentionally excluded.
+        """
+        analysis = self.analyze_item(item)
+        if analysis.is_locked or item.unidentified:
+            return []
+
+        eff_rates = rates or economy_rates
+        _res_league, _res_rates, price_map = self._build_price_index(league, quotes, eff_rates)
+        eff_lvl = _effective_item_level(item)
+        pool_key = self._pool_key_for_item(item, analysis.item_category)
+
+        if goal == "auto":
+            eff_goal = {
+                "physical": "phys_dps",
+                "elemental": "ele_dps",
+                "caster": "caster",
+                "defence": "defence",
+                "utility": "juice",
+            }.get(analysis.damage_profile, "life_res" if analysis.item_category in ("armour", "shield", "jewellery") else "phys_dps")
+        else:
+            eff_goal = goal
+
+        def _sum_cost(currencies: list[str]) -> float | None:
+            total = 0.0
+            for cname in currencies:
+                if _norm_key(cname) == "well of souls":
+                    continue
+                p = self._lookup_price(cname, price_map)
+                if p is None:
+                    return None
+                total += p
+            return round(total, 2)
+
+        def _opt(
+            option_id: str,
+            label: str,
+            currencies: list[str],
+            *,
+            hit_pct: float | None,
+            odds_marker: str = "Est.",
+            risk: Literal["safe", "medium", "high"] = "safe",
+            note: str = "",
+        ) -> CraftEVOption:
+            cost = _sum_cost(currencies)
+            ev_hit = round(cost / (hit_pct / 100.0), 2) if (cost is not None and hit_pct and hit_pct > 0) else None
+            return CraftEVOption(
+                option_id=option_id,
+                label=label,
+                currencies=currencies,
+                total_cost_ex=cost,
+                est_hit_chance_pct=hit_pct,
+                estimated=True,
+                odds_marker=odds_marker,
+                expected_cost_per_hit_ex=ev_hit,
+                risk=risk,
+                note=note,
+            )
+
+        opts: list[CraftEVOption] = []
+        if item.rarity == "Rare" and analysis.open_affixes > 0:
+            opts.append(_opt(
+                "normal_exalt",
+                "Normal Exalt (any tier)",
+                ["Exalted Orb"],
+                hit_pct=self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="any", min_mod_level=0, item_level=eff_lvl),
+                note="Est. pool weight (no minimum modifier level floor).",
+            ))
+            opts.append(_opt(
+                "greater_exalt",
+                "Greater Exalt (iLv 35+ floor)",
+                ["Greater Exalted Orb"],
+                hit_pct=self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="any", min_mod_level=35, item_level=eff_lvl),
+                note="Minimum modifier level 35; Est. hit %.",
+            ))
+            opts.append(_opt(
+                "perfect_exalt",
+                "Perfect Exalt (iLv 50+ floor)",
+                ["Perfect Exalted Orb"],
+                hit_pct=self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="any", min_mod_level=50, item_level=eff_lvl),
+                note="Minimum modifier level 50; Est. hit %.",
+            ))
+
+            if analysis.prefix_count < 3:
+                opts.append(_opt(
+                    "sinistral_exalt",
+                    "Omen of Sinistral Exaltation + Exalt (Prefix)",
+                    ["Omen of Sinistral Exaltation", "Exalted Orb"],
+                    hit_pct=self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="prefix", min_mod_level=0, item_level=eff_lvl),
+                    note="Forces a Prefix slot; Est. hit %.",
+                ))
+            if analysis.suffix_count < 3:
+                opts.append(_opt(
+                    "dextral_exalt",
+                    "Omen of Dextral Exaltation + Exalt (Suffix)",
+                    ["Omen of Dextral Exaltation", "Exalted Orb"],
+                    hit_pct=self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="suffix", min_mod_level=0, item_level=eff_lvl),
+                    note="Forces a Suffix slot; Est. hit %.",
+                ))
+            if analysis.open_affixes >= 2:
+                single_pct = self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="any", min_mod_level=0, item_level=eff_lvl)
+                two_pct = round(min(99.0, (1.0 - (1.0 - single_pct / 100.0) ** 2) * 100.0), 1) if single_pct else None
+                opts.append(_opt(
+                    "greater_exaltation_omen",
+                    "Omen of Greater Exaltation + Exalt (2 mods)",
+                    ["Omen of Greater Exaltation", "Exalted Orb"],
+                    hit_pct=two_pct,
+                    note="Adds 2 modifiers on next Exalt; Est. ≥1 desired hit %.",
+                ))
+            if (item.item_class or "") in ("Rings", "Amulets"):
+                base_pct = self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="any", min_mod_level=0, item_level=eff_lvl)
+                boosted = round(min(95.0, base_pct * 1.35), 1) if base_pct else None
+                opts.append(_opt(
+                    "catalysing_exaltation",
+                    "Omen of Catalysing Exaltation + Exalt",
+                    ["Omen of Catalysing Exaltation", "Exalted Orb"],
+                    hit_pct=boosted,
+                    note="Consumes Catalyst quality on Ring/Amulet to bias matching tag; Est. only.",
+                ))
+
+        if item.rarity == "Rare":
+            opts.append(_opt(
+                "whittling_chaos",
+                "Omen of Whittling + Chaos Orb",
+                ["Omen of Whittling", "Chaos Orb"],
+                hit_pct=self._estimate_hit_chance_pct(pool_key, goal=eff_goal, side="any", min_mod_level=0, item_level=eff_lvl),
+                risk="medium",
+                note="Removes lowest iLv mod before Chaos reroll; verify target mod first!",
+            ))
+            opts.append(_opt(
+                "putrefaction_chaos",
+                "Omen of Putrefaction + Chaos Orb (Desecrated)",
+                ["Omen of Putrefaction", "Chaos Orb"],
+                hit_pct=None,
+                odds_marker="?",
+                risk="high",
+                note="DESTRUCTIVE RISK — Desecrated odds are unpublished by GGG (? / Est.).",
+            ))
+
+        if analysis.has_desecrated:
+            opts.append(_opt(
+                "omen_of_light",
+                "Omen of Light + Annul (Remove Desecrated)",
+                ["Omen of Light", "Orb of Annulment"],
+                hit_pct=100.0,
+                odds_marker="Est.",
+                risk="safe",
+                note="Targeted removal of Desecrated modifier only (preserves other mods).",
+            ))
+        if analysis.unrevealed_desecrated:
+            opts.append(_opt(
+                "abyssal_echoes",
+                "Omen of Abyssal Echoes + Well of Souls",
+                ["Omen of Abyssal Echoes", "Well of Souls"],
+                hit_pct=None,
+                odds_marker="?",
+                risk="safe",
+                note="Reroll Well choices once — Desecrated reveal odds are unpublished (? / Est.).",
+            ))
+
+        return opts
+
     def build_craft_plan(
         self,
         item: ParsedItem,
@@ -775,6 +1237,7 @@ class CraftAdvisor:
                 safe_total_ex=0.0,
                 warnings=warnings,
                 recommendations=[],
+                waystone_grade=self.grade_waystone_or_tablet(item),
             )
 
         # 2. Tanımsız (Unidentified) eşyalar
@@ -812,6 +1275,21 @@ class CraftAdvisor:
         if analysis.item_tier_hint == "leveling":
             lvl_txt = f"Lv {item.req_level or eff_lvl} / iLv {eff_lvl}"
             warnings.append(t("craft.warn.leveling", lvl_txt=lvl_txt))
+
+        if 0 < eff_lvl <= 35 and item.rarity in ("Magic", "Rare"):
+            warnings.append(
+                "Forgemark warning (iLv ≤ 35): Upgrading Forgemarks only work up to item level 35 "
+                "(Acts 1–2 leveling tool); Basic/Greater/Perfect Forgemarks REPLACE the modifier instead of upgrading it."
+            )
+
+        waystone_grade = self.grade_waystone_or_tablet(item)
+        if waystone_grade is not None:
+            if waystone_grade.kind == "waystone" and not waystone_grade.nexus_ready:
+                warnings.append(
+                    f"Corrupted Nexus check: {waystone_grade.mod_count}/4 modifiers — NOT ready for a Corrupted Nexus (requires 4+)."
+                )
+            elif waystone_grade.action == "Bulk-Sell":
+                warnings.append(f"Waystone/Tablet grade: Bulk-Sell — {waystone_grade.reason}")
 
         # --- ADIM A: Açılmamış Desecrated Mod varsa EN ÖNCE Well of Souls ---
         if analysis.unrevealed_desecrated:
@@ -965,7 +1443,7 @@ class CraftAdvisor:
                         category_tag=t("craft.tag.corrupt"),
                         action_title=t("craft.vaal.title_unique"),
                         why=t("craft.vaal.why_unique"),
-                        warning=t("craft.vaal.warn_unique"),
+                        warning="⚠ DESTRUCTIVE: " + t("craft.vaal.warn_unique"),
                     )
                 )
                 step += 1
@@ -985,6 +1463,8 @@ class CraftAdvisor:
                 safe_total_ex=round(safe_total, 2),
                 warnings=warnings,
                 recommendations=recs,
+                ev_options=self.compute_craft_ev_options(item, resolved_rates, quotes=quotes, league=resolved_league, goal=eff_goal),
+                waystone_grade=waystone_grade,
             )
 
         # --- ADIM D: Normal (Beyaz) Eşyalar ---
@@ -1338,8 +1818,26 @@ class CraftAdvisor:
                     category_tag=t("craft.tag.currency"),
                     action_title=t("craft.chaos.title"),
                     why=t("craft.chaos.why"),
-                    warning=t("craft.chaos.warn"),
+                    warning="⚠ DESTRUCTIVE: " + t("craft.chaos.warn"),
                     synergy_with=t("craft.chaos.syn"),
+                )
+            )
+            step += 1
+
+            recs.append(
+                self._make_rec(
+                    step_order=step,
+                    phase="reroll",
+                    phase_label=t("craft.phase.target_annul"),
+                    currency_name="Orb of Annulment",
+                    price_map=price_map,
+                    quantity=1,
+                    risk="high",
+                    budget_tier="mid",
+                    category_tag=t("craft.tag.currency"),
+                    action_title="Orb of Annulment (raw — high risk)",
+                    why="Opens a modifier slot by removing 1 modifier.",
+                    warning="⚠ DESTRUCTIVE: Removes a random modifier — may delete a T1/key mod! Pair with an Annulment Omen (e.g. Omen of Light for Desecrated) when possible.",
                 )
             )
             step += 1
@@ -1424,7 +1922,7 @@ class CraftAdvisor:
                     category_tag=t("craft.tag.corrupt"),
                     action_title=t("craft.vaal.title_rare"),
                     why=t("craft.vaal.why_rare"),
-                    warning=t("craft.vaal.warn_rare"),
+                    warning="⚠ DESTRUCTIVE: " + t("craft.vaal.warn_rare"),
                 )
             )
             step += 1
@@ -1463,6 +1961,14 @@ class CraftAdvisor:
         else:
             verdict = t("craft.verdict.default")
 
+        ev_options = self.compute_craft_ev_options(
+            item,
+            resolved_rates,
+            quotes=quotes,
+            league=resolved_league,
+            goal=eff_goal,
+        )
+
         return CraftPlanResult(
             analysis=analysis,
             budget_mode=budget_mode,  # type: ignore[arg-type]
@@ -1473,4 +1979,6 @@ class CraftAdvisor:
             safe_total_ex=round(safe_total, 2),
             warnings=warnings,
             recommendations=recs,
+            ev_options=ev_options,
+            waystone_grade=waystone_grade,
         )

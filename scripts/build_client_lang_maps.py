@@ -167,7 +167,14 @@ EXTRA_LANG_DATA: dict[str, dict[str, Any]] = {
             [r"ปัญญา|Int", "Int"],
         ],
         "unidentified": ["ยังไม่ตรวจสอบ"],
-        "origin_tags": {},
+        "origin_tags": {
+            "ม็อดแฝง": "implicit",
+            "อักขระ": "rune",
+            "เอนแชนท์": "enchant",
+            "แตกร้าว": "fractured",
+            "สามานย์": "desecrated",
+            "ที่ถูกคราฟท์": "crafted",
+        },
     },
     "tw": {
         "headers": {"武器範圍": "Weapon Range", "混沌傷害": "Chaos Damage", "物品稀有度": "Item Rarity", "保護": "Runic Ward"},
@@ -180,7 +187,18 @@ EXTRA_LANG_DATA: dict[str, dict[str, Any]] = {
             [r"智慧", "Int"],
         ],
         "unidentified": ["未鑑定"],
-        "origin_tags": {},
+        "origin_tags": {
+            "固定詞綴": "implicit",
+            "固定": "implicit",
+            "符文": "rune",
+            "附魔": "enchant",
+            "已破裂": "fractured",
+            "破裂": "fractured",
+            "已褻瀆": "desecrated",
+            "褻瀆": "desecrated",
+            "已工藝": "crafted",
+            "工藝": "crafted",
+        },
     },
     "es": {
         "headers": {"Alcance de arma": "Weapon Range", "Daño de caos": "Chaos Damage", "Rareza de objetos": "Item Rarity"},
@@ -204,7 +222,15 @@ EXTRA_LANG_DATA: dict[str, dict[str, Any]] = {
             [r"지능", "Int"],
         ],
         "unidentified": ["미확인"],
-        "origin_tags": {},
+        "origin_tags": {
+            "고정 속성 부여": "implicit",
+            "고정": "implicit",
+            "룬": "rune",
+            "향상": "enchant",
+            "분열된": "fractured",
+            "훼손된": "desecrated",
+            "제작된": "crafted",
+        },
     },
     "jp": {
         "headers": {"武器攻撃距離": "Weapon Range", "混沌ダメージ": "Chaos Damage", "アイテムレアリティ": "Item Rarity"},
@@ -216,7 +242,15 @@ EXTRA_LANG_DATA: dict[str, dict[str, Any]] = {
             [r"知性", "Int"],
         ],
         "unidentified": ["未鑑定"],
-        "origin_tags": {},
+        "origin_tags": {
+            "暗黙モッド": "implicit",
+            "暗黙": "implicit",
+            "ルーン": "rune",
+            "エンハンス": "enchant",
+            "フラクチャー": "fractured",
+            "冒涜": "desecrated",
+            "クラフト": "crafted",
+        },
     },
 }
 
@@ -397,59 +431,177 @@ def build_ee2_lang(app_code: str, ee2_dir: str, p2db_code: str, is_cjk: bool, us
     return payload
 
 
-def build_tr_payload() -> dict[str, Any]:
+TR_BAD_MOD_KEYS: frozenset[str] = frozenset({
+    "gain #% of elemental damage as extra cold damage",
+    "#% increased movement speed penalty while readied",
+    "#% increased duration of ıgnite, shock and chill on enemies",
+    "#% increased ıgnite magnitude",
+})
+
+TR_MOD_VIEW_PAGES: tuple[str, ...] = (
+    "Rings", "Amulets", "Belts", "Quivers", "Foci", "Bucklers", "Targes", "Tower_Shields", "Crest_Shields",
+    "One_Hand_Swords", "Two_Hand_Swords", "One_Hand_Axes", "Two_Hand_Axes", "One_Hand_Maces", "Two_Hand_Maces",
+    "Quarterstaves", "Bows", "Crossbows", "Wands", "Staves", "Sceptres", "Spears", "Flails", "Daggers", "Claws",
+    "Talismans", "Ruby", "Emerald", "Sapphire", "Life_Flasks", "Mana_Flasks", "Charms", "Waystones", "Tablet",
+    "Body_Armours_str", "Body_Armours_dex", "Body_Armours_int", "Body_Armours_str_dex", "Body_Armours_str_int", "Body_Armours_dex_int",
+    "Helmets_str", "Helmets_dex", "Helmets_int", "Gloves_str", "Gloves_dex", "Gloves_int",
+    "Boots_str", "Boots_dex", "Boots_int",
+)
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_PLAIN_NUM_RE = re.compile(r"\(\s*\d+(?:\.\d+)?\s*[—–-]\s*\d+(?:\.\d+)?\s*\)|\d+(?:\.\d+)?")
+
+
+def _tr_lower(text: str) -> str:
+    return text.replace("İ", "i").replace("I", "ı").lower()
+
+
+def _clean_html_lines(raw: str) -> list[str]:
+    text = raw.replace("<br/>", "\n").replace("<br>", "\n").replace("<br />", "\n")
+    text = htmllib.unescape(_HTML_TAG_RE.sub("", text))
+    return [_WS_RE.sub(" ", ln).strip() for ln in text.splitlines() if ln.strip()]
+
+
+def _extract_modsview(page_html: str) -> dict[str, Any]:
+    m = re.search(r"new ModsView\((\{.*?\})\);", page_html, re.S)
+    if not m:
+        return {}
+    try:
+        data = json.loads(m.group(1))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def fetch_tr_extra_mods(existing_mods: dict[str, str]) -> dict[str, str]:
+    """Fetches verified Turkish mod templates across all matching poe2db.tw ModsView sections."""
+    def _fetch_page(page: str) -> dict[str, str]:
+        out: dict[str, str] = {}
+        try:
+            tr_mv = _extract_modsview(fetch_text(f"https://poe2db.tw/tr/{page}"))
+            us_mv = _extract_modsview(fetch_text(f"https://poe2db.tw/us/{page}"))
+        except Exception:
+            return out
+        for sec, tr_rows in tr_mv.items():
+            us_rows = us_mv.get(sec)
+            if not isinstance(tr_rows, list) or not isinstance(us_rows, list):
+                continue
+            if len(tr_rows) != len(us_rows) or not tr_rows:
+                continue
+            for tr_r, us_r in zip(tr_rows, us_rows):
+                if not isinstance(tr_r, dict) or not isinstance(us_r, dict):
+                    continue
+                if (
+                    tr_r.get("Level") != us_r.get("Level")
+                    or tr_r.get("ModGenerationTypeID") != us_r.get("ModGenerationTypeID")
+                    or tr_r.get("ModFamilyList") != us_r.get("ModFamilyList")
+                ):
+                    continue
+                tr_lines = _clean_html_lines(tr_r.get("str") or "")
+                us_lines = _clean_html_lines(us_r.get("str") or "")
+                if len(tr_lines) != len(us_lines):
+                    continue
+                for tl, ul in zip(tr_lines, us_lines):
+                    if not tl or not ul or tl == ul:
+                        continue
+                    t_tpl = _WS_RE.sub(" ", _PLAIN_NUM_RE.sub("#", tl)).strip()
+                    u_tpl = _WS_RE.sub(" ", _PLAIN_NUM_RE.sub("#", ul)).strip()
+                    if t_tpl.count("#") != u_tpl.count("#"):
+                        continue
+                    key = _tr_lower(t_tpl)
+                    if key in TR_BAD_MOD_KEYS or key.isascii():
+                        continue
+                    if key not in existing_mods and key not in out:
+                        out[key] = u_tpl
+        return out
+
+    added: dict[str, str] = {}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for res in ex.map(_fetch_page, TR_MOD_VIEW_PAGES):
+            for k, v in res.items():
+                added.setdefault(k, v)
+    return added
+
+
+def build_tr_payload(*, fetch_extra: bool = False) -> dict[str, Any]:
     existing: dict[str, Any] = {}
-    if TR_EXISTING_PATH.exists():
+    tr_out = OUT_DIR / "tr.json"
+    if tr_out.exists():
+        existing = json.loads(tr_out.read_text(encoding="utf-8"))
+    elif TR_EXISTING_PATH.exists():
         existing = json.loads(TR_EXISTING_PATH.read_text(encoding="utf-8"))
+
+    headers = {
+        "Eşya Sınıfı": "Item Class",
+        "Öğe Sınıfı": "Item Class",
+        "Nadirlik": "Rarity",
+        "Eşya Seviyesi": "Item Level",
+        "Öğe Seviyesi": "Item Level",
+        "Eşya Nadirliği": "Item Rarity",
+        "Kalite": "Quality",
+        "Soketler": "Sockets",
+        "Yükler": "Charges",
+        "İstif Boyutu": "Stack Size",
+        "Yığın Boyutu": "Stack Size",
+        "Yoltaşı Kademesi": "Waystone Tier",
+        "Harita Kademesi": "Waystone Tier",
+        "Bölge Seviyesi": "Area Level",
+        "Canavar Seviyesi": "Monster Level",
+        "Kalan Dirilme": "Revives Available",
+        "Paket Boyutu": "Pack Size",
+        "Sınırlı": "Limited to",
+        "Yetenek Verir": "Grants Skill",
+        "Beceri Verir": "Grants Skill",
+        "Zırh": "Armour",
+        "Kaçınma Oranı": "Evasion Rating",
+        "Kaçınma": "Evasion Rating",
+        "Enerji Kalkanı": "Energy Shield",
+        "Rünik Koruma": "Runic Ward",
+        "Fiziksel Hasar": "Physical Damage",
+        "Elemental Hasar": "Elemental Damage",
+        "Ateş Hasarı": "Fire Damage",
+        "Soğuk Hasarı": "Cold Damage",
+        "Yıldırım Hasarı": "Lightning Damage",
+        "Kaos Hasarı": "Chaos Damage",
+        "Kritik Vuruş Şansı": "Critical Hit Chance",
+        "Saniye Başına Saldırı": "Attacks per Second",
+        "Saniyedeki Saldırı": "Attacks per Second",
+        "Silah Menzili": "Weapon Range",
+        "Engelleme Şansı": "Block chance",
+        "Blok Şansı": "Block chance",
+        "Ruh": "Spirit",
+        "Gerektirdiği": "Requirements",
+        "Gereksinimler": "Requirements",
+        "Not": "Note",
+        "Can": "Life",
+        "Mana": "Mana",
+        "Süre": "Duration",
+        "Canavar Paketi Boyutu": "Monster Pack Size",
+        "Büyülü Canavarlar": "Magic Monsters",
+        "Nadir Canavarlar": "Rare Monsters",
+        "Yoltaşı Düşme Şansı": "Waystone Drop Chance",
+    }
+    for k, v in (existing.get("headers") or {}).items():
+        headers.setdefault(k, v)
+
+    classes = dict(existing.get("classes") or {})
+    for ck in ("Emerald", "Ruby", "Sapphire"):
+        classes.setdefault(ck, "Jewels")
+
+    mods = {
+        k: v for k, v in (existing.get("mods") or {}).items()
+        if k not in TR_BAD_MOD_KEYS
+    }
+    if fetch_extra:
+        extra = fetch_tr_extra_mods(mods)
+        mods.update(extra)
+
     return {
         "lang": "tr",
         "source": "poe2db.tw/tr + poe2db.tw/us",
         "cjk": False,
         "item_class_markers": ["Eşya Sınıfı", "Öğe Sınıfı"],
-        "headers": {
-            "Eşya Sınıfı": "Item Class",
-            "Öğe Sınıfı": "Item Class",
-            "Nadirlik": "Rarity",
-            "Eşya Seviyesi": "Item Level",
-            "Öğe Seviyesi": "Item Level",
-            "Eşya Nadirliği": "Item Rarity",
-            "Kalite": "Quality",
-            "Soketler": "Sockets",
-            "Yükler": "Charges",
-            "İstif Boyutu": "Stack Size",
-            "Yığın Boyutu": "Stack Size",
-            "Yoltaşı Kademesi": "Waystone Tier",
-            "Harita Kademesi": "Waystone Tier",
-            "Bölge Seviyesi": "Area Level",
-            "Zırh": "Armour",
-            "Kaçınma Oranı": "Evasion Rating",
-            "Kaçınma": "Evasion Rating",
-            "Enerji Kalkanı": "Energy Shield",
-            "Rünik Koruma": "Runic Ward",
-            "Fiziksel Hasar": "Physical Damage",
-            "Elemental Hasar": "Elemental Damage",
-            "Ateş Hasarı": "Fire Damage",
-            "Soğuk Hasarı": "Cold Damage",
-            "Yıldırım Hasarı": "Lightning Damage",
-            "Kaos Hasarı": "Chaos Damage",
-            "Kritik Vuruş Şansı": "Critical Hit Chance",
-            "Saniye Başına Saldırı": "Attacks per Second",
-            "Saniyedeki Saldırı": "Attacks per Second",
-            "Silah Menzili": "Weapon Range",
-            "Engelleme Şansı": "Block chance",
-            "Blok Şansı": "Block chance",
-            "Ruh": "Spirit",
-            "Gerektirdiği": "Requirements",
-            "Gereksinimler": "Requirements",
-            "Not": "Note",
-            "Can": "Life",
-            "Mana": "Mana",
-            "Süre": "Duration",
-            "Canavar Paketi Boyutu": "Monster Pack Size",
-            "Büyülü Canavarlar": "Magic Monsters",
-            "Nadir Canavarlar": "Rare Monsters",
-            "Yoltaşı Düşme Şansı": "Waystone Drop Chance",
-        },
+        "headers": headers,
         "rarities": {
             "normal": "Normal",
             "büyülü": "Magic",
@@ -512,7 +664,7 @@ def build_tr_payload() -> dict[str, Any]:
             [r"\bÇev(?:iklik)?\b", "Dex"],
             [r"\bZek(?:a|â)?\b", "Int"],
         ],
-        "classes": existing.get("classes") or {},
+        "classes": dict(sorted(classes.items())),
         "bases": {
             k: v.removeprefix("/tr/").strip()
             for k, v in (existing.get("bases") or {}).items()
@@ -523,7 +675,7 @@ def build_tr_payload() -> dict[str, Any]:
             for k, v in (existing.get("uniques") or {}).items()
             if not v.startswith("/tr/") or len(v) > 4
         },
-        "mods": existing.get("mods") or {},
+        "mods": dict(sorted(mods.items())),
     }
 
 
@@ -534,10 +686,10 @@ def main() -> int:
     link_re = re.compile(r'href="([A-Za-z0-9_]+)"[^>]*>([^<]{1,60})</a>')
     us_links = {h: htmllib.unescape(t).strip() for h, t in link_re.findall(us_html)}
 
-    # 1. Turkish map (preserved from verified poe2db.tw/tr build)
-    tr_payload = build_tr_payload()
+    # 1. Turkish map (preserved from verified poe2db.tw/tr build + extra ModsView sections)
+    tr_payload = build_tr_payload(fetch_extra=True)
     (OUT_DIR / "tr.json").write_text(json.dumps(tr_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"[tr] wrote client_maps/tr.json ({(OUT_DIR / 'tr.json').stat().st_size / 1024:.1f} KB)")
+    print(f"[tr] wrote client_maps/tr.json ({(OUT_DIR / 'tr.json').stat().st_size / 1024:.1f} KB, mods={len(tr_payload['mods'])})")
 
     # 2. All 9 other official PoE 2 languages
     with ThreadPoolExecutor(max_workers=5) as ex:

@@ -24,6 +24,15 @@ _BOOL_FIELDS = (
     "stash_heatmap_enabled",
     "alerts_enabled",
     "chat_macros_enabled",
+    "session_hud_enabled",
+)
+_VALID_BUILD_PRESETS = (
+    "deadeye_lightning",
+    "titan_slam",
+    "witch_minions",
+    "stormweaver_es",
+    "invoker_crit",
+    "custom",
 )
 _HOTKEY_FIELDS = (
     "hotkey_price_check",
@@ -146,6 +155,10 @@ class AppConfig:
     alerts_mid_exalted: float = 15.0
     alerts_high_divines: float = 1.0
     chat_macros_enabled: bool = False
+    client_log_path: str = ""
+    active_build_preset: str = "custom"
+    shop_max_sold_history: int = 500
+    session_hud_enabled: bool = True
     quick_replies: list[str] = field(
         default_factory=lambda: [
             "/remaining",
@@ -201,6 +214,13 @@ class AppConfig:
                     val = default_val
             elif k in ("league", "poesessid", "account_name"):
                 val = val if isinstance(val, str) else default_val
+            elif k == "client_log_path":
+                val = val.strip() if isinstance(val, str) else default_val
+            elif k == "active_build_preset":
+                raw_preset = val.strip() if isinstance(val, str) else default_val
+                val = raw_preset if raw_preset in _VALID_BUILD_PRESETS else "custom"
+            elif k == "shop_max_sold_history":
+                val = _parse_int(val, default_val, 50, 5000)
             elif k in ("last_seen_version", "skipped_version"):
                 val = val.strip() if isinstance(val, str) else default_val
             elif k == "stash_highlight_grid":

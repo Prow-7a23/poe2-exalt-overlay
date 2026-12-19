@@ -393,22 +393,82 @@ def _atomic_write_text(path: Path, text: str) -> None:
                 pass
 
 
+_SUPPORTED_TRADE2_GROUPS: frozenset[str] = frozenset({
+    "explicit",
+    "pseudo",
+    "implicit",
+    "skill",
+    "fractured",
+    "desecrated",
+    "rune",
+    "enchant",
+    "crafted",
+    "sanctum",
+})
+
+_NON_LOCAL_SCOPE_MARKERS: tuple[str, ...] = (
+    "from equipped",
+    "while ",
+    " on enemies",
+    " to allies",
+    " for minions",
+    "minions have",
+    "minions deal",
+    " with ",
+    " for ",
+    " if ",
+    " per ",
+    " when ",
+    " during ",
+    " against ",
+    " in map",
+    " in your presence",
+)
+
+_ARMOUR_LOCAL_KEYWORDS: tuple[str, ...] = (
+    "increased armour",
+    "to armour",
+    "increased evasion",
+    "to evasion rating",
+    "increased energy shield",
+    "to maximum energy shield",
+    "increased block chance",
+    "to chance to block",
+    "to block chance",
+)
+
+_POLARITY_SWAP_PAIRS: tuple[tuple[str, str], ...] = (
+    (" increased ", " reduced "),
+    (" more ", " less "),
+    (" faster ", " slower "),
+)
+
+
+def _negate_counterpart_template(tmpl: str) -> str | None:
+    """'increased/more/faster' şablonu için ters kutuplu ('reduced/less/slower') eşdeğeri üretir."""
+    low = tmpl.lower()
+    for pos, neg in _POLARITY_SWAP_PAIRS:
+        if pos in low:
+            idx = low.find(pos)
+            return tmpl[:idx] + neg + tmpl[idx + len(pos):]
+    return None
+
+
 def _infer_scope_from_text(text: str) -> str:
-    low = text.strip().lower()
+    low = normalize_mod_template(text).strip().lower()
     if "(local)" in low:
         return "local"
-    if any(
-        kw in low
-        for kw in (
-            "increased armour",
-            "to armour",
-            "increased evasion",
-            "to evasion rating",
-            "increased energy shield",
-            "to maximum energy shield",
-        )
-    ):
+    if "(global)" in low:
+        return "global"
+    if any(marker in low for marker in _NON_LOCAL_SCOPE_MARKERS):
+        return "any"
+    if any(kw in low for kw in _ARMOUR_LOCAL_KEYWORDS):
         return "armour"
+    bare = low.lstrip("+").removeprefix("#% ").removeprefix("# ").strip()
+    if bare in _WEAPON_ONLY_LOCAL_KEYWORDS or any(
+        bare.startswith(kw) and bare == kw for kw in _WEAPON_ONLY_LOCAL_KEYWORDS
+    ):
+        return "weapon"
     return "any"
 
 
@@ -625,11 +685,40 @@ class StatMatcher:
             return False
 
         with self._lock:
-            existing_refs = {str(e.get("ref") or "").lower() for e in self._catalog_entries}
+            existing_by_sid: dict[str, dict[str, Any]] = {}
+            suffix_candidates: dict[str, list[dict[str, Any]]] = {}
+            existing_refs: set[str] = set()
+            for entry in self._catalog_entries:
+                ref_low = str(entry.get("ref") or "").lower()
+                if ref_low:
+                    existing_refs.add(ref_low)
+                for val_sid in (entry.get("ids") or {}).values():
+                    sid_s = str(val_sid)
+                    if sid_s:
+                        existing_by_sid[sid_s] = entry
+                        if "." in sid_s:
+                            sfx = sid_s.split(".", 1)[1]
+                            suffix_candidates.setdefault(sfx, []).append(entry)
+            existing_by_unique_suffix: dict[str, dict[str, Any]] = {
+                sfx: lst[0]
+                for sfx, lst in suffix_candidates.items()
+                if len({id(e) for e in lst}) == 1
+            }
+
+            existing_index_sids: set[tuple[str, str, str]] = set()
+            for idx_key, bucket in self._index.items():
+                for cand in bucket:
+                    for cg, csid in (cand.get("ids") or {}).items():
+                        existing_index_sids.add((idx_key, str(cg), str(csid)))
+
+            api_templates_lower: set[str] = set()
+            parsed_entries: list[tuple[str, str, str, str]] = []
             for group in payload["result"]:
                 if not isinstance(group, dict):
                     continue
                 g_id = str(group.get("id") or "explicit")
+                if g_id not in _SUPPORTED_TRADE2_GROUPS:
+                    continue
                 for st in group.get("entries") or []:
                     if not isinstance(st, dict):
                         continue
@@ -637,19 +726,65 @@ class StatMatcher:
                     sid = st.get("id")
                     if not text or not sid:
                         continue
-                    inferred_scope = _infer_scope_from_text(text)
                     tmpl = normalize_mod_template(text)
-                    self._register_entry(tmpl, ids={g_id: sid}, scope=inferred_scope, ref=text)
-                    if text.lower() not in existing_refs and g_id in ("explicit", "pseudo", "implicit", "skill"):
-                        self._catalog_entries.append({
-                            "id": str(sid),
-                            "ref": text,
-                            "ids": {g_id: sid},
-                            "scope": inferred_scope,
-                            "negate": False,
-                            "fixed_value": None,
-                        })
-                        existing_refs.add(text.lower())
+                    api_templates_lower.add(tmpl.lower())
+                    parsed_entries.append((g_id, str(sid), str(text), tmpl))
+
+            for g_id, sid, text, tmpl in parsed_entries:
+                matched_entry = existing_by_sid.get(sid)
+                if matched_entry is None and "." in sid:
+                    matched_entry = existing_by_unique_suffix.get(sid.split(".", 1)[1])
+
+                if matched_entry is not None:
+                    entry_id = str(matched_entry.get("id") or sid)
+                    scope = str(matched_entry.get("scope") or _infer_scope_from_text(text))
+                    if g_id not in (matched_entry.get("ids") or {}):
+                        matched_entry.setdefault("ids", {})[g_id] = sid
+                        existing_by_sid[sid] = matched_entry
+                else:
+                    entry_id = sid
+                    scope = _infer_scope_from_text(text)
+
+                primary_variants = _lookup_variants(tmpl)
+                if not any((vk, g_id, sid) in existing_index_sids for vk in primary_variants):
+                    self._register_entry(
+                        tmpl,
+                        ids={g_id: sid},
+                        scope=scope,
+                        negate=False,
+                        ref=text,
+                        entry_id=entry_id,
+                    )
+                    for vk in primary_variants:
+                        existing_index_sids.add((vk, g_id, sid))
+
+                neg_tmpl = _negate_counterpart_template(tmpl)
+                if neg_tmpl and neg_tmpl.lower() not in api_templates_lower:
+                    neg_variants = _lookup_variants(neg_tmpl)
+                    if not any((vk, g_id, sid) in existing_index_sids for vk in neg_variants):
+                        self._register_entry(
+                            neg_tmpl,
+                            ids={g_id: sid},
+                            scope=scope,
+                            negate=True,
+                            ref=text,
+                            entry_id=entry_id,
+                        )
+                        for vk in neg_variants:
+                            existing_index_sids.add((vk, g_id, sid))
+
+                if sid not in existing_by_sid and text.lower() not in existing_refs:
+                    new_entry = {
+                        "id": entry_id,
+                        "ref": text,
+                        "ids": {g_id: sid},
+                        "scope": scope,
+                        "negate": False,
+                        "fixed_value": None,
+                    }
+                    self._catalog_entries.append(new_entry)
+                    existing_by_sid[sid] = new_entry
+                    existing_refs.add(text.lower())
             self._catalog_class_cache.clear()
         return True
 
@@ -732,7 +867,14 @@ class StatMatcher:
             else:
                 first_k = next(iter(ids.keys()))
                 stat_id = str(ids[first_k])
-                tag = "MOD"
+                tag = {
+                    "fractured": "FRAC",
+                    "desecrated": "DES",
+                    "rune": "RUNE",
+                    "enchant": "ENC",
+                    "crafted": "CRFT",
+                    "sanctum": "SANCT",
+                }.get(first_k, "MOD")
                 id_score = 1
 
             if scope == "weapon":
