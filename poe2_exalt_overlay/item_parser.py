@@ -11,6 +11,7 @@ from typing import Any, Iterable
 
 from .i18n import t
 from .models import ArmourStats, ItemMod, ModOrigin, ParsedItem, WeaponStats
+from .tr_item_normalizer import normalize_poe2_clipboard_text
 
 _PROP_NUM_RE = re.compile(r"(-?\d+(?:\.\d+)?)")
 _RANGE_PAIR_RE = re.compile(r"(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)")
@@ -615,7 +616,7 @@ def _compute_pseudo_totals(mods: Iterable[ItemMod]) -> dict[str, float]:
 
 def parse_item_text(raw_text: str) -> ParsedItem:
     """Path of Exile 2 panoya kopyalanan eşya metnini yapılandırılmış ParsedItem'e dönüştürür."""
-    normalized = raw_text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    normalized = normalize_poe2_clipboard_text(raw_text).replace("\r\n", "\n").replace("\r", "\n").strip()
     if not normalized:
         raise ValueError(t("parser.empty_text"))
 

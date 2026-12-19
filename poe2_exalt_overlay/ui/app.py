@@ -38,6 +38,7 @@ from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..shop_tracker import ShopTracker
 from ..stat_matcher import StatMatcher, build_trade_site_url
 from ..trade_client import Trade2Client, build_account_shop_query
+from ..tr_item_normalizer import is_poe2_item_text
 from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder
 from ..updater import AppUpdater, UpdateCheckResult, UpdateInfo
 from ..win_hook import (
@@ -755,7 +756,7 @@ class PoE2OverlayController(QObject):
 
     def _paste_gear_to_slot(self, target_slot: str) -> None:
         txt = self.app.clipboard().text().strip()
-        if not txt or "Item Class:" not in txt:
+        if not is_poe2_item_text(txt):
             self.dashboard.set_upgrade_status(t("app.upg.no_clip"), kind="warning")
             return
         item = parse_item_text(txt)
@@ -877,7 +878,7 @@ class PoE2OverlayController(QObject):
 
     def _paste_item_to_craft(self) -> None:
         txt = self.app.clipboard().text().strip()
-        if not txt or "Item Class:" not in txt:
+        if not is_poe2_item_text(txt):
             self.dashboard.set_craft_status(t("app.craft.no_clip"), kind="warning")
             return
         try:
@@ -969,7 +970,7 @@ class PoE2OverlayController(QObject):
         _copied, game_hwnd, cursor = trigger_poe2_copy(overlay_hwnds, trigger_vk=trigger_vk)
         self._game_hwnd_to_restore = game_hwnd
         clip_text = self.app.clipboard().text()
-        if not clip_text or "Item Class:" not in clip_text:
+        if not is_poe2_item_text(clip_text):
             msg = t("app.err.copy_item")
             if self.dashboard.isVisible():
                 self.dashboard.ticker_lbl.setText(msg)

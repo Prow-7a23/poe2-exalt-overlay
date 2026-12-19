@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.9.1",
+        date="2026-12-19",
+        title={
+            "tr": "Türkçe PoE 2 Oyun İstemcisi (Ctrl+D / Ctrl+C) Desteği",
+            "en": "Turkish PoE 2 Game Client (Ctrl+D / Ctrl+C) Support",
+            "zh": "支持土耳其语 PoE 2 游戏客户端 (Ctrl+D / Ctrl+C)",
+        },
+        features={
+            "tr": [
+                "Oyun dili Türkçe iken kopyalanan eşyalar ('Eşya Sınıfı:', 'Nadirlik:', 'Zırh:', 'Gerektirdiği:', 'Eşya Seviyesi:', 'Ön Ek/Son Ek Değiştirici') artık Ctrl+D, Yükseltme Bul ve Craft Rehberi tarafından otomatik tanınıp fiyatlandırılıyor.",
+                "poe2db.tw/tr ve poe2db.tw/us üzerinden üretilen çevrimdışı Türkçe↔İngilizce sözlük (2.500+ taban eşya/para/rün, 50+ eşya sınıfı, eşsiz eşyalar ve yüzlerce mod şablonu) pakete eklendi.",
+            ],
+            "en": [
+                "Items copied from the Turkish PoE 2 client ('Eşya Sınıfı:', 'Nadirlik:', 'Zırh:', 'Gerektirdiği:', 'Ön Ek/Son Ek Değiştirici') are now normalized automatically for Ctrl+D, Upgrade Finder, and Craft Advisor.",
+                "Bundled an offline Turkish↔English mapping built from poe2db.tw/tr & poe2db.tw/us (2,500+ bases/currencies/runes, 50+ item classes, uniques, and mod templates).",
+            ],
+            "zh": [
+                "现在支持自动识别并转换土耳其语 PoE 2 客户端复制的物品文本（用于 Ctrl+D 查价、提升查找与制作建议）。",
+                "内置基于 poe2db.tw/tr 与 poe2db.tw/us 生成的离线土耳其语↔英语映射表（2,500+ 底材/通货/符文、50+ 物品类别、暗金与词缀模板）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "app.py içindeki sabit 'Item Class:' kontrolü Türkçe ve İngilizce başlıkları kabul eden is_poe2_item_text() ile değiştirildi.",
+                "Büyülü eşya adlarındaki Türkçe ön ek / son ek ayrıştırması ('Mors Kalınlaştırılmış Kolezyum Zırhı' -> 'Colosseum Plate') ve aralık bilgili mod satırları ('%74(68-79) zırh artışı', 'Soğuk Direncine %+26(26-30)') düzeltildi.",
+            ],
+            "en": [
+                "Replaced hardcoded 'Item Class:' clipboard checks in app.py with is_poe2_item_text() accepting both English and Turkish PoE 2 headers.",
+                "Added longest-suffix Turkish base extraction for Magic items and roll-range preserving modifier normalization.",
+            ],
+            "zh": [
+                "将 app.py 中硬编码的 'Item Class:' 剪贴板检查替换为同时支持英语与土耳其语的 is_poe2_item_text()。",
+                "支持魔法装备土耳其语底材提取与保留数值区间的词缀转换。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.9.0",
         date="2026-12-19",
         title={
