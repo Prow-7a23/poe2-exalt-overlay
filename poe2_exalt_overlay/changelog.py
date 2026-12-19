@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.22.0",
+        date="2026-12-19",
+        title={
+            "tr": "2.322 Gerçek PoE 2 Eşya Görseli & Çift El Silah İkinci El Gölgesi",
+            "en": "2,322 Official PoE 2 Item Artworks & Two-Handed Offhand Ghost",
+            "zh": "内置 2,322 件官方 PoE 2 装备图标与双手武器副手残影",
+        },
+        features={
+            "tr": [
+                "Bundled PoE 2 Taban & Eşsiz Eşya Görsel Kataloğu (data/base_icons.json): poe2db.tw üzerinden derlenen 1.810 temel eşya ve 512 eşsiz (Unique) eşyanın resmi görsel URL'leri uygulamaya gömüldü (yalnızca 242 KB). Panodan yapıştırdığınız silah, kask, zırh, eldiven, çizme, kemer, yüzük, kolye, kalkan, okluk, odak, şişe ve tılsımlar ilk açılıştan itibaren gerçek PoE 2 görselleriyle görünür.",
+                "Çift El Silah Gölgesi (Offhand Ghost): Tıpkı PoE 2 oyun içi envanterinde olduğu gibi, ana elde çift el silah (Two Hand Sword/Axe/Mace, Bow, Crossbow, Quarterstaff, Staff, Talisman) varken ikinci el yuvası boşsa aynı silahın yarı saydam (%32 opaklık) gölgesi ikinci elde gösterilir. Yay + Okluk gibi ikinci el dolu olduğunda gölge kaybolur; boş yuvaya sağ/sol tıklama her zamanki gibi çalışır.",
+                "Otomatik Önbellek İyileştirme: BaseIconResolver artık URL ve base64-çözülmüş PoECDN yollarını kontrol ederek Unique görsellerinin normal/Rare taban yuvalarını ezmesini kalıcı olarak engeller ve v1.20.0'daki kirlenmiş önbellek kayıtlarını ilk yüklemede otomatik temizler.",
+            ],
+            "en": [
+                "Bundled PoE 2 Base & Unique Icon Catalog (data/base_icons.json): Embedded URLs for 1,810 base items and 512 Unique items indexed from poe2db.tw (only 242 KB). Clipboard-pasted weapons, helmets, body armours, gloves, boots, belts, rings, amulets, shields, quivers, foci, flasks, and charms now display official PoE 2 artwork right on first launch.",
+                "Two-Handed Offhand Ghost Shadow: Just like PoE 2's in-game inventory, equipping a two-handed weapon (Two Hand Sword/Axe/Mace, Bow, Crossbow, Quarterstaff, Staff, Talisman) with an empty offhand renders a translucent (32% opacity) ghost copy of that same weapon in the offhand slot.",
+                "Self-Healing Unique Icon Guard: BaseIconResolver now inspects both raw URLs and base64-decoded PoECDN paths so Unique skins never overwrite non-unique base arts, automatically healing pre-1.22.0 polluted cache entries on load.",
+            ],
+            "zh": [
+                "内置 PoE 2 底材与暗金图标目录（data/base_icons.json）：仅 242 KB 即可覆盖来自 poe2db.tw 的 1,810 个基础底材与 512 个暗金物品官方图标 URL。首次启动粘贴装备即可显示真实 PoE 2 图片。",
+                "双手武器副手残影：与 PoE 2 游戏内背包一致，主手装备双手武器且副手为空时，副手槽会显示同一武器的半透明残影（32% 不透明度）。",
+                "自动修复暗金图标污染：BaseIconResolver 会校验 URL 与 base64 解码后的 PoECDN 路径，防止暗金外观覆盖普通/稀有底材，并在加载时自动清理旧缓存。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "poe.ninja UniqueArmour/UniqueFlask kategori adlarının boşluksuz gelmesi nedeniyle Unique görsellerinin taban (bases) önbelleğine yazılması düzeltildi.",
+            ],
+            "en": [
+                "Fixed poe.ninja UniqueArmour/UniqueFlask category names matching without spaces so Unique icons never enter the bases cache.",
+            ],
+            "zh": [
+                "修复 poe.ninja 暗金分类名缺少空格导致暗金图标写入底材缓存的问题。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.21.0",
         date="2026-12-19",
         title={

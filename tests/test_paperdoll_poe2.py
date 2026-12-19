@@ -314,3 +314,97 @@ def test_paperdoll_renders_cleanly_all_states_and_weapons() -> None:
         w._paint_silhouette(painter, cell, kind, "Tılsım 1", sample_item, False)
     painter.end()
     assert not img.isNull()
+
+
+def test_bundled_catalog_and_dynamic_override(tmp_path: Path) -> None:
+    # Default singleton loads bundled data/base_icons.json
+    prod = BaseIconResolver(cache_path=tmp_path / "dyn.json", load_bundled=True)
+    st = prod.stats()
+    assert st["bundled_bases"] >= 1500
+    assert st["bundled_uniques"] >= 450
+
+    helm = ParsedItem(raw_text="", item_class="Helmets", rarity="Rare", base_type="Commander Greathelm")
+    plate = ParsedItem(raw_text="", item_class="Body Armours", rarity="Rare", base_type="Colosseum Plate")
+    sword = ParsedItem(raw_text="", item_class="Two Hand Swords", rarity="Rare", base_type="Flourished Longsword")
+    gloves = ParsedItem(raw_text="", item_class="Gloves", rarity="Rare", base_type="Titan Mitts")
+    uniq = ParsedItem(raw_text="", item_class="Bows", rarity="Unique", name="Widowhail", base_type="Crude Bow")
+
+    assert prod.resolve(helm).startswith("https://cdn.poe2db.tw/")
+    assert prod.resolve(plate).startswith("https://cdn.poe2db.tw/")
+    assert prod.resolve(sword).startswith("https://cdn.poe2db.tw/")
+    assert prod.resolve(gloves).startswith("https://cdn.poe2db.tw/")
+    assert "Widowhail" in prod.resolve(uniq)
+
+    # Dynamic API cache overrides bundled catalog
+    prod.record(
+        icon_url="https://web.poecdn.com/gen/image/override/Item.png",
+        base_type="Commander Greathelm",
+        item_class="Helmets",
+        rarity="Rare",
+    )
+    assert prod.resolve(helm) == "https://web.poecdn.com/gen/image/override/Item.png"
+
+
+def test_is_two_handed_weapon_and_offhand_ghost_render() -> None:
+    app = _get_app()
+    fn = EquipmentPaperdollWidget._is_two_handed_weapon
+
+    assert fn(ParsedItem(raw_text="", item_class="Two Hand Swords", base_type="Flourished Longsword")) is True
+    assert fn(ParsedItem(raw_text="", item_class="Two Hand Axes", base_type="Greataxe")) is True
+    assert fn(ParsedItem(raw_text="", item_class="Two Hand Maces", base_type="Maul")) is True
+    assert fn(ParsedItem(raw_text="", item_class="Bows", base_type="Dualstring Bow")) is True
+    assert fn(ParsedItem(raw_text="", item_class="Crossbows", base_type="Sturdy Crossbow")) is True
+    assert fn(ParsedItem(raw_text="", item_class="Quarterstaves", base_type="Gothic Quarterstaff")) is True
+    assert fn(ParsedItem(raw_text="", item_class="Staves", base_type="Gelid Staff")) is True
+
+    assert fn(ParsedItem(raw_text="", item_class="One Hand Swords", base_type="Longsword")) is False
+    assert fn(ParsedItem(raw_text="", item_class="Spears", base_type="War Spear")) is False
+    assert fn(ParsedItem(raw_text="", item_class="Wands", base_type="Withered Wand")) is False
+    assert fn(ParsedItem(raw_text="", item_class="Daggers", base_type="Crescent Dagger")) is False
+    assert fn(ParsedItem(raw_text="", item_class="Shields", base_type="Tower Shield")) is False
+    assert fn(None) is False
+
+    # Offhand renders cleanly with 2H ghost copy when empty
+    w = EquipmentPaperdollWidget()
+    w.resize(360, 400)
+    w.set_equipped_items({
+        "Silah (Ana El)": ParsedItem(
+            raw_text="",
+            item_class="Two Hand Swords",
+            rarity="Rare",
+            base_type="Flourished Longsword",
+            weapon=WeaponStats(total_dps=240.0),
+        )
+    })
+    pm_2h = w.grab()
+    assert not pm_2h.isNull()
+    app.processEvents()
+
+
+def test_unique_url_guard_and_auto_heal(tmp_path: Path) -> None:
+    import json
+
+    idx = tmp_path / "polluted.json"
+    # Pre-seed a polluted bases entry matching the v1.20.0 poe.ninja UniqueArmour bug
+    polluted_poecdn = "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9HbG92ZXMvVW5pcXVlcy9FbXBpcmVzR3Jhc3AiLCJ3IjoyLCJoIjoyLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2a69a7e055/EmpiresGrasp.png"
+    idx.write_text(
+        json.dumps({"version": 1, "uniques": {}, "bases": {"titan mitts": polluted_poecdn}, "classes": {}}),
+        encoding="utf-8",
+    )
+
+    r = BaseIconResolver(cache_path=idx, load_bundled=True)
+    # Self-heal strips polluted Unique art and falls back to bundled real base art!
+    mits = ParsedItem(raw_text="", item_class="Gloves", rarity="Rare", base_type="Titan Mitts")
+    resolved = r.resolve(mits)
+    assert "GlovesStr07.webp" in resolved
+    assert "EmpiresGrasp" not in resolved
+
+    # Recording a UniqueArmour economy quote never pollutes bases
+    assert not r.record_economy_quote(
+        name="Some Unique",
+        base_type="Gold Amulet",
+        category="UniqueAccessory",
+        icon_url="https://cdn.poe2db.tw/image/Art/2DItems/Amulets/Uniques/SomeUnique.webp",
+    ) or "GoldAmulet.webp" in r.resolve(ParsedItem(raw_text="", item_class="Amulets", rarity="Rare", base_type="Gold Amulet"))
+
+

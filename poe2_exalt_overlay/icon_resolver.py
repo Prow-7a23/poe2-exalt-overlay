@@ -8,6 +8,7 @@ can render real PoE 2 art whenever that unique or base type has been seen before
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -22,6 +23,7 @@ from .models import ParsedItem
 
 _WS_RE = re.compile(r"\s+")
 _PUNCT_RE = re.compile(r"['’`]+")
+_POECDN_B64_RE = re.compile(r"/gen/image/([A-Za-z0-9_+=-]+)/")
 _NON_ITEM_CATEGORIES = {
     "currency",
     "fragments",
@@ -38,14 +40,6 @@ _NON_ITEM_CATEGORIES = {
     "breach",
     "uncut gems",
     "lineage supports",
-}
-_UNIQUE_ECONOMY_CATEGORIES = {
-    "unique weapons",
-    "unique armour",
-    "unique accessories",
-    "unique flasks",
-    "unique jewels",
-    "unique relics",
 }
 
 
@@ -73,23 +67,47 @@ def normalize_icon_url(url: str) -> str:
     return raw
 
 
+def _looks_like_unique_icon_url(url: str) -> bool:
+    """Return True if a poe2db or PoECDN URL points to a Unique item sprite."""
+    low = str(url or "").lower()
+    if "/uniques/" in low or "/unique/" in low or "uniquecharm" in low:
+        return True
+    m = _POECDN_B64_RE.search(url)
+    if m:
+        b64 = m.group(1)
+        pad = "=" * ((4 - len(b64) % 4) % 4)
+        try:
+            decoded = base64.b64decode(b64 + pad).decode("utf-8", errors="ignore").lower()
+            if "/uniques/" in decoded or "/unique/" in decoded or "uniquecharm" in decoded:
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def _is_generic_base(name: str) -> bool:
     return not name or len(name) < 2
 
 
+_BUNDLED_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "base_icons.json"
+
+
 class BaseIconResolver:
-    """Thread-safe persistent mapping from item identity to PoECDN icon URL."""
+    """Thread-safe persistent mapping from item identity to PoECDN / poe2db icon URL."""
 
     _VERSION = 1
     _FLUSH_DEBOUNCE_SEC = 1.5
     _MAX_ENTRIES_PER_BUCKET = 2500
 
-    def __init__(self, cache_path: Path | None = None) -> None:
+    def __init__(self, cache_path: Path | None = None, *, load_bundled: bool | None = None) -> None:
         self._path = cache_path or (get_cache_dir() / "base_icons_index.json")
+        self._load_bundled = (cache_path is None) if load_bundled is None else bool(load_bundled)
         self._lock = threading.Lock()
         self._uniques: dict[str, str] = {}
         self._bases: dict[str, str] = {}
         self._classes: dict[str, str] = {}
+        self._bundled_uniques: dict[str, str] = {}
+        self._bundled_bases: dict[str, str] = {}
         self._dirty = False
         self._last_flush = 0.0
         self._loaded = False
@@ -98,10 +116,34 @@ class BaseIconResolver:
     def path(self) -> Path:
         return self._path
 
+    def _load_bundled_locked(self) -> None:
+        if not self._load_bundled:
+            return
+        try:
+            if not _BUNDLED_CATALOG_PATH.is_file():
+                return
+            data = json.loads(_BUNDLED_CATALOG_PATH.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return
+            for bucket_name, target in (
+                ("uniques", self._bundled_uniques),
+                ("bases", self._bundled_bases),
+            ):
+                raw_bucket = data.get(bucket_name)
+                if isinstance(raw_bucket, dict):
+                    for k, v in raw_bucket.items():
+                        nk = normalize_icon_key(str(k))
+                        nv = normalize_icon_url(str(v))
+                        if nk and nv:
+                            target[nk] = nv
+        except (OSError, ValueError, TypeError):
+            pass
+
     def _ensure_loaded_locked(self) -> None:
         if self._loaded:
             return
         self._loaded = True
+        self._load_bundled_locked()
         try:
             if not self._path.is_file():
                 return
@@ -118,8 +160,13 @@ class BaseIconResolver:
                     for k, v in raw_bucket.items():
                         nk = normalize_icon_key(str(k))
                         nv = normalize_icon_url(str(v))
-                        if nk and nv:
-                            target[nk] = nv
+                        if not (nk and nv):
+                            continue
+                        if bucket_name == "bases" and _looks_like_unique_icon_url(nv):
+                            # Auto-heal caches polluted by pre-1.22.0 UniqueArmour/UniqueFlask quotes
+                            self._dirty = True
+                            continue
+                        target[nk] = nv
         except (OSError, ValueError, TypeError):
             pass
 
@@ -147,6 +194,8 @@ class BaseIconResolver:
             return False
 
         rarity_low = str(rarity or "").strip().lower()
+        is_unique_url = _looks_like_unique_icon_url(norm_url)
+        is_unique = (rarity_low == "unique") or is_unique_url
         nk_name = normalize_icon_key(name)
         nk_base = normalize_icon_key(base_type)
         nk_cls = normalize_icon_key(item_class)
@@ -156,24 +205,19 @@ class BaseIconResolver:
         with self._lock:
             self._ensure_loaded_locked()
 
-            if rarity_low == "unique" and nk_name and self._uniques.get(nk_name) != norm_url:
+            if is_unique and nk_name and self._uniques.get(nk_name) != norm_url:
                 self._uniques[nk_name] = norm_url
                 self._cap_bucket(self._uniques, self._MAX_ENTRIES_PER_BUCKET)
                 changed = True
 
-            # Only store non-unique items (or base types distinct from unique names) in bases
-            # so a Unique skin doesn't accidentally overwrite a normal/rare base art.
-            if nk_base and not _is_generic_base(nk_base):
-                if rarity_low != "unique" or nk_base not in self._bases:
-                    if self._bases.get(nk_base) != norm_url and (rarity_low != "unique"):
-                        self._bases[nk_base] = norm_url
-                        self._cap_bucket(self._bases, self._MAX_ENTRIES_PER_BUCKET)
-                        changed = True
-                    elif rarity_low == "unique" and nk_base not in self._bases and nk_base != nk_name:
-                        # Keep base empty unless we see a non-unique version to avoid wrong art.
-                        pass
+            # Only store genuine non-unique base artworks inside `bases`
+            if nk_base and not _is_generic_base(nk_base) and not is_unique:
+                if self._bases.get(nk_base) != norm_url:
+                    self._bases[nk_base] = norm_url
+                    self._cap_bucket(self._bases, self._MAX_ENTRIES_PER_BUCKET)
+                    changed = True
 
-            if nk_cls and rarity_low != "unique" and nk_cls not in self._classes:
+            if nk_cls and not is_unique and nk_cls not in self._classes:
                 self._classes[nk_cls] = norm_url
                 self._cap_bucket(self._classes, 128)
                 changed = True
@@ -214,7 +258,7 @@ class BaseIconResolver:
         cat_low = str(category or "").strip().lower()
         if not cat_low or cat_low in _NON_ITEM_CATEGORIES:
             return False
-        rarity = "Unique" if cat_low in _UNIQUE_ECONOMY_CATEGORIES else ""
+        rarity = "Unique" if "unique" in cat_low else ""
         return self.record(
             icon_url=icon_url,
             name=name,
@@ -231,7 +275,7 @@ class BaseIconResolver:
             self.flush()
 
     def resolve(self, item: ParsedItem | None, *, allow_class_fallback: bool = False) -> str:
-        """Return the best known PoECDN icon URL for ``item``, or empty string."""
+        """Return the best known PoECDN / poe2db icon URL for ``item``, or empty string."""
         if item is None:
             return ""
         if item.icon_url:
@@ -244,6 +288,7 @@ class BaseIconResolver:
 
         with self._lock:
             self._ensure_loaded_locked()
+            # 1. Dynamic API-observed cache (exact PoECDN URLs)
             if rarity_low == "unique" and nk_name:
                 hit = self._uniques.get(nk_name)
                 if hit:
@@ -252,6 +297,20 @@ class BaseIconResolver:
                 hit = self._bases.get(nk_base)
                 if hit:
                     return hit
+            # 2. Bundled PoE 2 catalog (poe2db.tw official 2D item artworks)
+            if rarity_low == "unique" and nk_name:
+                hit = self._bundled_uniques.get(nk_name)
+                if hit:
+                    return hit
+            if nk_base:
+                hit = self._bundled_bases.get(nk_base)
+                if hit:
+                    return hit
+                # Fallback: if base_type accidentally holds a Unique name (e.g. economy/paste)
+                hit = self._bundled_uniques.get(nk_base) if rarity_low == "unique" else None
+                if hit:
+                    return hit
+            # 3. Optional class fallback
             if allow_class_fallback and nk_cls:
                 hit = self._classes.get(nk_cls)
                 if hit:
@@ -298,6 +357,8 @@ class BaseIconResolver:
                 "uniques": len(self._uniques),
                 "bases": len(self._bases),
                 "classes": len(self._classes),
+                "bundled_uniques": len(self._bundled_uniques),
+                "bundled_bases": len(self._bundled_bases),
             }
 
 

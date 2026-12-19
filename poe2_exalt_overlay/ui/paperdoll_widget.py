@@ -610,15 +610,56 @@ class EquipmentPaperdollWidget(QWidget):
                 self._paint_weapon_set_tab(painter, rect, set_num, is_active, is_hover, has_inactive_item)
 
             # Ekipman yuvaları
+            mh_key = "Silah (Ana El)" if self._weapon_set == 1 else "Silah II (Ana El)"
+            mh_item = self._items.get(mh_key)
+            mh_is_2h = self._is_two_handed_weapon(mh_item)
+
             for spec in PAPERDOLL_SLOTS:
                 slot_key = self._resolve_slot_key(spec)
                 rect = self._slot_rect_f(spec, box)
                 item = self._items.get(slot_key)
                 is_selected = slot_key == self._selected_slot
                 is_hovered = slot_key == self._hovered_slot
-                self._paint_slot(painter, spec, slot_key, rect, item, is_selected, is_hovered)
+                ghost_item = mh_item if (spec.kind == "offhand" and item is None and mh_is_2h) else None
+                ghost_slot_key = mh_key if ghost_item is not None else ""
+                self._paint_slot(
+                    painter,
+                    spec,
+                    slot_key,
+                    rect,
+                    item,
+                    is_selected,
+                    is_hovered,
+                    ghost_item=ghost_item,
+                    ghost_slot_key=ghost_slot_key,
+                )
         finally:
             painter.end()
+
+    @staticmethod
+    def _is_two_handed_weapon(item: ParsedItem | None) -> bool:
+        """Return True if ``item`` is a PoE 2 two-handed weapon (projects ghost into empty offhand)."""
+        if item is None:
+            return False
+        cls = (item.item_class or "").strip()
+        if cls in {
+            "Two Hand Swords",
+            "Two Hand Axes",
+            "Two Hand Maces",
+            "Bows",
+            "Crossbows",
+            "Quarterstaves",
+            "Staves",
+            "Talismans",
+        }:
+            return True
+        cls_low = cls.lower()
+        base_low = (item.base_type or "").lower()
+        if any(k in cls_low for k in ("one hand", "shield", "buckler", "quiver", "focus", "foci", "spear", "dagger", "claw", "wand", "sceptre")):
+            return False
+        if "two hand" in cls_low or "warstaff" in cls_low:
+            return True
+        return any(k in base_low for k in ("greatsword", "longsword", "greataxe", "maul", "quarterstaff", "crossbow"))
 
     def _paint_backdrop(self, painter: QPainter, box: QRectF) -> None:
         outer = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
@@ -769,6 +810,9 @@ class EquipmentPaperdollWidget(QWidget):
         item: ParsedItem | None,
         is_selected: bool,
         is_hovered: bool,
+        *,
+        ghost_item: ParsedItem | None = None,
+        ghost_slot_key: str = "",
     ) -> None:
         rarity = (item.rarity if item else "Normal") or "Normal"
         b_hex, a_hex, text_hex, tint_hex, glint_hex = RARITY_STYLES.get(rarity, RARITY_STYLES["Normal"])
@@ -859,7 +903,7 @@ class EquipmentPaperdollWidget(QWidget):
                     )
                     dx = art_rect.center().x() - scaled.width() / 2.0
                     dy = art_rect.center().y() - scaled.height() / 2.0
-                    # Grounded drop-shadow oval beneath real PoECDN sprite
+                    # Grounded drop-shadow oval beneath real PoECDN / poe2db sprite
                     painter.setPen(Qt.PenStyle.NoPen)
                     painter.setBrush(QColor(0, 0, 0, 108))
                     painter.drawEllipse(
@@ -871,8 +915,34 @@ class EquipmentPaperdollWidget(QWidget):
                     drew_pixmap = True
 
         if not drew_pixmap:
-            sil_kind = self._effective_silhouette(spec, item)
-            self._paint_silhouette(painter, art_rect, sil_kind, slot_key, item, is_hovered)
+            if item is None and ghost_item is not None:
+                # PoE 2-style semi-transparent ghost copy of the 2H weapon in the empty offhand slot
+                painter.save()
+                painter.setOpacity(0.32 if not is_hovered else 0.42)
+                ghost_url = self._resolved_icons.get(ghost_slot_key, "") or ghost_item.icon_url
+                drew_ghost_pm = False
+                if ghost_url:
+                    g_raw = self._icon_fetcher.get_cached(ghost_url)
+                    if g_raw:
+                        g_pm = QPixmap()
+                        if g_pm.loadFromData(g_raw) and not g_pm.isNull():
+                            g_scaled = g_pm.scaled(
+                                art_rect.size().toSize(),
+                                Qt.AspectRatioMode.KeepAspectRatio,
+                                Qt.TransformationMode.SmoothTransformation,
+                            )
+                            gdx = art_rect.center().x() - g_scaled.width() / 2.0
+                            gdy = art_rect.center().y() - g_scaled.height() / 2.0
+                            painter.drawPixmap(QPointF(gdx, gdy), g_scaled)
+                            drew_ghost_pm = True
+                if not drew_ghost_pm:
+                    mh_spec = SlotSpec("mainhand", "sword_2h", 0, 0, 1, 1)
+                    g_kind = self._effective_silhouette(mh_spec, ghost_item)
+                    self._paint_silhouette(painter, art_rect, g_kind, ghost_slot_key or "Silah (Ana El)", ghost_item, False)
+                painter.restore()
+            else:
+                sil_kind = self._effective_silhouette(spec, item)
+                self._paint_silhouette(painter, art_rect, sil_kind, slot_key, item, is_hovered)
 
         # Layer 4: Carved stone/bronze rune sockets cleanly ABOVE metric pill (never on sword crossguard)
         if has_sockets and item is not None:
