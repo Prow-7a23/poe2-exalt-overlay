@@ -534,6 +534,10 @@ STRINGS: dict[str, str] = {
     "overlay.bo.tip": "Panoya kopyala: {bo}",
     "overlay.bo.btn": "Kopyala ({short})",
     "overlay.bo.copied": "Kopyalandı ✓",
+    "overlay.cmp.tip_lt": "Küçüktür (<) — tekrar basınca kapatır (büyüktür ile aynı anda seçilmez)",
+    "overlay.cmp.tip_eq": "Eşittir (=) — aç / kapat (< veya > ile birlikte ≤ / ≥ yapar)",
+    "overlay.cmp.tip_gt": "Büyüktür (>) — tekrar basınca kapatır (küçüktür ile aynı anda seçilmez)",
+    "overlay.cmp.tip_any": "Sınır yok (her değer eşleşir)",
 
     # --- Kontrol Paneli (DashboardWindow) ---
     "dash.title": "PoE2 Exalt Overlay — Kontrol Paneli",

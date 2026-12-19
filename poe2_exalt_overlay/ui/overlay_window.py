@@ -49,6 +49,139 @@ from .theme import (
 )
 
 
+def compute_comparison_bounds(
+    val: float,
+    use_lt: bool,
+    use_eq: bool,
+    use_gt: bool,
+    is_float: bool = False,
+) -> tuple[float | None, float | None, str]:
+    """(<, =, >) düğme durumuna göre (min_val, max_val, prefix) üçlüsünü hesaplar.
+
+    PoE Trade2 API min/max sınırları dahil (inclusive) olduğundan:
+    - '<' tek başına:  max = val - step  (tam sayı için 10 -> 9)
+    - '<' + '=':       max = val         (10 ve altı)
+    - '=' tek başına:  min = max = val   (tam 10)
+    - '>' + '=':       min = val         (10 ve üstü)
+    - '>' tek başına:  min = val + step  (tam sayı için 10 -> 11)
+    - hiçbiri:         min = max = None  (her değer)
+    """
+    step = 0.1 if is_float else 1.0
+    digits = 1 if is_float else 0
+    v = round(float(val), digits)
+    if digits == 0:
+        v = float(int(round(v)))
+
+    if use_lt and use_eq:
+        return None, v, "≤"
+    if use_lt:
+        hi = round(v - step, digits)
+        return None, float(int(round(hi))) if digits == 0 else hi, "<"
+    if use_gt and use_eq:
+        return v, None, "≥"
+    if use_gt:
+        lo = round(v + step, digits)
+        return float(int(round(lo))) if digits == 0 else lo, None, ">"
+    if use_eq:
+        return v, v, "="
+    return None, None, ""
+
+
+class _ComparisonToggle(QFrame):
+    """'<' | '=' | '>' düğme grubu: '=' bağımsız aç/kapa, '<' ve '>' birbirini dışlar (tekrar basınca ikisi de pasif)."""
+
+    changed = Signal()
+
+    _BTN_ACTIVE = (
+        "QPushButton { background:#3B2E14; border:1px solid #D4AF37; border-radius:2px; "
+        "color:#F8D476; font-size:11px; font-weight:700; padding:0px; }"
+        "QPushButton:hover { background:#4D3C19; border-color:#F3CA63; }"
+    )
+    _BTN_INACTIVE = (
+        "QPushButton { background:#141822; border:1px solid #283044; border-radius:2px; "
+        "color:#6E7891; font-size:11px; font-weight:600; padding:0px; }"
+        "QPushButton:hover { background:#202738; border-color:#445170; color:#C4CEE3; }"
+    )
+
+    def __init__(
+        self,
+        op_dir: str = "gt",
+        use_eq: bool = True,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._op_dir = op_dir if op_dir in ("lt", "gt") else ""
+        self._use_eq = bool(use_eq)
+
+        self.setObjectName("cmpToggleGroup")
+        self.setStyleSheet(
+            "QFrame#cmpToggleGroup { background:#0F131C; border:1px solid #262E40; border-radius:4px; }"
+        )
+        self.setFixedHeight(22)
+
+        row_lay = QHBoxLayout(self)
+        row_lay.setContentsMargins(2, 1, 2, 1)
+        row_lay.setSpacing(2)
+
+        self.btn_lt = QPushButton("<")
+        self.btn_lt.setFixedSize(20, 18)
+        self.btn_lt.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_lt.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_lt.setToolTip(t("overlay.cmp.tip_lt"))
+        self.btn_lt.clicked.connect(self._toggle_lt)
+
+        self.btn_eq = QPushButton("=")
+        self.btn_eq.setFixedSize(20, 18)
+        self.btn_eq.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_eq.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_eq.setToolTip(t("overlay.cmp.tip_eq"))
+        self.btn_eq.clicked.connect(self._toggle_eq)
+
+        self.btn_gt = QPushButton(">")
+        self.btn_gt.setFixedSize(20, 18)
+        self.btn_gt.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_gt.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_gt.setToolTip(t("overlay.cmp.tip_gt"))
+        self.btn_gt.clicked.connect(self._toggle_gt)
+
+        row_lay.addWidget(self.btn_lt)
+        row_lay.addWidget(self.btn_eq)
+        row_lay.addWidget(self.btn_gt)
+        self._refresh_styles()
+
+    @property
+    def use_lt(self) -> bool:
+        return self._op_dir == "lt"
+
+    @property
+    def use_gt(self) -> bool:
+        return self._op_dir == "gt"
+
+    @property
+    def use_eq(self) -> bool:
+        return self._use_eq
+
+    def _toggle_lt(self) -> None:
+        self._op_dir = "" if self._op_dir == "lt" else "lt"
+        self._refresh_styles()
+        self.changed.emit()
+
+    def _toggle_gt(self) -> None:
+        self._op_dir = "" if self._op_dir == "gt" else "gt"
+        self._refresh_styles()
+        self.changed.emit()
+
+    def _toggle_eq(self) -> None:
+        self._use_eq = not self._use_eq
+        self._refresh_styles()
+        self.changed.emit()
+
+    def _refresh_styles(self) -> None:
+        self.btn_lt.setStyleSheet(self._BTN_ACTIVE if self._op_dir == "lt" else self._BTN_INACTIVE)
+        self.btn_eq.setStyleSheet(self._BTN_ACTIVE if self._use_eq else self._BTN_INACTIVE)
+        self.btn_gt.setStyleSheet(self._BTN_ACTIVE if self._op_dir == "gt" else self._BTN_INACTIVE)
+
+
 class _FilterRowWidget(QWidget):
     """Tek bir mod/istatistik filtre satırı."""
 
@@ -125,8 +258,26 @@ class _FilterRowWidget(QWidget):
             note_lbl.setStyleSheet("color:#7F89A3;font-size:10px;background:transparent;")
             layout.addWidget(note_lbl)
 
+        self.cmp_toggle: _ComparisonToggle | None = None
         self.min_spin: QDoubleSpinBox | None = None
+        self._is_float = False
         if row.value is not None and row.filter_kind != "corrupted":
+            # Mevcut min/max sınırlarından başlangıç düğme durumunu türet
+            if row.min_val is not None and row.max_val is not None and row.min_val == row.max_val:
+                init_dir, init_eq, init_val = "", True, row.min_val
+            elif row.min_val is None and row.max_val is not None:
+                init_dir, init_eq, init_val = "lt", True, row.max_val
+            elif row.min_val is None and row.max_val is None:
+                init_dir, init_eq, init_val = "", False, row.value
+            else:
+                init_dir, init_eq, init_val = "gt", True, row.min_val if row.min_val is not None else row.value
+
+            toggle = _ComparisonToggle(op_dir=init_dir, use_eq=init_eq)
+            toggle.changed.connect(self._on_changed)
+            layout.addWidget(toggle)
+            self.cmp_toggle = toggle
+
+            self._is_float = abs(row.value) < 100 and row.value != int(row.value)
             spin = QDoubleSpinBox()
             if row.filter_kind == "map_tier":
                 spin.setRange(1.0, 20.0)
@@ -134,22 +285,47 @@ class _FilterRowWidget(QWidget):
             else:
                 spin.setRange(-99999.0, 99999.0)
                 spin.setPrefix("≥")
-            spin.setDecimals(1 if abs(row.value) < 100 and row.value != int(row.value) else 0)
+            spin.setDecimals(1 if self._is_float else 0)
             spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
             spin.setFixedWidth(62)
             spin.setFixedHeight(22)
-            spin.setValue(row.min_val if row.min_val is not None else row.value)
+            spin.setValue(init_val)
             spin.valueChanged.connect(self._on_changed)
             layout.addWidget(spin)
             self.min_spin = spin
+            self._sync_spin_bounds(emit=False)
+
+    def _sync_spin_bounds(self, emit: bool = True) -> None:
+        if self.min_spin is None or self.cmp_toggle is None:
+            return
+        val = float(self.min_spin.value())
+        lo, hi, prefix = compute_comparison_bounds(
+            val,
+            use_lt=self.cmp_toggle.use_lt,
+            use_eq=self.cmp_toggle.use_eq,
+            use_gt=self.cmp_toggle.use_gt,
+            is_float=self._is_float,
+        )
+        self.row.min_val = lo
+        self.row.max_val = hi
+        unbounded = lo is None and hi is None
+        if self.row.filter_kind == "map_tier":
+            self.min_spin.setPrefix(f"{prefix}T" if prefix else "T")
+        else:
+            self.min_spin.setPrefix(prefix)
+        if unbounded:
+            self.min_spin.setToolTip(t("overlay.cmp.tip_any"))
+            self.min_spin.setStyleSheet("color:#667085;")
+        else:
+            self.min_spin.setToolTip("")
+            self.min_spin.setStyleSheet("")
+        if emit:
+            self.changed.emit()
 
     def _on_changed(self) -> None:
         self.row.enabled = self.checkbox.isChecked()
-        if self.min_spin is not None:
-            val = float(self.min_spin.value())
-            self.row.min_val = val
-            if self.row.filter_kind == "map_tier":
-                self.row.max_val = val
+        if self.min_spin is not None and self.cmp_toggle is not None:
+            self._sync_spin_bounds(emit=False)
         self.changed.emit()
 
 

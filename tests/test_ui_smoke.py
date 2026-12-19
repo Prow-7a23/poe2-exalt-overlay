@@ -1754,6 +1754,107 @@ def test_whats_new_update_dialogs_and_settings_tab(tmp_path: Path) -> None:
         dash.close()
 
 
+def test_overlay_comparison_toggle_buttons(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.models import TradeFilterRow
+    from poe2_exalt_overlay.ui.overlay_window import _FilterRowWidget, compute_comparison_bounds
+
+    # 1. Pure bounds logic across all 6 states (int + float)
+    assert compute_comparison_bounds(10, False, True, True, is_float=False) == (10.0, None, "≥")
+    assert compute_comparison_bounds(10, False, False, True, is_float=False) == (11.0, None, ">")
+    assert compute_comparison_bounds(10, False, True, False, is_float=False) == (10.0, 10.0, "=")
+    assert compute_comparison_bounds(10, True, True, False, is_float=False) == (None, 10.0, "≤")
+    assert compute_comparison_bounds(10, True, False, False, is_float=False) == (None, 9.0, "<")
+    assert compute_comparison_bounds(10, False, False, False, is_float=False) == (None, None, "")
+    assert compute_comparison_bounds(8.5, True, False, False, is_float=True) == (None, 8.4, "<")
+    assert compute_comparison_bounds(8.5, False, False, True, is_float=True) == (8.6, None, ">")
+
+    app = _get_app()
+    row = TradeFilterRow(
+        label="+10 to Cold Resistance",
+        stat_id="explicit.stat_4220027924",
+        value=10.0,
+        min_val=10.0,
+        max_val=None,
+        enabled=True,
+    )
+    widget = _FilterRowWidget(row)
+    assert widget.cmp_toggle is not None
+    assert widget.min_spin is not None
+
+    # Default: >= 10
+    assert (widget.cmp_toggle.use_lt, widget.cmp_toggle.use_eq, widget.cmp_toggle.use_gt) == (False, True, True)
+    assert (row.min_val, row.max_val) == (10.0, None)
+    assert widget.min_spin.prefix() == "≥"
+
+    # Click '<' -> <= 10 (gt turned off automatically)
+    widget.cmp_toggle.btn_lt.click()
+    assert (widget.cmp_toggle.use_lt, widget.cmp_toggle.use_eq, widget.cmp_toggle.use_gt) == (True, True, False)
+    assert (row.min_val, row.max_val) == (None, 10.0)
+    assert widget.min_spin.prefix() == "≤"
+
+    matcher = StatMatcher(cache_dir=tmp_path)
+    bow = parse_item_text(SAMPLE_RARE_BOW)
+    q_le = matcher.build_trade_query(bow, [row], instant_only=True, match_all=True)
+    assert q_le["query"]["stats"][0]["filters"][0]["value"] == {"max": 10.0}
+
+    # Click '=' off -> strictly < 10 (max 9)
+    widget.cmp_toggle.btn_eq.click()
+    assert (widget.cmp_toggle.use_lt, widget.cmp_toggle.use_eq, widget.cmp_toggle.use_gt) == (True, False, False)
+    assert (row.min_val, row.max_val) == (None, 9.0)
+    assert widget.min_spin.prefix() == "<"
+    q_lt = matcher.build_trade_query(bow, [row], instant_only=True, match_all=True)
+    assert q_lt["query"]["stats"][0]["filters"][0]["value"] == {"max": 9.0}
+
+    # Click '<' again -> neither '<' nor '>' nor '=' (unbounded / any value)
+    widget.cmp_toggle.btn_lt.click()
+    assert (widget.cmp_toggle.use_lt, widget.cmp_toggle.use_eq, widget.cmp_toggle.use_gt) == (False, False, False)
+    assert (row.min_val, row.max_val) == (None, None)
+    assert widget.min_spin.prefix() == ""
+    q_any = matcher.build_trade_query(bow, [row], instant_only=True, match_all=True)
+    assert "value" not in q_any["query"]["stats"][0]["filters"][0]
+
+    # Click '>' -> strictly > 10 (min 11)
+    widget.cmp_toggle.btn_gt.click()
+    assert (row.min_val, row.max_val) == (11.0, None)
+    assert widget.min_spin.prefix() == ">"
+
+    # Click '=' on -> >= 10, then click '>' off -> exact = 10
+    widget.cmp_toggle.btn_eq.click()
+    assert (row.min_val, row.max_val) == (10.0, None)
+    assert widget.min_spin.prefix() == "≥"
+    widget.cmp_toggle.btn_gt.click()
+    assert (row.min_val, row.max_val) == (10.0, 10.0)
+    assert widget.min_spin.prefix() == "="
+    q_eq = matcher.build_trade_query(bow, [row], instant_only=True, match_all=True)
+    assert q_eq["query"]["stats"][0]["filters"][0]["value"] == {"min": 10.0, "max": 10.0}
+
+    # Visual capture of full overlay window with comparison buttons
+    overlay = OverlayWindow()
+    armour = parse_item_text(SAMPLE_RARE_BODY_ARMOUR)
+    rows = matcher.build_filter_rows(armour)
+    ctx = PriceCheckContext(
+        item=armour,
+        league="Conquerors of Wraeclast",
+        rates=CurrencyRates(league="Conquerors of Wraeclast", exalted_per_divine=195.8, exalted_per_chaos=6.35),
+        filter_rows=rows,
+        trade_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast",
+        mode="trade_rare",
+    )
+    overlay.set_context(ctx)
+    overlay.show()
+    cmp_widgets = [rw for rw in overlay._filter_widgets if rw.cmp_toggle is not None]
+    assert len(cmp_widgets) >= 3
+    cmp_widgets[0].cmp_toggle.btn_lt.click()  # <=
+    cmp_widgets[1].cmp_toggle.btn_gt.click()  # =
+    cmp_widgets[2].cmp_toggle.btn_eq.click()  # >
+    app.processEvents()
+    app.processEvents()
+    if ARTIFACT_DIR.exists():
+        overlay.grab().save(str(ARTIFACT_DIR / "overlay_cmp_buttons_preview.png"))
+    overlay.close()
+    widget.close()
+
+
 
 
 

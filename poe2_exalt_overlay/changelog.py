@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.10.0",
+        date="2026-12-19",
+        title={
+            "tr": "Overlay Filtrelerinde '< | = | >' Karşılaştırma Düğmeleri",
+            "en": "'< | = | >' Comparison Toggle Buttons on Overlay Filters",
+            "zh": "查价悬浮窗新增 '< | = | >' 比较条件按钮",
+        },
+        features={
+            "tr": [
+                "Ctrl+D fiyat penceresindeki her sayısal filtre satırına '<', '=', '>' düğmeleri eklendi: '=' bağımsız aç/kapa çalışır; '<' ve '>' birbirini dışlar ve aktif olana tekrar basıldığında ikisi de pasif olur.",
+                "Altı durum doğrudan Trade2 sorgusuna yansır: '<' (10'dan küçük → max 9), '≤' (10 ve küçük → max 10), '=' (tam 10), '≥' (10 ve büyük → min 10), '>' (10'dan büyük → min 11) ve hiçbiri seçili değilken sınır yok (tüm değerler).",
+            ],
+            "en": [
+                "Added '<', '=', '>' toggle buttons on every numeric filter row in the Ctrl+D overlay: '=' toggles independently, while '<' and '>' are mutually exclusive and clicking the active one clears both.",
+                "All 6 states map directly to Trade2 queries: '<' (strictly less than), '≤' (less or equal), '=' (exact), '≥' (greater or equal), '>' (strictly greater than), and none (any value).",
+            ],
+            "zh": [
+                "Ctrl+D 查价悬浮窗的每一行数值筛选器新增 '<'、'='、'>' 切换按钮：'=' 可独立开关；'<' 与 '>' 互斥，再次点击当前激活按钮可同时取消。",
+                "六种状态直接映射至 Trade2 查询：'<'（严格小于）、'≤'（小于等于）、'='（等于）、'≥'（大于等于）、'>'（严格大于）以及全不选（任意数值）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.9.2",
         date="2026-12-19",
         title={

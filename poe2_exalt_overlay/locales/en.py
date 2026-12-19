@@ -534,6 +534,10 @@ STRINGS: dict[str, str] = {
     "overlay.bo.tip": "Copy to clipboard: {bo}",
     "overlay.bo.btn": "Copy ({short})",
     "overlay.bo.copied": "Copied ✓",
+    "overlay.cmp.tip_lt": "Less than (<) — click again to clear (mutually exclusive with >)",
+    "overlay.cmp.tip_eq": "Equal (=) — toggle on/off (combines with < or > for ≤ / ≥)",
+    "overlay.cmp.tip_gt": "Greater than (>) — click again to clear (mutually exclusive with <)",
+    "overlay.cmp.tip_any": "No bound (matches any value)",
 
     # --- Dashboard Window ---
     "dash.title": "PoE2 Exalt Overlay — Dashboard",

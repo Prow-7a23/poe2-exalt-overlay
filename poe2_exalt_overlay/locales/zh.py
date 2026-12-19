@@ -534,6 +534,10 @@ STRINGS: dict[str, str] = {
     "overlay.bo.tip": "复制到剪贴板：{bo}",
     "overlay.bo.btn": "复制 ({short})",
     "overlay.bo.copied": "已复制 ✓",
+    "overlay.cmp.tip_lt": "小于 (<) — 再次点击取消（与 > 互斥）",
+    "overlay.cmp.tip_eq": "等于 (=) — 开关（可与 < 或 > 组合为 ≤ / ≥）",
+    "overlay.cmp.tip_gt": "大于 (>) — 再次点击取消（与 < 互斥）",
+    "overlay.cmp.tip_any": "无限制（匹配任意数值）",
 
     # --- 主控面板 (DashboardWindow) ---
     "dash.title": "PoE2 Exalt Overlay — 主控面板",
