@@ -885,7 +885,8 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
 
         # Verify initial Turkish
         assert dash.tabs.tabText(0) == "Piyasa Gezgini"
-        assert dash.tabs.tabText(6) == "Ayarlar"
+        assert dash.tabs.tabText(4) == "RegEx"
+        assert dash.tabs.tabText(7) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
 
@@ -900,7 +901,8 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
 
         assert emitted_langs[-1] == "en"
         assert dash.tabs.tabText(0) == "Market Explorer"
-        assert dash.tabs.tabText(6) == "Settings"
+        assert dash.tabs.tabText(4) == "RegEx"
+        assert dash.tabs.tabText(7) == "Settings"
         assert dash.gear_list_table.item(0, 0).text() == "Weapon (Main)"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "Market"
@@ -908,7 +910,7 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert overlay.tab_price_btn.text() == "Price"
         assert overlay.tab_quick_btn.text() == "Quick Search"
 
-        dash.tabs.setCurrentIndex(6)
+        dash.tabs.setCurrentIndex(7)
         dash.show()
         dock.show()
         dock.position_default()
@@ -928,7 +930,8 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
 
         assert emitted_langs[-1] == "zh"
         assert dash.tabs.tabText(0) == "市集浏览"
-        assert dash.tabs.tabText(6) == "设置"
+        assert dash.tabs.tabText(4) == "正则"
+        assert dash.tabs.tabText(7) == "设置"
         assert dash.gear_list_table.item(0, 0).text() == "主手武器"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "市集"
@@ -946,7 +949,8 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         dock.retranslate_ui()
         app.processEvents()
         assert dash.tabs.tabText(0) == "Piyasa Gezgini"
-        assert dash.tabs.tabText(6) == "Ayarlar"
+        assert dash.tabs.tabText(4) == "RegEx"
+        assert dash.tabs.tabText(7) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
     finally:

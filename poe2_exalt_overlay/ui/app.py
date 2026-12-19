@@ -43,7 +43,7 @@ from ..shop_tracker import ShopTracker
 from ..stat_matcher import StatMatcher, build_trade_site_url
 from ..trade_client import Trade2Client, build_account_shop_query
 from ..tr_item_normalizer import is_poe2_item_text
-from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder
+from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder, infer_gear_slot
 from ..updater import AppUpdater, UpdateCheckResult, UpdateInfo
 from ..win_hook import (
     IS_WINDOWS,
@@ -57,6 +57,7 @@ from ..win_hook import (
     restore_window_focus,
     send_poe2_chat_command,
     send_poe2_key,
+    send_quick_reply_preset,
     set_window_topmost,
     trigger_poe2_copy,
 )
@@ -222,10 +223,17 @@ class PoE2OverlayController(QObject):
         self.overlay.apply_ui_layout((self.config.ui_layout or {}).get("overlay"))
         self.overlay.url_builder = self.pricer.build_trade_url
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
+        self.overlay.set_equipped_provider(self._lookup_equipped_for_item)
+        self.overlay.set_alert_settings(
+            self.config.alerts_enabled,
+            self.config.alerts_mid_exalted,
+            self.config.alerts_high_divines,
+        )
         self.dashboard = DashboardWindow(self.config)
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
         self.dashboard.set_stat_catalog_provider(self.matcher)
         self.dock = IngameDockWidget(hotkey_label=self.config.hotkey_toggle_dashboard)
+        self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
         self.stash_highlight = StashHighlightOverlay()
         self.stash_highlight.set_grid_config(
@@ -233,6 +241,7 @@ class PoE2OverlayController(QObject):
             self.config.stash_highlight_grid,
         )
         self.stash_highlight.set_enabled(self.config.stash_highlight_enabled)
+        self.stash_highlight.set_heatmap_enabled(self.config.stash_heatmap_enabled)
         self._hotkey_sink = QWidget()
         self._failed_hotkeys: list[str] = []
 
@@ -298,6 +307,7 @@ class PoE2OverlayController(QObject):
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
         self.dock.toggle_dashboard_requested.connect(self.toggle_dashboard_overlay)
+        self.dock.quick_reply_requested.connect(self._on_quick_reply_requested)
         self.dock.position_changed.connect(self._save_dock_position)
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
@@ -308,6 +318,9 @@ class PoE2OverlayController(QObject):
         self.dashboard.shop_open_site_requested.connect(self._open_shop_in_browser)
         self.dashboard.shop_highlight_audit_changed.connect(self.stash_highlight.set_target_audit)
         self.dashboard.shop_highlight_toggled.connect(self._on_stash_highlight_toggled)
+        self.dashboard.shop_heatmap_toggled.connect(self._on_stash_heatmap_toggled)
+        self.dashboard.shop_heatmap_audits_changed.connect(self.stash_highlight.set_tab_audits)
+        self.dashboard.shop_active_tab_changed.connect(self.stash_highlight.set_active_tab_name)
         self.dashboard.shop_highlight_calibrate_requested.connect(self.stash_highlight.start_calibration)
         self.dashboard.shop_highlight_context_changed.connect(self.stash_highlight.set_context_allowed)
         self.stash_highlight.calibration_saved.connect(self._on_stash_calibration_saved)
@@ -423,6 +436,39 @@ class PoE2OverlayController(QObject):
         self.config.stash_highlight_enabled = bool(enabled)
         self.config.save()
         self.stash_highlight.set_enabled(bool(enabled))
+
+    def _on_stash_heatmap_toggled(self, enabled: bool) -> None:
+        self.config.stash_heatmap_enabled = bool(enabled)
+        self.config.save()
+        self.stash_highlight.set_heatmap_enabled(bool(enabled))
+
+    def _lookup_equipped_for_item(self, item: ParsedItem) -> tuple[str, ParsedItem] | None:
+        gear = self.gear_store.load_all()
+        if not gear:
+            return None
+        slot = infer_gear_slot(item, existing_slots=None)
+        if slot == "Diğer Ekipman":
+            return None
+        if slot in gear:
+            return (slot, gear[slot])
+        if slot == "Yüzük 1" and "Yüzük 2" in gear:
+            return ("Yüzük 2", gear["Yüzük 2"])
+        if slot == "Tılsım 1":
+            for alt in ("Tılsım 2", "Tılsım 3"):
+                if alt in gear:
+                    return (alt, gear[alt])
+        return None
+
+    def _on_quick_reply_requested(self, text: str) -> None:
+        if not self.config.chat_macros_enabled:
+            return
+        clip = self.app.clipboard()
+        send_quick_reply_preset(
+            text,
+            overlay_hwnds=self._known_overlay_hwnds(),
+            get_clipboard=clip.text,
+            set_clipboard=clip.setText,
+        )
 
     def _on_stash_calibration_saved(self, rect: list[int], grid_size: int) -> None:
         self.config.stash_highlight_rect = [int(v) for v in rect[:4]]
@@ -1264,6 +1310,26 @@ class PoE2OverlayController(QObject):
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
         self.config.auto_check_updates = bool(payload.get("auto_check_updates", self.config.auto_check_updates))
         self.config.show_whats_new = bool(payload.get("show_whats_new", self.config.show_whats_new))
+        self.config.stash_heatmap_enabled = bool(
+            payload.get("stash_heatmap_enabled", self.config.stash_heatmap_enabled)
+        )
+        self.config.alerts_enabled = bool(payload.get("alerts_enabled", self.config.alerts_enabled))
+        self.config.alerts_mid_exalted = max(
+            1.0, float(payload.get("alerts_mid_exalted", self.config.alerts_mid_exalted))
+        )
+        self.config.alerts_high_divines = max(
+            0.1, float(payload.get("alerts_high_divines", self.config.alerts_high_divines))
+        )
+        self.config.chat_macros_enabled = bool(
+            payload.get("chat_macros_enabled", self.config.chat_macros_enabled)
+        )
+        raw_replies = payload.get("quick_replies")
+        if isinstance(raw_replies, (list, tuple)):
+            self.config.quick_replies = [
+                str(r).replace("\r", " ").replace("\n", " ").strip()[:250]
+                for r in raw_replies
+                if str(r).strip()
+            ][:24]
         self.config.save()
 
         self.dashboard.upg_max_lvl_spin.setValue(self.config.character_level)
@@ -1272,6 +1338,17 @@ class PoE2OverlayController(QObject):
             self.config.dashboard_overlay_mode,
             opacity=self.config.dashboard_opacity,
         )
+        if hasattr(self.dashboard, "shop_heatmap_btn"):
+            self.dashboard.shop_heatmap_btn.blockSignals(True)
+            self.dashboard.shop_heatmap_btn.setChecked(self.config.stash_heatmap_enabled)
+            self.dashboard.shop_heatmap_btn.blockSignals(False)
+        self.stash_highlight.set_heatmap_enabled(self.config.stash_heatmap_enabled)
+        self.overlay.set_alert_settings(
+            self.config.alerts_enabled,
+            self.config.alerts_mid_exalted,
+            self.config.alerts_high_divines,
+        )
+        self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
         if hasattr(self, "_act_ingame_dock"):
             self._act_ingame_dock.blockSignals(True)
             self._act_ingame_dock.setChecked(self.config.show_ingame_dock)
@@ -1287,6 +1364,7 @@ class PoE2OverlayController(QObject):
             self.dashboard.retranslate_ui()
             self.overlay.retranslate_ui()
             self.dock.retranslate_ui()
+            self.stash_highlight.retranslate_ui()
             self._retranslate_tray()
             if self.dashboard._selected_gear_slot:
                 opts = self.dashboard.current_upgrade_options()

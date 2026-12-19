@@ -541,6 +541,33 @@ else:
         return False
 
 
+MAX_QUICK_REPLY_LEN = 250
+
+
+def send_quick_reply_preset(
+    text: str,
+    overlay_hwnds: set[int] | None = None,
+    get_clipboard: Callable[[], str] | None = None,
+    set_clipboard: Callable[[str], None] | None = None,
+) -> bool:
+    """Strictly 1 explicit action -> 1 PoE 2 chat paste via send_poe2_chat_command.
+
+    Rejects empty/whitespace strings, strips newlines/control line breaks, and
+    enforces ``len(cleaned) <= 250``.
+    """
+    if not isinstance(text, str):
+        return False
+    cleaned = " ".join(part.strip() for part in text.splitlines() if part.strip())
+    if not cleaned or len(cleaned) > MAX_QUICK_REPLY_LEN:
+        return False
+    return send_poe2_chat_command(
+        cleaned,
+        overlay_hwnds=overlay_hwnds,
+        get_clipboard=get_clipboard,
+        set_clipboard=set_clipboard,
+    )
+
+
 class Win32HotkeyFilter(QAbstractNativeEventFilter):
     """Qt uygulama olay döngüsünde Windows WM_HOTKEY mesajlarını dinler."""
 

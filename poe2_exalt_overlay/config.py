@@ -21,6 +21,9 @@ _BOOL_FIELDS = (
     "hideout_f5_open_world_map",
     "show_dashboard_on_start",
     "stash_highlight_enabled",
+    "stash_heatmap_enabled",
+    "alerts_enabled",
+    "chat_macros_enabled",
 )
 _HOTKEY_FIELDS = (
     "hotkey_price_check",
@@ -138,6 +141,21 @@ class AppConfig:
     stash_highlight_enabled: bool = True
     stash_highlight_grid: int = 12
     stash_highlight_rect: list[int] | None = None
+    stash_heatmap_enabled: bool = True
+    alerts_enabled: bool = True
+    alerts_mid_exalted: float = 15.0
+    alerts_high_divines: float = 1.0
+    chat_macros_enabled: bool = False
+    quick_replies: list[str] = field(
+        default_factory=lambda: [
+            "/remaining",
+            "/passives",
+            "/dnd",
+            "1 min in map",
+            "ty gl!",
+            "sold, sry",
+        ]
+    )
     history: list[dict[str, Any]] = field(default_factory=list)
     ui_layout: dict[str, Any] = field(default_factory=dict)
 
@@ -203,6 +221,22 @@ class AppConfig:
                 val = _parse_int(val, default_val, 0, 100)
             elif k == "upgrade_budget":
                 val = _parse_float(val, default_val, 0.0, None)
+            elif k == "alerts_mid_exalted":
+                val = _parse_float(val, default_val, 1.0, None)
+            elif k == "alerts_high_divines":
+                val = _parse_float(val, default_val, 0.1, None)
+            elif k == "quick_replies":
+                if isinstance(val, (list, tuple)):
+                    cleaned_replies: list[str] = []
+                    for item in val:
+                        if not isinstance(item, str):
+                            continue
+                        s = item.replace("\r", " ").replace("\n", " ").strip()
+                        if s:
+                            cleaned_replies.append(s[:250])
+                    val = cleaned_replies[:24]
+                else:
+                    val = list(default_val)
             elif k == "history" and not isinstance(val, list):
                 val = []
             elif k == "ui_layout" and not isinstance(val, dict):

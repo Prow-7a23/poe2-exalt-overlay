@@ -21,6 +21,38 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.17.0",
+        date="2026-12-19",
+        title={
+            "tr": "Eşya Derecelendirme, D4 Kıyas, Stash Isı Haritası, RegEx Oluşturucu & Hızlı Yanıtlar",
+            "en": "Item Grading, D4 Compare, Stash Heatmap, RegEx Builder & Quick Replies",
+            "zh": "物品评级、D4对比、仓库热力图、正则生成器与快捷回复",
+        },
+        features={
+            "tr": [
+                "Anlık Eşya Derecelendirme & Karar Rozeti (Ctrl+D): T1/T2 mod roll kalitesi, açık Prefix/Suffix yuvası ve piyasa değerine göre S/A/B/C/Çöp rozeti ile TUT / SAT / CRAFT / AYRIŞTIR önerisi, ★T1 Hero Mod Spotlight ve Divine ROI göstergesi (Corrupted/Sanctified eşyalarda otomatik gizlenir).",
+                "Diablo IV Tarzı Giyili Ekipman Kıyası (▲/▼): Giyili eşya yuvasıyla sıfır ek API isteğiyle anlık Can, DPS/Savunma, Direnç, Hareket Hızı, Spirit ve Skor karşılaştırma şeridi; hover önizleme penceresinde T1 explicit modlara altın ★ vurgusu.",
+                "Tam Sekme Stash Isı Haritası & Akıllı İndirim Merdiveni: Aktif Merchant/Stash sekmesindeki tüm ilanları oyun üstünde renklendirir (Kırmızı: ucuz/artır, Yeşil: ideal, Mor: pahalı/bayat, Altın: seçili), Quad (24×24) otomatik geçer; tek tık İndirim Merdiveni 24/48/72sa kademeli indirim ve değerli eşya koruması önerir.",
+                "Waystone Tehlike Rozetleri & 250 Karakterlik EN/TR RegEx Sekmesi: PoE 2 1.0 uyumlu -Maks. Direnç / Ele Pen (Kritik), lanet/recovery (Tehlike) ve Nexus 4+ Mod rozetleri; 28 hazır çip ve canlı 250 karakter sayacıyla yeni RegEx sekmesi.",
+                "Jackpot Uyarıları & Hızlı Sohbet Yanıtları (ToS Onaylı): Orta/Yüksek değer eşiğinde çerçeve nabız parlaması ve ek bağımlılıksız winsound sesli uyarı; Ayarlar'dan isteğe bağlı açılan (varsayılan KAPALI) tek-tık tek-mesaj hızlı yanıt şeridi.",
+            ],
+            "en": [
+                "Instant Item Grading & Verdict Badges (Ctrl+D): S/A/B/C/Trash tier badge + KEEP / SELL / CRAFT / DISENCHANT verdict scored from mod tiers, roll percentiles, open affixes, and market value, plus ★T1 Hero Mod Spotlight and Divine ROI note (auto-hidden on Corrupted/Sanctified items).",
+                "Diablo IV-Style Equipped Gear Comparison (▲/▼): Zero extra API calls — inline delta strip comparing hovered items against your equipped slot (Life, DPS/Defence, Res, Move Speed, Spirit, Score) and gold ★ prefix on T1 explicit mods in hover previews.",
+                "Full-Tab Stash Value Heatmap & Smart Repricing Ladder: Color-codes every listing on your active Merchant/Stash tab in-game (Red: raise now, Green: fair, Purple: high/stale, pulsing Gold: selected) with automatic Quad (24×24) switching, plus 24/48/72h markdown ladder with chase-item protection.",
+                "Waystone Danger Badges & 250-Char EN/TR RegEx Builder Tab: PoE 2 1.0 accurate Critical (-Max Res / Ele Pen), Danger (curses/recovery), and Nexus-Ready (4+ mods) pills; new RegEx tab with 28 chips, EN/TR client toggle, and live 250-char guard.",
+                "Jackpot Alerts & Opt-In Quick Replies (ToS-Safe): Hero-card border pulse and zero-dependency winsound chime for mid/high value items; optional Quick-Reply strip in Mini Bar (strictly OFF by default, 1 click = 1 chat message).",
+            ],
+            "zh": [
+                "即时物品评级与处理建议 (Ctrl+D)：基于词缀阶级、数值百分比、空余前后缀与市价给出 S/A/B/C/垃圾 评级及「保留 / 出售 / 制作 / 分解」建议，并显示 ★T1 亮点词缀与神圣石回报提示（已腐化/圣化自动隐藏）。",
+                "暗黑4风格已穿戴对比 (▲/▼)：零额外 API 请求，在悬浮窗内直接对比生命、DPS/防御、抗性、移速、精魂与综合评分；悬停预览中的 T1 词缀添加金色 ★ 标记。",
+                "整页仓库价值热力图与智能调价阶梯：在游戏内为当前商店/仓库页的所有挂单着色（红：偏低待涨，绿：合理，紫：偏高/滞销，金色闪烁：当前选中），自动适配 Quad (24×24) 大仓库；支持 24/48/72 小时阶梯降价与极品保护。",
+                "引路石危险角标与 250 字符 EN/TR 正则生成器：符合 PoE 2 1.0 机制的致命（-上限抗性/元素穿透）、危险（诅咒/回复）及枢纽 4+ 词缀标记；新增正则标签页，内置 28 个快捷选项、EN/TR 切换与 250 字符实时监测。",
+                "高价值提醒与可选快捷回复（符合 ToS）：中/高阈值边框脉冲闪烁与无依赖 winsound 提示音；快捷工具条新增可选聊天回复条（默认关闭，每次点击仅发送 1 条消息）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.16.0",
         date="2026-12-19",
         title={

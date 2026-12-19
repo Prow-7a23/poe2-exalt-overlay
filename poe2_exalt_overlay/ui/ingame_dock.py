@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QMouseEvent
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..i18n import t
 from .theme import create_exalt_icon
@@ -13,14 +13,18 @@ from .theme import create_exalt_icon
 class IngameDockWidget(QWidget):
     """Oyun üzerinde sabit duran, tek tıkla sekmeleri açan ve daraltılabilen mini çubuk."""
 
-    tab_requested = Signal(int)  # 0=Piyasa, 1=Dükkanım, 2=Yükseltme Bul, 3=Craft Önerisi
+    tab_requested = Signal(int)  # 0=Piyasa, 1=Dükkanım, 2=Yükseltme Bul, 3=Craft Önerisi, 4=RegEx
     toggle_dashboard_requested = Signal()
+    quick_reply_requested = Signal(str)
     position_changed = Signal(int, int)
 
     def __init__(self, hotkey_label: str = "F9", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._hotkey_label = hotkey_label or "F9"
         self._collapsed = False
+        self._replies_enabled = False
+        self._replies_open = False
+        self._reply_presets: list[str] = []
         self._drag_offset: QPoint | None = None
         self._moved_during_drag = False
 
@@ -37,7 +41,7 @@ class IngameDockWidget(QWidget):
         self.retranslate_ui()
 
     def _build_ui(self) -> None:
-        outer = QHBoxLayout(self)
+        outer = QVBoxLayout(self)
         outer.setContentsMargins(2, 2, 2, 2)
         outer.setSpacing(0)
 
@@ -49,7 +53,7 @@ class IngameDockWidget(QWidget):
             "  border: 1px solid #9D7A2F;"
             "  border-radius: 9px;"
             "}"
-            "QWidget#DockDragHandle, QWidget#DockButtonsWrap {"
+            "QWidget#DockDragHandle, QWidget#DockButtonsWrap, QWidget#DockRepliesWrap {"
             "  background: transparent;"
             "}"
             "QFrame#DockRoot QPushButton {"
@@ -66,6 +70,11 @@ class IngameDockWidget(QWidget):
             "  border-color: #C89B3C;"
             "  color: #F5E8C4;"
             "}"
+            "QFrame#DockRoot QPushButton:checked {"
+            "  background-color: #2E2514;"
+            "  border-color: #C89B3C;"
+            "  color: #F5CF76;"
+            "}"
             "QFrame#DockRoot QPushButton#DockCollapseBtn {"
             "  background-color: #151926;"
             "  border: 1px solid #353F5A;"
@@ -73,11 +82,29 @@ class IngameDockWidget(QWidget):
             "  font-weight: 700;"
             "  padding: 2px 6px;"
             "}"
+            "QFrame#DockRoot QPushButton#QuickReplyChip {"
+            "  background-color: #182030;"
+            "  border: 1px solid #35425E;"
+            "  border-radius: 4px;"
+            "  color: #DCE5F5;"
+            "  font-size: 11px;"
+            "  font-weight: 600;"
+            "  padding: 2px 7px;"
+            "}"
+            "QFrame#DockRoot QPushButton#QuickReplyChip:hover {"
+            "  background-color: #282315;"
+            "  border-color: #E6B84C;"
+            "  color: #FBE18D;"
+            "}"
         )
         outer.addWidget(self.root)
 
-        lay = QHBoxLayout(self.root)
-        lay.setContentsMargins(8, 4, 8, 4)
+        root_v = QVBoxLayout(self.root)
+        root_v.setContentsMargins(8, 4, 8, 4)
+        root_v.setSpacing(4)
+
+        lay = QHBoxLayout()
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(5)
 
         # Sürükleme tutamacı (ikon + başlık)
@@ -125,6 +152,18 @@ class IngameDockWidget(QWidget):
         self.btn_craft.clicked.connect(lambda: self.tab_requested.emit(3))
         btn_lay.addWidget(self.btn_craft)
 
+        self.btn_regex = QPushButton(t("dock.btn.regex"))
+        self.btn_regex.setFixedHeight(24)
+        self.btn_regex.clicked.connect(lambda: self.tab_requested.emit(4))
+        btn_lay.addWidget(self.btn_regex)
+
+        self.btn_replies = QPushButton(t("dock.btn.replies"))
+        self.btn_replies.setFixedHeight(24)
+        self.btn_replies.setCheckable(True)
+        self.btn_replies.toggled.connect(self._on_replies_toggled)
+        self.btn_replies.setVisible(False)
+        btn_lay.addWidget(self.btn_replies)
+
         self.btn_toggle_panel = QPushButton(self._hotkey_label)
         self.btn_toggle_panel.setObjectName("DockToggleBtn")
         self.btn_toggle_panel.setFixedHeight(24)
@@ -154,8 +193,21 @@ class IngameDockWidget(QWidget):
         self.btn_collapse.setFixedWidth(26)
         self.btn_collapse.clicked.connect(self.toggle_collapsed)
         lay.addWidget(self.btn_collapse)
+        root_v.addLayout(lay)
+
+        # ToS onaylı (varsayılan kapalı) Hızlı Sohbet Yanıt şeridi
+        self.replies_wrap = QWidget()
+        self.replies_wrap.setObjectName("DockRepliesWrap")
+        self.replies_lay = QHBoxLayout(self.replies_wrap)
+        self.replies_lay.setContentsMargins(0, 2, 0, 0)
+        self.replies_lay.setSpacing(4)
+        self.replies_wrap.setVisible(False)
+        root_v.addWidget(self.replies_wrap)
 
     def _fit_size(self) -> None:
+        if self.replies_wrap.layout() is not None:
+            self.replies_wrap.layout().invalidate()
+            self.replies_wrap.layout().activate()
         if self.buttons_wrap.layout() is not None:
             self.buttons_wrap.layout().invalidate()
             self.buttons_wrap.layout().activate()
@@ -182,9 +234,61 @@ class IngameDockWidget(QWidget):
         self.btn_upgrade.setToolTip(t("dock.tip.upgrade"))
         self.btn_craft.setText(t("dock.btn.craft"))
         self.btn_craft.setToolTip(t("dock.tip.craft"))
+        self.btn_regex.setText(t("dock.btn.regex"))
+        self.btn_regex.setToolTip(t("dock.tip.regex"))
+        self.btn_replies.setText(t("dock.btn.replies"))
+        self.btn_replies.setToolTip(
+            t("dock.tip.replies") if self._replies_enabled else t("dock.replies_off")
+        )
         self.btn_collapse.setToolTip(t("dock.tip.collapse"))
         self.set_hotkey_label(self._hotkey_label)
         self._fit_size()
+
+    def _on_replies_toggled(self, checked: bool) -> None:
+        self._replies_open = bool(checked) and self._replies_enabled
+        self.replies_wrap.setVisible(self._replies_open and not self._collapsed and bool(self._reply_presets))
+        self._fit_size()
+
+    def set_quick_replies(self, enabled: bool, presets: list[str] | None = None) -> None:
+        self._replies_enabled = bool(enabled)
+        cleaned: list[str] = []
+        for raw in (presets or []):
+            s = str(raw).replace("\r", " ").replace("\n", " ").strip()
+            if s:
+                cleaned.append(s[:250])
+        self._reply_presets = cleaned[:10]
+
+        while self.replies_lay.count():
+            item = self.replies_lay.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+        for text in self._reply_presets:
+            chip = QPushButton(text)
+            chip.setObjectName("QuickReplyChip")
+            chip.setFixedHeight(22)
+            chip.setToolTip(text)
+            chip.clicked.connect(lambda _chk=False, msg=text: self._emit_quick_reply(msg))
+            self.replies_lay.addWidget(chip)
+        self.replies_lay.addStretch(1)
+
+        show_btn = self._replies_enabled and bool(self._reply_presets)
+        self.btn_replies.setVisible(show_btn)
+        if not show_btn:
+            self.btn_replies.blockSignals(True)
+            self.btn_replies.setChecked(False)
+            self.btn_replies.blockSignals(False)
+            self._replies_open = False
+        self.btn_replies.setToolTip(
+            t("dock.tip.replies") if self._replies_enabled else t("dock.replies_off")
+        )
+        self.replies_wrap.setVisible(self._replies_enabled and self._replies_open and not self._collapsed and bool(self._reply_presets))
+        self._fit_size()
+
+    def _emit_quick_reply(self, text: str) -> None:
+        if self._replies_enabled and text.strip():
+            self.quick_reply_requested.emit(text)
 
     def set_hotkey_label(self, hotkey: str) -> None:
         cleaned = (hotkey or "F9").strip() or "F9"
@@ -198,6 +302,9 @@ class IngameDockWidget(QWidget):
     def set_collapsed(self, collapsed: bool) -> None:
         self._collapsed = bool(collapsed)
         self.buttons_wrap.setVisible(not self._collapsed)
+        self.replies_wrap.setVisible(
+            not self._collapsed and self._replies_enabled and self._replies_open and bool(self._reply_presets)
+        )
         self.btn_collapse.setText("»" if self._collapsed else "«")
         self._fit_size()
 

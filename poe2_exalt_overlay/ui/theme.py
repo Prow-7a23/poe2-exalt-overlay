@@ -736,4 +736,161 @@ QLineEdit#FilterBoundEdit {
 QLineEdit#FilterBoundEdit:focus {
     border-color: #C89B3C;
 }
+
+/* === Faz 1: Grade Pills, Verdict Pills, Jackpot Glow, Waystone Badges & Quick Replies === */
+QLabel#GradePillS {
+    background-color: #2E2410;
+    border: 1px solid #F3CA63;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #FBE18D;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#GradePillA {
+    background-color: #112A20;
+    border: 1px solid #3DDC84;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #7CF0B0;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#GradePillB {
+    background-color: #132136;
+    border: 1px solid #60A5FA;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #93C5FD;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#GradePillC {
+    background-color: #1E2433;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #CBD5E1;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLabel#GradePillTrash {
+    background-color: #191B22;
+    border: 1px solid #374151;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #9CA3AF;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QLabel#VerdictPillKeep {
+    background-color: #112A20;
+    border: 1px solid #2E8B57;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #7CF0B0;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#VerdictPillSell {
+    background-color: #2C2311;
+    border: 1px solid #C89B3C;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #FBE18D;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#VerdictPillCraft {
+    background-color: #1A1A36;
+    border: 1px solid #818CF8;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #C7D2FE;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QLabel#VerdictPillDisenchant {
+    background-color: #29181A;
+    border: 1px solid #914149;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #FCA5A5;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QFrame#HeroCard[jackpotTier="1"] {
+    border: 1px solid #C89B3C;
+    background-color: #1D1B17;
+}
+
+QFrame#HeroCard[jackpotTier="2"] {
+    border: 2px solid #F3CA63;
+    background-color: #262012;
+}
+
+QLabel#WsBadgeCritical {
+    background-color: #2E1518;
+    border: 1px solid #F46060;
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: #FCA5A5;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+QLabel#WsBadgeDanger {
+    background-color: #2C1C10;
+    border: 1px solid #F39C4F;
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: #FDBA74;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+QLabel#WsBadgeWarn {
+    background-color: #2B2510;
+    border: 1px solid #C89B3C;
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: #FDE047;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+QLabel#WsBadgeGood {
+    background-color: #10281E;
+    border: 1px solid #3DDC84;
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: #7CF0B0;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+QPushButton#QuickReplyChip {
+    background-color: #182030;
+    border: 1px solid #35425E;
+    border-radius: 4px;
+    padding: 2px 7px;
+    color: #DCE5F5;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+QPushButton#QuickReplyChip:hover {
+    background-color: #282315;
+    border-color: #E6B84C;
+    color: #FBE18D;
+}
 """

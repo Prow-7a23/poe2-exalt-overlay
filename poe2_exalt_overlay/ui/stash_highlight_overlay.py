@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sys
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
@@ -101,6 +102,34 @@ def _apply_win32_click_through(widget: QWidget, click_through: bool) -> None:
         pass
 
 
+def _format_age_micro(age_hours: float | None) -> str:
+    if age_hours is None:
+        return "48h"
+    if age_hours >= 72.0:
+        return f"{int(age_hours // 24.0)}d"
+    if age_hours >= 48.0:
+        return f"{int(round(age_hours))}h"
+    return ""
+
+
+def heatmap_cell_style(audit: ShopItemAudit) -> tuple[QColor, QColor, str]:
+    """Isı haritası hücresi için (fill_color, border_color, micro_badge) döndürür."""
+    verdict = audit.verdict
+    is_stale_48 = bool(audit.stale) or (audit.age_hours is not None and audit.age_hours >= 48.0)
+    if verdict in ("very_low", "low"):
+        # Düşük fiyatlı — fiyatı artır! Kırmızı (#F46060)
+        return QColor(244, 96, 96, 78), QColor(244, 96, 96, 225), "↑"
+    if verdict in ("high", "very_high", "stale") or is_stale_48:
+        # Pahalı veya 48sa+ eski — Mor (#C084FC)
+        badge = _format_age_micro(audit.age_hours) if is_stale_48 else "↓"
+        return QColor(192, 132, 252, 68), QColor(192, 132, 252, 220), badge
+    if verdict == "fair":
+        # Uygun piyasa fiyatı — Yeşil (#3DDC84)
+        return QColor(61, 220, 132, 64), QColor(61, 220, 132, 215), "✓"
+    # Beklemede / eşleşmemiş — sade arduvaz (#64748B)
+    return QColor(100, 116, 139, 30), QColor(100, 116, 139, 130), ""
+
+
 class StashHighlightOverlay(QWidget):
     """Dükkanım listesinden seçilen eşyayı oyun içi Merchant / Stash sekmesinde vurgular."""
 
@@ -121,6 +150,9 @@ class StashHighlightOverlay(QWidget):
         self._calibrating: bool = False
         self._allowed: bool = False
         self._enabled: bool = True
+        self._heatmap_enabled: bool = False
+        self._tab_audits: list[ShopItemAudit] = []
+        self._active_tab_name: str = ""
 
         self._drag_offset: QPoint | None = None
         self._resize_edges: int = _EDGE_NONE
@@ -269,9 +301,28 @@ class StashHighlightOverlay(QWidget):
     def grid_size(self) -> int:
         return self._grid_size
 
+    @property
+    def heatmap_enabled(self) -> bool:
+        return self._heatmap_enabled
+
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = bool(enabled)
         self._refresh_visibility()
+
+    def set_heatmap_enabled(self, enabled: bool) -> None:
+        self._heatmap_enabled = bool(enabled)
+        self._refresh_visibility()
+        self.update()
+
+    def set_tab_audits(self, audits: list[ShopItemAudit]) -> None:
+        self._tab_audits = list(audits or [])
+        self._refresh_visibility()
+        self.update()
+
+    def set_active_tab_name(self, tab_name: str) -> None:
+        self._active_tab_name = (tab_name or "").strip()
+        self._refresh_visibility()
+        self.update()
 
     def set_context_allowed(self, allowed: bool) -> None:
         self._allowed = bool(allowed)
@@ -285,36 +336,68 @@ class StashHighlightOverlay(QWidget):
         self._refresh_visibility()
         self.update()
 
-    def has_valid_target(self) -> bool:
+    @staticmethod
+    def _has_valid_coords(audit: ShopItemAudit | None) -> bool:
         return (
-            self._audit is not None
-            and self._audit.stash_x is not None
-            and self._audit.stash_y is not None
-            and self._audit.stash_x >= 0
-            and self._audit.stash_y >= 0
+            audit is not None
+            and audit.stash_x is not None
+            and audit.stash_y is not None
+            and audit.stash_x >= 0
+            and audit.stash_y >= 0
         )
 
-    def effective_grid_size(self) -> int:
-        if self._calibrating or self._audit is None:
-            return self._grid_size
-        gx = self._audit.stash_x if self._audit.stash_x is not None else 0
-        gy = self._audit.stash_y if self._audit.stash_y is not None else 0
-        gw = max(1, int(getattr(self._audit.item, "grid_w", 1) or 1))
-        gh = max(1, int(getattr(self._audit.item, "grid_h", 1) or 1))
-        if gx + gw > self._grid_size or gy + gh > self._grid_size:
-            return 24
-        return self._grid_size
+    def has_valid_target(self) -> bool:
+        return self._has_valid_coords(self._audit)
 
-    def compute_item_cell_rect(self, *, local: bool = True) -> QRectF | None:
-        """Seçili eşyanın ızgara üzerindeki piksel dikdörtgenini hesaplar."""
-        if not self.has_valid_target() or self._audit is None:
+    def resolved_active_tab_name(self) -> str:
+        """Aktif ısı haritası sekmesini çözer (ALL/boş -> seçili eşya sekmesi -> ilk geçerli sekme)."""
+        if self._active_tab_name and self._active_tab_name.upper() != "ALL":
+            return self._active_tab_name
+        if self._audit is not None and self._audit.tab_name:
+            return self._audit.tab_name
+        for audit in self._tab_audits:
+            if self._has_valid_coords(audit) and audit.tab_name:
+                return audit.tab_name
+        return ""
+
+    def active_tab_audits(self) -> list[ShopItemAudit]:
+        """Aktif sekmedeki geçerli koordinatlı ilanları döndürür."""
+        if not self._tab_audits:
+            return []
+        tab = self.resolved_active_tab_name()
+        if not tab:
+            return []
+        return [a for a in self._tab_audits if self._has_valid_coords(a) and a.tab_name == tab]
+
+    def effective_grid_size(self) -> int:
+        if self._calibrating:
+            return self._grid_size
+        g = self._grid_size
+        if self._audit is not None and self._has_valid_coords(self._audit):
+            gx = self._audit.stash_x if self._audit.stash_x is not None else 0
+            gy = self._audit.stash_y if self._audit.stash_y is not None else 0
+            gw = max(1, int(getattr(self._audit.item, "grid_w", 1) or 1))
+            gh = max(1, int(getattr(self._audit.item, "grid_h", 1) or 1))
+            if gx + gw > g or gy + gh > g:
+                return 24
+        if self._heatmap_enabled:
+            for audit in self.active_tab_audits():
+                gx = audit.stash_x if audit.stash_x is not None else 0
+                gy = audit.stash_y if audit.stash_y is not None else 0
+                gw = max(1, int(getattr(audit.item, "grid_w", 1) or 1))
+                gh = max(1, int(getattr(audit.item, "grid_h", 1) or 1))
+                if gx + gw > g or gy + gh > g:
+                    return 24
+        return g
+
+    def _cell_rect_for_audit(self, audit: ShopItemAudit | None, g: int, *, local: bool = True) -> QRectF | None:
+        if not self._has_valid_coords(audit) or audit is None:
             return None
-        g = self.effective_grid_size()
-        assert self._audit.stash_x is not None and self._audit.stash_y is not None
-        item_x = int(self._audit.stash_x)
-        item_y = int(self._audit.stash_y)
-        item_w = max(1, min(4, int(getattr(self._audit.item, "grid_w", 1) or 1)))
-        item_h = max(1, min(4, int(getattr(self._audit.item, "grid_h", 1) or 1)))
+        assert audit.stash_x is not None and audit.stash_y is not None
+        item_x = int(audit.stash_x)
+        item_y = int(audit.stash_y)
+        item_w = max(1, min(4, int(getattr(audit.item, "grid_w", 1) or 1)))
+        item_h = max(1, min(4, int(getattr(audit.item, "grid_h", 1) or 1)))
         if item_x >= g or item_y >= g:
             return None
         cw = self._grid_rect.width() / float(g)
@@ -327,6 +410,10 @@ class StashHighlightOverlay(QWidget):
             min(item_w, g - item_x) * cw,
             min(item_h, g - item_y) * ch,
         )
+
+    def compute_item_cell_rect(self, *, local: bool = True) -> QRectF | None:
+        """Seçili eşyanın ızgara üzerindeki piksel dikdörtgenini hesaplar."""
+        return self._cell_rect_for_audit(self._audit, self.effective_grid_size(), local=local)
 
     def _apply_current_geometry(self) -> None:
         if self._calibrating:
@@ -343,14 +430,19 @@ class StashHighlightOverlay(QWidget):
             self.raise_()
             self._pulse_timer.stop()
             return
-        should_show = self._enabled and self._allowed and self.has_valid_target()
+        has_single = self._enabled and self._allowed and self.has_valid_target()
+        has_heatmap = self._heatmap_enabled and self._allowed and bool(self.active_tab_audits())
+        should_show = has_single or has_heatmap
         if should_show:
             self._apply_current_geometry()
             self.show()
             self.raise_()
             _apply_win32_click_through(self, click_through=True)
-            if not self._pulse_timer.isActive():
-                self._pulse_timer.start()
+            if has_single:
+                if not self._pulse_timer.isActive():
+                    self._pulse_timer.start()
+            else:
+                self._pulse_timer.stop()
         else:
             self._pulse_timer.stop()
             self.hide()
@@ -435,8 +527,127 @@ class StashHighlightOverlay(QWidget):
         if self._calibrating:
             self._paint_calibration(painter)
         else:
-            self._paint_highlight(painter)
+            has_single = self._enabled and self.has_valid_target()
+            tab_audits = self.active_tab_audits() if self._heatmap_enabled else []
+            if has_single or tab_audits:
+                self._paint_corner_brackets(painter)
+            if tab_audits:
+                self._paint_heatmap(painter, tab_audits)
+            if has_single:
+                self._paint_highlight(painter)
         painter.end()
+
+    def _paint_corner_brackets(self, painter: QPainter) -> None:
+        gx = float(_PAD_SIDE)
+        gy = float(_PAD_TOP)
+        gw = float(self._grid_rect.width())
+        gh = float(self._grid_rect.height())
+        corner_len = 16.0
+        bracket_pen = QPen(QColor(243, 202, 99, 95), 1.5)
+        painter.setPen(bracket_pen)
+        for bx, by, dx, dy in (
+            (gx, gy, 1, 1),
+            (gx + gw, gy, -1, 1),
+            (gx, gy + gh, 1, -1),
+            (gx + gw, gy + gh, -1, -1),
+        ):
+            painter.drawLine(int(bx), int(by), int(bx + dx * corner_len), int(by))
+            painter.drawLine(int(bx), int(by), int(bx), int(by + dy * corner_len))
+
+    def _paint_heatmap(self, painter: QPainter, audits: list[ShopItemAudit]) -> None:
+        g = self.effective_grid_size()
+        gx = float(_PAD_SIDE)
+        gy = float(_PAD_TOP)
+        gw = float(self._grid_rect.width())
+        gh = float(self._grid_rect.height())
+
+        # Çok hafif ızgara sınır çizgisi
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(148, 163, 184, 48), 1.0))
+        painter.drawRect(QRectF(gx, gy, gw, gh))
+
+        selected_id = self._audit.listing_id if (self._enabled and self._audit is not None) else ""
+        n_low = 0
+        n_fair = 0
+        n_high_stale = 0
+
+        badge_font = QFont(self.font())
+        badge_font.setPointSize(7)
+        badge_font.setBold(True)
+        badge_fm = QFontMetrics(badge_font)
+
+        for audit in audits:
+            cell = self._cell_rect_for_audit(audit, g, local=True)
+            if cell is None:
+                continue
+            fill_col, border_col, micro = heatmap_cell_style(audit)
+            is_pending = audit.verdict == "pending" and not (
+                bool(audit.stale) or (audit.age_hours is not None and audit.age_hours >= 48.0)
+            )
+            if audit.verdict in ("very_low", "low"):
+                n_low += 1
+            elif audit.verdict in ("high", "very_high", "stale") or (
+                bool(audit.stale) or (audit.age_hours is not None and audit.age_hours >= 48.0)
+            ):
+                n_high_stale += 1
+            elif audit.verdict == "fair":
+                n_fair += 1
+
+            # Mikro köşe rozeti (hücre >= 24px olduğunda okunabilir kalır)
+            is_selected = bool(
+                self._enabled
+                and self._audit is not None
+                and ((selected_id and audit.listing_id == selected_id) or audit is self._audit)
+            )
+            inner = cell.adjusted(1.5, 1.5, -1.5, -1.5)
+            border_width = 1.0 if is_pending else 1.8
+            painter.setBrush(fill_col)
+            painter.setPen(Qt.PenStyle.NoPen if is_selected else QPen(border_col, border_width))
+            painter.drawRoundedRect(inner, 2.5, 2.5)
+
+            if micro and not is_selected and min(cell.width(), cell.height()) >= 24.0:
+                painter.setFont(badge_font)
+                tw = badge_fm.horizontalAdvance(micro)
+                th = badge_fm.height()
+                bw = min(inner.width() - 2.0, tw + 6.0)
+                bh = min(inner.height() - 2.0, th + 2.0)
+                if bw >= 10.0 and bh >= 10.0:
+                    br = QRectF(inner.right() - bw - 1.5, inner.top() + 1.5, bw, bh)
+                    painter.setBrush(QColor(15, 18, 27, 212))
+                    painter.setPen(QPen(border_col, 0.8))
+                    painter.drawRoundedRect(br, 3.0, 3.0)
+                    painter.setPen(border_col.lighter(128))
+                    painter.drawText(br, Qt.AlignmentFlag.AlignCenter, micro)
+
+        # Alt boşlukta kompakt sekme özeti / renk göstergesi
+        tab_name = self.resolved_active_tab_name()
+        parts: list[str] = [f"[{tab_name}]"] if tab_name else []
+        if g == 24:
+            parts.append("24×24")
+        if n_low:
+            parts.append(f"↑{n_low}")
+        if n_fair:
+            parts.append(f"✓{n_fair}")
+        if n_high_stale:
+            parts.append(f"↓{n_high_stale}")
+        if parts:
+            summary_text = " · ".join(parts)
+            leg_font = QFont(self.font())
+            leg_font.setPointSize(8)
+            leg_font.setBold(True)
+            painter.setFont(leg_font)
+            fm = QFontMetrics(leg_font)
+            lw = fm.horizontalAdvance(summary_text) + 14.0
+            lh = min(float(_PAD_BOTTOM - 8), float(fm.height() + 5))
+            lx = gx + (gw - lw) / 2.0
+            lx = max(4.0, min(lx, float(self.width()) - lw - 4.0))
+            ly = gy + gh + 5.0
+            leg_rect = QRectF(lx, ly, lw, lh)
+            painter.setBrush(QColor(15, 18, 27, 222))
+            painter.setPen(QPen(QColor(148, 163, 184, 150), 1.0))
+            painter.drawRoundedRect(leg_rect, 5.0, 5.0)
+            painter.setPen(QColor(226, 232, 240))
+            painter.drawText(leg_rect, Qt.AlignmentFlag.AlignCenter, summary_text)
 
     def _paint_calibration(self, painter: QPainter) -> None:
         w = self.width()
@@ -470,26 +681,10 @@ class StashHighlightOverlay(QWidget):
         cell = self.compute_item_cell_rect(local=True)
         if cell is None or self._audit is None:
             return
-        import math
 
         pulse = 0.5 + 0.5 * math.sin(self._pulse_phase)
         gx = float(_PAD_SIDE)
         gy = float(_PAD_TOP)
-        gw = float(self._grid_rect.width())
-        gh = float(self._grid_rect.height())
-
-        # Dış köşe işaretleri (kalibre edilmiş alanı çok hafif belli eder)
-        corner_len = 16.0
-        bracket_pen = QPen(QColor(243, 202, 99, 95), 1.5)
-        painter.setPen(bracket_pen)
-        for bx, by, dx, dy in (
-            (gx, gy, 1, 1),
-            (gx + gw, gy, -1, 1),
-            (gx, gy + gh, 1, -1),
-            (gx + gw, gy + gh, -1, -1),
-        ):
-            painter.drawLine(int(bx), int(by), int(bx + dx * corner_len), int(by))
-            painter.drawLine(int(bx), int(by), int(bx), int(by + dy * corner_len))
 
         # Hafif eksen kılavuz çizgileri
         guide_pen = QPen(QColor(243, 202, 99, 55), 1.0, Qt.PenStyle.DashLine)

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+import html
+from typing import Any, Callable
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeyEvent, QPainter, QPen, QResizeEvent
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QDoubleSpinBox,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -28,9 +30,18 @@ from PySide6.QtWidgets import (
 )
 
 from ..i18n import category_label, t
+from ..item_grader import (
+    ItemGradeResult,
+    grade_badge_text,
+    grade_color,
+    grade_item,
+    verdict_badge_text,
+    verdict_color,
+)
 from ..models import (
     CurrencyRates,
     EconomyQuote,
+    ParsedItem,
     PriceCheckContext,
     TradeFilterRow,
     TradeListing,
@@ -236,7 +247,10 @@ class _FilterRowWidget(QWidget):
             )
         layout.addWidget(self.tag_lbl)
 
-        self.text_lbl = QLabel(row.label)
+        is_t1_row = "T1" in (row.tier_tag or "").upper()
+        is_star_row = (is_t1_row or row.is_key_mod) and not row.is_low_value
+        disp_label = f"★ {row.label}" if is_star_row else row.label
+        self.text_lbl = QLabel(disp_label)
         self.text_lbl.setToolTip(row.label)
         self.text_lbl.setWordWrap(False)
         muted_notes = {
@@ -245,13 +259,24 @@ class _FilterRowWidget(QWidget):
             "DPS içinde",
             "Savunma içinde",
         }
-        if row.is_low_value or row.note in muted_notes:
+        if row.is_low_value:
             self.text_lbl.setStyleSheet("color:#747D94;background:transparent;")
+        elif is_t1_row and row.note in muted_notes:
+            self.text_lbl.setStyleSheet("color:#D8BC72;font-weight:600;background:transparent;")
+        elif row.note in muted_notes:
+            self.text_lbl.setStyleSheet("color:#747D94;background:transparent;")
+        elif is_t1_row:
+            self.text_lbl.setStyleSheet("color:#F8D476;font-weight:600;background:transparent;")
         elif row.is_key_mod:
             self.text_lbl.setStyleSheet("color:#F5E8C4;font-weight:500;background:transparent;")
         else:
             self.text_lbl.setStyleSheet("color:#D4DAE8;background:transparent;")
         layout.addWidget(self.text_lbl, 1)
+
+        if row.is_low_value:
+            op = QGraphicsOpacityEffect(self)
+            op.setOpacity(0.55)
+            self.setGraphicsEffect(op)
 
         if row.note:
             note_lbl = QLabel(row.note)
@@ -472,6 +497,20 @@ class OverlayWindow(QWidget):
         self._layout_save_timer.setInterval(250)
         self._layout_save_timer.timeout.connect(self._emit_layout_changed)
 
+        # Faz 1: Grading / D4 Compare / Jackpot Alerts
+        self._equipped_provider: Callable[[ParsedItem], tuple[str, ParsedItem] | None] | None = None
+        self._equipped_override: tuple[str, ParsedItem] | None = None
+        self._alerts_enabled: bool = True
+        self._alerts_mid_ex: float = 15.0
+        self._alerts_high_div: float = 1.0
+        self._mute_retranslate_chime: bool = False
+        self._last_grade: ItemGradeResult | None = None
+        self._jackpot_tier: int = 0
+        self._jackpot_pulse_step: int = 0
+        self._jackpot_pulse_timer = QTimer(self)
+        self._jackpot_pulse_timer.setInterval(260)
+        self._jackpot_pulse_timer.timeout.connect(self._tick_jackpot_pulse)
+
         self._build_ui()
         self.retranslate_ui()
 
@@ -587,10 +626,41 @@ class OverlayWindow(QWidget):
 
         hero_left = QVBoxLayout()
         hero_left.setSpacing(6)
+
+        hero_cap_row = QHBoxLayout()
+        hero_cap_row.setContentsMargins(0, 0, 0, 0)
+        hero_cap_row.setSpacing(6)
         self.hero_caption_lbl = QLabel("Piyasa Değeri (Exalted Orb)")
         self.hero_caption_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
         self.hero_caption_lbl.setMinimumHeight(18)
-        hero_left.addWidget(self.hero_caption_lbl)
+        hero_cap_row.addWidget(self.hero_caption_lbl, 1)
+
+        self.grade_badge_lbl = QLabel("")
+        self.grade_badge_lbl.setObjectName("GradePill")
+        self.grade_badge_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.grade_badge_lbl.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.grade_badge_lbl.setMinimumHeight(20)
+        self.grade_badge_lbl.hide()
+        hero_cap_row.addWidget(self.grade_badge_lbl)
+
+        self.verdict_badge_lbl = QLabel("")
+        self.verdict_badge_lbl.setObjectName("VerdictPill")
+        self.verdict_badge_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.verdict_badge_lbl.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.verdict_badge_lbl.setMinimumHeight(20)
+        self.verdict_badge_lbl.hide()
+        hero_cap_row.addWidget(self.verdict_badge_lbl)
+        hero_left.addLayout(hero_cap_row)
+
+        self.spotlight_lbl = QLabel("")
+        self.spotlight_lbl.setWordWrap(True)
+        self.spotlight_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.spotlight_lbl.setStyleSheet(
+            "background:#231D10;border:1px solid #6E5623;border-radius:4px;"
+            "padding:2px 7px;color:#F8D476;font-size:10px;font-weight:600;"
+        )
+        self.spotlight_lbl.hide()
+        hero_left.addWidget(self.spotlight_lbl)
 
         self.hero_value_lbl = QLabel("—")
         self.hero_value_lbl.setObjectName("GoldHeroValue")
@@ -631,7 +701,17 @@ class OverlayWindow(QWidget):
 
         hero_lay.addLayout(hero_top)
 
-        # Silah DPS / Zırh Özet şeridi
+        self.divine_roi_lbl = QLabel("")
+        self.divine_roi_lbl.setWordWrap(True)
+        self.divine_roi_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.divine_roi_lbl.setStyleSheet(
+            "background:#161C29;border:1px solid #35476B;border-radius:4px;"
+            "padding:3px 7px;color:#B8D4FF;font-size:10px;font-weight:600;"
+        )
+        self.divine_roi_lbl.hide()
+        hero_lay.addWidget(self.divine_roi_lbl)
+
+        # Silah DPS / Zırh / Waystone Özet şeridi
         self.gear_summary_lbl = QLabel("")
         self.gear_summary_lbl.setWordWrap(True)
         self.gear_summary_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
@@ -640,6 +720,28 @@ class OverlayWindow(QWidget):
         )
         self.gear_summary_lbl.hide()
         hero_lay.addWidget(self.gear_summary_lbl)
+
+        # Waystone Tehlike / Nexus Rozetleri
+        self.waystone_badges_lbl = QLabel("")
+        self.waystone_badges_lbl.setWordWrap(True)
+        self.waystone_badges_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.waystone_badges_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.waystone_badges_lbl.setStyleSheet(
+            "background:#111520;border:1px solid #252E42;border-radius:5px;padding:4px 7px;font-size:10px;"
+        )
+        self.waystone_badges_lbl.hide()
+        hero_lay.addWidget(self.waystone_badges_lbl)
+
+        # D4-tarzı ▲ / ▼ / ● Giyili Ekipman Kıyas Şeridi
+        self.delta_strip_lbl = QLabel("")
+        self.delta_strip_lbl.setWordWrap(True)
+        self.delta_strip_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.delta_strip_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self.delta_strip_lbl.setStyleSheet(
+            "background:#121723;border:1px solid #2A354D;border-radius:5px;padding:4px 8px;font-size:11px;"
+        )
+        self.delta_strip_lbl.hide()
+        hero_lay.addWidget(self.delta_strip_lbl)
 
         # Aksiyon Butonları (b/o kopyala + trade aç + upgrade + craft)
         hero_btns = QHBoxLayout()
@@ -1130,24 +1232,31 @@ class OverlayWindow(QWidget):
         )
 
         if self._ctx is not None:
-            self.set_context(self._ctx, instant_buyout_default=self._last_instant_default)
-            for chip, state in (
-                (self.chip_base, base_chk),
-                (self.chip_instant, inst_chk),
-                (self.chip_match_all, all_chk),
-            ):
-                chip.blockSignals(True)
-                chip.setChecked(state)
-                chip.blockSignals(False)
-            if last_shop is not None:
-                self.show_shop_market_hint(*last_shop)
-            if last_tr is not None:
-                self.set_trade_result(last_tr)
+            prev_mute = self._mute_retranslate_chime
+            self._mute_retranslate_chime = True
+            try:
+                self.set_context(self._ctx, instant_buyout_default=self._last_instant_default)
+                for chip, state in (
+                    (self.chip_base, base_chk),
+                    (self.chip_instant, inst_chk),
+                    (self.chip_match_all, all_chk),
+                ):
+                    chip.blockSignals(True)
+                    chip.setChecked(state)
+                    chip.blockSignals(False)
+                if last_shop is not None:
+                    self.show_shop_market_hint(*last_shop)
+                if last_tr is not None:
+                    self.set_trade_result(last_tr)
+            finally:
+                self._mute_retranslate_chime = prev_mute
         else:
             self.subtitle_lbl.setText(t("overlay.sub.default"))
             self.league_pill.setText(t("overlay.pill.league"))
             self.hero_caption_lbl.setText(t("overlay.hero.caption"))
             self.copy_bo_btn.setText(t("overlay.btn.copy_bo_default"))
+            self._clear_grade_widgets()
+            self.waystone_badges_lbl.hide()
 
         if self._quick_results:
             self.set_quick_results(self._quick_results)
@@ -1395,17 +1504,233 @@ class OverlayWindow(QWidget):
         self._update_my_price_banner(market_exalted)
         self._resize_to_content()
 
+    def set_equipped_provider(
+        self,
+        fn: Callable[[ParsedItem], tuple[str, ParsedItem] | None] | None,
+    ) -> None:
+        """Eşya ile aynı slotta giyili eşyayı döndüren callback'i bağlar."""
+        self._equipped_provider = fn
+
+    def set_equipped_comparison(self, slot: str, item: ParsedItem | None) -> None:
+        """Doğrudan belirli bir giyili eşyayı kıyaslama hedefi olarak ayarlar."""
+        self._equipped_override = (slot, item) if item is not None else None
+        if self._ctx is not None:
+            median = (
+                self._last_trade_result.median_exalted
+                if self._last_trade_result is not None
+                else (self._ctx.economy_quote.exalted_value if self._ctx.economy_quote else None)
+            )
+            self._refresh_grade_and_spotlight(median_exalted=median)
+            self._resize_to_content()
+
+    def set_alert_settings(self, enabled: bool, mid_ex: float, high_div: float) -> None:
+        """Jackpot sesli/görsel uyarı eşiklerini günceller."""
+        self._alerts_enabled = bool(enabled)
+        self._alerts_mid_ex = max(0.0, float(mid_ex))
+        self._alerts_high_div = max(0.0, float(high_div))
+
+    def _clear_grade_widgets(self) -> None:
+        self._last_grade = None
+        self.grade_badge_lbl.hide()
+        self.verdict_badge_lbl.hide()
+        self.spotlight_lbl.hide()
+        self.divine_roi_lbl.hide()
+        self.delta_strip_lbl.hide()
+
+    def _resolve_equipped_pair(self, item: ParsedItem) -> tuple[str, ParsedItem] | None:
+        if self._equipped_override is not None:
+            return self._equipped_override
+        if self._equipped_provider is not None:
+            try:
+                return self._equipped_provider(item)
+            except Exception:
+                return None
+        return None
+
+    def _refresh_grade_and_spotlight(self, median_exalted: float | None = None) -> None:
+        ctx = self._ctx
+        if ctx is None:
+            self._clear_grade_widgets()
+            return
+        item = ctx.item
+        non_gear_classes = {
+            "Waystones",
+            "Maps",
+            "Precursor Tablets",
+            "Tablets",
+            "Tablet",
+            "Map Fragments",
+            "Pinnacle Keys",
+            "Relics",
+            "Sanctum Relics",
+        }
+        is_gradeable = (
+            ctx.mode in ("trade_rare", "unique")
+            and item.waystone_tier is None
+            and item.item_class not in non_gear_classes
+            and item.rarity not in ("Currency", "Gem")
+            and "Gem" not in item.item_class
+        )
+        if not is_gradeable:
+            self._clear_grade_widgets()
+            return
+
+        eq_pair = self._resolve_equipped_pair(item)
+        eq_slot, eq_item = eq_pair if eq_pair is not None else ("", None)
+        res = grade_item(
+            item,
+            ctx.filter_rows,
+            ctx.rates,
+            median_exalted=median_exalted,
+            equipped_item=eq_item,
+            equipped_slot=eq_slot,
+        )
+        self._last_grade = res
+
+        g_col = grade_color(res.grade)
+        g_bg = {
+            "S": "#3A2D12",
+            "A": "#142B20",
+            "B": "#14243A",
+            "C": "#1D2230",
+            "TRASH": "#1B1E28",
+        }.get(res.grade, "#1D2230")
+        self.grade_badge_lbl.setText(grade_badge_text(res.grade))
+        self.grade_badge_lbl.setToolTip(f"Score: {res.score}/100")
+        self.grade_badge_lbl.setStyleSheet(
+            f"background:{g_bg};border:1px solid {g_col};border-radius:4px;"
+            f"color:{g_col};padding:1px 7px;font-size:10px;font-weight:800;"
+        )
+        self.grade_badge_lbl.show()
+
+        v_col = verdict_color(res.verdict)
+        v_fg = "#0C0E14" if res.verdict in ("keep", "sell") else "#E7EAF2"
+        v_bg = v_col if res.verdict in ("keep", "sell") else "#22304A"
+        if res.verdict == "disenchant":
+            v_bg = "#262B38"
+            v_fg = "#B8C0D2"
+        self.verdict_badge_lbl.setText(verdict_badge_text(res.verdict))
+        self.verdict_badge_lbl.setStyleSheet(
+            f"background:{v_bg};border:1px solid {v_col};border-radius:4px;"
+            f"color:{v_fg};padding:1px 7px;font-size:10px;font-weight:800;"
+        )
+        self.verdict_badge_lbl.show()
+
+        if res.hero_mods:
+            mods_txt = "  ·  ".join(res.hero_mods[:2])
+            self.spotlight_lbl.setText(t("overlay.grade.spotlight", mods=mods_txt))
+            self.spotlight_lbl.setToolTip("\n".join(res.hero_mods))
+            self.spotlight_lbl.show()
+        else:
+            self.spotlight_lbl.hide()
+
+        if res.divine_roi_note and not item.corrupted and not item.sanctified:
+            self.divine_roi_lbl.setText(res.divine_roi_note)
+            self.divine_roi_lbl.show()
+        else:
+            self.divine_roi_lbl.hide()
+
+        if res.equipped_deltas:
+            vs_txt = html.escape(t("overlay.grade.vs_equipped", slot=res.equipped_slot or "Equipped"))
+            chip_parts = [f"<span style='color:#9DA7BE;font-weight:600;'>{vs_txt}:</span>"]
+            for sym, lbl, col in res.equipped_deltas:
+                chip_parts.append(
+                    f"<span style='color:{col};font-weight:700;'>{html.escape(sym)} {html.escape(lbl)}</span>"
+                )
+            self.delta_strip_lbl.setText(" &nbsp;·&nbsp; ".join(chip_parts[1:]) if len(chip_parts) == 1 else f"{chip_parts[0]} &nbsp; " + " &nbsp;&nbsp; ".join(chip_parts[1:]))
+            self.delta_strip_lbl.setToolTip(res.equipped_title or "")
+            self.delta_strip_lbl.show()
+        else:
+            self.delta_strip_lbl.hide()
+
+    def _refresh_waystone_badges(self, item: ParsedItem) -> None:
+        try:
+            from ..regex_builder import BADGE_COLORS, analyze_waystone_mods
+        except ImportError:
+            self.waystone_badges_lbl.hide()
+            return
+        try:
+            badges = analyze_waystone_mods(item)
+        except Exception:
+            self.waystone_badges_lbl.hide()
+            return
+        if not badges:
+            self.waystone_badges_lbl.hide()
+            return
+
+        parts: list[str] = []
+        tips: list[str] = []
+        for b in badges:
+            col = BADGE_COLORS.get(b.level, "#9DA7BE")
+            if b.level == "critical":
+                text = t("overlay.grade.ws_critical", detail=b.label)
+                bg = "#35161A"
+            elif b.level == "danger":
+                text = t("overlay.grade.ws_danger", detail=b.label)
+                bg = "#342014"
+            elif b.level == "warn":
+                text = t("overlay.grade.ws_warn", detail=b.label)
+                bg = "#2E2612"
+            else:
+                text = t("overlay.grade.ws_nexus_ready") if b.code == "nexus_ready" else b.label
+                bg = "#13291E"
+            parts.append(
+                f"<span style='background-color:{bg};color:{col};font-weight:700;'>"
+                f"&nbsp;{html.escape(text)}&nbsp;</span>"
+            )
+            if b.detail:
+                tips.append(f"{b.label}: {b.detail}")
+        self.waystone_badges_lbl.setText(" &nbsp; ".join(parts))
+        self.waystone_badges_lbl.setToolTip("\n".join(tips))
+        self.waystone_badges_lbl.show()
+
+    def _stop_jackpot_pulse(self) -> None:
+        self._jackpot_pulse_timer.stop()
+        self._jackpot_tier = 0
+        self._jackpot_pulse_step = 0
+        self.hero_card.setStyleSheet("")
+
+    def _start_jackpot_pulse(self, tier: int) -> None:
+        if tier <= 0:
+            self._stop_jackpot_pulse()
+            return
+        self._jackpot_tier = tier
+        self._jackpot_pulse_step = 0
+        self._tick_jackpot_pulse()
+        self._jackpot_pulse_timer.start()
+
+    def _tick_jackpot_pulse(self) -> None:
+        if self._jackpot_pulse_step >= 6:
+            self._jackpot_pulse_timer.stop()
+            # Son sabit vurgu kenarlığı (tier 2 = altın, tier 1 = hafif yeşil/altın)
+            final_brd = "#F8D476" if self._jackpot_tier >= 2 else "#3DDC84"
+            self.hero_card.setStyleSheet(
+                f"QFrame#GoldCard {{ background-color: #181D29; border: 2px solid {final_brd}; border-radius: 8px; }}"
+            )
+            return
+        bright = (self._jackpot_pulse_step % 2) == 0
+        if self._jackpot_tier >= 2:
+            brd = "#FFE98A" if bright else "#B98B2E"
+        else:
+            brd = "#6EE7A8" if bright else "#2B7A54"
+        self.hero_card.setStyleSheet(
+            f"QFrame#GoldCard {{ background-color: #181D29; border: 2px solid {brd}; border-radius: 8px; }}"
+        )
+        self._jackpot_pulse_step += 1
+
     def set_context(self, ctx: PriceCheckContext, instant_buyout_default: bool = True) -> None:
         self._ctx = ctx
         self._last_instant_default = instant_buyout_default
         self._last_trade_result = None
         self._last_shop_hint = None
+        self._stop_jackpot_pulse()
         self._current_listings.clear()
         self.listings_table.setRowCount(0)
         self.listings_card.hide()
         self.status_banner.hide()
         self.unid_card.hide()
         self.my_price_banner.hide()
+        self.waystone_badges_lbl.hide()
         self.search_live_btn.setEnabled(True)
         self.search_live_btn.setText(t("overlay.btn.search_live"))
         self._switch_page(0)
@@ -1486,6 +1811,7 @@ class OverlayWindow(QWidget):
                 self.gear_summary_lbl.show()
             else:
                 self.gear_summary_lbl.hide()
+            self._refresh_waystone_badges(item)
         else:
             self.gear_summary_lbl.hide()
 
@@ -1602,6 +1928,7 @@ class OverlayWindow(QWidget):
         )
         self.craft_advice_btn.setVisible(is_craftable_item)
         initial_market = ctx.economy_quote.exalted_value if ctx.economy_quote else None
+        self._refresh_grade_and_spotlight(median_exalted=initial_market)
         self._update_my_price_banner(initial_market)
         self._resize_to_content()
 
@@ -1763,6 +2090,25 @@ class OverlayWindow(QWidget):
         else:
             self.listings_card.hide()
 
+        self._refresh_grade_and_spotlight(median_exalted=result.median_exalted)
+        if result.median_exalted is not None and result.median_exalted > 0 and self._ctx is not None:
+            try:
+                from ..alerts import classify_value_tier, play_value_chime
+
+                tier = classify_value_tier(
+                    result.median_exalted,
+                    self._ctx.rates,
+                    mid_ex=self._alerts_mid_ex,
+                    high_div=self._alerts_high_div,
+                )
+            except ImportError:
+                tier = 0
+            if tier > 0:
+                self._start_jackpot_pulse(tier)
+                if not self._mute_retranslate_chime:
+                    play_value_chime(tier, enabled=self._alerts_enabled)
+            else:
+                self._stop_jackpot_pulse()
         self._update_my_price_banner(result.median_exalted)
         self._resize_to_content()
 
@@ -2110,6 +2456,7 @@ class OverlayWindow(QWidget):
 
     def hideEvent(self, event) -> None:
         self._hide_item_preview()
+        self._jackpot_pulse_timer.stop()
         self.flush_ui_layout()
         super().hideEvent(event)
 

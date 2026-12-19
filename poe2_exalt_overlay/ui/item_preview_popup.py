@@ -685,7 +685,15 @@ class ItemPreviewPopup(QFrame):
                 m_color = "#8899FF"
                 prefix_lbl = ""
 
-            mod_lbl = QLabel(f"{prefix_lbl}{mod.clean_text}")
+            is_t1_explicit = mod.origin == ModOrigin.EXPLICIT and mod.tier == 1
+            if is_t1_explicit:
+                mod_lbl = QLabel(
+                    f"<span style='color:#F8D476;font-weight:700;'>★</span> "
+                    f"<span style='color:{m_color};'>{html.escape(prefix_lbl + mod.clean_text)}</span>"
+                )
+                mod_lbl.setTextFormat(Qt.TextFormat.RichText)
+            else:
+                mod_lbl = QLabel(f"{prefix_lbl}{mod.clean_text}")
             mod_lbl.setWordWrap(True)
             mod_lbl.setStyleSheet(f"color: {m_color}; font-size: 11px;")
             self.mods_grid.addWidget(mod_lbl, row_idx, 0)

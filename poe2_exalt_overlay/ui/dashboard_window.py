@@ -79,11 +79,13 @@ from ..models import (
     UpgradeSearchResult,
 )
 from ..samples import SAMPLES
+from ..shop_tracker import build_reprice_ladder
 from ..stat_matcher import ARMOUR_CLASSES, WEAPON_CLASSES
 from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, summarize_equipped_item
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
 from .paperdoll_widget import EquipmentPaperdollWidget
+from .tabs.regex_tab import RegexTabWidget
 from .theme import (
     DarkDoubleSpinBox,
     DarkSpinBox,
@@ -308,6 +310,9 @@ class DashboardWindow(QMainWindow):
     shop_highlight_toggled = Signal(bool)
     shop_highlight_calibrate_requested = Signal()
     shop_highlight_context_changed = Signal(bool)
+    shop_heatmap_toggled = Signal(bool)
+    shop_heatmap_audits_changed = Signal(list)
+    shop_active_tab_changed = Signal(str)
 
     upgrade_paste_gear_requested = Signal()
     upgrade_paste_slot_requested = Signal(str)  # target slot key
@@ -646,6 +651,19 @@ class DashboardWindow(QMainWindow):
         self.shop_highlight_btn.setObjectName("ChipButton")
         self.shop_highlight_btn.toggled.connect(self._on_shop_highlight_toggled)
         shop_act.addWidget(self.shop_highlight_btn)
+
+        self.shop_heatmap_btn = QPushButton(t("dash.shop.btn.heatmap"))
+        self.shop_heatmap_btn.setCheckable(True)
+        self.shop_heatmap_btn.setChecked(bool(self.config.stash_heatmap_enabled))
+        self.shop_heatmap_btn.setToolTip(t("dash.shop.btn.heatmap_tip"))
+        self.shop_heatmap_btn.setObjectName("ChipButton")
+        self.shop_heatmap_btn.toggled.connect(self._on_shop_heatmap_toggled)
+        shop_act.addWidget(self.shop_heatmap_btn)
+
+        self.shop_reprice_btn = QPushButton(t("dash.shop.btn.reprice"))
+        self.shop_reprice_btn.setToolTip(t("dash.shop.btn.reprice_tip"))
+        self.shop_reprice_btn.clicked.connect(self._on_shop_reprice_clicked)
+        shop_act.addWidget(self.shop_reprice_btn)
 
         self.shop_calibrate_btn = QPushButton(t("dash.shop.btn.calibrate"))
         self.shop_calibrate_btn.setToolTip(t("dash.shop.btn.calibrate_tip"))
@@ -1452,7 +1470,11 @@ class DashboardWindow(QMainWindow):
 
         self.tabs.addTab(craft_tab, t("dash.tab.craft"))
 
-        # --- Sekme 5: Test & Pano Sorgula ---
+        # --- Sekme 5: Stash / Satıcı RegEx Oluşturucu ---
+        self.regex_tab = RegexTabWidget()
+        self.tabs.addTab(self.regex_tab, t("dash.tab.regex"))
+
+        # --- Sekme 6: Test & Pano Sorgula ---
         test_tab = QWidget()
         t_lay = QVBoxLayout(test_tab)
         t_lay.setContentsMargins(10, 10, 10, 10)
@@ -1662,6 +1684,61 @@ class DashboardWindow(QMainWindow):
 
         s_lay.addLayout(form)
 
+        # --- Faz 1: Jackpot Uyarıları ---
+        alerts_card = QFrame()
+        alerts_card.setObjectName("SurfaceCard")
+        al_lay = QVBoxLayout(alerts_card)
+        al_lay.setContentsMargins(10, 8, 10, 8)
+        al_lay.setSpacing(6)
+        self.alerts_hdr_lbl = QLabel(t("dash.set.alerts_hdr"))
+        self.alerts_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
+        al_lay.addWidget(self.alerts_hdr_lbl)
+        self.alerts_enabled_chk = QCheckBox(t("dash.set.alerts_en"))
+        al_lay.addWidget(self.alerts_enabled_chk)
+        al_thresh = QHBoxLayout()
+        al_thresh.setSpacing(10)
+        self.alerts_mid_lbl = QLabel(t("dash.set.alerts_mid"))
+        self.alerts_mid_lbl.setStyleSheet("background:transparent;")
+        self.alerts_mid_spin = DarkDoubleSpinBox()
+        self.alerts_mid_spin.setRange(1.0, 10000.0)
+        self.alerts_mid_spin.setDecimals(1)
+        self.alerts_mid_spin.setSuffix(" Ex")
+        self.alerts_high_lbl = QLabel(t("dash.set.alerts_high"))
+        self.alerts_high_lbl.setStyleSheet("background:transparent;")
+        self.alerts_high_spin = DarkDoubleSpinBox()
+        self.alerts_high_spin.setRange(0.1, 500.0)
+        self.alerts_high_spin.setDecimals(2)
+        self.alerts_high_spin.setSingleStep(0.1)
+        self.alerts_high_spin.setSuffix(" Div")
+        al_thresh.addWidget(self.alerts_mid_lbl)
+        al_thresh.addWidget(self.alerts_mid_spin)
+        al_thresh.addWidget(self.alerts_high_lbl)
+        al_thresh.addWidget(self.alerts_high_spin)
+        al_thresh.addStretch(1)
+        al_lay.addLayout(al_thresh)
+        s_lay.addWidget(alerts_card)
+
+        # --- Faz 1: Hızlı Sohbet Yanıtları (ToS Onaylı — Varsayılan Kapalı) ---
+        macros_card = QFrame()
+        macros_card.setObjectName("SurfaceCard")
+        mc_lay = QVBoxLayout(macros_card)
+        mc_lay.setContentsMargins(10, 8, 10, 8)
+        mc_lay.setSpacing(5)
+        self.macros_hdr_lbl = QLabel(t("dash.set.macros_hdr"))
+        self.macros_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
+        mc_lay.addWidget(self.macros_hdr_lbl)
+        self.chat_macros_chk = QCheckBox(t("dash.set.macros_en"))
+        mc_lay.addWidget(self.chat_macros_chk)
+        self.macros_warn_lbl = QLabel(t("dash.set.macros_warn"))
+        self.macros_warn_lbl.setWordWrap(True)
+        self.macros_warn_lbl.setStyleSheet("color:#E6B84C;font-size:11px;background:transparent;")
+        mc_lay.addWidget(self.macros_warn_lbl)
+        self.quick_replies_edit = QPlainTextEdit()
+        self.quick_replies_edit.setFixedHeight(70)
+        self.quick_replies_edit.setPlaceholderText(t("dash.set.macros_ph"))
+        mc_lay.addWidget(self.quick_replies_edit)
+        s_lay.addWidget(macros_card)
+
         save_row = QHBoxLayout()
         save_row.setSpacing(8)
         self.save_btn = QPushButton(t("dash.set.save_btn"))
@@ -1728,6 +1805,7 @@ class DashboardWindow(QMainWindow):
             "dash.tab.shop",
             "dash.tab.upgrade",
             "dash.tab.craft",
+            "dash.tab.regex",
             "dash.tab.test",
             "dash.tab.history",
             "dash.tab.settings",
@@ -1793,6 +1871,10 @@ class DashboardWindow(QMainWindow):
         self.shop_open_item_trade_btn.setText(t("dash.shop.btn.similar"))
         self.shop_highlight_btn.setText(t("dash.shop.btn.highlight"))
         self.shop_highlight_btn.setToolTip(t("dash.shop.btn.highlight_tip"))
+        self.shop_heatmap_btn.setText(t("dash.shop.btn.heatmap"))
+        self.shop_heatmap_btn.setToolTip(t("dash.shop.btn.heatmap_tip"))
+        self.shop_reprice_btn.setText(t("dash.shop.btn.reprice"))
+        self.shop_reprice_btn.setToolTip(t("dash.shop.btn.reprice_tip"))
         self.shop_calibrate_btn.setText(t("dash.shop.btn.calibrate"))
         self.shop_calibrate_btn.setToolTip(t("dash.shop.btn.calibrate_tip"))
         self.shop_dbl_hint_lbl.setText(t("dash.shop.dbl_hint"))
@@ -2026,6 +2108,10 @@ class DashboardWindow(QMainWindow):
             if self._craft_status_is_default:
                 self.craft_warning_lbl.setText(t("dash.craft.warn_default"))
 
+        # RegEx tab
+        if hasattr(self, "regex_tab"):
+            self.regex_tab.retranslate_ui()
+
         # Test & History tabs
         self.test_sample_info_lbl.setText(t("dash.test.info"))
         for slug, btn in self._sample_btns:
@@ -2063,6 +2149,15 @@ class DashboardWindow(QMainWindow):
         self.ver_badge_lbl.setText(t("dash.set.ver_badge", ver=__version__))
         self.check_upd_btn.setText(t("dash.set.check_upd_btn"))
         self.whats_new_btn.setText(t("dash.set.whats_new_btn"))
+        if hasattr(self, "alerts_hdr_lbl"):
+            self.alerts_hdr_lbl.setText(t("dash.set.alerts_hdr"))
+            self.alerts_enabled_chk.setText(t("dash.set.alerts_en"))
+            self.alerts_mid_lbl.setText(t("dash.set.alerts_mid"))
+            self.alerts_high_lbl.setText(t("dash.set.alerts_high"))
+            self.macros_hdr_lbl.setText(t("dash.set.macros_hdr"))
+            self.chat_macros_chk.setText(t("dash.set.macros_en"))
+            self.macros_warn_lbl.setText(t("dash.set.macros_warn"))
+            self.quick_replies_edit.setPlaceholderText(t("dash.set.macros_ph"))
         self.save_btn.setText(t("dash.set.save_btn"))
         self.settings_reset_layout_btn.setText(t("dash.set.reset_btn"))
         self.settings_reset_layout_btn.setToolTip(t("dash.set.reset_tip"))
@@ -2106,6 +2201,12 @@ class DashboardWindow(QMainWindow):
 
     def open_craft_tab(self) -> None:
         self.tabs.setCurrentIndex(3)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def open_regex_tab(self) -> None:
+        self.tabs.setCurrentIndex(4)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -2294,6 +2395,8 @@ class DashboardWindow(QMainWindow):
         if res is None:
             self._filtered_shop_items = []
             self.shop_table.setRowCount(0)
+            self.shop_heatmap_audits_changed.emit([])
+            self.shop_active_tab_changed.emit("ALL")
             return
 
         selected_tab = self.shop_tab_combo.currentData() or "ALL"
@@ -2303,6 +2406,8 @@ class DashboardWindow(QMainWindow):
         ]
         self._filtered_shop_items = filtered
         self.shop_table.setRowCount(len(filtered))
+        self.shop_heatmap_audits_changed.emit(list(res.items))
+        self.shop_active_tab_changed.emit(str(selected_tab))
 
         row_to_select = -1
         for r, a in enumerate(filtered):
@@ -2466,6 +2571,63 @@ class DashboardWindow(QMainWindow):
                     self.set_shop_status(t("dash.shop.hl.no_coords"), kind="warning")
             is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
             self.shop_highlight_context_changed.emit(is_shop)
+
+    def _on_shop_heatmap_toggled(self, checked: bool) -> None:
+        self.shop_heatmap_toggled.emit(bool(checked))
+        if checked:
+            res = self._shop_scan_result
+            self.shop_heatmap_audits_changed.emit(list(res.items) if res is not None else [])
+            selected_tab = self.shop_tab_combo.currentData() or "ALL"
+            self.shop_active_tab_changed.emit(str(selected_tab))
+            is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
+            self.shop_highlight_context_changed.emit(is_shop)
+
+    def _on_shop_reprice_clicked(self) -> None:
+        if not self._filtered_shop_items:
+            self.set_shop_status(t("dash.shop.need_scan"), kind="warning")
+            return
+        ladder = build_reprice_ladder(self._filtered_shop_items)
+        counts = {"raise": 0, "lower": 0, "recheck": 0, "disenchant": 0, "hold": 0}
+        for r, audit in enumerate(self._filtered_shop_items):
+            rec = ladder.get(audit.listing_id)
+            if rec is None:
+                continue
+            counts[rec.action] = counts.get(rec.action, 0) + 1
+            sug_item = self.shop_table.item(r, 7)
+            if sug_item is None:
+                continue
+            if rec.action == "raise" and rec.recommended_exalted is not None:
+                tip = t("dash.shop.reprice.raise", price=format_exalted(rec.recommended_exalted))
+                sug_item.setText(format_exalted(rec.recommended_exalted))
+                sug_item.setForeground(QColor("#F46060"))
+            elif rec.action == "lower" and rec.recommended_exalted is not None:
+                tip = t(
+                    "dash.shop.reprice.lower",
+                    pct=abs(rec.cut_pct),
+                    price=format_exalted(rec.recommended_exalted),
+                )
+                sug_item.setText(format_exalted(rec.recommended_exalted))
+                sug_item.setForeground(QColor("#C084FC"))
+            elif rec.action == "disenchant":
+                tip = t("dash.shop.reprice.disenchant")
+                sug_item.setForeground(QColor("#9CA3AF"))
+            elif rec.action == "recheck":
+                tip = t("dash.shop.reprice.recheck")
+                sug_item.setForeground(QColor("#F3CA63"))
+            else:
+                tip = t("dash.shop.reprice.hold")
+            sug_item.setToolTip(tip)
+
+        summary = t(
+            "dash.shop.reprice.summary",
+            raise_n=counts["raise"],
+            lower_n=counts["lower"],
+            recheck_n=counts["recheck"],
+            disenchant_n=counts["disenchant"],
+            hold_n=counts["hold"],
+        )
+        kind = "warning" if (counts["raise"] or counts["lower"] or counts["recheck"]) else "success"
+        self.set_shop_status(summary, kind=kind)
 
     # --- Yükseltme Bul (Ekipmanım) Yardımcıları ---
 
@@ -3948,6 +4110,17 @@ class DashboardWindow(QMainWindow):
             self.shop_highlight_btn.blockSignals(True)
             self.shop_highlight_btn.setChecked(bool(cfg.stash_highlight_enabled))
             self.shop_highlight_btn.blockSignals(False)
+        if hasattr(self, "shop_heatmap_btn"):
+            self.shop_heatmap_btn.blockSignals(True)
+            self.shop_heatmap_btn.setChecked(bool(cfg.stash_heatmap_enabled))
+            self.shop_heatmap_btn.blockSignals(False)
+        if hasattr(self, "alerts_enabled_chk"):
+            self.alerts_enabled_chk.setChecked(bool(cfg.alerts_enabled))
+            self.alerts_mid_spin.setValue(float(cfg.alerts_mid_exalted))
+            self.alerts_high_spin.setValue(float(cfg.alerts_high_divines))
+        if hasattr(self, "chat_macros_chk"):
+            self.chat_macros_chk.setChecked(bool(cfg.chat_macros_enabled))
+            self.quick_replies_edit.setPlainText("\n".join(cfg.quick_replies or []))
         self.poesessid_edit.setText(cfg.poesessid)
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
         self.auto_update_chk.setChecked(cfg.auto_check_updates)
@@ -4029,6 +4202,16 @@ class DashboardWindow(QMainWindow):
             "show_dashboard_on_start": self.show_start_chk.isChecked(),
             "auto_check_updates": self.auto_update_chk.isChecked(),
             "show_whats_new": self.show_whats_new_chk.isChecked(),
+            "stash_heatmap_enabled": self.shop_heatmap_btn.isChecked() if hasattr(self, "shop_heatmap_btn") else True,
+            "alerts_enabled": self.alerts_enabled_chk.isChecked() if hasattr(self, "alerts_enabled_chk") else True,
+            "alerts_mid_exalted": float(self.alerts_mid_spin.value()) if hasattr(self, "alerts_mid_spin") else 15.0,
+            "alerts_high_divines": float(self.alerts_high_spin.value()) if hasattr(self, "alerts_high_spin") else 1.0,
+            "chat_macros_enabled": self.chat_macros_chk.isChecked() if hasattr(self, "chat_macros_chk") else False,
+            "quick_replies": [
+                line.strip()[:250]
+                for line in (self.quick_replies_edit.toPlainText().splitlines() if hasattr(self, "quick_replies_edit") else [])
+                if line.strip()
+            ][:24],
         }
         self.set_overlay_mode(
             bool(payload["dashboard_overlay_mode"]),

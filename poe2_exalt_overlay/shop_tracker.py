@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .config import AppConfig, get_config_dir
 from .economy_client import EconomyClient
@@ -15,6 +16,8 @@ from .i18n import format_duration_short, shop_verdict_label, t
 from .item_parser import normalize_currency_alias, parse_trade_api_item
 from .models import (
     CurrencyRates,
+    ModOrigin,
+    ParsedItem,
     ShopItemAudit,
     ShopScanResult,
     SoldShopEvent,
@@ -70,6 +73,170 @@ def _sell_speed_hint(duration_hours: float | None) -> str:
     if duration_hours < 24.0:
         return t("shop.speed.normal")
     return t("shop.speed.slow")
+
+
+@dataclass
+class RepriceRecommendation:
+    """Dükkan ilanı için otomatik indirim/artış/kontrol önerisi."""
+
+    listing_id: str
+    current_exalted: float
+    recommended_exalted: float | None
+    cut_pct: int
+    action: Literal["hold", "lower", "raise", "disenchant", "recheck"]
+    protected: bool
+    reason_key: str
+
+
+def _round_exalted_price(value: float) -> float:
+    if value >= 10.0:
+        return float(int(round(value)))
+    return round(value, 1)
+
+
+def _is_protected_chase_item(item: ParsedItem) -> bool:
+    """Yüksek roll'lü Unique, fractured/desecrated veya >=2 T1 explicit modlu eşyaları korur."""
+    if item.unrevealed_desecrated:
+        return True
+
+    t1_explicit_count = 0
+    unique_roll_ratios: list[float] = []
+    for mod in item.mods:
+        if mod.origin in (ModOrigin.FRACTURED, ModOrigin.DESECRATED) or mod.affix_type == "desecrated":
+            return True
+        if mod.origin == ModOrigin.EXPLICIT and mod.tier == 1:
+            t1_explicit_count += 1
+        if (
+            item.rarity == "Unique"
+            and mod.roll_min is not None
+            and mod.roll_max is not None
+            and mod.roll_max > mod.roll_min
+            and mod.values
+        ):
+            ratio = (mod.values[0] - mod.roll_min) / (mod.roll_max - mod.roll_min)
+            unique_roll_ratios.append(max(0.0, min(1.0, ratio)))
+
+    if t1_explicit_count >= 2:
+        return True
+    if item.rarity == "Unique" and unique_roll_ratios:
+        if (sum(unique_roll_ratios) / len(unique_roll_ratios)) >= 0.75:
+            return True
+    return False
+
+
+def compute_reprice_suggestion(
+    audit: ShopItemAudit,
+    *,
+    median_exalted: float | None = None,
+) -> RepriceRecommendation:
+    """Tek bir dükkan ilanı için akıllı fiyat güncelleme önerisi üretir.
+
+    cut_pct işaret kuralı: indirimler negatif (-10, -20, -35), artışlar pozitif (+50 vb.).
+    """
+    current = float(audit.listed_exalted or 0.0)
+    protected = _is_protected_chase_item(audit.item)
+    market_ex = median_exalted if (median_exalted is not None and median_exalted > 0) else audit.market_exalted
+
+    if median_exalted is not None and median_exalted > 0 and current > 0:
+        verdict, _lbl, _diff, _sug, eval_stale = evaluate_pricing_verdict(
+            current, median_exalted, audit.age_hours
+        )
+    else:
+        verdict = audit.verdict
+        eval_stale = bool(audit.stale)
+
+    # 1. Düşük fiyatlı ilanlar (piyasanın belirgin altında) -> fiyatı yükselt
+    if verdict in ("very_low", "low") and market_ex is not None and market_ex > 0:
+        rec = _round_exalted_price(market_ex)
+        raise_pct = int(round(((rec - current) / current) * 100.0)) if current > 0 else 0
+        return RepriceRecommendation(
+            listing_id=audit.listing_id,
+            current_exalted=current,
+            recommended_exalted=rec,
+            cut_pct=max(0, raise_pct),
+            action="raise",
+            protected=protected,
+            reason_key="dash.shop.reprice.raise",
+        )
+
+    # 2. Eski / satılmamış ilan yaşı kontrolü
+    age_hours = audit.age_hours
+    if age_hours is None and (eval_stale or audit.stale or verdict == "stale"):
+        age_hours = 48.0
+
+    if age_hours is not None and age_hours >= 24.0:
+        # Chase eşyalar körü körüne indirilmez -> tekrar kontrol et
+        if protected:
+            return RepriceRecommendation(
+                listing_id=audit.listing_id,
+                current_exalted=current,
+                recommended_exalted=None,
+                cut_pct=0,
+                action="recheck",
+                protected=True,
+                reason_key="dash.shop.reprice.recheck",
+            )
+
+        if age_hours >= 72.0:
+            cut = -35
+        elif age_hours >= 48.0:
+            cut = -20
+        else:
+            cut = -10
+
+        if current <= 0:
+            return RepriceRecommendation(
+                listing_id=audit.listing_id,
+                current_exalted=current,
+                recommended_exalted=None,
+                cut_pct=0,
+                action="recheck",
+                protected=False,
+                reason_key="dash.shop.reprice.recheck",
+            )
+
+        raw_rec = current * (1.0 + cut / 100.0)
+        if raw_rec < 0.5:
+            return RepriceRecommendation(
+                listing_id=audit.listing_id,
+                current_exalted=current,
+                recommended_exalted=None,
+                cut_pct=cut,
+                action="disenchant",
+                protected=False,
+                reason_key="dash.shop.reprice.disenchant",
+            )
+
+        return RepriceRecommendation(
+            listing_id=audit.listing_id,
+            current_exalted=current,
+            recommended_exalted=_round_exalted_price(raw_rec),
+            cut_pct=cut,
+            action="lower",
+            protected=False,
+            reason_key="dash.shop.reprice.lower",
+        )
+
+    # 3. Uygun veya taze ilan -> bekle
+    return RepriceRecommendation(
+        listing_id=audit.listing_id,
+        current_exalted=current,
+        recommended_exalted=None,
+        cut_pct=0,
+        action="hold",
+        protected=protected,
+        reason_key="dash.shop.reprice.hold",
+    )
+
+
+def build_reprice_ladder(audits: list[ShopItemAudit]) -> dict[str, RepriceRecommendation]:
+    """Dükkan ilanları için listing_id -> RepriceRecommendation haritası üretir."""
+    ladder: dict[str, RepriceRecommendation] = {}
+    for audit in audits:
+        if not audit.listing_id:
+            continue
+        ladder[audit.listing_id] = compute_reprice_suggestion(audit)
+    return ladder
 
 
 class ShopTracker:
