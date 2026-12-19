@@ -1,0 +1,316 @@
+"""Unit tests for the PoE 2 EquipmentPaperdollWidget overhaul and BaseIconResolver."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QRectF
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QApplication
+
+from poe2_exalt_overlay.icon_resolver import BaseIconResolver, normalize_icon_key, normalize_icon_url
+from poe2_exalt_overlay.models import ArmourStats, ItemMod, ModOrigin, ParsedItem, WeaponStats
+from poe2_exalt_overlay.ui.paperdoll_widget import (
+    EquipmentPaperdollWidget,
+    PAPERDOLL_SLOTS,
+    RARITY_COLORS,
+    RARITY_STYLES,
+    SlotSpec,
+)
+
+
+def _get_app() -> QApplication:
+    return QApplication.instance() or QApplication([])
+
+
+def _slot(kind: str) -> SlotSpec:
+    for s in PAPERDOLL_SLOTS:
+        if s.kind == kind:
+            return s
+    raise AssertionError(f"Slot not found: {kind}")
+
+
+def test_icon_resolver_roundtrip_and_isolation(tmp_path: Path) -> None:
+    idx = tmp_path / "base_icons_index.json"
+    resolver = BaseIconResolver(cache_path=idx)
+
+    assert normalize_icon_url("//web.poecdn.com/gen/image/abc/Item.png") == "https://web.poecdn.com/gen/image/abc/Item.png"
+    assert normalize_icon_url("/gen/image/def/Item.png") == "https://web.poecdn.com/gen/image/def/Item.png"
+    assert normalize_icon_url("javascript:alert(1)") == ""
+    assert normalize_icon_key("  King's   Broadhead  Quiver ") == "kings broadhead quiver"
+
+    # Non-unique base recorded into bases bucket
+    assert resolver.record(
+        icon_url="/gen/image/base_quiver/Item.png",
+        name="Storm Feather",
+        base_type="Broadhead Quiver",
+        item_class="Quivers",
+        rarity="Rare",
+    )
+    # Unique skin must NOT overwrite the non-unique base art
+    assert resolver.record(
+        icon_url="https://web.poecdn.com/gen/image/uniq_quiver/Item.png",
+        name="Asphyxia's Wrath",
+        base_type="Broadhead Quiver",
+        item_class="Quivers",
+        rarity="Unique",
+    )
+    assert resolver.flush() is True
+    assert idx.is_file()
+
+    # Reload from disk
+    reloaded = BaseIconResolver(cache_path=idx)
+    rare_q = ParsedItem(raw_text="", item_class="Quivers", rarity="Rare", base_type="Broadhead Quiver")
+    uniq_q = ParsedItem(raw_text="", item_class="Quivers", rarity="Unique", name="Asphyxia's Wrath", base_type="Broadhead Quiver")
+    unknown = ParsedItem(raw_text="", item_class="Quivers", rarity="Rare", base_type="Nonexistent Quiver")
+
+    assert reloaded.resolve(rare_q) == "https://web.poecdn.com/gen/image/base_quiver/Item.png"
+    assert reloaded.resolve(uniq_q) == "https://web.poecdn.com/gen/image/uniq_quiver/Item.png"
+    assert reloaded.resolve(unknown) == ""
+    assert reloaded.resolve(unknown, allow_class_fallback=True) == "https://web.poecdn.com/gen/image/base_quiver/Item.png"
+
+    # Non-item economy categories are ignored
+    assert not reloaded.record_economy_quote(
+        name="Exalted Orb",
+        base_type="Exalted Orb",
+        category="Currency",
+        icon_url="https://web.poecdn.com/gen/image/ex/Item.png",
+    )
+
+
+@pytest.mark.parametrize(
+    ("slot_kind", "item_class", "base_type", "expected"),
+    [
+        ("mainhand", "Two Hand Swords", "Iron Greatsword", "sword_2h"),
+        ("mainhand", "One Hand Swords", "Longsword", "sword_1h"),
+        ("mainhand", "Bows", "Dualstring Bow", "bow"),
+        ("mainhand", "Crossbows", "Sturdy Crossbow", "crossbow"),
+        ("mainhand", "Quarterstaves", "Gothic Quarterstaff", "staff"),
+        ("mainhand", "Staves", "Gelid Staff", "staff"),
+        ("mainhand", "Wands", "Withered Wand", "wand"),
+        ("mainhand", "Sceptres", "Omen Sceptre", "sceptre"),
+        ("mainhand", "Spears", "War Spear", "spear"),
+        ("mainhand", "Flails", "Spiked Flail", "flail"),
+        ("mainhand", "Two Hand Axes", "Rending Greataxe", "axe_2h"),
+        ("mainhand", "One Hand Axes", "Battle Axe", "axe_1h"),
+        ("mainhand", "Two Hand Maces", "Temple Maul", "mace_2h"),
+        ("mainhand", "One Hand Maces", "Morningstar", "mace_1h"),
+        ("mainhand", "Daggers", "Crescent Dagger", "dagger"),
+        ("mainhand", "Claws", "Terror Claw", "claw"),
+        ("mainhand", "Talismans", "Bone Talisman", "talisman"),
+        ("mainhand", "Traps", "Rune Trap", "trap"),
+        ("offhand", "Tower Shields", "Blacksteel Tower Shield", "shield_tower"),
+        ("offhand", "Bucklers", "Wooden Buckler", "shield_buckler"),
+        ("offhand", "Shields", "Braced Crest Shield", "shield_kite"),
+        ("offhand", "Quivers", "Broadhead Quiver", "quiver"),
+        ("offhand", "Foci", "Voodoo Focus", "focus"),
+        ("offhand", "One Hand Swords", "Short Sword", "sword_1h"),
+        ("Kask", "Helmets", "Sentinel Greathelm", "helmet"),
+        ("Kask", "Helmets", "Solaris Circlet", "helmet_circlet"),
+        ("Kask", "Helmets", "Silk Hood", "helmet_hood"),
+        ("Zırh", "Body Armours", "Colosseum Plate", "body"),
+        ("Zırh", "Body Armours", "Vile Robe", "body_robe"),
+    ],
+)
+def test_effective_silhouette_mapping(slot_kind: str, item_class: str, base_type: str, expected: str) -> None:
+    _get_app()
+    w = EquipmentPaperdollWidget()
+    spec = _slot(slot_kind)
+    item = ParsedItem(raw_text="", item_class=item_class, base_type=base_type, rarity="Rare")
+    assert w._effective_silhouette(spec, item) == expected
+
+
+def test_rarity_styles_and_backwards_compat() -> None:
+    for r in ("Unique", "Rare", "Magic", "Normal"):
+        assert len(RARITY_STYLES[r]) == 5
+        assert RARITY_COLORS[r] == RARITY_STYLES[r][:3]
+
+
+def test_paperdoll_renders_cleanly_all_states_and_weapons() -> None:
+    app = _get_app()
+    w = EquipmentPaperdollWidget()
+    w.resize(420, 480)
+
+    gear = {
+        "Silah (Ana El)": ParsedItem(
+            raw_text="",
+            item_class="Two Hand Swords",
+            rarity="Rare",
+            name="Doom Edge",
+            base_type="Vaal Greatsword",
+            item_level=65,
+            quality=20,
+            rune_sockets=2,
+            weapon=WeaponStats(total_dps=240.0, phys_dps=240.0),
+            mods=[
+                ItemMod(raw_text="Adds 12 to 24 Physical Damage", clean_text="Adds 12 to 24 Physical Damage", origin=ModOrigin.RUNE),
+                ItemMod(raw_text="+20% to Critical Damage Bonus", clean_text="+20% to Critical Damage Bonus", origin=ModOrigin.RUNE),
+            ],
+        ),
+        "Silah II (Ana El)": ParsedItem(
+            raw_text="",
+            item_class="Bows",
+            rarity="Unique",
+            name="Widowhail",
+            base_type="Crude Bow",
+            item_level=54,
+            weapon=WeaponStats(total_dps=142.0),
+            corrupted=True,
+        ),
+        "İkinci El II": ParsedItem(
+            raw_text="",
+            item_class="Quivers",
+            rarity="Rare",
+            name="Storm Bite",
+            base_type="Broadhead Quiver",
+            item_level=60,
+        ),
+        "Kask": ParsedItem(
+            raw_text="",
+            item_class="Helmets",
+            rarity="Rare",
+            name="Damnation Shelter",
+            base_type="Sentinel Greathelm",
+            item_level=58,
+            armour=ArmourStats(armour=282),
+            corrupted=True,
+        ),
+        "Zırh": ParsedItem(
+            raw_text="",
+            item_class="Body Armours",
+            rarity="Rare",
+            name="Iron Bastion",
+            base_type="Colosseum Plate",
+            item_level=62,
+            quality=20,
+            rune_sockets=2,
+            armour=ArmourStats(armour=1335),
+            mods=[ItemMod(raw_text="Soul Core of Azcapa", clean_text="Soul Core of Azcapa", origin=ModOrigin.RUNE)],
+        ),
+        "Kolye": ParsedItem(
+            raw_text="",
+            item_class="Amulets",
+            rarity="Rare",
+            base_type="Gold Amulet",
+            item_level=50,
+            pseudo_totals={"life": 31.0},
+            sanctified=True,
+        ),
+        "Yüzük 1": ParsedItem(
+            raw_text="",
+            item_class="Rings",
+            rarity="Magic",
+            base_type="Ruby Ring",
+            item_level=44,
+            pseudo_totals={"life": 25.0},
+        ),
+        "Yüzük 2": ParsedItem(
+            raw_text="",
+            item_class="Rings",
+            rarity="Rare",
+            base_type="Emerald Ring",
+            item_level=47,
+            mirrored=True,
+        ),
+        "Eldiven": ParsedItem(
+            raw_text="",
+            item_class="Gloves",
+            rarity="Rare",
+            base_type="Titan Mitts",
+            item_level=52,
+            armour=ArmourStats(armour=129),
+        ),
+        "Kemer": ParsedItem(
+            raw_text="",
+            item_class="Belts",
+            rarity="Unique",
+            name="Headhunter",
+            base_type="Heavy Belt",
+            item_level=64,
+            pseudo_totals={"life": 163.0},
+        ),
+        "Çizme": ParsedItem(
+            raw_text="",
+            item_class="Boots",
+            rarity="Rare",
+            base_type="Steel Greaves",
+            item_level=55,
+            armour=ArmourStats(armour=319),
+        ),
+        "Can Şişesi": ParsedItem(
+            raw_text="",
+            item_class="Life Flasks",
+            rarity="Magic",
+            base_type="Ultimate Life Flask",
+            item_level=60,
+        ),
+        "Mana Şişesi": ParsedItem(
+            raw_text="",
+            item_class="Mana Flasks",
+            rarity="Magic",
+            base_type="Ultimate Mana Flask",
+            item_level=60,
+        ),
+        "Tılsım 1": ParsedItem(
+            raw_text="",
+            item_class="Charms",
+            rarity="Magic",
+            base_type="Thawing Charm",
+            item_level=45,
+        ),
+        "Tılsım 2": ParsedItem(
+            raw_text="",
+            item_class="Charms",
+            rarity="Unique",
+            base_type="Stone Charm",
+            item_level=55,
+        ),
+        "Tılsım 3": ParsedItem(
+            raw_text="",
+            item_class="Charms",
+            rarity="Rare",
+            base_type="Ruby Charm",
+            item_level=58,
+        ),
+    }
+
+    w.set_equipped_items(gear)
+    pm1 = w.grab()
+    assert not pm1.isNull()
+    assert pm1.width() == 420
+
+    # Weapon Set II should render bow + quiver cleanly
+    w.set_weapon_set(2)
+    app.processEvents()
+    pm2 = w.grab()
+    assert not pm2.isNull()
+
+    # Check direct silhouette rendering across all kinds
+    from PySide6.QtGui import QImage
+
+    img = QImage(500, 400, QImage.Format.Format_ARGB32)
+    img.fill(QColor("#0E0C0A"))
+    painter = QPainter(img)
+    kinds = [
+        "sword_2h", "sword_1h", "axe_2h", "axe_1h", "mace_2h", "mace_1h",
+        "dagger", "claw", "spear", "flail", "bow", "crossbow", "staff",
+        "wand", "sceptre", "talisman", "trap", "shield_kite", "shield_tower",
+        "shield_buckler", "quiver", "focus", "helmet", "helmet_circlet",
+        "helmet_hood", "body", "body_robe", "gloves", "boots", "belt",
+        "amulet", "ring", "charm", "life_flask", "mana_flask",
+    ]
+    sample_item = ParsedItem(raw_text="", item_class="Two Hand Swords", rarity="Rare")
+    cols = 7
+    cw, ch = 500 / cols, 400 / 5
+    for idx, kind in enumerate(kinds):
+        r = idx // cols
+        c = idx % cols
+        cell = QRectF(c * cw + 6, r * ch + 6, cw - 12, ch - 12)
+        w._paint_silhouette(painter, cell, kind, "Tılsım 1", sample_item, False)
+    painter.end()
+    assert not img.isNull()

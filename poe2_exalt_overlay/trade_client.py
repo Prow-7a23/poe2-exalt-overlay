@@ -403,6 +403,11 @@ class Trade2Client:
             if item_obj.get("name") and item_obj.get("typeLine"):
                 item_name = f"{item_obj['name']} ({item_obj['typeLine']})"
             parsed = parse_trade_api_item(item_obj, listing_obj) if item_obj else None
+            effective_icon = parsed.icon_url if parsed and parsed.icon_url else raw_icon
+            if parsed is not None and effective_icon:
+                from .icon_resolver import get_icon_resolver
+
+                get_icon_resolver().record_parsed_item(parsed, effective_icon)
 
             listings.append(
                 TradeListing(
@@ -425,9 +430,14 @@ class Trade2Client:
                     whisper_token=whisper_token,
                     whisper_text=whisper_text,
                     note=note_text or (parsed.note if parsed else ""),
-                    icon_url=(parsed.icon_url if parsed and parsed.icon_url else raw_icon),
+                    icon_url=effective_icon,
                 )
             )
+
+        if listings:
+            from .icon_resolver import get_icon_resolver
+
+            get_icon_resolver().record_batch_done()
 
         if sort_by_price:
             listings.sort(key=lambda x: x.exalted_value)

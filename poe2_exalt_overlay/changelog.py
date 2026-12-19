@@ -21,6 +21,49 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.20.0",
+        date="2026-12-19",
+        title={
+            "tr": "PoE 2 Tarzı Paperdoll Görsel Yenilemesi & Otomatik Taban İkon Önbelleği",
+            "en": "PoE 2 Authentic Paperdoll Visual Overhaul & Passive Base-Icon Cache",
+            "zh": "PoE 2 风格角色装备栏视觉重制与被动底材图标缓存",
+        },
+        features={
+            "tr": [
+                "PoE 2 Uyumlu Koyu Obsidiyen & Antik Pirinç Paperdoll: Yükseltme Bul → Giydiğim Eşyalarım ekranı sıcak obsidiyen zemin, Gotik kemer, 8 köşeli Atlas pusula halkası, süslemeli bronz ayraç ve oyulmuş taş boş yuvalarla (noktalı çizgi olmadan) baştan tasarlandı.",
+                "35 Sınıf İçin Çok Katmanlı Vektör Silüetler: Panodan yapıştırılan eşyalar artık tek tip çizgi yerine PoE 2 malzeme gölgelendirmeli (çelik, pirinç, deri, ahşap, kumaş) sınıf bazlı silüetlerle gösteriliyor: 1H/2H Kılıç, Balta, Topuz, Hançer, Pençe, Mızrak, Flail, Yay, Arbalet, Asa, Değnek, Sceptre, Tılsım, Tuzak, Kite/Tower/Buckler Kalkan, Okluk, Odak, Greathelm/Taç/Başlık, Zırh/Cübbe, Eldiven, Çizme, Kemer, Kolye, Yüzük, 3 farklı rünlü Tılsım ve köpüklü/parlak iksir şişeleri.",
+                "Yenilenen Rün Soketleri, Durum Rozetleri & Set I/II Sekmeleri: Rün soketleri artık kılıç kabzasının üzerine binmeden alt metrik plakasının hemen üstünde sekizgen bronz yuvalarda (Soul Core için kehribar, Rün için buz mavisi, önbellekli socket_icons PNG desteğiyle) yer alıyor. Sağ üstte Corrupted (kızıl), Mirrored (camgöbeği) ve Sanctified (fildişi yıldız) rozetleri; pasif silah seti doluysa küçük altın nokta eklendi.",
+                "Pasif PoECDN İkon Önbelleği (icon_resolver.py): Sıfır ek API isteğiyle, Trade2 ve poe.ninja yanıtlarından gelen gerçek eşya görselleri base_icons_index.json içinde atomik olarak saklanıp panodan yapıştırılan aynı taban/Unique eşyalarda otomatik gösteriliyor.",
+            ],
+            "en": [
+                "Authentic PoE 2 Obsidian & Hammered-Brass Paperdoll: Redesigned Upgrade Finder → Equipped Gear with a warm forged-obsidian sanctuary backdrop, Gothic pointed arch, faint 8-point Atlas compass ring, ornamental bronze divider, and chiseled recessed stone empty slots (replacing dashed wireframes).",
+                "35 Multi-Layer Painterly Class Silhouettes: Clipboard-pasted items now render with 4-pass material-shaded QPainter art (steel, bronze, leather, wood, cloth) across all PoE 2 classes: 1H/2H Swords, Axes, Maces, Daggers, Claws, Spears, Flails, Bows, Crossbows, Staves, Wands, Sceptres, Talismans, Traps, Kite/Tower/Buckler Shields, Quivers, Foci, Greathelm/Circlet/Hood, Cuirass/Robe, Gauntlets, Greaves, Belt, Amulet, Ring, 3 engraved Charms, and glowing Life/Mana flasks.",
+                "Carved Rune Sockets, Status Micro-Badges & Docked I/II Tabs: Rune sockets sit cleanly inside octagonal bronze housings above the obsidian metric plaque (never overlapping weapon crossguards), with cyan Rune / amber Soul Core glints and cached socket_icons PNG support. Added Corrupted, Mirrored, and Sanctified badges, plus an amber pip on populated inactive weapon sets.",
+                "Passive PoECDN Base-Icon Cache (icon_resolver.py): Zero extra HTTP requests — passively records PoECDN icon URLs seen in Trade2 and poe.ninja responses into an atomic base_icons_index.json cache so clipboard-pasted items show real PoE 2 art whenever that Unique or base type has been observed.",
+            ],
+            "zh": [
+                "PoE 2 风格暗黑曜石与古铜装备栏重制：重绘“查找升级 → 已穿戴装备”面板，采用暖调曜石圣殿背景、哥特尖拱、八向阿特拉斯罗盘环、古铜分隔饰条与凿刻石槽空位（移除虚线框）。",
+                "35 类多层材质绘制轮廓：剪贴板粘贴的装备现按 PoE 2 类别展示四步材质着色 QPainter 图标（钢、古铜、皮革、木、布料）：单/双手剑、斧、锤、匕首、爪、长矛、连枷、弓、弩、法杖、魔杖、权杖、护符武器、陷阱、风筝/塔/圆盾、箭袋、法器、巨盔/头环/兜帽、胸甲/长袍、护手、护胫、腰带、项链、戒指、3 种铭文护身符以及带液面高光的红蓝药剂。",
+                "铭刻符文插槽、状态徽章与停靠式 I/II 武器切换页签：符文插槽改为位于底部数值牌上方的八角古铜槽（不再遮挡剑格），支持符文青光/灵魂核心琥珀光及缓存 socket_icons PNG；新增已腐化、镜像、圣化徽章与未激活武器组有装备的金色提示点。",
+                "被动 PoECDN 底材图标缓存（icon_resolver.py）：零额外网络请求，被动记录 Trade2 与 poe.ninja 响应中出现的图标 URL 至原子写入的 base_icons_index.json，使剪贴板粘贴的同底材/暗金装备自动显示真实 PoE 2 图标。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Dar Tılsım 1–3 yuvalarındaki seviye rozeti kesilmesi ('Lv...' → '45'/'55') ve sol çizme perspektif çizimi düzeltildi.",
+                "Rün soketi Soul Core kontrolünde ItemMod.clean_text / raw_text okuma hatası giderildi.",
+            ],
+            "en": [
+                "Fixed metric plaque truncation on narrow Charm 1–3 slots ('Lv...' → clean level number) and left greave mirrored contour.",
+                "Fixed Soul Core rune detection to use ItemMod.clean_text / raw_text safely.",
+            ],
+            "zh": [
+                "修复窄护身符槽位数值截断（“Lv...”改为清晰等级数字）与左护胫镜像轮廓。",
+                "修复灵魂核心符文检测，安全读取 ItemMod.clean_text / raw_text。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.19.0",
         date="2026-12-19",
         title={

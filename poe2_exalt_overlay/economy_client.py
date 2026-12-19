@@ -739,6 +739,17 @@ class EconomyClient:
             change_7d = spark.get("totalChange") if isinstance(spark, dict) else None
             spark_data = list(spark.get("data") or []) if isinstance(spark, dict) else []
 
+            icon_url = str(line.get("icon") or "")
+            if icon_url:
+                from .icon_resolver import get_icon_resolver
+
+                get_icon_resolver().record_economy_quote(
+                    name=name,
+                    base_type=base_type,
+                    category=category,
+                    icon_url=icon_url,
+                )
+
             quotes.append(
                 EconomyQuote(
                     name=name,
@@ -751,11 +762,15 @@ class EconomyClient:
                     sparkline=spark_data,
                     listing_count=int(line["listingCount"]) if line.get("listingCount") is not None else None,
                     corrupted=bool(line.get("corrupted", False)),
-                    icon_url=str(line.get("icon") or ""),
+                    icon_url=icon_url,
                     source="poe.ninja",
                     variant=str(line.get("variant") or ""),
                 )
             )
+        if quotes:
+            from .icon_resolver import get_icon_resolver
+
+            get_icon_resolver().record_batch_done()
         return quotes
 
     def ensure_loaded(
