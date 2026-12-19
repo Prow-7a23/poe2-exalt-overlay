@@ -20,6 +20,7 @@ _BOOL_FIELDS = (
     "instant_buyout_only",
     "hideout_f5_open_world_map",
     "show_dashboard_on_start",
+    "stash_highlight_enabled",
 )
 _HOTKEY_FIELDS = (
     "hotkey_price_check",
@@ -134,6 +135,9 @@ class AppConfig:
     show_whats_new: bool = True
     last_seen_version: str = ""
     skipped_version: str = ""
+    stash_highlight_enabled: bool = True
+    stash_highlight_grid: int = 12
+    stash_highlight_rect: list[int] | None = None
     history: list[dict[str, Any]] = field(default_factory=list)
     ui_layout: dict[str, Any] = field(default_factory=dict)
 
@@ -181,6 +185,18 @@ class AppConfig:
                 val = val if isinstance(val, str) else default_val
             elif k in ("last_seen_version", "skipped_version"):
                 val = val.strip() if isinstance(val, str) else default_val
+            elif k == "stash_highlight_grid":
+                g = _parse_int(val, default_val, 12, 24)
+                val = 24 if g >= 24 else 12
+            elif k == "stash_highlight_rect":
+                if isinstance(val, (list, tuple)) and len(val) == 4:
+                    parsed_r = [_parse_int(v, -999999) for v in val]
+                    if parsed_r[2] >= 120 and parsed_r[3] >= 120 and all(v > -900000 for v in parsed_r):
+                        val = parsed_r
+                    else:
+                        val = None
+                else:
+                    val = None
             elif k == "min_roll_ratio":
                 val = _parse_float(val, default_val, 0.5, 1.0)
             elif k == "character_level":

@@ -629,6 +629,18 @@ STRINGS: dict[str, str] = {
     "dash.shop.need_scan": "请先点击「扫描我的商店」加载当前挂单。",
     "dash.shop.all_audited": "当前显示的全部挂单均已完成比价。",
     "dash.shop.auditing_one": "正在 Trade2 比价 '{title}'...",
+    "dash.shop.btn.highlight": "游戏内高亮",
+    "dash.shop.btn.highlight_tip": "在游戏内 Merchant / 仓库页中用可穿透高亮框标记当前选中的挂单物品。",
+    "dash.shop.btn.calibrate": "校准网格",
+    "dash.shop.btn.calibrate_tip": "拖动并调整框体边缘以对齐游戏内商店/仓库页网格（只需设置一次）。",
+    "dash.shop.hl.no_coords": "该物品缺少仓库坐标，请点击「扫描我的商店」刷新。",
+    "dash.shop.hl.cal_title": "商店 / 仓库网格区域",
+    "dash.shop.hl.cal_hint": "拖动框体覆盖游戏内仓库网格，并调整边缘/四角对齐。",
+    "dash.shop.hl.cal_save": "保存",
+    "dash.shop.hl.cal_cancel": "取消",
+    "dash.shop.hl.cal_reset": "默认",
+    "dash.shop.hl.cal_saved": "已保存网格位置（{w}×{h}，{g}×{g}）。",
+    "dash.shop.hl.cell_badge": "[{tab}] {title} · {x},{y}",
 
     # 装备提升标签页
     "dash.upg.left_hdr": "我穿戴的装备",

@@ -264,6 +264,7 @@ def test_controller_cleanup_stops_timers_and_waits_before_closing_clients(
         _whats_new_timer=_FakeTimer("whats_new"),
         _update_check_timer=_FakeTimer("update"),
         dock=SimpleNamespace(hide=lambda: events.append("dock:hide")),
+        stash_highlight=SimpleNamespace(hide=lambda: events.append("stash:hide")),
         dashboard=SimpleNamespace(flush_ui_layout=lambda: events.append("dash:flush")),
         overlay=SimpleNamespace(flush_ui_layout=lambda: events.append("ov:flush")),
         _batch_cancel=SimpleNamespace(set=lambda: events.append("cancel:batch")),
@@ -281,6 +282,7 @@ def test_controller_cleanup_stops_timers_and_waits_before_closing_clients(
     assert "stop:dock" in events
     assert "stop:whats_new" in events
     assert "stop:update" in events
+    assert "stash:hide" in events
     wait_idx = events.index("wait:1500")
     assert wait_idx < events.index("close:economy")
     assert wait_idx < events.index("close:trade")

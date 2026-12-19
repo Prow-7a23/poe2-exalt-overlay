@@ -1278,6 +1278,13 @@ def parse_trade_api_item(
         or (listing_obj.get("note") if isinstance(listing_obj, dict) else "")
         or ""
     ).strip()
+    def _safe_dim(raw: Any) -> int:
+        try:
+            v = int(raw)
+        except (TypeError, ValueError):
+            return 1
+        return max(1, min(4, v))
+
     item = ParsedItem(
         raw_text="",
         item_class=item_class,
@@ -1296,6 +1303,8 @@ def parse_trade_api_item(
         icon_url=_normalize_cdn_url(item_obj.get("icon")),
         socket_icons=socket_icons,
         note=note_str,
+        grid_w=_safe_dim(item_obj.get("w")),
+        grid_h=_safe_dim(item_obj.get("h")),
     )
 
     if listing_obj and isinstance(listing_obj.get("price"), dict):

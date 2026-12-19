@@ -63,6 +63,7 @@ from ..win_hook import (
 from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
 from .overlay_window import OverlayWindow
+from .stash_highlight_overlay import StashHighlightOverlay
 from .theme import DARK_QSS, create_exalt_icon, format_exalted
 from .update_dialogs import UpdateAvailableDialog, WhatsNewDialog
 
@@ -226,6 +227,12 @@ class PoE2OverlayController(QObject):
         self.dashboard.set_stat_catalog_provider(self.matcher)
         self.dock = IngameDockWidget(hotkey_label=self.config.hotkey_toggle_dashboard)
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
+        self.stash_highlight = StashHighlightOverlay()
+        self.stash_highlight.set_grid_config(
+            self.config.stash_highlight_rect,
+            self.config.stash_highlight_grid,
+        )
+        self.stash_highlight.set_enabled(self.config.stash_highlight_enabled)
         self._hotkey_sink = QWidget()
         self._failed_hotkeys: list[str] = []
 
@@ -299,6 +306,11 @@ class PoE2OverlayController(QObject):
         self.dashboard.shop_batch_stop_requested.connect(self._stop_batch_shop_audit)
         self.dashboard.shop_open_overlay_requested.connect(self._open_shop_item_in_overlay)
         self.dashboard.shop_open_site_requested.connect(self._open_shop_in_browser)
+        self.dashboard.shop_highlight_audit_changed.connect(self.stash_highlight.set_target_audit)
+        self.dashboard.shop_highlight_toggled.connect(self._on_stash_highlight_toggled)
+        self.dashboard.shop_highlight_calibrate_requested.connect(self.stash_highlight.start_calibration)
+        self.dashboard.shop_highlight_context_changed.connect(self.stash_highlight.set_context_allowed)
+        self.stash_highlight.calibration_saved.connect(self._on_stash_calibration_saved)
 
         self.dashboard.upgrade_paste_gear_requested.connect(self._paste_gear_from_clipboard)
         self.dashboard.upgrade_paste_slot_requested.connect(self._paste_gear_to_slot)
@@ -394,6 +406,7 @@ class PoE2OverlayController(QObject):
         self.config.save()
         self.overlay.retranslate_ui()
         self.dock.retranslate_ui()
+        self.stash_highlight.retranslate_ui()
         self._retranslate_tray()
         if self._current_craft_item is not None:
             budget, goal = self.dashboard.current_craft_options()
@@ -405,6 +418,21 @@ class PoE2OverlayController(QObject):
                 opts.min_gain_pct,
                 opts.primary_metric,
             )
+
+    def _on_stash_highlight_toggled(self, enabled: bool) -> None:
+        self.config.stash_highlight_enabled = bool(enabled)
+        self.config.save()
+        self.stash_highlight.set_enabled(bool(enabled))
+
+    def _on_stash_calibration_saved(self, rect: list[int], grid_size: int) -> None:
+        self.config.stash_highlight_rect = [int(v) for v in rect[:4]]
+        self.config.stash_highlight_grid = 24 if int(grid_size) >= 24 else 12
+        self.config.save()
+        w, h = self.config.stash_highlight_rect[2], self.config.stash_highlight_rect[3]
+        self.dashboard.set_shop_status(
+            t("dash.shop.hl.cal_saved", w=w, h=h, g=self.config.stash_highlight_grid),
+            kind="success",
+        )
 
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason in (
@@ -1524,6 +1552,7 @@ class PoE2OverlayController(QObject):
         if self._update_check_timer is not None:
             self._update_check_timer.stop()
         self.dock.hide()
+        self.stash_highlight.hide()
         self.dashboard.flush_ui_layout()
         self.overlay.flush_ui_layout()
         self._batch_cancel.set()

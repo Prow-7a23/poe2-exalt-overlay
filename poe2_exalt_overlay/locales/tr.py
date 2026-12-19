@@ -629,6 +629,18 @@ STRINGS: dict[str, str] = {
     "dash.shop.need_scan": "Önce 'Dükkanımı Tara' ile mevcut ilanlarınızı çekin.",
     "dash.shop.all_audited": "Tüm görünen ilanlar zaten piyasa ile kıyaslandı.",
     "dash.shop.auditing_one": "'{title}' Trade2'de kıyaslanıyor...",
+    "dash.shop.btn.highlight": "Oyunda Göster",
+    "dash.shop.btn.highlight_tip": "Listeden seçili eşyayı oyundaki Merchant / Stash sekmesinde parlak çerçeveyle işaretler.",
+    "dash.shop.btn.calibrate": "Grid Ayarla",
+    "dash.shop.btn.calibrate_tip": "Izgarayı oyundaki Merchant / Stash sekmesinin tam üzerine sürükleyip boyutlandırın (bir kez ayarlanır).",
+    "dash.shop.hl.no_coords": "Bu eşyanın stash koordinatı yok; 'Dükkanımı Tara' ile yenileyin.",
+    "dash.shop.hl.cal_title": "Merchant / Stash Grid Konumu",
+    "dash.shop.hl.cal_hint": "Kareyi oyundaki sekme ızgarasının üstüne sürükleyip kenar/köşelerden hizalayın.",
+    "dash.shop.hl.cal_save": "Kaydet",
+    "dash.shop.hl.cal_cancel": "İptal",
+    "dash.shop.hl.cal_reset": "Varsayılan",
+    "dash.shop.hl.cal_saved": "Grid konumu kaydedildi ({w}×{h}, {g}×{g}).",
+    "dash.shop.hl.cell_badge": "[{tab}] {title} · {x},{y}",
 
     # Yükseltme Bul Sekmesi
     "dash.upg.left_hdr": "Giydiğim Eşyalarım",

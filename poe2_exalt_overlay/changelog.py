@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.15.0",
+        date="2026-12-19",
+        title={
+            "tr": "Dükkanım'da Seçili Eşyayı Oyun İçinde Vurgulama",
+            "en": "In-Game Merchant / Stash Item Highlight",
+            "zh": "商店列表中选中物品游戏内高亮定位",
+        },
+        features={
+            "tr": [
+                "Dükkanım (Satış Takibi) tablosundan bir eşya seçtiğinizde, eşyanın oyun içi Merchant / Stash sekmesindeki tam konumu (stash x/y ve genişlik/yükseklik w×h) tıklama geçirgen (click-through) parlak altın çerçeve ve rozetle işaretlenir.",
+                "'Oyunda Göster' aç/kapat butonu ve 'Grid Ayarla' kalibrasyon çerçevesi eklendi; 12×12 (normal/Merchant) veya 24×24 (Quad) ızgara konumu bir kez ayarlanıp config.json içinde saklanır.",
+                "Trade2 API yanıtlarından eşyanın hücre boyutları (grid_w, grid_h) okunarak 2×1 kemer, 2×3 zırh gibi eşyalar tam ölçüsünde çerçevelenir.",
+            ],
+            "en": [
+                "Selecting a listing in the My Shop table now highlights its exact slot (stash x/y and item w×h) inside your in-game Merchant / Stash tab using a click-through glowing gold frame and coordinate badge.",
+                "Added 'Highlight' toggle and 'Align Grid' calibration frame supporting 12×12 and 24×24 (Quad) tabs, saved persistently in config.json.",
+                "Parsed item grid dimensions (grid_w, grid_h) from Trade2 API responses so multi-cell items (e.g., 2×1 belts, 2×3 body armours) match their true size.",
+            ],
+            "zh": [
+                "在「我的商店」列表中选中挂单物品时，会在游戏内 Merchant / 仓库页中以可穿透的金色高亮框与坐标角标标出其准确位置（x/y 与 w×h 尺寸）。",
+                "新增「游戏内高亮」开关与「校准网格」对齐框，支持 12×12 与 24×24（大仓库）网格并永久保存至 config.json。",
+                "解析 Trade2 API 返回的物品格位宽高（grid_w, grid_h），多格装备（如 2×1 腰带、2×3 胸甲）按实际尺寸精确框选。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.14.0",
         date="2026-12-19",
         title={

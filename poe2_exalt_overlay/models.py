@@ -95,6 +95,8 @@ class ParsedItem:
     socket_icons: list[str] = field(default_factory=list)
     display_properties: list[tuple[str, list[tuple[str, int]]]] = field(default_factory=list)
     note: str = ""
+    grid_w: int = 1
+    grid_h: int = 1
 
     @property
     def display_title(self) -> str:

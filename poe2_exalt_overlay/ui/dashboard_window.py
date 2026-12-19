@@ -304,6 +304,10 @@ class DashboardWindow(QMainWindow):
     shop_batch_stop_requested = Signal()
     shop_open_overlay_requested = Signal(object)
     shop_open_site_requested = Signal(str)
+    shop_highlight_audit_changed = Signal(object)
+    shop_highlight_toggled = Signal(bool)
+    shop_highlight_calibrate_requested = Signal()
+    shop_highlight_context_changed = Signal(bool)
 
     upgrade_paste_gear_requested = Signal()
     upgrade_paste_slot_requested = Signal(str)  # target slot key
@@ -382,7 +386,7 @@ class DashboardWindow(QMainWindow):
         self.resize(*self._DEFAULT_WINDOW_SIZE)
 
         self._build_ui()
-        self.tabs.currentChanged.connect(lambda _idx: self._hide_upgrade_preview())
+        self.tabs.currentChanged.connect(self._on_main_tab_changed)
         self.load_config_into_ui(config)
         self.apply_ui_layout(config.ui_layout)
         self._restoring_layout = False
@@ -518,6 +522,7 @@ class DashboardWindow(QMainWindow):
 
         # --- Sekme 2: Dükkanım (Satış Takibi) ---
         shop_tab = QWidget()
+        self._shop_tab = shop_tab
         sh_lay = QVBoxLayout(shop_tab)
         sh_lay.setContentsMargins(10, 10, 10, 10)
         sh_lay.setSpacing(8)
@@ -612,11 +617,12 @@ class DashboardWindow(QMainWindow):
         self.shop_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._configure_resizable_table("shop", self.shop_table)
         self.shop_table.cellDoubleClicked.connect(lambda r, _c: self._open_shop_row_overlay(r))
+        self.shop_table.currentCellChanged.connect(lambda r, _c, _pr, _pc: self._on_shop_row_selected(r))
         shop_top_lay.addWidget(self.shop_table, 1)
 
         # Satır Aksiyon Çubuğu
         shop_act = QHBoxLayout()
-        shop_act.setSpacing(8)
+        shop_act.setSpacing(6)
         self.shop_compare_row_btn = QPushButton(t("dash.shop.btn.cmp"))
         self.shop_compare_row_btn.clicked.connect(self._compare_selected_shop_row)
         shop_act.addWidget(self.shop_compare_row_btn)
@@ -633,8 +639,22 @@ class DashboardWindow(QMainWindow):
         self.shop_open_item_trade_btn.clicked.connect(self._open_selected_shop_item_trade)
         shop_act.addWidget(self.shop_open_item_trade_btn)
 
+        self.shop_highlight_btn = QPushButton(t("dash.shop.btn.highlight"))
+        self.shop_highlight_btn.setCheckable(True)
+        self.shop_highlight_btn.setChecked(bool(self.config.stash_highlight_enabled))
+        self.shop_highlight_btn.setToolTip(t("dash.shop.btn.highlight_tip"))
+        self.shop_highlight_btn.setObjectName("ChipButton")
+        self.shop_highlight_btn.toggled.connect(self._on_shop_highlight_toggled)
+        shop_act.addWidget(self.shop_highlight_btn)
+
+        self.shop_calibrate_btn = QPushButton(t("dash.shop.btn.calibrate"))
+        self.shop_calibrate_btn.setToolTip(t("dash.shop.btn.calibrate_tip"))
+        self.shop_calibrate_btn.clicked.connect(self.shop_highlight_calibrate_requested.emit)
+        shop_act.addWidget(self.shop_calibrate_btn)
+
         shop_act.addStretch(1)
         self.shop_dbl_hint_lbl = QLabel(t("dash.shop.dbl_hint"))
+        self.shop_dbl_hint_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.shop_dbl_hint_lbl.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
         shop_act.addWidget(self.shop_dbl_hint_lbl)
         shop_top_lay.addLayout(shop_act)
@@ -1771,6 +1791,10 @@ class DashboardWindow(QMainWindow):
         self.shop_overlay_row_btn.setText(t("dash.shop.btn.ovl"))
         self.shop_copy_bo_btn.setText(t("dash.shop.btn.copy_bo"))
         self.shop_open_item_trade_btn.setText(t("dash.shop.btn.similar"))
+        self.shop_highlight_btn.setText(t("dash.shop.btn.highlight"))
+        self.shop_highlight_btn.setToolTip(t("dash.shop.btn.highlight_tip"))
+        self.shop_calibrate_btn.setText(t("dash.shop.btn.calibrate"))
+        self.shop_calibrate_btn.setToolTip(t("dash.shop.btn.calibrate_tip"))
         self.shop_dbl_hint_lbl.setText(t("dash.shop.dbl_hint"))
         self.sold_hdr_lbl.setText(t("dash.shop.sold_hdr"))
         self.sold_table.setHorizontalHeaderLabels([
@@ -2339,6 +2363,9 @@ class DashboardWindow(QMainWindow):
 
         if row_to_select >= 0:
             self.shop_table.selectRow(row_to_select)
+            self.shop_highlight_audit_changed.emit(filtered[row_to_select])
+        else:
+            self.shop_highlight_audit_changed.emit(None)
 
     def _render_sold_table(self, events: list[SoldShopEvent]) -> None:
         self.sold_table.setRowCount(len(events))
@@ -2413,6 +2440,32 @@ class DashboardWindow(QMainWindow):
         audit = self._selected_shop_audit()
         if audit and audit.trade_url:
             self.open_trade_url_requested.emit(audit.trade_url)
+
+    def _on_main_tab_changed(self, _idx: int) -> None:
+        self._hide_upgrade_preview()
+        is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
+        self.shop_highlight_context_changed.emit(is_shop)
+
+    def _on_shop_row_selected(self, row: int) -> None:
+        if 0 <= row < len(self._filtered_shop_items):
+            audit = self._filtered_shop_items[row]
+            self.shop_highlight_audit_changed.emit(audit)
+            if self.shop_highlight_btn.isChecked() and (audit.stash_x is None or audit.stash_y is None):
+                self.set_shop_status(t("dash.shop.hl.no_coords"), kind="warning")
+        else:
+            self.shop_highlight_audit_changed.emit(None)
+
+    def _on_shop_highlight_toggled(self, checked: bool) -> None:
+        self.shop_highlight_toggled.emit(bool(checked))
+        if checked:
+            row = self.shop_table.currentRow()
+            if 0 <= row < len(self._filtered_shop_items):
+                audit = self._filtered_shop_items[row]
+                self.shop_highlight_audit_changed.emit(audit)
+                if audit.stash_x is None or audit.stash_y is None:
+                    self.set_shop_status(t("dash.shop.hl.no_coords"), kind="warning")
+            is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
+            self.shop_highlight_context_changed.emit(is_shop)
 
     # --- Yükseltme Bul (Ekipmanım) Yardımcıları ---
 
@@ -3891,6 +3944,10 @@ class DashboardWindow(QMainWindow):
             self.upg_currency_combo.setCurrentIndex(cur_idx)
         self.account_name_edit.setText(cfg.account_name)
         self.shop_account_edit.setText(cfg.account_name)
+        if hasattr(self, "shop_highlight_btn"):
+            self.shop_highlight_btn.blockSignals(True)
+            self.shop_highlight_btn.setChecked(bool(cfg.stash_highlight_enabled))
+            self.shop_highlight_btn.blockSignals(False)
         self.poesessid_edit.setText(cfg.poesessid)
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
         self.auto_update_chk.setChecked(cfg.auto_check_updates)
@@ -4129,12 +4186,18 @@ class DashboardWindow(QMainWindow):
         if not self._restoring_layout and self.isVisible():
             self._schedule_layout_save()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.shop_highlight_context_changed.emit(self.tabs.currentWidget() is self._shop_tab)
+
     def hideEvent(self, event) -> None:
         self._hide_upgrade_preview()
+        self.shop_highlight_context_changed.emit(False)
         super().hideEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._hide_upgrade_preview()
+        self.shop_highlight_context_changed.emit(False)
         self.flush_ui_layout()
         super().closeEvent(event)
 

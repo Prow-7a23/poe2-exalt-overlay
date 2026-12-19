@@ -629,6 +629,18 @@ STRINGS: dict[str, str] = {
     "dash.shop.need_scan": "Click 'Scan My Shop' first to load your current listings.",
     "dash.shop.all_audited": "All visible items have already been compared.",
     "dash.shop.auditing_one": "Checking '{title}' on Trade2...",
+    "dash.shop.btn.highlight": "Highlight",
+    "dash.shop.btn.highlight_tip": "Highlights the selected listing directly inside your in-game Merchant / Stash tab with a click-through frame.",
+    "dash.shop.btn.calibrate": "Align Grid",
+    "dash.shop.btn.calibrate_tip": "Drag and resize the grid frame once to match your in-game Merchant / Stash tab.",
+    "dash.shop.hl.no_coords": "No stash coordinates for this item; click 'Scan My Shop' to refresh.",
+    "dash.shop.hl.cal_title": "Merchant / Stash Grid Area",
+    "dash.shop.hl.cal_hint": "Drag the box over your in-game tab grid and align the edges/corners.",
+    "dash.shop.hl.cal_save": "Save",
+    "dash.shop.hl.cal_cancel": "Cancel",
+    "dash.shop.hl.cal_reset": "Default",
+    "dash.shop.hl.cal_saved": "Grid area saved ({w}×{h}, {g}×{g}).",
+    "dash.shop.hl.cell_badge": "[{tab}] {title} · {x},{y}",
 
     # Upgrade Finder Tab
     "dash.upg.left_hdr": "My Equipped Gear",
