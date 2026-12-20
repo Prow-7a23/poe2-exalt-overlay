@@ -1147,18 +1147,27 @@ _CATALOG_CATEGORY_TO_ITEM_CLASS: dict[str, str] = {
 _BASE_CLASS_CACHE: dict[str, str] | None = None
 
 
+def reset_base_item_class_cache() -> None:
+    """Sıcak veri paketi güncellemesi veya geri dönüşü sonrası taban eşya sınıf önbelleğini temizler."""
+    global _BASE_CLASS_CACHE
+    _BASE_CLASS_CACHE = None
+
+
 def _get_base_item_class_map() -> dict[str, str]:
     """Paketli item_names.json kataloğundan taban eşya -> Item Class haritasını yükler."""
     global _BASE_CLASS_CACHE
     if _BASE_CLASS_CACHE is not None:
         return _BASE_CLASS_CACHE
 
-    meipass = getattr(sys, "_MEIPASS", None)
-    path: Path | None = None
-    if meipass:
-        candidate = Path(meipass) / "poe2_exalt_overlay" / "data" / "item_names.json"
-        if candidate.exists():
-            path = candidate
+    from .data_updater import resolve_data_file
+
+    path: Path | None = resolve_data_file("item_names.json")
+    if path is None:
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidate = Path(meipass) / "poe2_exalt_overlay" / "data" / "item_names.json"
+            if candidate.exists():
+                path = candidate
     if path is None:
         path = Path(__file__).resolve().parent / "data" / "item_names.json"
 

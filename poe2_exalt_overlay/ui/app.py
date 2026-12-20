@@ -31,12 +31,15 @@ from ..build_profile import (
     save_build_profile,
 )
 from ..client_log import ClientLogTailer, get_current_zone_status
+from ..client_normalizer import load_client_lang_map
 from ..config import AppConfig, get_config_dir
-from ..craft_advisor import CraftAdvisor
+from ..craft_advisor import CraftAdvisor, load_craft_pools
+from ..data_updater import DataUpdateInfo, HotDataUpdater
 from ..dump_triage import triage_items, triage_map_by_id
 from ..economy_client import EconomyClient
 from ..i18n import set_language, slot_label, t
-from ..item_parser import parse_item_text
+from ..icon_resolver import get_icon_resolver
+from ..item_parser import parse_item_text, reset_base_item_class_cache
 from ..live_watcher import LiveSearchWatcher, WatchRule, clamp_poll_interval
 from ..models import (
     CraftPlanResult,
@@ -243,6 +246,8 @@ class PoE2OverlayController(QObject):
         self._update_dlg: UpdateAvailableDialog | None = None
         self._update_cancel = threading.Event()
         self._update_check_in_flight = False
+        self.data_updater = HotDataUpdater()
+        self._data_update_in_flight = False
 
         # Faz 2: Session Tracker, Client.txt Tailer, Build Profile & Ledger state
         self._session_state_path = get_config_dir() / "session_state.json"
@@ -271,6 +276,7 @@ class PoE2OverlayController(QObject):
         self.dashboard = DashboardWindow(self.config)
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
         self.dashboard.set_stat_catalog_provider(self.matcher)
+        self.dashboard.set_data_pack_version(self.data_updater.local_data_version())
         self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
         self.dashboard.filter_tab.set_preset_key(self.config.active_build_preset)
         self.cheatsheet = CheatSheetOverlay()
@@ -374,6 +380,8 @@ class PoE2OverlayController(QObject):
         self.dashboard.language_changed.connect(self._on_language_changed)
         self.dashboard.check_updates_requested.connect(lambda: self.check_for_updates(manual=True))
         self.dashboard.whats_new_requested.connect(self.show_whats_new_dialog)
+        self.dashboard.check_data_update_requested.connect(self.check_and_install_data_pack)
+        self.dashboard.reset_data_pack_requested.connect(self.reset_hot_data_pack)
         self.dashboard.cheatsheet_requested.connect(self._open_cheatsheet)
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
@@ -2093,6 +2101,111 @@ class PoE2OverlayController(QObject):
         worker.signals.failed.connect(_on_fail)
         QThreadPool.globalInstance().start(worker)
 
+    def _reload_hot_data_caches(self) -> None:
+        """Sıcak veri paketi değiştiğinde bellek içi katalog ve sözlük önbelleklerini tazeler."""
+        self.matcher.reload_data_catalogs()
+        reset_base_item_class_cache()
+        get_icon_resolver().reload_bundled()
+        load_craft_pools.cache_clear()
+        load_client_lang_map.cache_clear()
+        self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
+        self.dashboard.set_stat_catalog_provider(self.matcher)
+        if hasattr(self, "cheatsheet"):
+            self.cheatsheet.retranslate_ui()
+        if hasattr(self.dashboard, "paperdoll"):
+            self.dashboard.paperdoll.update()
+
+    def check_and_install_data_pack(self) -> None:
+        """Reinstall gerekmeden SHA-256 doğrulamalı sıcak veri paketini kontrol edip yükler."""
+        if self._shutting_down or self._data_update_in_flight:
+            return
+        self._data_update_in_flight = True
+        self.dashboard.set_data_update_status(t("dash.set.data_upd_checking"), color="#F3CA63", busy=True)
+
+        def _check_task() -> DataUpdateInfo | None:
+            return self.data_updater.check_for_data_update(current_app_version=__version__)
+
+        def _on_check_err(msg: str) -> None:
+            self._data_update_in_flight = False
+            self.dashboard.set_data_update_status(
+                t("dash.set.data_upd_error", err=msg),
+                color="#F48B8B",
+                busy=False,
+            )
+
+        def _on_check_done(info: DataUpdateInfo | None) -> None:
+            if self._shutting_down:
+                self._data_update_in_flight = False
+                return
+            if info is None:
+                self._data_update_in_flight = False
+                cur = self.data_updater.local_data_version() or __version__
+                self.dashboard.set_data_update_status(
+                    t("dash.set.data_upd_latest", ver=cur),
+                    color="#6EE7A8",
+                    busy=False,
+                )
+                return
+
+            self.dashboard.set_data_update_status(
+                t("dash.set.data_upd_downloading", ver=info.data_version),
+                color="#F3CA63",
+                busy=True,
+            )
+
+            def _install_task() -> tuple[bool, str]:
+                return self.data_updater.download_and_install(info)
+
+            def _on_install_done(res: tuple[bool, str]) -> None:
+                self._data_update_in_flight = False
+                ok, msg = res
+                if ok:
+                    self._reload_hot_data_caches()
+                    self.dashboard.set_data_pack_version(self.data_updater.local_data_version())
+                    self.dashboard.set_data_update_status(
+                        t("dash.set.data_upd_done", ver=info.data_version, count=info.file_count),
+                        color="#6EE7A8",
+                        busy=False,
+                    )
+                else:
+                    self.dashboard.set_data_update_status(
+                        t("dash.set.data_upd_error", err=msg),
+                        color="#F48B8B",
+                        busy=False,
+                    )
+
+            def _on_install_err(msg: str) -> None:
+                self._data_update_in_flight = False
+                self.dashboard.set_data_update_status(
+                    t("dash.set.data_upd_error", err=msg),
+                    color="#F48B8B",
+                    busy=False,
+                )
+
+            self._spawn(_install_task, _on_install_done, _on_install_err)
+
+        self._spawn(_check_task, _on_check_done, _on_check_err)
+
+    def reset_hot_data_pack(self) -> None:
+        """Kurulu sıcak veri paketini temizleyip gömülü varsayılan verilere geri döner."""
+        if self._shutting_down or self._data_update_in_flight:
+            return
+        try:
+            self.data_updater.rollback_or_clear()
+            self._reload_hot_data_caches()
+            self.dashboard.set_data_pack_version("")
+            self.dashboard.set_data_update_status(
+                t("dash.set.data_upd_reset"),
+                color="#9DA7BE",
+                busy=False,
+            )
+        except Exception as exc:
+            self.dashboard.set_data_update_status(
+                t("dash.set.data_upd_error", err=str(exc)),
+                color="#F48B8B",
+                busy=False,
+            )
+
     def _cleanup(self) -> None:
         self._shutting_down = True
         self._dock_watch_timer.stop()
@@ -2127,6 +2240,7 @@ class PoE2OverlayController(QObject):
             ("economy", self.economy),
             ("trade", self.trade),
             ("updater", self.updater),
+            ("data_updater", self.data_updater),
         ):
             try:
                 client.close()

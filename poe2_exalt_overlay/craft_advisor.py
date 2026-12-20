@@ -30,7 +30,10 @@ _CRAFT_POOLS_PATH = Path(__file__).resolve().parent / "data" / "craft_pools.json
 def load_craft_pools() -> dict[str, Any]:
     """Load the versioned PoE 2 1.0 estimated crafting mod-pool metadata."""
     try:
-        raw = _CRAFT_POOLS_PATH.read_text(encoding="utf-8")
+        from .data_updater import resolve_data_file
+
+        path = resolve_data_file("craft_pools.json") or _CRAFT_POOLS_PATH
+        raw = path.read_text(encoding="utf-8")
         data = json.loads(raw)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):

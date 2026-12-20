@@ -960,6 +960,17 @@ STRINGS: dict[str, str] = {
     "dash.set.upd_up_to_date": "已是最新版本 ✓ (v{ver})",
     "dash.set.upd_available": "发现新版本：v{ver}！",
     "dash.set.upd_error": "检查更新失败：{err}",
+    "dash.set.data_badge_bundled": "数据：内置",
+    "dash.set.data_badge_ver": "数据：v{ver}",
+    "dash.set.data_upd_btn": "更新数据包",
+    "dash.set.data_upd_btn_tip": "无需重装 .exe，通过 SHA-256 校验热更新词缀、物品名、底材图标、工艺池、速查表与语言字典。",
+    "dash.set.data_reset_btn": "恢复内置数据",
+    "dash.set.data_upd_checking": "正在检查数据包...",
+    "dash.set.data_upd_downloading": "正在下载数据包（{ver}）...",
+    "dash.set.data_upd_done": "数据包已更新：v{ver}（{count} 个文件）— 已热重载！",
+    "dash.set.data_upd_latest": "数据包已是最新（{ver}）。",
+    "dash.set.data_upd_reset": "已恢复为内置默认数据。",
+    "dash.set.data_upd_error": "数据包更新失败：{err}",
     "dash.set.upd_skipped": "v{ver} 可用（已跳过）。",
 
     # 更新日志弹窗

@@ -960,6 +960,17 @@ STRINGS: dict[str, str] = {
     "dash.set.upd_up_to_date": "Güncelsiniz ✓ (v{ver})",
     "dash.set.upd_available": "Yeni sürüm mevcut: v{ver}!",
     "dash.set.upd_error": "Güncelleme kontrol edilemedi: {err}",
+    "dash.set.data_badge_bundled": "Veri: Paketli",
+    "dash.set.data_badge_ver": "Veri: v{ver}",
+    "dash.set.data_upd_btn": "Veri Paketini Güncelle",
+    "dash.set.data_upd_btn_tip": ".exe yeniden kurmadan core_stats, item_names, base_icons, craft_pools, cheatsheets ve client_maps sözlüklerini SHA-256 doğrulamalı olarak günceller.",
+    "dash.set.data_reset_btn": "Paketli Veriye Dön",
+    "dash.set.data_upd_checking": "Veri paketi kontrol ediliyor...",
+    "dash.set.data_upd_downloading": "Veri paketi indiriliyor ({ver})...",
+    "dash.set.data_upd_done": "Veri paketi güncellendi: v{ver} ({count} dosya) — sıcak yüklendi!",
+    "dash.set.data_upd_latest": "Veri paketi güncel ({ver}).",
+    "dash.set.data_upd_reset": "Paketli varsayılan verilere dönüldü.",
+    "dash.set.data_upd_error": "Veri paketi güncellenemedi: {err}",
     "dash.set.upd_skipped": "v{ver} sürümü mevcut (daha önce atlandı).",
 
     # Yenilikler (What's New) Diyaloğu

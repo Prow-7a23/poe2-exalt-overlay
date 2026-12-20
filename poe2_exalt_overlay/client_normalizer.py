@@ -112,7 +112,9 @@ def _legacy_tr_map_path() -> Path:
 @lru_cache(maxsize=16)
 def load_client_lang_map(lang: str) -> dict[str, Any]:
     """Belirli bir dilin sözlüğünü tembel (lazy) yükler ve önbelleğe alır."""
-    path = _client_maps_dir() / f"{lang}.json"
+    from .data_updater import resolve_data_file
+
+    path = resolve_data_file(f"client_maps/{lang}.json") or (_client_maps_dir() / f"{lang}.json")
     raw: dict[str, Any] = {}
     if path.exists():
         try:

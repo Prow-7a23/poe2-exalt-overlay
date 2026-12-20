@@ -350,6 +350,8 @@ class DashboardWindow(QMainWindow):
     hidden_to_game_requested = Signal()
     language_changed = Signal(str)
     check_updates_requested = Signal()
+    check_data_update_requested = Signal()
+    reset_data_pack_requested = Signal()
     whats_new_requested = Signal()
     cheatsheet_requested = Signal()
 
@@ -1874,6 +1876,25 @@ class DashboardWindow(QMainWindow):
         upd_btn_row.addWidget(self.whats_new_btn)
         upd_btn_row.addWidget(self.upd_status_lbl, 1)
         upd_col.addLayout(upd_btn_row)
+
+        data_btn_row = QHBoxLayout()
+        data_btn_row.setSpacing(8)
+        self.data_ver_badge_lbl = QLabel(t("dash.set.data_badge_bundled"))
+        self.data_ver_badge_lbl.setObjectName("SubBadge")
+        self.check_data_upd_btn = QPushButton(t("dash.set.data_upd_btn"))
+        self.check_data_upd_btn.setToolTip(t("dash.set.data_upd_btn_tip"))
+        self.check_data_upd_btn.clicked.connect(self.check_data_update_requested.emit)
+        self.reset_data_btn = QPushButton(t("dash.set.data_reset_btn"))
+        self.reset_data_btn.setObjectName("GhostBtn")
+        self.reset_data_btn.setEnabled(False)
+        self.reset_data_btn.clicked.connect(self.reset_data_pack_requested.emit)
+        self.data_upd_status_lbl = QLabel("")
+        self.data_upd_status_lbl.setStyleSheet("color:#9DA7BE;background:transparent;font-size:11px;")
+        data_btn_row.addWidget(self.data_ver_badge_lbl)
+        data_btn_row.addWidget(self.check_data_upd_btn)
+        data_btn_row.addWidget(self.reset_data_btn)
+        data_btn_row.addWidget(self.data_upd_status_lbl, 1)
+        upd_col.addLayout(data_btn_row)
         _add_form_row("dash.set.lbl.updates", upd_col)
 
         s_lay.addLayout(form)
@@ -2391,6 +2412,11 @@ class DashboardWindow(QMainWindow):
         self.ver_badge_lbl.setText(t("dash.set.ver_badge", ver=__version__))
         self.check_upd_btn.setText(t("dash.set.check_upd_btn"))
         self.whats_new_btn.setText(t("dash.set.whats_new_btn"))
+        if hasattr(self, "check_data_upd_btn"):
+            self.check_data_upd_btn.setText(t("dash.set.data_upd_btn"))
+            self.check_data_upd_btn.setToolTip(t("dash.set.data_upd_btn_tip"))
+            self.reset_data_btn.setText(t("dash.set.data_reset_btn"))
+            self.set_data_pack_version(getattr(self, "_active_data_pack_ver", ""))
         if hasattr(self, "alerts_hdr_lbl"):
             self.alerts_hdr_lbl.setText(t("dash.set.alerts_hdr"))
             self.alerts_enabled_chk.setText(t("dash.set.alerts_en"))
@@ -4590,6 +4616,27 @@ class DashboardWindow(QMainWindow):
             self.upd_status_lbl.setText(message)
         if hasattr(self, "check_upd_btn"):
             self.check_upd_btn.setEnabled(not busy)
+
+    def set_data_pack_version(self, version: str) -> None:
+        self._active_data_pack_ver = str(version or "").strip()
+        if hasattr(self, "data_ver_badge_lbl"):
+            if self._active_data_pack_ver:
+                self.data_ver_badge_lbl.setText(t("dash.set.data_badge_ver", ver=self._active_data_pack_ver))
+            else:
+                self.data_ver_badge_lbl.setText(t("dash.set.data_badge_bundled"))
+        if hasattr(self, "reset_data_btn"):
+            self.reset_data_btn.setEnabled(bool(self._active_data_pack_ver))
+
+    def set_data_update_status(self, message: str, color: str = "#9DA7BE", busy: bool = False) -> None:
+        if hasattr(self, "data_upd_status_lbl"):
+            self.data_upd_status_lbl.setStyleSheet(f"color:{color};background:transparent;font-size:11px;")
+            self.data_upd_status_lbl.setText(message)
+        if hasattr(self, "check_data_upd_btn"):
+            self.check_data_upd_btn.setEnabled(not busy)
+        if hasattr(self, "reset_data_btn") and busy:
+            self.reset_data_btn.setEnabled(False)
+        elif hasattr(self, "reset_data_btn"):
+            self.reset_data_btn.setEnabled(bool(getattr(self, "_active_data_pack_ver", "")))
 
     def _emit_market_filter(self) -> None:
         cat = self.cat_combo.currentData() or "ALL"

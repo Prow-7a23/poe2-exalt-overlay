@@ -960,6 +960,17 @@ STRINGS: dict[str, str] = {
     "dash.set.upd_up_to_date": "You're up to date ✓ (v{ver})",
     "dash.set.upd_available": "New version available: v{ver}!",
     "dash.set.upd_error": "Update check failed: {err}",
+    "dash.set.data_badge_bundled": "Data: Bundled",
+    "dash.set.data_badge_ver": "Data: v{ver}",
+    "dash.set.data_upd_btn": "Update Data Pack",
+    "dash.set.data_upd_btn_tip": "Updates core_stats, item_names, base_icons, craft_pools, cheatsheets, and client_maps with SHA-256 verification without reinstalling the .exe.",
+    "dash.set.data_reset_btn": "Revert to Bundled",
+    "dash.set.data_upd_checking": "Checking data pack...",
+    "dash.set.data_upd_downloading": "Downloading data pack ({ver})...",
+    "dash.set.data_upd_done": "Data pack updated: v{ver} ({count} files) — hot-reloaded!",
+    "dash.set.data_upd_latest": "Data pack is up to date ({ver}).",
+    "dash.set.data_upd_reset": "Reverted to bundled default data.",
+    "dash.set.data_upd_error": "Data pack update failed: {err}",
     "dash.set.upd_skipped": "v{ver} is available (previously skipped).",
 
     # What's New Dialog

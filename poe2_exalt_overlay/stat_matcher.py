@@ -293,6 +293,11 @@ _STAT_SEARCH_ALIASES: tuple[tuple[str, str], ...] = (
 
 
 def _bundled_stats_path() -> Path:
+    from .data_updater import resolve_data_file
+
+    hot = resolve_data_file("core_stats.json")
+    if hot is not None:
+        return hot
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         candidate = Path(meipass) / "poe2_exalt_overlay" / "data" / "core_stats.json"
@@ -302,6 +307,11 @@ def _bundled_stats_path() -> Path:
 
 
 def _bundled_item_names_path() -> Path:
+    from .data_updater import resolve_data_file
+
+    hot = resolve_data_file("item_names.json")
+    if hot is not None:
+        return hot
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         candidate = Path(meipass) / "poe2_exalt_overlay" / "data" / "item_names.json"
@@ -501,6 +511,19 @@ class StatMatcher:
         self._unique_lower: dict[str, str] = {}
         self._load_bundled_catalog()
         self._load_item_names_catalog()
+
+    def reload_data_catalogs(self) -> None:
+        """Sıcak veri paketi güncellemesi veya geri dönüşü sonrası katalogları temizleyip yeniden yükler."""
+        with self._lock:
+            self._index = {}
+            self._catalog_entries = []
+            self._catalog_class_cache.clear()
+            self._base_items = {}
+            self._unique_items = {}
+            self._base_lower = {}
+            self._unique_lower = {}
+            self._load_bundled_catalog()
+            self._load_item_names_catalog()
 
     def _load_item_names_catalog(self) -> None:
         path = _bundled_item_names_path()

@@ -42,27 +42,31 @@ _EMPTY_TEXT: dict[str, str] = {
     "zh": "此标签页中没有匹配搜索的条目。",
 }
 
-_CACHE: dict[str, Any] = {"mtime_ns": None, "data": None}
+_CACHE: dict[str, Any] = {"path": None, "mtime_ns": None, "data": None}
 
 
 def load_cheatsheets() -> dict[str, Any]:
-    """Çevrimdışı `cheatsheets.json` verisini yükler ve mtime bazlı önbelleğe alır."""
+    """Çevrimdışı `cheatsheets.json` verisini yükler ve path/mtime bazlı önbelleğe alır."""
+    from ..data_updater import resolve_data_file
+
+    active_path = resolve_data_file("cheatsheets.json") or DATA_PATH
     try:
-        st = DATA_PATH.stat()
+        st = active_path.stat()
         mtime_ns = st.st_mtime_ns
     except OSError:
         return {"schema_version": 1, "game_version": "1.0", "sections": {k: [] for k in SECTION_KEYS}}
 
-    if _CACHE["data"] is not None and _CACHE["mtime_ns"] == mtime_ns:
+    if _CACHE["data"] is not None and _CACHE["path"] == active_path and _CACHE["mtime_ns"] == mtime_ns:
         return _CACHE["data"]
 
     try:
-        raw = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+        raw = json.loads(active_path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             raise ValueError("Invalid cheatsheets root object")
     except Exception:
         return {"schema_version": 1, "game_version": "1.0", "sections": {k: [] for k in SECTION_KEYS}}
 
+    _CACHE["path"] = active_path
     _CACHE["mtime_ns"] = mtime_ns
     _CACHE["data"] = raw
     return raw

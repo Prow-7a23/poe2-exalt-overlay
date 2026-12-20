@@ -120,9 +120,12 @@ class BaseIconResolver:
         if not self._load_bundled:
             return
         try:
-            if not _BUNDLED_CATALOG_PATH.is_file():
+            from .data_updater import resolve_data_file
+
+            cat_path = resolve_data_file("base_icons.json") or _BUNDLED_CATALOG_PATH
+            if not cat_path.is_file():
                 return
-            data = json.loads(_BUNDLED_CATALOG_PATH.read_text(encoding="utf-8"))
+            data = json.loads(cat_path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 return
             for bucket_name, target in (
@@ -131,6 +134,7 @@ class BaseIconResolver:
             ):
                 raw_bucket = data.get(bucket_name)
                 if isinstance(raw_bucket, dict):
+                    target.clear()
                     for k, v in raw_bucket.items():
                         nk = normalize_icon_key(str(k))
                         nv = normalize_icon_url(str(v))
@@ -138,6 +142,11 @@ class BaseIconResolver:
                             target[nk] = nv
         except (OSError, ValueError, TypeError):
             pass
+
+    def reload_bundled(self) -> None:
+        """Reload bundled/hot-data icon catalog after a hot-data update or rollback."""
+        with self._lock:
+            self._load_bundled_locked()
 
     def _ensure_loaded_locked(self) -> None:
         if self._loaded:

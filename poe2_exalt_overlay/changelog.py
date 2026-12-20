@@ -21,6 +21,38 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.25.0",
+        date="2026-12-20",
+        title={
+            "tr": "Reinstall'suz Sıcak Veri Güncelleme — Faz 3 Tamamlandı (6/6)",
+            "en": "Reinstall-Free Hot Data Pack Updates — Phase 3 Complete (6/6)",
+            "zh": "免重装热数据更新 — 第 3 阶段完成（6/6）",
+        },
+        features={
+            "tr": [
+                "Reinstall'suz Sıcak Veri Paketi Güncelleyici (data_updater.py): .exe yeniden kurmadan core_stats, item_names, base_icons, craft_pools, cheatsheets ve çok dilli client_maps sözlükleri (~1.27 MB, 16 JSON dosyası) tek tıkla güncellenir.",
+                "Sıkı Güvenlik & Atomik Kurulum: İndirme boyutu sınırı (50 MB), paket geneli ve dosya bazlı SHA-256 doğrulama, zip-slip / symlink / JSON bozulma koruması, atomik dizin değişimi ve başarısızlıkta otomatik geri dönüş.",
+                "Anında Bellek İçi Yeniden Yükleme: Güncelleme veya geri dönüş sonrası StatMatcher, item_parser taban sınıf önbelleği, BaseIconResolver, craft_pools, client_normalizer ve CheatSheetOverlay yeniden başlatma gerekmeden tazelenir.",
+                "Ayarlar → Güncellemeler Kontrol Satırı: Aktif veri sürümü rozeti (Veri: Paketli / Veri: v...), 'Veri Paketini Güncelle' ve 'Paketli Veriye Dön' butonları ile TR/EN/ZH tam dil desteği eklendi.",
+                "CI Otomasyonu: GitHub Releases artık her sürümde poe2-data-bundle.zip ve data-manifest.json dosyalarını da otomatik üretip SHA256SUMS.txt'ye ekler (Faz 3: 6/6 tamamlandı!).",
+            ],
+            "en": [
+                "Reinstall-Free Hot Data Pack Updater (data_updater.py): Update core_stats, item_names, base_icons, craft_pools, cheatsheets, and multilingual client_maps (~1.27 MB, 16 JSON files) in one click without reinstalling the .exe.",
+                "Strict Security & Atomic Install: 50 MB download cap, whole-bundle and per-file SHA-256 verification, zip-slip / symlink / corrupt-JSON rejection, atomic directory swap, and clean rollback on failure.",
+                "Instant In-Memory Hot Reload: Refreshes StatMatcher, item_parser base class cache, BaseIconResolver, craft_pools, client_normalizer, and CheatSheetOverlay immediately after update or rollback with no restart required.",
+                "Settings → Updates Controls: Added active data version badge (Data: Bundled / Data: v...), 'Update Data Pack' and 'Revert to Bundled' buttons with full TR/EN/ZH localization.",
+                "CI Automation: GitHub Releases now automatically attach poe2-data-bundle.zip and data-manifest.json verified inside SHA256SUMS.txt (Phase 3: 6/6 complete!).",
+            ],
+            "zh": [
+                "免重装热数据包更新器（data_updater.py）：无需重装 .exe，一键更新词缀、物品名、底材图标、工艺池、速查表及多语言词典（约 1.27 MB，16 个 JSON 文件）。",
+                "严格校验与原子替换：支持 50 MB 上限、整包与逐文件 SHA-256 校验、防 zip-slip / 符号链接 / 损坏 JSON 检测、原子目录切换与失败回滚。",
+                "即时内存热重载：更新或恢复内置后，立即刷新 StatMatcher、物品底材缓存、图标解析器、工艺池、语言字典与速查表，无需重启。",
+                "设置 → 更新面板控件：新增数据包版本徽章、'更新数据包'与'恢复内置数据'按钮，完整支持中/英/土三语。",
+                "CI 自动发布：GitHub Releases 现在自动附带 poe2-data-bundle.zip 与 data-manifest.json 并写入 SHA256SUMS.txt（第 3 阶段 6/6 全部完成！）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.24.0",
         date="2026-12-20",
         title={
