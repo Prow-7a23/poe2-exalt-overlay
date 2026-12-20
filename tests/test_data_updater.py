@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import stat
 import threading
 import zipfile
@@ -288,26 +289,25 @@ def test_sha256_mismatch_and_per_file_sha256_mismatch_rejected(tmp_path: Path) -
         "/etc/passwd.json",
         "C:/evil.json",
         "data\\evil.json",
+        "data\\..\\..\\evil.json",
         "other/core_stats.json",
         "core_stats.json",
     ],
 )
 def test_zip_slip_entries_rejected(tmp_path: Path, bad_entry: str) -> None:
     if "\\" in bad_entry:
-        # ZipInfo.__init__ on Windows replaces os.sep ('\\') with '/' when creating
-        # entries; patch the raw filename bytes (equal length) so the archive itself
-        # truly contains a backslash entry like a crafted Linux-built malicious zip.
-        placeholder = bad_entry.replace("\\", "/")
-        bundle = _make_zip_bytes([(placeholder, b'{"evil": true}')]).replace(
-            placeholder.encode("utf-8"),
-            bad_entry.encode("utf-8"),
-        )
+        # Directly verify validate_zip_member rejects raw backslashes on every OS.
         raw_info = zipfile.ZipInfo("data/placeholder.json")
         raw_info.filename = bad_entry
         rejected_name, rejected_err = validate_zip_member(raw_info)
         assert rejected_name is None and rejected_err
-    else:
-        bundle = _make_zip_bytes([(bad_entry, b'{"evil": true}')])
+        # On Windows, CPython's ZipFile._RealGetContents passes archive filenames
+        # through ZipInfo.__init__, which normalizes os.sep ('\\') to '/' on read.
+        # Thus 'data\\evil.json' becomes the safe path 'data/evil.json', while
+        # traversal paths like 'data\\..\\..\\evil.json' are still rejected E2E.
+        if os.sep == "\\" and ".." not in bad_entry:
+            return
+    bundle = _make_zip_bytes([(bad_entry, b'{"evil": true}')])
     client = _make_mock_release_client(bundle, {})
     hot_dir = tmp_path / "hot_data"
     updater = HotDataUpdater(http_client=client, hot_data_dir=hot_dir)
