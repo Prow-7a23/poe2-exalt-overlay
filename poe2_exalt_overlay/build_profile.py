@@ -72,6 +72,7 @@ _POE1_ONLY_CLASSES: frozenset[str] = frozenset({
 
 _SLOT_SET_1: frozenset[str] = frozenset({"Silah (Ana El)", "İkinci El"})
 _SLOT_SET_2: frozenset[str] = frozenset({"Silah II (Ana El)", "İkinci El II"})
+_SLOT_SET_3: frozenset[str] = frozenset({"Silah III (Ana El)", "İkinci El III"})
 
 # Mod regexes matching PoE 2 English clean_text from item_parser
 _RES_SINGLE_RE = re.compile(
@@ -412,6 +413,7 @@ def aggregate_equipped_profile(
     ele_pen = int(src.map_ele_penalty)
 
     has_set_2 = any(slot in _SLOT_SET_2 for slot in equipped)
+    has_set_3 = any(slot in _SLOT_SET_3 for slot in equipped)
 
     fire = 0
     cold = 0
@@ -425,15 +427,18 @@ def aggregate_equipped_profile(
     for slot, item in equipped.items():
         if item is None or not _is_gear_item(item):
             continue
-        if wset == 1 and slot in _SLOT_SET_2:
+        if wset == 1 and (slot in _SLOT_SET_2 or slot in _SLOT_SET_3):
             continue
-        if wset == 2 and slot in _SLOT_SET_1:
+        if wset == 2 and (slot in _SLOT_SET_1 or slot in _SLOT_SET_3):
             continue
         if wset == 3:
-            if has_set_2 and slot in _SLOT_SET_1:
+            if has_set_3 and (slot in _SLOT_SET_1 or slot in _SLOT_SET_2):
                 continue
-            if not has_set_2 and slot in _SLOT_SET_2:
-                continue
+            if not has_set_3:
+                if has_set_2 and slot in _SLOT_SET_1:
+                    continue
+                if not has_set_2 and slot in _SLOT_SET_2:
+                    continue
 
         c = extract_item_contributions(item)
         fire += c["fire_res"]

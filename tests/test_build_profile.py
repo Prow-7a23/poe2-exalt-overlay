@@ -114,11 +114,18 @@ def test_aggregate_equipped_profile_ele_penalty_and_zero_chaos_penalty() -> None
             weapon=WeaponStats(total_dps=350),
             mods=[_mod("+45% to Lightning Resistance")],
         ),
+        "Silah III (Ana El)": ParsedItem(
+            raw_text="",
+            item_class="Wands",
+            rarity="Rare",
+            weapon=WeaponStats(total_dps=180),
+            mods=[_mod("+33% to Fire Resistance")],
+        ),
     }
 
     prof_s1 = aggregate_equipped_profile(equipped, BuildProfile(weapon_set=1, spirit_reserved=50))
-    # Fire: 40 + 15 + 20 = 75 - 60 = 15
-    # Cold: 35 + 15 + 20 = 70 - 60 = 10 (set 1 bow included, set 2 skipped)
+    # Fire: 40 + 15 + 20 = 75 - 60 = 15 (sets 2 & 3 skipped)
+    # Cold: 35 + 15 + 20 = 70 - 60 = 10 (set 1 bow included, sets 2 & 3 skipped)
     # Light: 15 + 20 = 35 - 60 = -25
     # Chaos: 30 (NO penalty in PoE 2!)
     assert prof_s1.fire_res == 15
@@ -132,10 +139,18 @@ def test_aggregate_equipped_profile_ele_penalty_and_zero_chaos_penalty() -> None
     assert prof_s1.spirit_reserved == 50
 
     prof_s2 = aggregate_equipped_profile(equipped, BuildProfile(weapon_set=2))
-    # Cold loses set 1 bow (-20), Light gains set 2 crossbow (+45)
+    # Cold loses set 1 bow (-20), Light gains set 2 crossbow (+45), Set 3 skipped
+    assert prof_s2.fire_res == 15
     assert prof_s2.cold_res == -10
     assert prof_s2.lightning_res == 20
     assert prof_s2.chaos_res == 30
+
+    prof_s3 = aggregate_equipped_profile(equipped, BuildProfile(weapon_set=3))
+    # Fire gains set 3 wand (+33), Cold/Light exclude sets 1 & 2
+    assert prof_s3.fire_res == 48
+    assert prof_s3.cold_res == -10
+    assert prof_s3.lightning_res == -25
+    assert prof_s3.chaos_res == 30
 
 
 def test_evaluate_item_against_build_cap_break_req_fail_spirit_and_ok() -> None:

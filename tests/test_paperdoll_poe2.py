@@ -408,3 +408,43 @@ def test_unique_url_guard_and_auto_heal(tmp_path: Path) -> None:
     ) or "GoldAmulet.webp" in r.resolve(ParsedItem(raw_text="", item_class="Amulets", rarity="Rare", base_type="Gold Amulet"))
 
 
+def test_paperdoll_weapon_set_three_tabs_and_selection() -> None:
+    app = _get_app()
+    w = EquipmentPaperdollWidget()
+    w.resize(360, 400)
+
+    tabs = w._weapon_tab_rects()
+    assert len(tabs) == 6
+    assert [t[1] for t in tabs if t[0] == "left"] == [1, 2, 3]
+    assert [t[1] for t in tabs if t[0] == "right"] == [1, 2, 3]
+
+    w.set_equipped_items({
+        "Silah (Ana El)": ParsedItem(raw_text="", item_class="Two Hand Swords", rarity="Rare", base_type="Flourished Longsword", weapon=WeaponStats(total_dps=210.0)),
+        "Silah II (Ana El)": ParsedItem(raw_text="", item_class="Bows", rarity="Unique", name="Widowhail", base_type="Crude Bow", weapon=WeaponStats(total_dps=140.0)),
+        "Silah III (Ana El)": ParsedItem(raw_text="", item_class="Wands", rarity="Rare", name="Grim Spire", base_type="Bone Wand", weapon=WeaponStats(total_dps=95.0)),
+        "İkinci El III": ParsedItem(raw_text="", item_class="Foci", rarity="Magic", base_type="Crystal Focus"),
+    })
+
+    emitted_sets: list[int] = []
+    w.weapon_set_changed.connect(emitted_sets.append)
+
+    w.set_weapon_set(3)
+    assert w.weapon_set() == 3
+    assert w.selected_slot() == "Silah III (Ana El)"
+    assert emitted_sets == [3]
+    assert w.slot_rect("Silah III (Ana El)").isValid()
+    assert w.slot_rect("İkinci El III").isValid()
+
+    w.set_selected_slot("İkinci El II")
+    assert w.weapon_set() == 2
+    w.set_weapon_set(3)
+    assert w.selected_slot() == "İkinci El III"
+
+    w.set_selected_slot("Silah (Ana El)")
+    assert w.weapon_set() == 1
+
+    # Render Set III cleanly
+    w.set_weapon_set(3)
+    app.processEvents()
+    pm3 = w.grab()
+    assert not pm3.isNull()

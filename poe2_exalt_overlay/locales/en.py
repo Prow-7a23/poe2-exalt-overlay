@@ -94,6 +94,8 @@ STRINGS: dict[str, str] = {
     "slot.Diğer Ekipman": "Other Gear",
     "slot.Silah II (Ana El)": "Weapon II (Main)",
     "slot.İkinci El II": "Off-Hand II",
+    "slot.Silah III (Ana El)": "Weapon III (Main)",
+    "slot.İkinci El III": "Off-Hand III",
     "slot.Can Şişesi": "Life Flask",
     "slot.Mana Şişesi": "Mana Flask",
     "slot.Tılsım 1": "Charm 1",

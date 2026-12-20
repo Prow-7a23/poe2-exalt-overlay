@@ -60,7 +60,12 @@ _MAT_RAMPS: dict[str, tuple[str, str, str, str]] = {
 _SET_TAB_KEYS = {
     1: ("Silah (Ana El)", "İkinci El"),
     2: ("Silah II (Ana El)", "İkinci El II"),
+    3: ("Silah III (Ana El)", "İkinci El III"),
 }
+_SET_TAB_LABELS = {1: "I", 2: "II", 3: "III"}
+_MAINHAND_SLOTS = frozenset(pair[0] for pair in _SET_TAB_KEYS.values())
+_OFFHAND_SLOTS = frozenset(pair[1] for pair in _SET_TAB_KEYS.values())
+_ALL_WEAPON_SLOTS = _MAINHAND_SLOTS | _OFFHAND_SLOTS
 
 
 @dataclass(frozen=True)
@@ -353,7 +358,7 @@ class EquipmentPaperdollWidget(QWidget):
         self._selected_slot: str = "Silah (Ana El)"
         self._hovered_slot: str | None = None
         self._hovered_set_tab: tuple[str, int] | None = None
-        self._weapon_set: int = 1  # 1 or 2
+        self._weapon_set: int = 1  # 1, 2, or 3
 
         self._icon_fetcher = _get_icon_fetcher()
         self._icon_fetcher.icon_ready.connect(self._on_icon_ready)
@@ -374,14 +379,14 @@ class EquipmentPaperdollWidget(QWidget):
         return self._weapon_set
 
     def set_weapon_set(self, set_num: int) -> None:
-        target = 2 if set_num == 2 else 1
+        target = set_num if set_num in _SET_TAB_KEYS else 1
         if target == self._weapon_set:
             return
         self._weapon_set = target
-        if self._selected_slot in ("Silah (Ana El)", "Silah II (Ana El)"):
-            self._selected_slot = "Silah (Ana El)" if target == 1 else "Silah II (Ana El)"
-        elif self._selected_slot in ("İkinci El", "İkinci El II"):
-            self._selected_slot = "İkinci El" if target == 1 else "İkinci El II"
+        if self._selected_slot in _MAINHAND_SLOTS:
+            self._selected_slot = _SET_TAB_KEYS[target][0]
+        elif self._selected_slot in _OFFHAND_SLOTS:
+            self._selected_slot = _SET_TAB_KEYS[target][1]
         self.weapon_set_changed.emit(target)
         self.update()
 
@@ -389,10 +394,10 @@ class EquipmentPaperdollWidget(QWidget):
         return self._selected_slot
 
     def set_selected_slot(self, slot_key: str) -> None:
-        if slot_key in ("Silah II (Ana El)", "İkinci El II"):
-            self._weapon_set = 2
-        elif slot_key in ("Silah (Ana El)", "İkinci El"):
-            self._weapon_set = 1
+        for set_num, pair in _SET_TAB_KEYS.items():
+            if slot_key in pair:
+                self._weapon_set = set_num
+                break
         self._selected_slot = slot_key
         self.update()
 
@@ -414,10 +419,11 @@ class EquipmentPaperdollWidget(QWidget):
         self.update()
 
     def _resolve_slot_key(self, spec: SlotSpec) -> str:
+        pair = _SET_TAB_KEYS.get(self._weapon_set, _SET_TAB_KEYS[1])
         if spec.kind == "mainhand":
-            return "Silah (Ana El)" if self._weapon_set == 1 else "Silah II (Ana El)"
+            return pair[0]
         if spec.kind == "offhand":
-            return "İkinci El" if self._weapon_set == 1 else "İkinci El II"
+            return pair[1]
         return spec.kind
 
     def _grid_box(self) -> QRectF:
@@ -450,13 +456,14 @@ class EquipmentPaperdollWidget(QWidget):
         slot_top = box.y() + 0.54 * unit_y
         tab_y = slot_top - tab_h + 1.0  # Flush dock onto weapon slot top frame
         rects: list[tuple[str, int, QRectF]] = []
+        set_nums = (1, 2, 3)
+        gap = 1.5
         for side, gx in (("left", 0.15), ("right", 7.50)):
             total_w = 2.15 * unit_x
-            gap = 2.0
-            single_w = (total_w - gap) / 2.0
+            single_w = (total_w - gap * (len(set_nums) - 1)) / len(set_nums)
             sx = box.x() + gx * unit_x
-            rects.append((side, 1, QRectF(sx, tab_y, single_w, tab_h)))
-            rects.append((side, 2, QRectF(sx + single_w + gap, tab_y, single_w, tab_h)))
+            for idx, set_num in enumerate(set_nums):
+                rects.append((side, set_num, QRectF(sx + idx * (single_w + gap), tab_y, single_w, tab_h)))
         return rects
 
     def slot_rect(self, slot_key: str) -> QRect:
@@ -556,7 +563,7 @@ class EquipmentPaperdollWidget(QWidget):
             tab = self._tab_at_point(pos)
             if tab is not None:
                 self.set_weapon_set(tab[1])
-                if self._selected_slot in ("Silah (Ana El)", "Silah II (Ana El)", "İkinci El", "İkinci El II"):
+                if self._selected_slot in _ALL_WEAPON_SLOTS:
                     self.slot_selected.emit(self._selected_slot)
                 return
             slot_key = self.slot_at_point(pos)
@@ -600,7 +607,7 @@ class EquipmentPaperdollWidget(QWidget):
             box = self._grid_box()
             self._paint_backdrop(painter, box)
 
-            # Silah Seti I / II sekmeleri (yuva üst kenarına kenetli pirinç kulakçıklar)
+            # Silah Seti I / II / III sekmeleri (yuva üst kenarına kenetli pirinç kulakçıklar)
             for side, set_num, rect in self._weapon_tab_rects(box):
                 is_active = self._weapon_set == set_num
                 is_hover = self._hovered_set_tab == (side, set_num)
@@ -610,7 +617,7 @@ class EquipmentPaperdollWidget(QWidget):
                 self._paint_weapon_set_tab(painter, rect, set_num, is_active, is_hover, has_inactive_item)
 
             # Ekipman yuvaları
-            mh_key = "Silah (Ana El)" if self._weapon_set == 1 else "Silah II (Ana El)"
+            mh_key = _SET_TAB_KEYS.get(self._weapon_set, _SET_TAB_KEYS[1])[0]
             mh_item = self._items.get(mh_key)
             mh_is_2h = self._is_two_handed_weapon(mh_item)
 
@@ -784,22 +791,29 @@ class EquipmentPaperdollWidget(QWidget):
 
         if is_active:
             painter.setPen(QPen(QColor("#F7DF99"), 1.0))
-            painter.drawLine(QPointF(rect.left() + 4, rect.top() + 1.2), QPointF(rect.right() - 4, rect.top() + 1.2))
+            painter.drawLine(QPointF(rect.left() + 3, rect.top() + 1.2), QPointF(rect.right() - 3, rect.top() + 1.2))
 
         font = painter.font()
-        font.setPixelSize(max(9, min(11, int(rect.height() * 0.66))))
+        base_px = max(8, min(11, int(rect.height() * 0.62)))
+        if rect.width() < 22:
+            base_px = max(7, base_px - (1 if set_num == 3 else 0))
+        elif set_num == 3 and rect.width() < 24:
+            base_px = max(8, base_px - 1)
+        font.setPixelSize(base_px)
         font.setBold(is_active)
         painter.setFont(font)
         painter.setPen(fg)
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "I" if set_num == 1 else "II")
+        text_rect = rect.adjusted(0.0, 0.0, -2.0, 0.0) if (has_inactive_item and rect.width() < 24) else rect
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, _SET_TAB_LABELS.get(set_num, str(set_num)))
 
         # Tiny gold pip showing the inactive weapon swap set holds an item
         if has_inactive_item:
-            px = rect.right() - 4.5
-            py = rect.top() + 4.5
+            pip_r = 1.3 if rect.width() < 22 else 1.8
+            px = rect.right() - (pip_r + 1.3)
+            py = rect.top() + (pip_r + 1.3)
             painter.setBrush(QColor("#E8B954"))
-            painter.setPen(QPen(QColor("#1A1206"), 0.7))
-            painter.drawEllipse(QPointF(px, py), 2.1, 2.1)
+            painter.setPen(QPen(QColor("#1A1206"), 0.6))
+            painter.drawEllipse(QPointF(px, py), pip_r, pip_r)
 
     def _paint_slot(
         self,

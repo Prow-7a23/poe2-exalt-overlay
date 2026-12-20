@@ -978,6 +978,8 @@ def test_poe2_10_uniques_resolve_and_bypass_nonunique_filter(tmp_path: Path) -> 
 
 
 def test_second_weapon_and_offhand_route_to_set_two_without_overwriting(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.upgrade_finder import is_slot_compatible
+
     store = EquippedGearStore(path=tmp_path / "gear.json")
     sword_one = parse_item_text(SAMPLE_LEVELING_SWORD)
     sword_two = parse_item_text("Item Class: Two Hand Swords\nRarity: Unique\nSable Edge\nCovetous Blade\n")
@@ -1010,6 +1012,23 @@ def test_second_weapon_and_offhand_route_to_set_two_without_overwriting(tmp_path
     # Second distinct offhand routes to İkinci El II
     shield1 = parse_item_text("Item Class: Shields\nRarity: Rare\nIron Aegis\nTower Shield\n")
     shield2 = parse_item_text("Item Class: Foci\nRarity: Rare\nSoul Orb\nCrystal Focus\n")
+    shield3 = parse_item_text("Item Class: Bucklers\nRarity: Rare\nWind Guard\nWooden Buckler\n")
     assert store.save_item(shield1) == "İkinci El"
     assert store.save_item(shield2) == "İkinci El II"
+    # Third distinct offhand routes to İkinci El III
+    assert store.save_item(shield3) == "İkinci El III"
 
+    # Third distinct weapon routes to Silah III (Ana El) when Set I and II are occupied
+    sword_four = parse_item_text("Item Class: Bows\nRarity: Rare\nStorm String\nDualstring Bow\n")
+    assert store.save_item(sword_four) == "Silah III (Ana El)"
+    assert store.save_item(sword_four) == "Silah III (Ana El)"
+
+    # preferred_weapon_set=3 places a new weapon/offhand directly into Set III
+    store_set3 = EquippedGearStore(path=tmp_path / "gear_set3.json")
+    assert store_set3.save_item(sword_four, preferred_weapon_set=3) == "Silah III (Ana El)"
+    assert store_set3.save_item(shield3, preferred_weapon_set=3) == "İkinci El III"
+    loaded3 = store_set3.load_all()
+    assert loaded3["Silah III (Ana El)"].display_title == sword_four.display_title
+    assert loaded3["İkinci El III"].display_title == shield3.display_title
+    assert is_slot_compatible(sword_four, "Silah III (Ana El)") is True
+    assert is_slot_compatible(shield3, "İkinci El III") is True

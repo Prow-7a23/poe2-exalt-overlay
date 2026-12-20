@@ -53,6 +53,8 @@ SLOT_ORDER: tuple[str, ...] = (
     "Diğer Ekipman",
     "Silah II (Ana El)",
     "İkinci El II",
+    "Silah III (Ana El)",
+    "İkinci El III",
     "Can Şişesi",
     "Mana Şişesi",
     "Tılsım 1",
@@ -110,12 +112,24 @@ SLOT_ITEM_CLASSES: dict[str, tuple[str, ...]] = {
         "Two Hand Axes", "One Hand Axes", "Wands", "Sceptres",
         "Staves", "Claws", "Daggers", "Flails", "Talismans",
     ),
+    "Silah III (Ana El)": (
+        "All Weapons", "Two Hand Melee", "One Hand Weapons",
+        "Two Hand Swords", "One Hand Swords", "Bows", "Crossbows",
+        "Spears", "Quarterstaves", "Two Hand Maces", "One Hand Maces",
+        "Two Hand Axes", "One Hand Axes", "Wands", "Sceptres",
+        "Staves", "Claws", "Daggers", "Flails", "Talismans",
+    ),
     "İkinci El": (
         "Shields", "Bucklers", "Targes", "Foci", "Quivers",
         "One Hand Weapons", "One Hand Swords", "One Hand Axes",
         "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
     ),
     "İkinci El II": (
+        "Shields", "Bucklers", "Targes", "Foci", "Quivers",
+        "One Hand Weapons", "One Hand Swords", "One Hand Axes",
+        "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
+    ),
+    "İkinci El III": (
         "Shields", "Bucklers", "Targes", "Foci", "Quivers",
         "One Hand Weapons", "One Hand Swords", "One Hand Axes",
         "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
@@ -149,9 +163,9 @@ def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
     cls = item.item_class
     if not slot:
         return False
-    if slot in ("Silah (Ana El)", "Silah II (Ana El)"):
+    if slot in ("Silah (Ana El)", "Silah II (Ana El)", "Silah III (Ana El)"):
         return cls in WEAPON_CLASSES
-    if slot in ("İkinci El", "İkinci El II"):
+    if slot in ("İkinci El", "İkinci El II", "İkinci El III"):
         return cls in _OFFHAND_CLASSES or cls in (WEAPON_CLASSES - _OFFHAND_EXCLUDED_WEAPONS)
     if slot in ("Yüzük 1", "Yüzük 2"):
         return cls == "Rings"
@@ -169,19 +183,19 @@ def _slot_item_title(entry: Any) -> str:
     return ""
 
 
-def _pick_paired_slot(
+def _pick_ordered_slot(
     item: ParsedItem,
     existing_slots: dict[str, Any] | None,
-    primary: str,
-    secondary: str,
+    candidates: tuple[str, ...],
 ) -> str:
-    if existing_slots and primary in existing_slots:
-        cur_p = _slot_item_title(existing_slots.get(primary))
-        if cur_p and cur_p != item.display_title:
-            cur_s = _slot_item_title(existing_slots.get(secondary))
-            if not cur_s or cur_s == item.display_title:
-                return secondary
-    return primary
+    if not existing_slots:
+        return candidates[0]
+    for slot in candidates:
+        cur = existing_slots.get(slot)
+        cur_title = _slot_item_title(cur)
+        if not cur or cur_title == item.display_title:
+            return slot
+    return candidates[0]
 
 
 def infer_gear_slot(
@@ -193,23 +207,23 @@ def infer_gear_slot(
     """Eşyanın item_class değerinden ekipman slotunu belirler."""
     cls = item.item_class
     if cls in WEAPON_CLASSES:
-        if preferred_weapon_set == 2:
-            return _pick_paired_slot(item, existing_slots, "Silah II (Ana El)", "Silah (Ana El)")
-        return _pick_paired_slot(item, existing_slots, "Silah (Ana El)", "Silah II (Ana El)")
+        by_set = {
+            1: ("Silah (Ana El)", "Silah II (Ana El)", "Silah III (Ana El)"),
+            2: ("Silah II (Ana El)", "Silah (Ana El)", "Silah III (Ana El)"),
+            3: ("Silah III (Ana El)", "Silah (Ana El)", "Silah II (Ana El)"),
+        }
+        return _pick_ordered_slot(item, existing_slots, by_set.get(preferred_weapon_set, by_set[1]))
     if cls in _OFFHAND_CLASSES:
-        if preferred_weapon_set == 2:
-            return _pick_paired_slot(item, existing_slots, "İkinci El II", "İkinci El")
-        return _pick_paired_slot(item, existing_slots, "İkinci El", "İkinci El II")
+        by_set = {
+            1: ("İkinci El", "İkinci El II", "İkinci El III"),
+            2: ("İkinci El II", "İkinci El", "İkinci El III"),
+            3: ("İkinci El III", "İkinci El", "İkinci El II"),
+        }
+        return _pick_ordered_slot(item, existing_slots, by_set.get(preferred_weapon_set, by_set[1]))
     if cls == "Rings":
-        return _pick_paired_slot(item, existing_slots, "Yüzük 1", "Yüzük 2")
+        return _pick_ordered_slot(item, existing_slots, ("Yüzük 1", "Yüzük 2"))
     if cls == "Charms":
-        if existing_slots:
-            for c_slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3"):
-                cur_c = existing_slots.get(c_slot)
-                c_title = _slot_item_title(cur_c)
-                if not cur_c or c_title == item.display_title:
-                    return c_slot
-        return "Tılsım 1"
+        return _pick_ordered_slot(item, existing_slots, ("Tılsım 1", "Tılsım 2", "Tılsım 3"))
     return _CLASS_TO_SLOT.get(cls, "Diğer Ekipman")
 
 

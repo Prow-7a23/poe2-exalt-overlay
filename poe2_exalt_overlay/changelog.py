@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.35.0",
+        date="2026-12-20",
+        title={
+            "tr": "3. Silah Seti Desteği (Silah Seti I / II / III)",
+            "en": "Weapon Set III Support (I / II / III)",
+            "zh": "新增第三武器组支持（武器组 I / II / III）",
+        },
+        features={
+            "tr": [
+                "Paperdoll I / II / III Sekmeleri: Ascendancy ile 3. silah setine sahip karakterler için silah ve ikinci el yuvalarının üstündeki sekmeler I / II / III olarak güncellendi. Pasif setlerde eşya varsa altın nokta göstergesi görünür.",
+                "Akıllı Yapıştırma Yönlendirmesi: 'Panodan Ekle (Ctrl+C)' artık Silah (Ana El), Silah II (Ana El), Silah III (Ana El) ve İkinci El / II / III arasında aktif sekmeye göre otomatik yönlendirilir ve diğer setleri ezmez.",
+                "Build Profili İzolasyonu: Build Sekmesi direnç/stat hesaplamaları artık Set I, II ve III'ü birbirinden tamamen izole eder.",
+                "TR / EN / ZH Yerelleştirme: Yeni 'Silah III (Ana El)' ve 'İkinci El III' yuva adları üç dilde eklendi.",
+            ],
+            "en": [
+                "Paperdoll I / II / III Tabs: Updated the brass tabs docked above mainhand and offhand slots to I / II / III for Ascendancies with a 3rd weapon set, keeping gold indicator pips for inactive equipped sets.",
+                "Smart Paste Routing: 'Add from Clipboard (Ctrl+C)' now routes weapons and offhands across Set I, II, and III respecting the active tab without overwriting existing sets.",
+                "Build Profile Isolation: Build Tab resistance/stat aggregation now properly isolates Weapon Sets I, II, and III.",
+                "TR / EN / ZH Localization: Added 'Weapon III (Main)' and 'Off-Hand III' slot labels in all three languages.",
+            ],
+            "zh": [
+                "纸娃娃 I / II / III 标签：为拥有第三武器组的升华职业将主/副手上方标签更新为 I / II / III，非当前组有装备时显示金色圆点提示。",
+                "智能粘贴路由：“从剪贴板添加 (Ctrl+C)”现支持在武器组 I / II / III 之间按当前标签自动分配，不会覆盖已有武器组。",
+                "构筑档案隔离：构筑标签页的抗性与属性汇总现完全隔离武器组 I / II / III。",
+                "TR / EN / ZH 多语言：新增“主手武器 III”与“副手 III”栏位翻译。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.34.0",
         date="2026-12-20",
         title={
