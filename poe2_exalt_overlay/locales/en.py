@@ -725,6 +725,8 @@ STRINGS: dict[str, str] = {
     "dash.upg.rarity_lbl": "Rarity:",
     "dash.upg.rarity.nonunique": "Non-Unique",
     "dash.upg.rarity.rare": "Rare Only",
+    "dash.upg.rarity.magic": "Magic Only",
+    "dash.upg.rarity.normal": "Normal Only",
     "dash.upg.rarity.unique": "Unique Only",
     "dash.upg.rarity.any": "Any",
     "dash.upg.match_lbl": "Match:",

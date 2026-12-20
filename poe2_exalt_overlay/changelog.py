@@ -21,6 +21,26 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.29.0",
+        date="2026-12-20",
+        title={
+            "tr": "Özel Affix / Mod Arama: 'Sadece Magic' & 'Sadece Normal' Nadirlik Seçenekleri",
+            "en": "Custom Affix / Mod Search: 'Magic Only' & 'Normal Only' Rarity Filters",
+            "zh": "自定义词缀搜索：新增“仅魔法 (Magic)”与“仅普通 (Normal)”稀有度选项",
+        },
+        features={
+            "tr": [
+                "Yükseltme Bul → Özel Affix / Mod Ara Nadirlik Listesi: Mevcut 'Rare / Magic', 'Sadece Rare', 'Sadece Unique' ve 'Tümü' seçeneklerine ek olarak 'Sadece Magic' ve crafting tabanı arayanlar için 'Sadece Normal' eklendi (TR/EN/ZH).",
+            ],
+            "en": [
+                "Upgrade Finder → Custom Affix / Mod Search Rarity Dropdown: Added 'Magic Only' and 'Normal Only' alongside 'Non-Unique', 'Rare Only', 'Unique Only', and 'Any' (TR/EN/ZH).",
+            ],
+            "zh": [
+                "升级查找 → 自定义词缀搜索稀有度下拉框：在原有选项基础上新增“仅魔法 (Magic)”与“仅普通 (Normal)”（TR/EN/ZH）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.28.0",
         date="2026-12-20",
         title={

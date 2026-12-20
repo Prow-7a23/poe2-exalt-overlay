@@ -725,6 +725,8 @@ STRINGS: dict[str, str] = {
     "dash.upg.rarity_lbl": "稀有度：",
     "dash.upg.rarity.nonunique": "非暗金 (Rare/Magic)",
     "dash.upg.rarity.rare": "仅稀有 (Rare)",
+    "dash.upg.rarity.magic": "仅魔法 (Magic)",
+    "dash.upg.rarity.normal": "仅普通 (Normal)",
     "dash.upg.rarity.unique": "仅暗金 (Unique)",
     "dash.upg.rarity.any": "全部",
     "dash.upg.match_lbl": "匹配：",

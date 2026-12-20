@@ -1029,6 +1029,8 @@ class DashboardWindow(QMainWindow):
         self.upg_rarity_combo = QComboBox()
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.nonunique"), "nonunique")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.rare"), "rare")
+        self.upg_rarity_combo.addItem(t("dash.upg.rarity.magic"), "magic")
+        self.upg_rarity_combo.addItem(t("dash.upg.rarity.normal"), "normal")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.unique"), "unique")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.any"), "any")
         row1.addWidget(self.upg_rarity_combo)
@@ -2195,6 +2197,8 @@ class DashboardWindow(QMainWindow):
             {
                 "nonunique": t("dash.upg.rarity.nonunique"),
                 "rare": t("dash.upg.rarity.rare"),
+                "magic": t("dash.upg.rarity.magic"),
+                "normal": t("dash.upg.rarity.normal"),
                 "unique": t("dash.upg.rarity.unique"),
                 "any": t("dash.upg.rarity.any"),
             },
