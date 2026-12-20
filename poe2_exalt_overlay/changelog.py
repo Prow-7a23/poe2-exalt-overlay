@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.33.0",
+        date="2026-12-20",
+        title={
+            "tr": "Üst Barda Sürüm Rozeti & POESESSID Yanında Hızlı 'Kaydet' Butonu",
+            "en": "Header Version Badge & Inline POESESSID 'Save' Button",
+            "zh": "顶部栏版本徽章与 POESESSID 快捷“保存”按钮",
+        },
+        features={
+            "tr": [
+                "Üst Başlık Sürüm Rozeti: Kontrol Paneli üst barında marka adının hemen yanında tıklanabilir sürüm rozeti (v1.33.0) eklendi; tıklandığında Yenilikler / Sürüm Notları penceresi açılır.",
+                "Ayarlar → POESESSID Hızlı 'Kaydet' Butonu: Alta kaydırmaya gerek kalmadan POESESSID satırının hemen yanına 'Kaydet' butonu ve satır içi onay mesajı eklendi (TR/EN/ZH).",
+            ],
+            "en": [
+                "Header Version Badge: Added a clickable version pill (v1.33.0) beside the brand title in the Dashboard header bar; clicking opens the Release Notes dialog.",
+                "Settings → Inline POESESSID 'Save' Button: Added a quick 'Save' button and inline confirmation label right beside the POESESSID input so users don't have to scroll down (TR/EN/ZH).",
+            ],
+            "zh": [
+                "顶部栏版本徽章：在主面板顶部标题旁新增可点击的版本徽章（v1.33.0），点击即可打开更新日志窗口。",
+                "设置 → POESESSID 快捷“保存”按钮：在输入框旁直接新增“保存”按钮与行内保存提示，无需向下滚动（TR/EN/ZH）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.32.0",
         date="2026-12-20",
         title={

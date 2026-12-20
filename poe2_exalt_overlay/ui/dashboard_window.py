@@ -453,12 +453,40 @@ class DashboardWindow(QMainWindow):
 
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(0, 0, 0, 0)
+        brand_row.setSpacing(8)
         self.brand_lbl = QLabel(t("dash.brand"))
         self.brand_lbl.setStyleSheet("font-size:16px;font-weight:700;color:#F3CA63;background:transparent;")
+        brand_row.addWidget(self.brand_lbl)
+
+        self.header_ver_btn = QPushButton(f"v{__version__}")
+        self.header_ver_btn.setObjectName("HeaderVerBadge")
+        self.header_ver_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.header_ver_btn.setToolTip(t("dash.hdr.ver_tip"))
+        self.header_ver_btn.setStyleSheet(
+            "QPushButton#HeaderVerBadge {"
+            "  background-color: #1B2030;"
+            "  border: 1px solid #5E4C28;"
+            "  border-radius: 9px;"
+            "  color: #E3C26E;"
+            "  font-size: 10px;"
+            "  font-weight: 700;"
+            "  padding: 1px 8px;"
+            "}"
+            "QPushButton#HeaderVerBadge:hover {"
+            "  border-color: #F3CA63;"
+            "  color: #FFF2C6;"
+            "}"
+        )
+        self.header_ver_btn.clicked.connect(self.whats_new_requested.emit)
+        brand_row.addWidget(self.header_ver_btn)
+        brand_row.addStretch(1)
+
         self.ticker_lbl = QLabel(t("dash.ticker.loading"))
         self.ticker_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.ticker_lbl.setStyleSheet("color:#B5BED4;font-size:12px;background:transparent;")
-        title_box.addWidget(self.brand_lbl)
+        title_box.addLayout(brand_row)
         title_box.addWidget(self.ticker_lbl)
         hdr_lay.addLayout(title_box, 1)
 
@@ -1886,7 +1914,18 @@ class DashboardWindow(QMainWindow):
         self.poesessid_help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_help_btn.toggled.connect(self._on_poesessid_guide_toggled)
         poe_row.addWidget(self.poesessid_help_btn)
+
+        self.poesessid_save_btn = QPushButton(t("dash.set.poesessid_save_btn"))
+        self.poesessid_save_btn.setObjectName("GoldButton")
+        self.poesessid_save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poesessid_save_btn.clicked.connect(self._on_poesessid_save_clicked)
+        poe_row.addWidget(self.poesessid_save_btn)
         poe_col.addLayout(poe_row)
+
+        self.poesessid_status_lbl = QLabel("")
+        self.poesessid_status_lbl.setStyleSheet("color:#6EE7A8;font-size:11px;font-weight:600;background:transparent;")
+        self.poesessid_status_lbl.hide()
+        poe_col.addWidget(self.poesessid_status_lbl)
 
         self.poesessid_guide_card = QFrame()
         self.poesessid_guide_card.setObjectName("PoeSessIdGuideCard")
@@ -2505,8 +2544,13 @@ class DashboardWindow(QMainWindow):
         self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
         self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
         self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
+        if hasattr(self, "header_ver_btn"):
+            self.header_ver_btn.setText(f"v{__version__}")
+            self.header_ver_btn.setToolTip(t("dash.hdr.ver_tip"))
         if hasattr(self, "poesessid_eye_btn"):
             self.poesessid_eye_btn.setToolTip(t("dash.set.poesessid_eye_tip"))
+        if hasattr(self, "poesessid_save_btn"):
+            self.poesessid_save_btn.setText(t("dash.set.poesessid_save_btn"))
         if hasattr(self, "poesessid_help_btn"):
             is_open = self.poesessid_help_btn.isChecked()
             self.poesessid_help_btn.setText(
@@ -4873,6 +4917,14 @@ class DashboardWindow(QMainWindow):
             self.poesessid_help_btn.setText(
                 t("dash.set.poesessid_help_hide") if checked else t("dash.set.poesessid_help_show")
             )
+
+    def _on_poesessid_save_clicked(self) -> None:
+        self._save_settings()
+        val = self.poesessid_edit.text().strip()
+        if hasattr(self, "poesessid_status_lbl"):
+            msg = t("dash.set.poesessid_saved") if val else t("dash.set.poesessid_cleared")
+            self.poesessid_status_lbl.setText(msg)
+            self.poesessid_status_lbl.show()
 
     def _save_settings(self) -> None:
         payload = {
