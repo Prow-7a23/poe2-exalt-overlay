@@ -490,6 +490,9 @@ STRINGS: dict[str, str] = {
     "trade.action.hideout_ok": "Travel to {seller}'s Hideout sent to game!",
     "trade.action.in_demand": "In demand! Click Hideout / Confirm again for {seller} to proceed.",
     "trade.action.auth_required": "Enter POESESSID in Settings for direct Hideout travel — opening Trade site.",
+    "trade.action.auth_invalid": "POESESSID is invalid, expired, or from the wrong site (copy from pathofexile2.com) — HTTP 401. Opening Trade site.",
+    "trade.action.auth_forbidden": "Server / Cloudflare blocked the request (HTTP 403) — opening Trade site.",
+    "trade.action.token_missing": "No Hideout token on this listing (search may have run without a valid pathofexile2.com POESESSID) — re-run the search.",
     "trade.action.token_expired": "Listing token expired or unavailable — opening Trade site.",
     "trade.action.whisper_copied": "Copied whisper message for {seller} to clipboard.",
     "trade.action.failed": "Hideout / Whisper failed: {err}",
@@ -952,14 +955,14 @@ STRINGS: dict[str, str] = {
     "dash.set.poesessid_eye_tip": "Show / hide POESESSID value",
     "dash.set.poesessid_help_show": "? How to find?",
     "dash.set.poesessid_help_hide": "Hide guide",
-    "dash.set.poesessid_open_site": "Open pathofexile.com ↗",
+    "dash.set.poesessid_open_site": "Open pathofexile2.com ↗",
     "dash.set.poesessid_guide_title": "What is POESESSID and How to Find It?",
     "dash.set.poesessid_guide_intro": "It is your temporary browser login key so the Hideout button can teleport your character straight to the seller's hideout. Optional — without it, the button simply opens the trade site in your browser.",
     "dash.set.poesessid_guide_steps": (
-        "1. Open <b>https://www.pathofexile.com</b> in your browser and sign in to your account.<br/>"
+        "1. Open <b>https://pathofexile2.com</b> in your browser and sign in to your account (<b>www.pathofexile.com</b> uses a different cookie!).<br/>"
         "2. Press <b>F12</b> → switch to the <b>Application</b> tab (<b>Storage</b> in Firefox).<br/>"
-        "3. In the left sidebar expand <b>Cookies</b> → click <b>https://www.pathofexile.com</b>.<br/>"
-        "4. Copy the <b>Value</b> of the <b>POESESSID</b> row, paste it into the field above, and click <b>Save Settings</b>."
+        "3. In the left sidebar expand <b>Cookies</b> → click <b>https://pathofexile2.com</b>.<br/>"
+        "4. Copy the <b>Value</b> of the <b>POESESSID</b> row, paste it above, click <b>Save Settings</b>, and <b>re-run your search</b>."
     ),
     "dash.set.poesessid_guide_warn": "🔒 Security note: Treat this like your login session key — never share it with anyone. It is stored only locally on your PC.",
     "dash.set.lbl.start": "Startup:",

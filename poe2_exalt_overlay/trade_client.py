@@ -191,6 +191,10 @@ class Trade2Client:
     def set_poesessid(self, poesessid: str) -> None:
         with self._lock:
             self.poesessid = poesessid.strip()
+        try:
+            self.http.cookies.clear()
+        except Exception:
+            pass
 
     def close(self) -> None:
         if self._owns_client:
@@ -224,7 +228,7 @@ class Trade2Client:
             return fallback
 
         encoded_league = quote(league)
-        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{encoded_league}"
+        search_url = f"https://pathofexile2.com/api/trade/search/poe2/{encoded_league}"
         try:
             resp = self.http.post(search_url, json=query_payload, headers=self._request_headers())
             self.limiter.update_from_headers("search", resp.headers, resp.status_code)
@@ -232,11 +236,7 @@ class Trade2Client:
                 body = resp.json()
                 query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
                 if query_id:
-                    base = (
-                        f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
-                        if live
-                        else f"https://www.pathofexile.com/trade2/search/poe2/{encoded_league}/{query_id}"
-                    )
+                    base = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
                     return f"{base}/live" if live else base
         except Exception:
             pass
@@ -264,7 +264,7 @@ class Trade2Client:
             )
 
         encoded_league = quote(league, safe="")
-        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{encoded_league}"
+        search_url = f"https://pathofexile2.com/api/trade/search/poe2/{encoded_league}"
         try:
             resp = self.http.post(search_url, json=query_payload, headers=self._request_headers())
             self.limiter.update_from_headers("search", resp.headers, resp.status_code)
@@ -325,7 +325,7 @@ class Trade2Client:
         total = _safe_int(search_data.get("total")) or 0
         raw_result = search_data.get("result")
         result_ids = [str(x) for x in (raw_result if isinstance(raw_result, list) else [])[:max_listings]]
-        direct_url = f"https://www.pathofexile.com/trade2/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
+        direct_url = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
 
         if not result_ids:
             return TradeSearchResult(
@@ -352,7 +352,7 @@ class Trade2Client:
                     error=str(exc),
                 )
 
-            fetch_url = f"https://www.pathofexile.com/api/trade2/fetch/{','.join(chunk)}?query={quote(query_id, safe='')}&realm=poe2"
+            fetch_url = f"https://pathofexile2.com/api/trade/fetch/{','.join(chunk)}?query={quote(query_id, safe='')}&realm=poe2"
             try:
                 fresp = self.http.get(fetch_url, headers=self._request_headers())
                 self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
@@ -542,8 +542,8 @@ class Trade2Client:
                     seller_url=listing.seller_url,
                 )
             return TradeActionResult(
-                status="token_expired",
-                message="Listing hideout token unavailable.",
+                status="no_token",
+                message="Listing hideout token unavailable (search again after saving a valid pathofexile2.com POESESSID).",
                 seller_url=listing.seller_url,
                 whisper_text=listing.whisper_text,
             )
@@ -559,8 +559,8 @@ class Trade2Client:
             )
 
         headers = self._request_headers()
-        headers["Origin"] = "https://www.pathofexile.com"
-        headers["Referer"] = "https://www.pathofexile.com/trade2"
+        headers["Origin"] = "https://pathofexile2.com"
+        headers["Referer"] = "https://pathofexile2.com/trade"
         headers["X-Requested-With"] = "XMLHttpRequest"
         headers["Accept"] = "application/json, text/plain, */*"
         headers["Content-Type"] = "application/json"
@@ -571,7 +571,7 @@ class Trade2Client:
 
         try:
             resp = self.http.post(
-                "https://www.pathofexile.com/api/trade2/whisper",
+                "https://pathofexile2.com/api/trade/whisper",
                 json=payload,
                 headers=headers,
             )
@@ -591,11 +591,17 @@ class Trade2Client:
 
         if resp.status_code in (401, 403):
             listing.continue_token = ""
+            reason = (
+                "POESESSID invalid, expired, or from wrong domain (pathofexile2.com required)."
+                if resp.status_code == 401
+                else "Request blocked by server/Cloudflare (HTTP 403)."
+            )
             return TradeActionResult(
                 status="auth_required",
-                message=f"HTTP {resp.status_code}: POESESSID invalid or expired.",
+                message=f"HTTP {resp.status_code}: {reason}",
                 seller_url=listing.seller_url,
                 whisper_text=listing.whisper_text,
+                http_status=resp.status_code,
             )
 
         if isinstance(body, dict) and isinstance(body.get("error"), dict):
@@ -683,7 +689,7 @@ class Trade2Client:
             }
 
         encoded_league = quote(league, safe="")
-        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{encoded_league}"
+        search_url = f"https://pathofexile2.com/api/trade/search/poe2/{encoded_league}"
         try:
             resp = self.http.post(search_url, json=payload, headers=self._request_headers())
             self.limiter.update_from_headers("search", resp.headers, resp.status_code)
@@ -737,7 +743,7 @@ class Trade2Client:
         raw_result = search_data.get("result")
         result_ids = [str(x) for x in (raw_result if isinstance(raw_result, list) else [])[:max_items]]
         direct_url = (
-            f"https://www.pathofexile.com/trade2/search/poe2/{encoded_league}/{query_id}"
+            f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
             if query_id
             else shop_trade_url
         )
@@ -770,7 +776,7 @@ class Trade2Client:
                 }
 
             fetch_url = (
-                f"https://www.pathofexile.com/api/trade2/fetch/{','.join(chunk)}"
+                f"https://pathofexile2.com/api/trade/fetch/{','.join(chunk)}"
                 f"?query={quote(query_id, safe='')}&realm=poe2"
             )
             try:

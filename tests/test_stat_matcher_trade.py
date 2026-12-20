@@ -45,7 +45,7 @@ def test_stat_matcher_bow_and_armour(tmp_path) -> None:
     assert payload["query"]["filters"]["type_filters"]["filters"]["category"]["option"] == "weapon.bow"
     assert "dps" in payload["query"]["filters"]["equipment_filters"]["filters"]
     url = build_trade_site_url("Conquerors of Wraeclast", payload)
-    assert "pathofexile.com/trade2/search/poe2/" in url
+    assert "pathofexile2.com/trade/search/poe2/" in url
 
     # Zırh: rune soketi kapalı, light radius low-value, pseudo toplam direnç açık
     armour = parse_item_text(SAMPLE_RARE_BODY_ARMOUR)
@@ -347,9 +347,9 @@ def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
     whisper_plan: list[tuple[int, dict]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        if req.url.path.startswith("/api/trade2/search/"):
+        if req.url.path.startswith("/api/trade/search/"):
             return httpx.Response(200, json={"id": "q_tok", "total": 1, "result": ["id_1"]})
-        if req.url.path.startswith("/api/trade2/fetch/"):
+        if req.url.path.startswith("/api/trade/fetch/"):
             return httpx.Response(
                 200,
                 json={
@@ -379,7 +379,7 @@ def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
                     ]
                 },
             )
-        if req.url.path == "/api/trade2/whisper":
+        if req.url.path == "/api/trade/whisper":
             body = json.loads(req.content.decode("utf-8"))
             post_requests.append((req.url.path, body, dict(req.headers)))
             code, payload = whisper_plan.pop(0)
@@ -419,7 +419,7 @@ def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
     _, body0, hdr0 = post_requests[0]
     assert body0 == {"token": "ht_abc"}
     assert hdr0.get("x-requested-with") == "XMLHttpRequest"
-    assert hdr0.get("origin") == "https://www.pathofexile.com"
+    assert hdr0.get("origin") == "https://pathofexile2.com"
     assert "POESESSID=secret_sess_123" in (hdr0.get("cookie") or "")
 
     # 4. In-demand continue akisi (ilk tik -> in_demand, ikinci tik -> continue ile success, oto-retry yok)
@@ -440,10 +440,22 @@ def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
     r_exp = client.travel_to_hideout(lst)
     assert r_exp.status == "token_expired"
 
-    # 6. HTTP 401 -> auth_required
+    # 6. HTTP 401 -> auth_required with http_status=401
     whisper_plan.append((401, {"error": {"message": "Unauthorized"}}))
     r_401 = client.travel_to_hideout(lst)
     assert r_401.status == "auth_required"
+    assert r_401.http_status == 401
+
+    # 7. HTTP 403 -> auth_required with http_status=403
+    whisper_plan.append((403, {"error": {"code": 6, "message": "Forbidden"}}))
+    r_403 = client.travel_to_hideout(lst)
+    assert r_403.status == "auth_required"
+    assert r_403.http_status == 403
+
+    # 8. Missing hideout/whisper token (unauthenticated search) -> no_token
+    lst_no_tok = type(lst)(**{**lst.__dict__, "hideout_token": "", "whisper_token": "", "whisper_text": ""})
+    r_notok = client.travel_to_hideout(lst_no_tok)
+    assert r_notok.status == "no_token"
 
 
 def test_trap_class_inline_plus_and_shrapnel_trap_skill(tmp_path) -> None:

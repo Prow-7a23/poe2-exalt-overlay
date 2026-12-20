@@ -233,9 +233,9 @@ def test_upgrade_search_mocks_ranking_and_self_exclusion(tmp_path: Path) -> None
     }
 
     def _handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST" and "/api/trade2/search/poe2/" in request.url.path:
+        if request.method == "POST" and "/api/trade/search/poe2/" in request.url.path:
             return httpx.Response(200, json={"id": "UPGQ1", "total": 14, "result": ["u_self", "u_best", "u_budget"]})
-        if request.method == "GET" and "/api/trade2/fetch/" in request.url.path:
+        if request.method == "GET" and "/api/trade/fetch/" in request.url.path:
             return httpx.Response(200, json=fetch_payload)
         return httpx.Response(404)
 
@@ -388,14 +388,14 @@ def test_upgrade_search_2h_parry_searches_both_longsword_bases_above_lv79(tmp_pa
     searched_types: list[str | None] = []
 
     def _handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST" and "/api/trade2/search/poe2/" in request.url.path:
+        if request.method == "POST" and "/api/trade/search/poe2/" in request.url.path:
             body = json.loads(request.content.decode("utf-8"))
             q_type = body["query"].get("type")
             searched_types.append(q_type)
             if q_type == "Balanced Longsword":
                 return httpx.Response(200, json={"id": "Q_BAL", "total": 1, "result": ["id_bal"]})
             return httpx.Response(200, json={"id": "Q_FLO", "total": 1, "result": ["id_flo"]})
-        if request.method == "GET" and "/api/trade2/fetch/id_bal" in request.url.path:
+        if request.method == "GET" and "/api/trade/fetch/id_bal" in request.url.path:
             return httpx.Response(
                 200,
                 json={
@@ -423,7 +423,7 @@ def test_upgrade_search_2h_parry_searches_both_longsword_bases_above_lv79(tmp_pa
                     }]
                 },
             )
-        if request.method == "GET" and "/api/trade2/fetch/id_flo" in request.url.path:
+        if request.method == "GET" and "/api/trade/fetch/id_flo" in request.url.path:
             return httpx.Response(
                 200,
                 json={
@@ -581,10 +581,10 @@ def test_custom_affix_weapon_search_query_and_ranking(tmp_path: Path) -> None:
     captured_payloads: list[dict] = []
 
     def _handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST" and "/api/trade2/search/poe2/" in request.url.path:
+        if request.method == "POST" and "/api/trade/search/poe2/" in request.url.path:
             captured_payloads.append(json.loads(request.content.decode("utf-8")))
             return httpx.Response(200, json={"id": "Q_CUSTOM", "total": 2, "result": ["c_low", "c_high"]})
-        if request.method == "GET" and "/api/trade2/fetch/" in request.url.path:
+        if request.method == "GET" and "/api/trade/fetch/" in request.url.path:
             return httpx.Response(
                 200,
                 json={

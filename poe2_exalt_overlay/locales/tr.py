@@ -490,6 +490,9 @@ STRINGS: dict[str, str] = {
     "trade.action.hideout_ok": "{seller} Hideout'una geçiş isteği oyuna gönderildi!",
     "trade.action.in_demand": "Yüksek talep! Onaylamak için {seller} için tekrar Hideout / Onayla'ya tıklayın.",
     "trade.action.auth_required": "Direkt Hideout için Ayarlar'dan POESESSID girin — Trade sayfası tarayıcıda açılıyor.",
+    "trade.action.auth_invalid": "POESESSID geçersiz, süresi dolmuş veya yanlış siteden alınmış (pathofexile2.com gerekli) — HTTP 401. Trade sayfası tarayıcıda açılıyor.",
+    "trade.action.auth_forbidden": "Sunucu / Cloudflare isteği engelledi (HTTP 403) — Trade sayfası tarayıcıda açılıyor.",
+    "trade.action.token_missing": "Bu ilanda Hideout jetonu yok (arama geçerli pathofexile2.com POESESSID olmadan yapılmış olabilir) — aramayı yenileyin.",
     "trade.action.token_expired": "İlan jetonunun süresi dolmuş/geçersiz — Trade sayfası tarayıcıda açılıyor.",
     "trade.action.whisper_copied": "{seller} için fısıltı mesajı panoya kopyalandı.",
     "trade.action.failed": "Hideout / Fısıltı isteği başarısız: {err}",
@@ -952,14 +955,14 @@ STRINGS: dict[str, str] = {
     "dash.set.poesessid_eye_tip": "POESESSID değerini göster / gizle",
     "dash.set.poesessid_help_show": "? Nasıl bulunur?",
     "dash.set.poesessid_help_hide": "Rehberi gizle",
-    "dash.set.poesessid_open_site": "pathofexile.com Aç ↗",
+    "dash.set.poesessid_open_site": "pathofexile2.com Aç ↗",
     "dash.set.poesessid_guide_title": "POESESSID Nedir ve Nasıl Bulunur?",
     "dash.set.poesessid_guide_intro": "Hideout ışınlanma butonunun karakterini doğrudan satıcının hideout'una gönderebilmesi için tarayıcındaki geçici oturum anahtarıdır. Zorunlu değildir — girmezsen sadece trade sitesi tarayıcıda açılır.",
     "dash.set.poesessid_guide_steps": (
-        "1. Tarayıcıda <b>https://www.pathofexile.com</b> adresine gir ve hesabına giriş yap.<br/>"
+        "1. Tarayıcıda <b>https://pathofexile2.com</b> adresine gir ve hesabına giriş yap (<b>www.pathofexile.com</b> çerezi farklıdır!).<br/>"
         "2. Klavyeden <b>F12</b> tuşuna bas → üstten <b>Application</b> (Firefox'ta <b>Storage / Depolama</b>) sekmesine geç.<br/>"
-        "3. Soldan <b>Cookies</b> → <b>https://www.pathofexile.com</b> satırını aç.<br/>"
-        "4. Listedeki <b>POESESSID</b> satırının <b>Value</b> (uzun harf/rakam dizisi) değerini kopyala, yukarıdaki alana yapıştır ve <b>Ayarları Kaydet</b>'e bas."
+        "3. Soldan <b>Cookies</b> → <b>https://pathofexile2.com</b> satırını aç.<br/>"
+        "4. Listedeki <b>POESESSID</b> satırının <b>Value</b> (uzun harf/rakam dizisi) değerini kopyala, yukarıdaki alana yapıştır, <b>Ayarları Kaydet</b>'e bas ve <b>aramayı yenile</b>."
     ),
     "dash.set.poesessid_guide_warn": "🔒 Güvenlik notu: Bu değer hesap oturum anahtarın gibidir; kimseyle paylaşma. Sadece kendi bilgisayarında yerel olarak saklanır.",
     "dash.set.lbl.start": "Başlangıç:",

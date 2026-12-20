@@ -1264,7 +1264,7 @@ class PoE2OverlayController(QObject):
         if acct:
             url = build_trade_site_url(league, build_account_shop_query(acct, status="any"))
         else:
-            url = f"https://www.pathofexile.com/trade2/search/poe2/{league}"
+            url = f"https://pathofexile2.com/trade/search/poe2/{league}"
         self._open_url(url)
 
     def _load_equipped_gear_into_ui(self, selected_slot: str = "") -> None:
@@ -1996,8 +1996,17 @@ class PoE2OverlayController(QObject):
                     self.app.clipboard().setText(res.whisper_text)
                 _notify(t("trade.action.whisper_copied", seller=listing.seller), "success")
                 return
-            if status in ("auth_required", "token_expired"):
-                key = "trade.action.auth_required" if status == "auth_required" else "trade.action.token_expired"
+            if status in ("auth_required", "token_expired", "no_token"):
+                if status == "no_token":
+                    key = "trade.action.token_missing"
+                elif status == "token_expired":
+                    key = "trade.action.token_expired"
+                elif res.http_status == 401:
+                    key = "trade.action.auth_invalid"
+                elif res.http_status == 403:
+                    key = "trade.action.auth_forbidden"
+                else:
+                    key = "trade.action.auth_required"
                 _notify(t(key), "warning")
                 target_url = res.seller_url or listing.seller_url
                 if target_url:

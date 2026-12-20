@@ -490,6 +490,9 @@ STRINGS: dict[str, str] = {
     "trade.action.hideout_ok": "已向游戏发送前往 {seller} 藏身处的请求！",
     "trade.action.in_demand": "热门物品！请再次点击 {seller} 的藏身处/确认以继续传送。",
     "trade.action.auth_required": "请在设置中填写 POESESSID 以启用直接传送 — 正在打开 Trade 网页。",
+    "trade.action.auth_invalid": "POESESSID 无效、已过期或来源域名错误（需从 pathofexile2.com 获取）— HTTP 401。正在打开 Trade 网页。",
+    "trade.action.auth_forbidden": "服务器 / Cloudflare 拦截了请求（HTTP 403）— 正在打开 Trade 网页。",
+    "trade.action.token_missing": "该挂单缺少藏身处令牌（可能是在填写有效的 pathofexile2.com POESESSID 之前进行的搜索）— 请重新搜索。",
     "trade.action.token_expired": "挂单令牌已过期或不可用 — 正在打开 Trade 网页。",
     "trade.action.whisper_copied": "已将给 {seller} 的密语复制到剪贴板。",
     "trade.action.failed": "传送/密语请求失败：{err}",
@@ -952,14 +955,14 @@ STRINGS: dict[str, str] = {
     "dash.set.poesessid_eye_tip": "显示 / 隐藏 POESESSID",
     "dash.set.poesessid_help_show": "? 如何获取？",
     "dash.set.poesessid_help_hide": "隐藏说明",
-    "dash.set.poesessid_open_site": "打开 pathofexile.com ↗",
+    "dash.set.poesessid_open_site": "打开 pathofexile2.com ↗",
     "dash.set.poesessid_guide_title": "什么是 POESESSID 及如何获取？",
     "dash.set.poesessid_guide_intro": "这是您浏览器中的临时登录会话密钥，用于让“前往藏身处”按钮直接将角色传送至卖家藏身处。此项为可选；不填写时仅会在浏览器中打开交易页面。",
     "dash.set.poesessid_guide_steps": (
-        "1. 在浏览器打开 <b>https://www.pathofexile.com</b> 并登录您的账号。<br/>"
+        "1. 在浏览器打开 <b>https://pathofexile2.com</b> 并登录您的账号（<b>www.pathofexile.com</b> 的 Cookie 不同！）。<br/>"
         "2. 按 <b>F12</b> → 切换到 <b>Application（应用）</b> 标签页（Firefox 中为 <b>Storage / 存储</b>）。<br/>"
-        "3. 在左侧展开 <b>Cookies</b> → 点击 <b>https://www.pathofexile.com</b>。<br/>"
-        "4. 复制 <b>POESESSID</b> 一行的 <b>Value</b> 值，粘贴至上方输入框并点击 <b>保存设置</b>。"
+        "3. 在左侧展开 <b>Cookies</b> → 点击 <b>https://pathofexile2.com</b>。<br/>"
+        "4. 复制 <b>POESESSID</b> 一行的 <b>Value</b> 值，粘贴至上方，点击 <b>保存设置</b> 后 <b>重新搜索</b>。"
     ),
     "dash.set.poesessid_guide_warn": "🔒 安全提示：此值等同于您的登录会话密钥，请勿分享给任何人。它仅保存在您的本地电脑上。",
     "dash.set.lbl.start": "启动项：",

@@ -196,6 +196,7 @@ class TradeActionResult:
     whisper_text: str = ""
     seller_url: str = ""
     fallback_url: str = ""
+    http_status: int = 0
 
 
 @dataclass

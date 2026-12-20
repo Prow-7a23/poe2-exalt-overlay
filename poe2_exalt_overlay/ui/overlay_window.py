@@ -2040,7 +2040,7 @@ class OverlayWindow(QWidget):
             league=rates.league,
             rates=rates,
             economy_quote=quote_obj,
-            trade_url=f"https://www.pathofexile.com/trade2/search/poe2/{rates.league}",
+            trade_url=f"https://pathofexile2.com/trade/search/poe2/{rates.league}",
             mode="economy",
         )
         self.set_context(ctx)

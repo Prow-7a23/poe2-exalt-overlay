@@ -714,7 +714,7 @@ class StatMatcher:
 
         if payload is None and http_client is not None:
             try:
-                resp = http_client.get("https://www.pathofexile.com/api/trade2/data/stats", timeout=8.0)
+                resp = http_client.get("https://pathofexile2.com/api/trade/data/stats", timeout=8.0)
                 if resp.status_code == 200:
                     data = resp.json()
                     if isinstance(data, dict):
@@ -1921,7 +1921,7 @@ class StatMatcher:
 def build_trade_site_url(league: str, query_payload: dict[str, Any]) -> str:
     """Süresi dolmayan resmi Trade2 tarayıcı arama bağlantısını (?q=...) döndürür."""
     q_json = json.dumps(query_payload, separators=(",", ":"), ensure_ascii=False)
-    return f"https://www.pathofexile.com/trade2/search/poe2/{quote(league)}?q={quote(q_json)}"
+    return f"https://pathofexile2.com/trade/search/poe2/{quote(league)}?q={quote(q_json)}"
 
 
 def to_live_trade_url(url: str) -> str:

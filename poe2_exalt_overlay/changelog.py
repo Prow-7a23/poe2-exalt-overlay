@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.31.0",
+        date="2026-12-20",
+        title={
+            "tr": "PoE 2 1.0 Trade API (pathofexile2.com) Geçişi & Hideout Hata Teşhisi Düzeltmesi",
+            "en": "PoE 2 1.0 Trade API (pathofexile2.com) Migration & Hideout Diagnostics Fix",
+            "zh": "迁移至 PoE 2 1.0 官方交易域名 (pathofexile2.com) 与藏身处诊断修复",
+        },
+        fixes={
+            "tr": [
+                "Trade API Adresi Güncellendi (pathofexile2.com/api/trade/*): PoE 2 1.0 ile eski www.pathofexile.com/api/trade2/* uçları HTTP 403 döndürüyordu. Arama, ilan çekme, stat kataloğu, dükkan takibi ve doğrudan Hideout ışınlanma (whisper) artık resmi pathofexile2.com/api/trade/* adresini kullanıyor.",
+                "Eski Anonim Çerez Çakışması Giderildi: POESESSID güncellendiğinde httpx çerez deposundaki eski anonim oturum çerezleri temizleniyor.",
+                "Gerçek Hideout Hata Mesajları: Boş POESESSID, geçersiz/yanlış domain POESESSID (HTTP 401), sunucu/Cloudflare engeli (HTTP 403) ve ilanda hideout_token olmaması (arama yenileme gerekli) artık ayrı ve net mesajlarla bildiriliyor.",
+                "Uygulama İçi POESESSID Rehberi Güncellendi: Bağlantı ve 4 adım artık doğru çerez alanı olan https://pathofexile2.com adresini gösteriyor ve kaydettikten sonra aramayı yenilemeyi hatırlatıyor (TR/EN/ZH).",
+            ],
+            "en": [
+                "Migrated Trade API to pathofexile2.com/api/trade/*: Legacy www.pathofexile.com/api/trade2/* endpoints returned HTTP 403 on PoE 2 1.0. Search, fetch, stats, My Shop, and direct Hideout whisper now target pathofexile2.com/api/trade/*.",
+                "Cleared Stale Anonymous Cookies: set_poesessid() clears httpx's cookie jar so earlier anonymous cookies never collide with your real POESESSID.",
+                "Specific Hideout Diagnostics: Distinguishes empty POESESSID, HTTP 401 (invalid/expired/wrong domain), HTTP 403 (server/Cloudflare block), and missing hideout_token (re-run search).",
+                "Updated In-App POESESSID Guide: Points button and steps to https://pathofexile2.com and reminds users to re-run search after saving (TR/EN/ZH).",
+            ],
+            "zh": [
+                "交易 API 迁移至 pathofexile2.com/api/trade/*：PoE 2 1.0 上旧的 www.pathofexile.com/api/trade2/* 会返回 HTTP 403，现已全部切换至 pathofexile2.com/api/trade/*（含搜索、详情、词缀、商店与藏身处传送）。",
+                "清理旧匿名 Cookie：更新 POESESSID 时清空 httpx Cookie 缓存，防止与真实会话冲突。",
+                "精准藏身处错误提示：区分未填写 POESESSID、HTTP 401（无效/过期/域名错误）、HTTP 403（服务器/Cloudflare 拦截）以及缺少 hideout_token（请重新搜索）。",
+                "更新应用内 POESESSID 指南：链接与步骤现指向 https://pathofexile2.com，并提示保存后重新搜索（TR/EN/ZH）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.30.0",
         date="2026-12-20",
         title={

@@ -1913,7 +1913,7 @@ class DashboardWindow(QMainWindow):
         self.poesessid_open_site_btn.setObjectName("GoldOutlineBtn")
         self.poesessid_open_site_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_open_site_btn.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://www.pathofexile.com"))
+            lambda: QDesktopServices.openUrl(QUrl("https://pathofexile2.com"))
         )
         pg_hdr_row.addWidget(self.poesessid_open_site_btn)
         pg_lay.addLayout(pg_hdr_row)
