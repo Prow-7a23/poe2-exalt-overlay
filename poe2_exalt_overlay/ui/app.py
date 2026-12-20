@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 import uuid
@@ -84,6 +85,7 @@ from ..win_hook import (
 from .cheatsheet_overlay import CheatSheetOverlay
 from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
+from .live_search_window import LiveSearchWindow
 from .overlay_window import OverlayWindow
 from .stash_highlight_overlay import StashHighlightOverlay
 from .theme import DARK_QSS, create_exalt_icon, format_exalted
@@ -263,6 +265,13 @@ class PoE2OverlayController(QObject):
         self._build_profile: BuildProfile = load_build_profile()
 
         self.overlay = OverlayWindow()
+        self.live_search_win = LiveSearchWindow()
+        self.live_search_win.new_ids_received.connect(self._fetch_live_search_ids)
+        self.live_search_win.hideout_requested.connect(
+            lambda lst: self._travel_to_hideout(lst, source="live_search")
+        )
+        self.live_search_win.open_url_requested.connect(self._open_url)
+        self.live_search_win.open_settings_requested.connect(self._open_settings_from_live_search)
         self.overlay.apply_ui_layout((self.config.ui_layout or {}).get("overlay"))
         self.overlay.url_builder = self.pricer.build_trade_url
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
@@ -527,6 +536,8 @@ class PoE2OverlayController(QObject):
         self.dock.retranslate_ui()
         self.stash_highlight.retranslate_ui()
         self.cheatsheet.retranslate_ui()
+        if hasattr(self, "live_search_win"):
+            self.live_search_win.retranslate_ui()
         self._retranslate_tray()
         if self._current_craft_item is not None:
             budget, goal = self.dashboard.current_craft_options()
@@ -1451,18 +1462,38 @@ class PoE2OverlayController(QObject):
         league: str,
         payload: dict[str, Any],
         notify_fn: Callable[[str, str], None] | None = None,
+        label: str = "",
     ) -> None:
-        """Sorguyu resmi PoE 2 1.0 Anlık Arama (/live) bağlantısına dönüştürüp tarayıcıda açar."""
+        """Sorguyu uygulama içi gerçek zamanlı WebSocket Anlık Arama penceresinde başlatır."""
         if notify_fn is not None:
             notify_fn(t("app.live.opening"), "info")
 
-        def _task() -> str:
-            if hasattr(self.trade, "create_trade_search_url"):
-                return self.trade.create_trade_search_url(league, payload, live=True)
-            return to_live_trade_url(build_trade_site_url(league, payload))
+        def _task() -> tuple[str, str, str]:
+            if hasattr(self.trade, "create_trade_search"):
+                return self.trade.create_trade_search(league, payload, live=True)
+            url = to_live_trade_url(build_trade_site_url(league, payload))
+            return "", url, ""
 
-        def _done(url: str) -> None:
-            self._open_url(url)
+        def _done(res: tuple[str, str, str]) -> None:
+            qid, live_url, err = res
+            if hasattr(self, "live_search_win"):
+                self.live_search_win.start_session(
+                    league=league,
+                    query_id=qid,
+                    live_url=live_url,
+                    poesessid=self.config.poesessid,
+                    label=label,
+                    query_payload=payload,
+                )
+                if err and not qid:
+                    self.live_search_win.show_error_banner(err, show_settings=(not self.config.poesessid))
+                self.live_search_win.show()
+                self.live_search_win.raise_()
+                self.live_search_win.activateWindow()
+                if notify_fn is not None:
+                    notify_fn(t("app.live.started"), "success")
+                return
+            self._open_url(live_url)
 
         def _err(_msg: str) -> None:
             self._open_url(to_live_trade_url(build_trade_site_url(league, payload)))
@@ -1471,8 +1502,62 @@ class PoE2OverlayController(QObject):
 
     def _open_overlay_live_search(self, url: str) -> None:
         live_url = to_live_trade_url(url)
-        if live_url:
-            self._open_url(live_url)
+        if not live_url:
+            return
+        from urllib.parse import unquote
+
+        m = re.search(r"/trade2?/search/poe2/([^/?#]+)/([^/?#]+)", live_url)
+        if m and hasattr(self, "live_search_win"):
+            league = unquote(m.group(1))
+            query_id = unquote(m.group(2))
+            if query_id.lower() != "live":
+                self.live_search_win.start_session(
+                    league=league,
+                    query_id=query_id,
+                    live_url=live_url,
+                    poesessid=self.config.poesessid,
+                    label=league,
+                )
+                self.live_search_win.show()
+                self.live_search_win.raise_()
+                self.live_search_win.activateWindow()
+                return
+        self._open_url(live_url)
+
+    def _fetch_live_search_ids(self, league: str, query_id: str, item_ids: list[str]) -> None:
+        if not item_ids or not hasattr(self.trade, "fetch_listings_by_ids"):
+            return
+        cached_rates = self._shop_rates
+        payload = self.live_search_win.active_query_payload if hasattr(self, "live_search_win") else None
+
+        def _task() -> list[TradeListing]:
+            rates = cached_rates or self.economy.get_rates(league)
+            return self.trade.fetch_listings_by_ids(
+                league=league,
+                query_id=query_id,
+                item_ids=item_ids,
+                rates=rates,
+                query_payload=payload,
+                exclude_account=self.config.account_name,
+            )
+
+        def _done(listings: list[TradeListing]) -> None:
+            if listings and hasattr(self, "live_search_win"):
+                self.live_search_win.add_listings(listings)
+
+        def _err(_msg: str) -> None:
+            pass
+
+        self._spawn(_task, _done, _err)
+
+    def _open_settings_from_live_search(self) -> None:
+        self.dashboard.show()
+        self.dashboard.raise_()
+        self.dashboard.activateWindow()
+        for i in range(self.dashboard.tabs.count()):
+            if "Ayar" in self.dashboard.tabs.tabText(i) or "Setting" in self.dashboard.tabs.tabText(i) or "设置" in self.dashboard.tabs.tabText(i):
+                self.dashboard.tabs.setCurrentIndex(i)
+                break
 
     def _open_upgrade_live_in_browser(
         self,
@@ -1913,6 +1998,8 @@ class PoE2OverlayController(QObject):
             self.dock.retranslate_ui()
             self.stash_highlight.retranslate_ui()
             self.cheatsheet.retranslate_ui()
+            if hasattr(self, "live_search_win"):
+                self.live_search_win.retranslate_ui()
             self._retranslate_tray()
             if self.dashboard._selected_gear_slot:
                 opts = self.dashboard.current_upgrade_options()
@@ -1970,7 +2057,9 @@ class PoE2OverlayController(QObject):
             return
 
         def _notify(msg: str, kind: str) -> None:
-            if source == "ascendancy":
+            if source == "live_search" and hasattr(self, "live_search_win"):
+                self.live_search_win.show_action_feedback(msg, kind=kind)
+            elif source == "ascendancy":
                 asc_kind = "ok" if kind == "success" else kind
                 self.dashboard.set_ascendancy_status(msg, kind=asc_kind)
             elif source == "watcher":
@@ -2312,6 +2401,9 @@ class PoE2OverlayController(QObject):
         self.stash_highlight.hide()
         if hasattr(self, "cheatsheet"):
             self.cheatsheet.hide()
+        if hasattr(self, "live_search_win"):
+            self.live_search_win.stop_session()
+            self.live_search_win.hide()
         self.dashboard.flush_ui_layout()
         self.overlay.flush_ui_layout()
         self._batch_cancel.set()

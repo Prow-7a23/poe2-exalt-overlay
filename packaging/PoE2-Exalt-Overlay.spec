@@ -8,7 +8,10 @@ ROOT = Path(SPECPATH).resolve().parent
 ICON_PATH = ROOT / "packaging" / "app_icon.ico"
 VERSION_PATH = ROOT / "packaging" / "version_info.txt"
 
-hiddenimports = collect_submodules("poe2_exalt_overlay")
+hiddenimports = collect_submodules("poe2_exalt_overlay") + [
+    "PySide6.QtNetwork",
+    "PySide6.QtWebSockets",
+]
 
 excludes = [
     "tkinter",

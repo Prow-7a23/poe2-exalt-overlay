@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.32.0",
+        date="2026-12-20",
+        title={
+            "tr": "Uygulama İçi Gerçek Zamanlı WebSocket Anlık Arama (Live Search) Penceresi",
+            "en": "In-App Real-Time WebSocket Live Search Window",
+            "zh": "应用内 WebSocket 实时搜索（Live Search）窗口",
+        },
+        features={
+            "tr": [
+                "Uygulama İçi Canlı Arama (live_search_window.py): PySide6.QtWebSockets ile doğrudan wss://pathofexile2.com/api/trade/live/poe2/... bağlantısı kurar. Yükseltme Bul, Özel Arama, Ascendancy ve Ctrl+D Overlay'deki tüm '⚡ Anlık' butonları artık tarayıcı yerine uygulama içi canlı arama penceresini açar.",
+                "Anlık İlan Akışı & Tek Tık Aksiyon: Yeni gelen ilanlar sesli bildirimle tablonun en üstüne eklenir; her satırda doğrudan 'Hideout' ve 'Trade ↗' butonları, satılan ilanlarda ise otomatik '[SATILDI]' işaretlemesi yer alır.",
+                "'📌 Üstte Tut', '🔔 Ses', 'Durdur/Başlat' ve 'Tarayıcıda Aç ↗' kontrolleri eklendi. POESESSID yoksa veya HTTP 401/403 dönerse doğrudan Ayarlar'a götüren net uyarı banner'ı gösterilir (TR/EN/ZH).",
+                "PyInstaller Paketleme: Windows kurulum ve taşınabilir ZIP paketleri için PySide6.QtWebSockets ve PySide6.QtNetwork explicit hiddenimport olarak eklendi.",
+            ],
+            "en": [
+                "In-App Live Search Window (live_search_window.py): Connects directly to wss://pathofexile2.com/api/trade/live/poe2/... using native PySide6.QtWebSockets. All '⚡ Live' buttons in Upgrade Finder, Custom Search, Ascendancy, and Ctrl+D Overlay now open inside the app.",
+                "Real-Time Feed & 1-Click Actions: New listings appear at the top with optional beep alert, 1-click 'Hideout' and 'Trade ↗' buttons, and automatic '[SOLD]' dimming when the server emits 'gone'.",
+                "Includes '📌 Pin on Top', '🔔 Sound', 'Start/Stop', and 'Open in Browser ↗' controls plus clear POESESSID / HTTP 401 / 403 banners (TR/EN/ZH).",
+                "Windows Packaging: Explicitly added PySide6.QtWebSockets and PySide6.QtNetwork to PyInstaller hiddenimports.",
+            ],
+            "zh": [
+                "应用内实时搜索窗口（live_search_window.py）：基于原生 PySide6.QtWebSockets 直连 wss://pathofexile2.com/api/trade/live/poe2/...。升级查找、自定义搜索、升华试炼及 Ctrl+D 悬浮窗中的“⚡ 实时”按钮现均在应用内打开。",
+                "实时推送与一键操作：新挂单置顶显示并支持提示音，每行提供“Hideout”与“Trade ↗”按钮；收到 'gone' 时自动标记“[已售]”。",
+                "提供“📌 置顶”、“🔔 提示音”、“开始/停止”及“在浏览器打开 ↗”按钮，并在缺少 POESESSID 或 HTTP 401/403 时显示明确提示（TR/EN/ZH）。",
+                "Windows 打包：在 PyInstaller hiddenimports 中显式加入 PySide6.QtWebSockets 与 PySide6.QtNetwork。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.31.0",
         date="2026-12-20",
         title={

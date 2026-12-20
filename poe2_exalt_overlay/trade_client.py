@@ -209,14 +209,14 @@ class Trade2Client:
             headers["Cookie"] = f"POESESSID={sess}"
         return headers
 
-    def create_trade_search_url(
+    def create_trade_search(
         self,
         league: str,
         query_payload: dict[str, Any],
         *,
         live: bool = False,
-    ) -> str:
-        """Sorguyu Trade2'ye kaydedip doğrudan açılabilir (veya /live) arama URL'si döndürür."""
+    ) -> tuple[str, str, str]:
+        """Sorguyu Trade2'ye kaydedip (query_id, url, error) üçlüsünü döndürür."""
         from .stat_matcher import to_live_trade_url
 
         fallback = build_trade_site_url(league, query_payload)
@@ -224,8 +224,8 @@ class Trade2Client:
             fallback = to_live_trade_url(fallback)
         try:
             self.limiter.check("search")
-        except RateLimitWaitError:
-            return fallback
+        except RateLimitWaitError as exc:
+            return "", fallback, str(exc)
 
         encoded_league = quote(league)
         search_url = f"https://pathofexile2.com/api/trade/search/poe2/{encoded_league}"
@@ -237,10 +237,25 @@ class Trade2Client:
                 query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
                 if query_id:
                     base = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
-                    return f"{base}/live" if live else base
-        except Exception:
-            pass
-        return fallback
+                    return query_id, (f"{base}/live" if live else base), ""
+            if resp.status_code == 403:
+                return "", fallback, t("trade.http_403")
+            if resp.status_code == 429:
+                return "", fallback, t("trade.http_429")
+            return "", fallback, t("trade.search_err", code=resp.status_code)
+        except Exception as exc:
+            return "", fallback, t("trade.conn_err", err=exc)
+
+    def create_trade_search_url(
+        self,
+        league: str,
+        query_payload: dict[str, Any],
+        *,
+        live: bool = False,
+    ) -> str:
+        """Sorguyu Trade2'ye kaydedip doğrudan açılabilir (veya /live) arama URL'si döndürür."""
+        _qid, url, _err = self.create_trade_search(league, query_payload, live=live)
+        return url
 
     def search_and_fetch(
         self,
@@ -395,86 +410,14 @@ class Trade2Client:
                 if isinstance(entry, dict):
                     raw_entries.append(entry)
 
-        listings: list[TradeListing] = []
-        exclude_norm = exclude_account.strip().lower()
-        self_filtered = 0
-        for entry in raw_entries:
-            listing_obj = entry.get("listing") or {}
-            price_obj = listing_obj.get("price") or {}
-            try:
-                amount = float(price_obj.get("amount") or 0.0)
-            except (TypeError, ValueError):
-                continue
-            currency = str(price_obj.get("currency") or "exalted").lower()
-            if amount <= 0:
-                continue
-
-            ex_val = convert_to_exalted(amount, currency, rates)
-            if ex_val <= 0:
-                continue
-            div_val = round(ex_val / rates.exalted_per_divine, 2) if rates.exalted_per_divine > 0 else 0.0
-
-            account = listing_obj.get("account") or {}
-            seller = str(account.get("name") or t("trade.unknown_seller"))
-            if exclude_norm and seller.lower() == exclude_norm:
-                self_filtered += 1
-                continue
-
-            indexed = str(listing_obj.get("indexed") or "")
-            fee = listing_obj.get("fee")
-            method = str(listing_obj.get("method") or "")
-            sale_type = "securable" if (fee is not None or method == "securable" or listing_obj.get("status") == "securable") else "whisper"
-            hideout_token = str(listing_obj.get("hideout_token") or "").strip()
-            whisper_token = str(listing_obj.get("whisper_token") or "").strip()
-            whisper_text = str(listing_obj.get("whisper") or "").strip()
-
-            item_obj = entry.get("item") or {}
-            note_text = str(listing_obj.get("note") or item_obj.get("note") or "").strip()
-            raw_icon = str(item_obj.get("icon") or "").strip()
-            if raw_icon.startswith("//"):
-                raw_icon = f"https:{raw_icon}"
-            elif raw_icon.startswith("/"):
-                raw_icon = f"https://web.poecdn.com{raw_icon}"
-
-            item_name = str(item_obj.get("name") or item_obj.get("typeLine") or "")
-            if item_obj.get("name") and item_obj.get("typeLine"):
-                item_name = f"{item_obj['name']} ({item_obj['typeLine']})"
-            parsed = parse_trade_api_item(item_obj, listing_obj) if item_obj else None
-            effective_icon = parsed.icon_url if parsed and parsed.icon_url else raw_icon
-            if parsed is not None and effective_icon:
-                from .icon_resolver import get_icon_resolver
-
-                get_icon_resolver().record_parsed_item(parsed, effective_icon)
-
-            listings.append(
-                TradeListing(
-                    listing_id=str(entry.get("id") or ""),
-                    seller=seller,
-                    indexed=indexed,
-                    age_text=_format_age(indexed),
-                    original_amount=amount,
-                    original_currency=currency,
-                    exalted_value=ex_val,
-                    divine_value=div_val,
-                    sale_type=sale_type,
-                    gold_fee=_safe_int(fee),
-                    item_name=item_name,
-                    item_level=_safe_int(item_obj.get("ilvl")),
-                    corrupted=bool(item_obj.get("corrupted", False)),
-                    seller_url=build_seller_trade_url(league, query_payload, seller),
-                    parsed_item=parsed,
-                    hideout_token=hideout_token,
-                    whisper_token=whisper_token,
-                    whisper_text=whisper_text,
-                    note=note_text or (parsed.note if parsed else ""),
-                    icon_url=effective_icon,
-                )
-            )
-
-        if listings:
-            from .icon_resolver import get_icon_resolver
-
-            get_icon_resolver().record_batch_done()
+        listings, self_filtered = self._parse_raw_entries(
+            raw_entries=raw_entries,
+            league=league,
+            query_payload=query_payload,
+            rates=rates,
+            exclude_account=exclude_account,
+            query_id=query_id,
+        )
 
         if sort_by_price:
             listings.sort(key=lambda x: x.exalted_value)
@@ -513,6 +456,150 @@ class Trade2Client:
             suggested_exalted=suggested,
             warning=warning,
         )
+
+    def _parse_raw_entries(
+        self,
+        raw_entries: list[dict[str, Any]],
+        league: str,
+        query_payload: dict[str, Any] | None,
+        rates: CurrencyRates,
+        exclude_account: str = "",
+        query_id: str = "",
+    ) -> tuple[list[TradeListing], int]:
+        listings: list[TradeListing] = []
+        exclude_norm = exclude_account.strip().lower()
+        self_filtered = 0
+        encoded_league = quote(league, safe="")
+        direct_base = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}" if query_id else ""
+        for entry in raw_entries:
+            listing_obj = entry.get("listing") or {}
+            price_obj = listing_obj.get("price") or {}
+            try:
+                amount = float(price_obj.get("amount") or 0.0)
+            except (TypeError, ValueError):
+                continue
+            currency = str(price_obj.get("currency") or "exalted").lower()
+            if amount <= 0:
+                continue
+
+            ex_val = convert_to_exalted(amount, currency, rates)
+            if ex_val <= 0:
+                continue
+            div_val = round(ex_val / rates.exalted_per_divine, 2) if rates.exalted_per_divine > 0 else 0.0
+
+            account = listing_obj.get("account") or {}
+            seller = str(account.get("name") or t("trade.unknown_seller"))
+            if exclude_norm and seller.lower() == exclude_norm:
+                self_filtered += 1
+                continue
+
+            indexed = str(listing_obj.get("indexed") or "")
+            fee = listing_obj.get("fee")
+            method = str(listing_obj.get("method") or "")
+            sale_type = (
+                "securable"
+                if (fee is not None or method == "securable" or listing_obj.get("status") == "securable")
+                else "whisper"
+            )
+            hideout_token = str(listing_obj.get("hideout_token") or "").strip()
+            whisper_token = str(listing_obj.get("whisper_token") or "").strip()
+            whisper_text = str(listing_obj.get("whisper") or "").strip()
+
+            item_obj = entry.get("item") or {}
+            note_text = str(listing_obj.get("note") or item_obj.get("note") or "").strip()
+            raw_icon = str(item_obj.get("icon") or "").strip()
+            if raw_icon.startswith("//"):
+                raw_icon = f"https:{raw_icon}"
+            elif raw_icon.startswith("/"):
+                raw_icon = f"https://web.poecdn.com{raw_icon}"
+
+            item_name = str(item_obj.get("name") or item_obj.get("typeLine") or "")
+            if item_obj.get("name") and item_obj.get("typeLine"):
+                item_name = f"{item_obj['name']} ({item_obj['typeLine']})"
+            parsed = parse_trade_api_item(item_obj, listing_obj) if item_obj else None
+            effective_icon = parsed.icon_url if parsed and parsed.icon_url else raw_icon
+            if parsed is not None and effective_icon:
+                from .icon_resolver import get_icon_resolver
+
+                get_icon_resolver().record_parsed_item(parsed, effective_icon)
+
+            if query_payload is not None:
+                s_url = build_seller_trade_url(league, query_payload, seller)
+            elif direct_base:
+                s_url = f"{direct_base}?account={quote(seller, safe='')}"
+            else:
+                s_url = ""
+
+            listings.append(
+                TradeListing(
+                    listing_id=str(entry.get("id") or ""),
+                    seller=seller,
+                    indexed=indexed,
+                    age_text=_format_age(indexed),
+                    original_amount=amount,
+                    original_currency=currency,
+                    exalted_value=ex_val,
+                    divine_value=div_val,
+                    sale_type=sale_type,
+                    gold_fee=_safe_int(fee),
+                    item_name=item_name,
+                    item_level=_safe_int(item_obj.get("ilvl")),
+                    corrupted=bool(item_obj.get("corrupted", False)),
+                    seller_url=s_url,
+                    parsed_item=parsed,
+                    hideout_token=hideout_token,
+                    whisper_token=whisper_token,
+                    whisper_text=whisper_text,
+                    note=note_text or (parsed.note if parsed else ""),
+                    icon_url=effective_icon,
+                )
+            )
+
+        if listings:
+            from .icon_resolver import get_icon_resolver
+
+            get_icon_resolver().record_batch_done()
+        return listings, self_filtered
+
+    def fetch_listings_by_ids(
+        self,
+        league: str,
+        query_id: str,
+        item_ids: list[str],
+        rates: CurrencyRates,
+        query_payload: dict[str, Any] | None = None,
+        exclude_account: str = "",
+    ) -> list[TradeListing]:
+        """WebSocket Anlık Arama'dan gelen yeni ilan ID'lerinin detaylarını çeker (max 10/istek)."""
+        clean_ids = [str(x).strip() for x in item_ids if str(x).strip()][:10]
+        if not clean_ids or not query_id:
+            return []
+        try:
+            self.limiter.check("fetch")
+        except RateLimitWaitError:
+            return []
+        fetch_url = (
+            f"https://pathofexile2.com/api/trade/fetch/{','.join(clean_ids)}"
+            f"?query={quote(query_id, safe='')}&realm=poe2"
+        )
+        try:
+            fresp = self.http.get(fetch_url, headers=self._request_headers())
+            self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+            if fresp.status_code != 200:
+                return []
+            fetch_data = _safe_json_dict(fresp)
+        except Exception:
+            return []
+        raw_entries = [e for e in (fetch_data.get("result") or []) if isinstance(e, dict)]
+        listings, _sf = self._parse_raw_entries(
+            raw_entries=raw_entries,
+            league=league,
+            query_payload=query_payload,
+            rates=rates,
+            exclude_account=exclude_account,
+            query_id=query_id,
+        )
+        return listings
 
     def travel_to_hideout(self, listing: TradeListing) -> TradeActionResult:
         """Satıcının Hideout'una git / whisper gönder isteğini yürütür (tek atış, auto-retry yok)."""
