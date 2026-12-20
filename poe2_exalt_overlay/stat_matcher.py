@@ -288,6 +288,7 @@ _STAT_SEARCH_ALIASES: tuple[tuple[str, str], ...] = (
     ("flask", "şişe iksir flask 药剂"),
     ("socket", "soket yuva socket 插槽"),
     ("grants skill", "beceri verir yetenek skill 赋予技能"),
+    ("requirement", "gereksinim gereksinimi azaltılmış requirement requirements reduced 需求 属性需求 降低需求"),
 )
 
 
@@ -922,13 +923,51 @@ class StatMatcher:
                 "fixed_value": entry.get("fixed_value"),
                 "has_value": ("#" in ref) and (entry.get("fixed_value") is None),
                 "_pri": pri,
+                "_sub": 1,
             }
             best_by_ref[ref_key] = (total_score, rec)
 
+            # In PoE 2 Trade2, stats like "#% reduced Attribute Requirements" are stored as
+            # "#% increased Attribute Requirements" with negative values. Expose an intuitive
+            # inverted companion entry so players can search "reduced attribute" and enter Min=35.
+            if (
+                not rec["invert"]
+                and " increased " in ref_key
+                and (
+                    "attribute requirements" in ref_key
+                    or "strength requirement" in ref_key
+                    or "dexterity requirement" in ref_key
+                    or "intelligence requirement" in ref_key
+                    or "duration on you" in ref_key
+                )
+            ):
+                inv_ref = re.sub(r"\bincreased\b", "reduced", ref, count=1, flags=re.I)
+                inv_key = inv_ref.lower().lstrip("+")
+                if inv_key not in best_by_ref:
+                    inv_display = f"[{tag}] {inv_ref}"
+                    inv_blob = f"{inv_display} {ref_key} {' '.join(aliases)} {stat_id} reduced azaltılmış düşürülmüş 降低".lower()
+                    best_by_ref[inv_key] = (
+                        total_score + 1,
+                        {
+                            "ref": inv_ref,
+                            "stat_id": stat_id,
+                            "tag": tag,
+                            "scope": scope,
+                            "display": inv_display,
+                            "search_text": inv_blob,
+                            "invert": True,
+                            "fixed_value": entry.get("fixed_value"),
+                            "has_value": ("#" in inv_ref) and (entry.get("fixed_value") is None),
+                            "_pri": pri,
+                            "_sub": 0,
+                        },
+                    )
+
         items = [pair[1] for pair in best_by_ref.values()]
-        items.sort(key=lambda d: (d["_pri"], d["ref"].lower()))
+        items.sort(key=lambda d: (d["_pri"], d["_sub"], d["ref"].lower()))
         for d in items:
             d.pop("_pri", None)
+            d.pop("_sub", None)
         with self._lock:
             self._catalog_class_cache[cls] = items
             return list(items)

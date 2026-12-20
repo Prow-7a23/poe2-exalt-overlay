@@ -889,3 +889,42 @@ def test_upgrade_finder_sort_fallbacks_newest_caster_penalties_and_offhand(tmp_p
         trade.close()
         client.close()
         econ.close()
+
+
+def test_reduced_attribute_requirements_catalog_and_query() -> None:
+    from poe2_exalt_overlay.models import ParsedItem, TradeFilterRow
+
+    matcher = StatMatcher()
+    entries = matcher.catalog_entries_for_class("Body Armours")
+
+    for query in ("attribute requ", "reduced attribute", "gereksinim", "属性需求"):
+        toks = query.lower().split()
+        hits = [e for e in entries if all(tok in e.get("search_text", "") for tok in toks)]
+        assert any(h["display"] == "[LCL] #% reduced Attribute Requirements" and h["invert"] is True for h in hits), query
+
+    # "attribute requ" ranks the intuitive reduced option #1 ahead of increased
+    first = next(e for e in entries if all(tok in e["search_text"] for tok in ("attribute", "requ")))
+    assert first["display"] == "[LCL] #% reduced Attribute Requirements"
+    assert first["invert"] is True
+    assert first["stat_id"] == "explicit.stat_3639275092"
+
+    # Entering Min=35 sends {"max": -35.0} to Trade2
+    row = TradeFilterRow(
+        label=first["ref"],
+        stat_id=first["stat_id"],
+        min_val=35.0,
+        enabled=True,
+        origin_tag=first["tag"],
+        invert=first["invert"],
+    )
+    payload = matcher.build_trade_query(
+        item=ParsedItem(raw_text="", item_class="Body Armours", rarity="Rare"),
+        filter_rows=[row],
+        use_base_type=False,
+        match_all=True,
+        instant_only=True,
+    )
+    assert payload["query"]["stats"] == [
+        {"type": "and", "filters": [{"id": "explicit.stat_3639275092", "value": {"max": -35.0}}]}
+    ]
+

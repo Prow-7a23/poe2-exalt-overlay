@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.23.0",
+        date="2026-12-20",
+        title={
+            "tr": "'#% reduced Attribute Requirements' Doğrudan Arama Desteği & TR/EN/ZH Anahtar Kelimeler",
+            "en": "Direct '#% reduced Attribute Requirements' Search & TR/EN/ZH Aliases",
+            "zh": "直接搜索“#% reduced Attribute Requirements”与三语别名支持",
+        },
+        features={
+            "tr": [
+                "Ters Kutuplu ('reduced') Özel Mod Desteği: PoE 2 Trade2 API'sinde negatif 'increased' olarak tutulan 'Attribute Requirements', 'Strength/Dexterity/Intelligence Requirement' ve 'Duration on you' modları artık Özel Affix / Mod Ara listesinde doğrudan '#% reduced ...' olarak en üstte görünüyor.",
+                "Otomatik Negatif Dönüşüm: '#% reduced Attribute Requirements' seçip Min alanına '35' yazdığınızda Trade2'ye otomatik olarak 'max: -35' gönderilir (yani %35 ve üzeri azaltılmış gereksinim arar).",
+                "Çok Dilli Arama Anahtarları: 'attribute requ', 'reduced attribute', 'gereksinim', 'azaltılmış' ve '属性需求' ile doğrudan bulunur.",
+            ],
+            "en": [
+                "Inverted ('reduced') Custom Mod Aliases: Added intuitive '#% reduced ...' companion entries (invert=True) ahead of their 'increased' counterparts for Attribute/Strength/Dexterity/Intelligence Requirements and Duration-on-you mods.",
+                "Automatic Negation: Picking '#% reduced Attribute Requirements' and entering Min=35 automatically sends Trade2 'max: -35' (35%+ reduced requirements).",
+                "Multilingual Aliases: Searchable via 'attribute requ', 'reduced attribute', 'gereksinim', and '属性需求'.",
+            ],
+            "zh": [
+                "反向（reduced）自定义词缀别名：为属性/力量/敏捷/智慧需求及自身持续时间等 Trade2 负值存储词缀新增直观的“#% reduced ...”条目并排在最前。",
+                "自动取负转换：选择“#% reduced Attribute Requirements”并填写最小值 35，会自动向 Trade2 发送 max: -35。",
+                "三语搜索关键词：支持通过 attribute requ、reduced attribute、gereksinim 与 属性需求 搜索。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.22.0",
         date="2026-12-19",
         title={
