@@ -60,7 +60,7 @@ from ..pricer import PriceChecker
 from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
 from ..shop_tracker import ShopTracker, compute_profit_ledger
-from ..stat_matcher import StatMatcher, build_trade_site_url
+from ..stat_matcher import StatMatcher, build_trade_site_url, to_live_trade_url
 from ..trade_client import Trade2Client, build_account_shop_query
 from ..tr_item_normalizer import is_poe2_item_text
 from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder, infer_gear_slot
@@ -359,6 +359,7 @@ class PoE2OverlayController(QObject):
     def _wire_signals(self) -> None:
         self.overlay.trade_search_requested.connect(self._run_trade_search)
         self.overlay.open_trade_url_requested.connect(self._open_url)
+        self.overlay.live_search_requested.connect(self._open_overlay_live_search)
         self.overlay.hideout_travel_requested.connect(lambda lst: self._travel_to_hideout(lst, source="overlay"))
         self.overlay.quick_search_query_changed.connect(self._update_quick_search)
         self.overlay.quick_item_selected.connect(self._open_quote_in_overlay)
@@ -414,8 +415,10 @@ class PoE2OverlayController(QObject):
         self.dashboard.upgrade_gear_selected.connect(self._select_equipped_gear)
         self.dashboard.upgrade_search_requested.connect(self._run_upgrade_search)
         self.dashboard.upgrade_open_trade_requested.connect(self._open_upgrade_in_browser)
+        self.dashboard.upgrade_live_search_requested.connect(self._open_upgrade_live_in_browser)
         self.dashboard.upgrade_custom_search_requested.connect(self._run_custom_upgrade_search)
         self.dashboard.upgrade_custom_open_trade_requested.connect(self._open_custom_upgrade_in_browser)
+        self.dashboard.upgrade_custom_live_search_requested.connect(self._open_custom_upgrade_live_in_browser)
         self.dashboard.upgrade_hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="dashboard"))
         self.dashboard.upgrade_send_to_craft_requested.connect(self._send_item_to_craft)
 
@@ -428,7 +431,8 @@ class PoE2OverlayController(QObject):
 
         self.dashboard.ascendancy_search_requested.connect(self._run_ascendancy_search)
         self.dashboard.ascendancy_open_trade_requested.connect(self._open_ascendancy_in_browser)
-        self.dashboard.ascendancy_hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="dashboard"))
+        self.dashboard.ascendancy_live_search_requested.connect(self._open_ascendancy_live_in_browser)
+        self.dashboard.ascendancy_hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="ascendancy"))
 
         self.dashboard.session_tab.toggle_running_requested.connect(self._on_session_toggle_running)
         self.dashboard.session_tab.reset_requested.connect(self._on_session_reset)
@@ -442,7 +446,7 @@ class PoE2OverlayController(QObject):
 
         self.dashboard.watcher_tab.rules_changed.connect(self._on_watcher_rules_changed)
         self.dashboard.watcher_tab.open_trade_url_requested.connect(self._open_url)
-        self.dashboard.watcher_tab.hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="dashboard"))
+        self.dashboard.watcher_tab.hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="watcher"))
         self.dashboard.watcher_tab.toggle_running_requested.connect(self._on_watcher_toggle_running)
         self.dashboard.watcher_tab.interval_changed.connect(self._on_watcher_interval_changed)
 
@@ -1442,10 +1446,75 @@ class PoE2OverlayController(QObject):
 
         self._spawn(_task, _done, _err)
 
+    def _open_live_query_url(
+        self,
+        league: str,
+        payload: dict[str, Any],
+        notify_fn: Callable[[str, str], None] | None = None,
+    ) -> None:
+        """Sorguyu resmi PoE 2 1.0 Anlık Arama (/live) bağlantısına dönüştürüp tarayıcıda açar."""
+        if notify_fn is not None:
+            notify_fn(t("app.live.opening"), "info")
+
+        def _task() -> str:
+            if hasattr(self.trade, "create_trade_search_url"):
+                return self.trade.create_trade_search_url(league, payload, live=True)
+            return to_live_trade_url(build_trade_site_url(league, payload))
+
+        def _done(url: str) -> None:
+            self._open_url(url)
+
+        def _err(_msg: str) -> None:
+            self._open_url(to_live_trade_url(build_trade_site_url(league, payload)))
+
+        self._spawn(_task, _done, _err)
+
+    def _open_overlay_live_search(self, url: str) -> None:
+        live_url = to_live_trade_url(url)
+        if live_url:
+            self._open_url(live_url)
+
+    def _open_upgrade_live_in_browser(
+        self,
+        item: ParsedItem,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        payload = self.upgrade_finder.build_upgrade_query(item, filter_rows, options)
+        self._open_live_query_url(
+            league,
+            payload,
+            lambda msg, kind: self.dashboard.set_upgrade_status(msg, kind=kind),
+        )
+
+    def _open_custom_upgrade_live_in_browser(
+        self,
+        item_class: str,
+        filter_rows: list[TradeFilterRow],
+        options: UpgradeSearchOptions,
+    ) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        payload = self.upgrade_finder.build_custom_query(item_class, filter_rows, options)
+        self._open_live_query_url(
+            league,
+            payload,
+            lambda msg, kind: self.dashboard.set_upgrade_status(msg, kind=kind),
+        )
+
     def _open_ascendancy_in_browser(self, options: AscendancySearchOptions) -> None:
         league = self._shop_league or self.economy.resolve_league(self.config.league)
         payload = build_ascendancy_trade_query(self.matcher, options)
         self._open_url(build_trade_site_url(league, payload))
+
+    def _open_ascendancy_live_in_browser(self, options: AscendancySearchOptions) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        payload = build_ascendancy_trade_query(self.matcher, options)
+        self._open_live_query_url(
+            league,
+            payload,
+            lambda msg, kind: self.dashboard.set_ascendancy_status(msg, kind=kind),
+        )
 
     def _send_item_to_craft(self, item: ParsedItem) -> None:
         self.overlay.hide()
@@ -1901,7 +1970,12 @@ class PoE2OverlayController(QObject):
             return
 
         def _notify(msg: str, kind: str) -> None:
-            if source == "dashboard":
+            if source == "ascendancy":
+                asc_kind = "ok" if kind == "success" else kind
+                self.dashboard.set_ascendancy_status(msg, kind=asc_kind)
+            elif source == "watcher":
+                self.dashboard.set_upgrade_action_feedback(msg, kind=kind, listing=listing)
+            elif source == "dashboard":
                 self.dashboard.set_upgrade_action_feedback(msg, kind=kind, listing=listing)
             else:
                 self.overlay.show_action_feedback(msg, kind=kind, listing=listing)

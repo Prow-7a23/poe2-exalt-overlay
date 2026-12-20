@@ -28,7 +28,7 @@ from ...live_watcher import (
     WatchHit,
     WatchRule,
 )
-from ...stat_matcher import build_trade_site_url
+from ...stat_matcher import build_trade_site_url, to_live_trade_url
 from ..theme import format_exalted
 
 _RCOL_NAME = 0
@@ -237,7 +237,7 @@ class WatcherTabWidget(QWidget):
         hhdr.setSectionResizeMode(_HCOL_PRICE, QHeaderView.ResizeMode.ResizeToContents)
         hhdr.setSectionResizeMode(_HCOL_SELLER, QHeaderView.ResizeMode.ResizeToContents)
         hhdr.setSectionResizeMode(_HCOL_ACT, QHeaderView.ResizeMode.Fixed)
-        self.hits_table.setColumnWidth(_HCOL_ACT, 152)
+        self.hits_table.setColumnWidth(_HCOL_ACT, 186)
         hhdr.setMinimumSectionSize(56)
 
         hits_lay.addWidget(self.hits_table, 1)
@@ -290,8 +290,14 @@ class WatcherTabWidget(QWidget):
     def _on_open_hit_trade(self, hit: WatchHit) -> None:
         url = (hit.listing.seller_url or "").strip()
         if not url:
-            url = build_trade_site_url(self._league)
+            url = build_trade_site_url(self._league, {"query": {}, "sort": {"price": "asc"}})
         self.open_trade_url_requested.emit(url)
+
+    def _on_open_hit_live(self, hit: WatchHit) -> None:
+        url = (hit.listing.seller_url or "").strip()
+        if not url:
+            url = build_trade_site_url(self._league, {"query": {}, "sort": {"price": "asc"}})
+        self.open_trade_url_requested.emit(to_live_trade_url(url))
 
     def _on_hideout_hit(self, hit: WatchHit) -> None:
         self.hideout_requested.emit(hit.listing)
@@ -416,6 +422,19 @@ class WatcherTabWidget(QWidget):
             )
             trade_btn.clicked.connect(lambda _checked=False, _h=hit: self._on_open_hit_trade(_h))
             act_lay.addWidget(trade_btn)
+
+            live_btn = QPushButton(t("dash.watcher.live_btn"))
+            live_btn.setFixedHeight(22)
+            live_btn.setFixedWidth(26)
+            live_btn.setToolTip(t("dash.watcher.live_tip"))
+            live_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            live_btn.setStyleSheet(
+                "QPushButton { background: #1B2738; border: 1px solid #3E608E; border-radius: 4px; "
+                "color: #7CC0FF; font-size: 10px; font-weight: 700; padding: 0; }"
+                "QPushButton:hover { border-color: #7CC0FF; }"
+            )
+            live_btn.clicked.connect(lambda _checked=False, _h=hit: self._on_open_hit_live(_h))
+            act_lay.addWidget(live_btn)
 
             ho_btn = QPushButton("Hideout")
             ho_btn.setFixedHeight(22)

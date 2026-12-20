@@ -1796,6 +1796,7 @@ class StatMatcher:
         *,
         min_area_level: int | None = None,
         max_area_level: int | None = None,
+        min_budget: float = 0.0,
         max_budget: float = 0.0,
         budget_currency: str = "exalted_eq",
         instant_only: bool = True,
@@ -1870,10 +1871,14 @@ class StatMatcher:
         if stat_filters:
             query_obj["stats"] = [{"type": "and", "filters": stat_filters}]
 
+        price_filter: dict[str, Any] = {}
+        if min_budget is not None and float(min_budget) > 0:
+            price_filter["min"] = round(float(min_budget), 2)
         if max_budget is not None and float(max_budget) > 0:
-            price_filter: dict[str, Any] = {"max": round(float(max_budget), 2)}
-            if budget_currency and budget_currency != "exalted_eq":
-                price_filter["option"] = budget_currency
+            price_filter["max"] = round(float(max_budget), 2)
+        if budget_currency and budget_currency != "exalted_eq":
+            price_filter["option"] = budget_currency
+        if price_filter:
             query_obj["filters"]["trade_filters"] = {
                 "filters": {"price": price_filter},
             }
@@ -1896,6 +1901,40 @@ def build_trade_site_url(league: str, query_payload: dict[str, Any]) -> str:
     """Süresi dolmayan resmi Trade2 tarayıcı arama bağlantısını (?q=...) döndürür."""
     q_json = json.dumps(query_payload, separators=(",", ":"), ensure_ascii=False)
     return f"https://www.pathofexile.com/trade2/search/poe2/{quote(league)}?q={quote(q_json)}"
+
+
+def to_live_trade_url(url: str) -> str:
+    """Herhangi bir PoE 2 Trade arama bağlantısını resmi 1.0 Anlık Arama (/live) URL'sine çevirir.
+
+    PoE 2 1.0 sonrası Live Search WebSocket'i ``pathofexile2.com/trade/search/poe2/...``
+    alan adı üzerinden sorunsuz çalışır. Sunucu ``query_id`` içeren bağlantılarda
+    doğrudan ``.../live`` eki eklenir.
+    """
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    # Split query/fragment safely
+    base, sep_q, query = raw.partition("?")
+    if not sep_q:
+        base, sep_f, frag = raw.partition("#")
+        suffix = f"#{frag}" if sep_f else ""
+    else:
+        suffix = f"?{query}"
+
+    # Upgrade legacy pathofexile.com/trade2 -> pathofexile2.com/trade (1.0 live-search host)
+    normalized = re.sub(
+        r"^https?://(?:www\.)?pathofexile\.com/trade2/search/",
+        "https://pathofexile2.com/trade/search/",
+        base,
+        flags=re.IGNORECASE,
+    )
+    normalized = normalized.rstrip("/")
+    # Append /live only when URL has a server-side search query_id segment:
+    # .../trade/search/poe2/{league}/{query_id}
+    if re.search(r"/trade/search/poe2/[^/]+/[^/]+$", normalized, flags=re.IGNORECASE):
+        if not normalized.lower().endswith("/live"):
+            normalized = f"{normalized}/live"
+    return f"{normalized}{suffix}"
 
 
 def build_seller_trade_url(league: str, query_payload: dict[str, Any], seller: str) -> str:

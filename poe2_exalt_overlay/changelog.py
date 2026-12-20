@@ -21,6 +21,46 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.27.0",
+        date="2026-12-20",
+        title={
+            "tr": "Tüm Aramalarda Anlık Arama (/live), Ascendancy Filtreleri & Hideout Geri Bildirim Düzeltmesi",
+            "en": "One-Click Live Search (/live) Everywhere, Ascendancy Filters & Hideout Feedback Fix",
+            "zh": "全局一键实时搜索 (/live)、升华筛选增强与藏身处提示修复",
+        },
+        features={
+            "tr": [
+                "Tüm Aramalarda Tek Tık '⚡ Anlık' (Live Search): Overlay (Ctrl+D), Yükseltme Bul (mevcut & özel mod), Ascendancy ve Live Watcher aramaları tek tıkla PoE 2 1.0'ın canlı arama destekli resmi alan adına (https://pathofexile2.com/trade/search/poe2/.../{query_id}/live) dönüştürülür.",
+                "Ascendancy Min. Fiyat & Alternatif Para Birimleri: 1 Ex kapışılan ilanları elemek için Min–Maks Bütçe aralığı ile Orb of Chance, Alchemy, Regal ve Vaal para birimi filtreleri eklendi; Fiyat hücresinde orijinal para birimi (ör. '1 Ch') ve tooltip içinde Exalted karşılığı gösterilir.",
+                "Ascendancy 'Fee' (Altın) & 'Yaş' Sütunları: Sonuç tablosuna Gold ücreti ve listeleme yaşı sütunları eklendi (12 sürüklenebilir Interactive sütun, otomatik hafıza & Düzeni Sıfırla uyumlu).",
+            ],
+            "en": [
+                "One-Click '⚡ Live' Search Everywhere: Converts Overlay (Ctrl+D), Upgrade Finder (equipped & custom), Ascendancy, and Live Watcher searches to the official PoE 2 1.0 live-search host (https://pathofexile2.com/trade/search/poe2/.../{query_id}/live).",
+                "Ascendancy Min Price & Alt Currencies: Added Min–Max Budget range to skip sniped 1 Ex listings plus Orb of Chance, Alchemy, Regal, and Vaal filters; Price cells show original currency (e.g., '1 Ch') with Exalted estimate in tooltips.",
+                "Ascendancy 'Fee' (Gold) & 'Age' Columns: Added Gold fee and listing age columns (all 12 columns drag-resizable, persisted, and resettable).",
+            ],
+            "zh": [
+                "全局一键“⚡ 实时”搜索：支持将悬浮窗 (Ctrl+D)、升级查找（已装备与自定义）、升华搜索与监控列表一键转为 PoE 2 1.0 官方实时搜索地址（https://pathofexile2.com/trade/search/poe2/.../{query_id}/live）。",
+                "升华最低价格与更多通货筛选：新增最低–最高预算区间（过滤 1 Ex 秒抢单）及机会石、点金石、富豪石、瓦尔宝珠筛选；价格栏显示原通货并在悬停提示中显示崇高折算。",
+                "升华“费用”(金币)与“上架”列：新增金币手续费与上架时间列（全部 12 列可手动拖拽调整并记忆）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Ascendancy Hideout Geri Bildirim Düzeltmesi: Ascendancy sekmesinde Hideout butonuna basıldığında POESESSID eksik/süresi doldu, in_demand ve başarı mesajları artık yanlışlıkla Yükseltme sekmesine değil doğrudan Ascendancy durum çubuğuna yazılır; Hideout butonuna açıklayıcı tooltip eklendi.",
+                "Watcher Trade Bağlantı Düzeltmesi: Live Watcher'da satıcı linki boş olduğunda eksik argümanla çağrılan build_trade_site_url hatası giderildi.",
+            ],
+            "en": [
+                "Ascendancy Hideout Feedback Fix: Clicking Hideout on the Ascendancy tab now displays POESESSID missing/expired, in_demand, and success messages directly in the Ascendancy status bar instead of routing to the Upgrade tab, with a clear button tooltip.",
+                "Watcher Trade Link Fix: Fixed missing query_payload argument when a watch hit has no seller_url.",
+            ],
+            "zh": [
+                "修复升华藏身处提示路由：在升华页点击 Hideout 时，POESESSID 缺失/过期、高需求与成功状态现在直接显示在升华状态栏，并补充按钮说明提示。",
+                "修复监控页链接回退：修复监控命中缺少 seller_url 时 build_trade_site_url 缺少参数的问题。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.26.0",
         date="2026-12-20",
         title={

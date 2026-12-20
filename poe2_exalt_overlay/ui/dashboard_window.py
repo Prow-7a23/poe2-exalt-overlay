@@ -332,8 +332,10 @@ class DashboardWindow(QMainWindow):
     upgrade_gear_selected = Signal(str, float, str)  # slot, min_gain_pct, primary_metric
     upgrade_search_requested = Signal(object, list, object)  # ParsedItem, rows, UpgradeSearchOptions
     upgrade_open_trade_requested = Signal(object, list, object)
+    upgrade_live_search_requested = Signal(object, list, object)
     upgrade_custom_search_requested = Signal(str, list, object)  # item_class, rows, UpgradeSearchOptions
     upgrade_custom_open_trade_requested = Signal(str, list, object)
+    upgrade_custom_live_search_requested = Signal(str, list, object)
     upgrade_hideout_requested = Signal(object)  # TradeListing
     upgrade_send_to_craft_requested = Signal(object)  # ParsedItem
 
@@ -346,6 +348,7 @@ class DashboardWindow(QMainWindow):
 
     ascendancy_search_requested = Signal(object)  # AscendancySearchOptions
     ascendancy_open_trade_requested = Signal(object)  # AscendancySearchOptions
+    ascendancy_live_search_requested = Signal(object)  # AscendancySearchOptions
     ascendancy_hideout_requested = Signal(object)  # TradeListing
 
     overlay_mode_toggled = Signal(bool)
@@ -1135,6 +1138,13 @@ class DashboardWindow(QMainWindow):
         self.upg_open_site_btn.clicked.connect(self._on_upgrade_open_site_clicked)
         row3.addWidget(self.upg_open_site_btn)
 
+        self.upg_live_search_btn = QPushButton(t("dash.upg.live_search_btn"))
+        self.upg_live_search_btn.setObjectName("GoldOutlineBtn")
+        self.upg_live_search_btn.setToolTip(t("dash.upg.live_search_tip"))
+        self.upg_live_search_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.upg_live_search_btn.clicked.connect(self._on_upgrade_live_search_clicked)
+        row3.addWidget(self.upg_live_search_btn)
+
         self.upg_to_craft_btn = QPushButton(t("dash.upg.to_craft_btn"))
         self.upg_to_craft_btn.setToolTip(t("dash.upg.to_craft_tip"))
         self.upg_to_craft_btn.clicked.connect(self._on_upgrade_to_craft_clicked)
@@ -1622,6 +1632,7 @@ class DashboardWindow(QMainWindow):
         self.ascendancy_tab = AscendancyTabWidget()
         self.ascendancy_tab.search_requested.connect(self.ascendancy_search_requested.emit)
         self.ascendancy_tab.open_trade_requested.connect(self.ascendancy_open_trade_requested.emit)
+        self.ascendancy_tab.live_search_requested.connect(self.ascendancy_live_search_requested.emit)
         self.ascendancy_tab.open_trade_url_requested.connect(self.open_trade_url_requested.emit)
         self.ascendancy_tab.hideout_requested.connect(self.ascendancy_hideout_requested.emit)
         self._configure_resizable_table("ascendancy_results", self.ascendancy_tab.results_table)
@@ -2226,6 +2237,9 @@ class DashboardWindow(QMainWindow):
         else:
             self.upg_search_btn.setText(t("dash.upg.searching_btn"))
         self.upg_open_site_btn.setText(t("dash.upg.open_site_btn"))
+        if hasattr(self, "upg_live_search_btn"):
+            self.upg_live_search_btn.setText(t("dash.upg.live_search_btn"))
+            self.upg_live_search_btn.setToolTip(t("dash.upg.live_search_tip"))
         self.upg_to_craft_btn.setText(t("dash.upg.to_craft_btn"))
         self.upg_to_craft_btn.setToolTip(t("dash.upg.to_craft_tip"))
 
@@ -4195,6 +4209,19 @@ class DashboardWindow(QMainWindow):
             return
         rows = [fw.row for fw in self._upgrade_filter_widgets]
         self.upgrade_open_trade_requested.emit(self._upgrade_current_item, rows, opts)
+
+    def _on_upgrade_live_search_clicked(self) -> None:
+        opts = self.current_upgrade_options()
+        if self._upgrade_mode == "custom":
+            rows = [fw.row for fw in self._custom_filter_widgets if fw.row.enabled]
+            cls = self._selected_custom_class() or "All Weapons"
+            self.upgrade_custom_live_search_requested.emit(cls, rows, opts)
+            return
+        if not self._upgrade_current_item:
+            self.set_upgrade_status(t("dash.upg.need_gear"), kind="warning")
+            return
+        rows = [fw.row for fw in self._upgrade_filter_widgets]
+        self.upgrade_live_search_requested.emit(self._upgrade_current_item, rows, opts)
 
     def _on_upgrade_row_clicked(self, row: int, _col: int) -> None:
         if not (0 <= row < len(self._upgrade_candidates)):

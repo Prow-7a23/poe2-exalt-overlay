@@ -313,6 +313,7 @@ class AscendancySearchOptions:
     max_area_level: int | None = None
     min_trials: int | None = None
     max_trials: int | None = None
+    min_budget: float = 0.0
     max_budget: float = 0.0
     budget_currency: str = "exalted_eq"
     instant_only: bool = True
@@ -588,6 +589,7 @@ def build_ascendancy_trade_query(
         options.kind,
         min_area_level=options.min_area_level,
         max_area_level=options.max_area_level,
+        min_budget=options.min_budget,
         max_budget=options.max_budget,
         budget_currency=options.budget_currency,
         instant_only=options.instant_only,

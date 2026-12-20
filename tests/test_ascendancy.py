@@ -559,3 +559,113 @@ def test_ascendancy_finder_filters_sorts_and_reports_warnings() -> None:
     err_res = AscendancyFinder(AppConfig(), err_trade, econ, matcher).search(opts, "Standard", rates)
     assert err_res.error == "HTTP 429"
     assert err_res.listings == []
+
+
+def test_to_live_trade_url_and_create_search_url() -> None:
+    import httpx
+
+    from poe2_exalt_overlay.stat_matcher import to_live_trade_url
+    from poe2_exalt_overlay.trade_client import Trade2Client
+
+    assert (
+        to_live_trade_url("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/abc123")
+        == "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/abc123/live"
+    )
+    assert (
+        to_live_trade_url("https://pathofexile2.com/trade/search/poe2/Standard/xyz789/live")
+        == "https://pathofexile2.com/trade/search/poe2/Standard/xyz789/live"
+    )
+    assert (
+        to_live_trade_url("https://www.pathofexile.com/trade2/search/poe2/Standard?q=%7B%7D")
+        == "https://pathofexile2.com/trade/search/poe2/Standard?q=%7B%7D"
+    )
+    assert to_live_trade_url("") == ""
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        return httpx.Response(200, json={"id": "LIVE42", "result": []})
+
+    client = Trade2Client(http_client=httpx.Client(transport=httpx.MockTransport(_handler)))
+    try:
+        live_url = client.create_trade_search_url(
+            "Conquerors of Wraeclast",
+            {"query": {}, "sort": {"price": "asc"}},
+            live=True,
+        )
+        assert live_url == "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/LIVE42/live"
+    finally:
+        client.close()
+
+
+def test_ascendancy_min_budget_and_alt_currency_filters() -> None:
+    matcher = StatMatcher()
+    q_range = build_ascendancy_trade_query(
+        matcher,
+        AscendancySearchOptions(
+            kind="ultimatum",
+            min_area_level=60,
+            min_trials=7,
+            min_budget=2.0,
+            max_budget=10.0,
+            budget_currency="chance",
+        ),
+    )
+    price = q_range["query"]["filters"]["trade_filters"]["filters"]["price"]
+    assert price == {"min": 2.0, "max": 10.0, "option": "chance"}
+
+    q_cur_only = build_ascendancy_trade_query(
+        matcher,
+        AscendancySearchOptions(kind="barya", budget_currency="chance"),
+    )
+    assert q_cur_only["query"]["filters"]["trade_filters"]["filters"]["price"] == {"option": "chance"}
+
+
+def test_travel_to_hideout_routes_ascendancy_feedback_to_ascendancy_tab() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from poe2_exalt_overlay.models import TradeActionResult
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+
+    called: dict[str, object] = {}
+    fake_self = SimpleNamespace(
+        dashboard=SimpleNamespace(
+            set_ascendancy_status=lambda msg, kind="muted": called.update({"tab": "ascendancy", "msg": msg, "kind": kind}),
+            set_upgrade_action_feedback=lambda msg, kind="muted", listing=None: called.update({"tab": "upgrade", "msg": msg, "kind": kind}),
+        ),
+        overlay=SimpleNamespace(show_action_feedback=MagicMock()),
+        trade=SimpleNamespace(
+            travel_to_hideout=lambda _lst: TradeActionResult(
+                status="auth_required",
+                message="POESESSID required",
+                seller_url="https://www.pathofexile.com/trade2/search/poe2/Standard/abc",
+            )
+        ),
+        app=SimpleNamespace(clipboard=MagicMock()),
+        _open_url=lambda url: called.update({"opened_url": url}),
+    )
+
+    def _sync_spawn(fn, on_done, on_err=None):
+        try:
+            on_done(fn())
+        except Exception as exc:
+            if on_err:
+                on_err(str(exc))
+
+    fake_self._spawn = _sync_spawn
+    lst = TradeListing(
+        listing_id="1",
+        seller="TestSeller#1",
+        indexed="",
+        age_text="1m",
+        original_amount=1.0,
+        original_currency="chance",
+        exalted_value=3.5,
+        divine_value=0.01,
+        sale_type="securable",
+        seller_url="https://www.pathofexile.com/trade2/search/poe2/Standard/abc",
+    )
+    PoE2OverlayController._travel_to_hideout(fake_self, lst, source="ascendancy")
+    assert called.get("tab") == "ascendancy"
+    assert called.get("kind") == "warning"
+    assert "POESESSID" in str(called.get("msg"))

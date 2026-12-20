@@ -50,11 +50,13 @@ _COL_TRIALS = 4
 _COL_POINTS = 5
 _COL_REWARD = 6
 _COL_VERDICT = 7
-_COL_SELLER = 8
-_COL_ACT = 9
+_COL_FEE = 8
+_COL_AGE = 9
+_COL_SELLER = 10
+_COL_ACT = 11
 
 # Default widths (px) preventing ellipsis truncation while leaving every column user-resizable.
-DEFAULT_RESULTS_COL_WIDTHS: tuple[int, ...] = (82, 70, 146, 56, 48, 72, 152, 76, 114, 134)
+DEFAULT_RESULTS_COL_WIDTHS: tuple[int, ...] = (82, 72, 132, 52, 44, 66, 122, 74, 56, 50, 104, 134)
 
 _MODE_ORDER: tuple[tuple[TrialKind, str], ...] = (
     ("barya", "dash.asc.mode.barya"),
@@ -67,6 +69,10 @@ _CURRENCY_OPTIONS: tuple[tuple[str, str], ...] = (
     ("exalted", "dash.asc.cur.ex_only"),
     ("divine", "dash.asc.cur.div"),
     ("chaos", "dash.asc.cur.chaos"),
+    ("chance", "dash.asc.cur.chance"),
+    ("alch", "dash.asc.cur.alch"),
+    ("regal", "dash.asc.cur.regal"),
+    ("vaal", "dash.asc.cur.vaal"),
 )
 
 _SORT_OPTIONS: tuple[tuple[str, str], ...] = (
@@ -137,6 +143,17 @@ def _normalize_verdict(raw: str) -> str:
 def _fmt_price_cell(listing: TradeListing | None) -> str:
     if listing is None:
         return "—"
+    orig_cur = (listing.original_currency or "").strip().lower()
+    if listing.original_amount and orig_cur and orig_cur not in ("exalted", "ex", "exa", "exalted orb"):
+        cur_short = {
+            "divine": "Div",
+            "chaos": "C",
+            "chance": "Ch",
+            "alch": "Alc",
+            "regal": "Reg",
+            "vaal": "Vaal",
+        }.get(orig_cur, orig_cur.capitalize()[:4])
+        return f"{listing.original_amount:g} {cur_short}"
     if listing.exalted_value and listing.exalted_value > 0:
         return format_exalted(listing.exalted_value)
     if listing.original_amount:
@@ -150,6 +167,7 @@ class AscendancyTabWidget(QWidget):
 
     search_requested = Signal(object)  # AscendancySearchOptions
     open_trade_requested = Signal(object)  # AscendancySearchOptions
+    live_search_requested = Signal(object)  # AscendancySearchOptions
     open_trade_url_requested = Signal(str)
     hideout_requested = Signal(object)  # TradeListing
 
@@ -318,11 +336,22 @@ class AscendancyTabWidget(QWidget):
         self.budget_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
         row1.addWidget(self.budget_lbl)
 
+        self.min_budget_spin = DarkDoubleSpinBox()
+        self.min_budget_spin.setRange(0.0, 100000.0)
+        self.min_budget_spin.setDecimals(1)
+        self.min_budget_spin.setValue(0.0)
+        self.min_budget_spin.setFixedWidth(92)
+        row1.addWidget(self.min_budget_spin)
+
+        dash_budget = QLabel("–")
+        dash_budget.setStyleSheet("color:#7E879E;background:transparent;")
+        row1.addWidget(dash_budget)
+
         self.budget_spin = DarkDoubleSpinBox()
         self.budget_spin.setRange(0.0, 100000.0)
         self.budget_spin.setDecimals(1)
         self.budget_spin.setValue(0.0)
-        self.budget_spin.setFixedWidth(114)
+        self.budget_spin.setFixedWidth(104)
         row1.addWidget(self.budget_spin)
 
         self.currency_combo = QComboBox()
@@ -373,6 +402,12 @@ class AscendancyTabWidget(QWidget):
         self.open_trade_btn.clicked.connect(self._on_open_trade_clicked)
         row2.addWidget(self.open_trade_btn)
 
+        self.open_live_btn = QPushButton()
+        self.open_live_btn.setObjectName("GoldOutlineBtn")
+        self.open_live_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_live_btn.clicked.connect(self._on_live_search_clicked)
+        row2.addWidget(self.open_live_btn)
+
         flt_lay.addLayout(row2)
 
         self.status_lbl = QLabel()
@@ -393,7 +428,7 @@ class AscendancyTabWidget(QWidget):
         left_lay.setContentsMargins(6, 6, 6, 6)
         left_lay.setSpacing(4)
 
-        self.results_table = QTableWidget(0, 10)
+        self.results_table = QTableWidget(0, 12)
         self.results_table.setAlternatingRowColors(True)
         self.results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.results_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -582,6 +617,7 @@ class AscendancyTabWidget(QWidget):
         max_area = int(self.max_area_spin.value()) or None
         min_trials = int(self.min_trials_spin.value()) or None
         max_trials = int(self.max_trials_spin.value()) or None
+        min_budget = float(self.min_budget_spin.value()) if self.min_budget_spin.value() > 0 else 0.0
         max_budget = float(self.budget_spin.value()) if self.budget_spin.value() > 0 else 0.0
         currency = str(self.currency_combo.currentData() or "exalted_eq")
         instant = bool(self.instant_chk.isChecked())
@@ -594,6 +630,7 @@ class AscendancyTabWidget(QWidget):
             max_area_level=max_area,
             min_trials=None if self._mode == "relic" else min_trials,
             max_trials=None if self._mode == "relic" else max_trials,
+            min_budget=min_budget,
             max_budget=max_budget,
             budget_currency=currency,
             instant_only=instant,
@@ -691,7 +728,8 @@ class AscendancyTabWidget(QWidget):
         self.trials_lbl.setText(t("dash.asc.trials_lbl"))
         self.min_trials_spin.setSpecialValueText(t("dash.asc.min_ph"))
         self.max_trials_spin.setSpecialValueText(t("dash.asc.max_ph"))
-        self.budget_lbl.setText(t("dash.asc.budget_lbl"))
+        self.budget_lbl.setText(t("dash.asc.budget_range_lbl"))
+        self.min_budget_spin.setSpecialValueText(t("dash.asc.min_budget_ph"))
         self.budget_spin.setSpecialValueText(t("dash.asc.budget_unlimited"))
 
         for idx, (_code, key) in enumerate(_CURRENCY_OPTIONS):
@@ -709,6 +747,8 @@ class AscendancyTabWidget(QWidget):
         self.search_btn.setText(t("dash.asc.searching_btn") if self._busy else t("dash.asc.search_btn"))
         self.open_trade_btn.setText(t("dash.asc.open_trade_btn"))
         self.open_trade_btn.setToolTip(t("dash.asc.open_trade_tip"))
+        self.open_live_btn.setText(t("dash.asc.live_search_btn"))
+        self.open_live_btn.setToolTip(t("dash.asc.live_search_tip"))
 
         self.results_table.setHorizontalHeaderLabels([
             t("dash.asc.col.price"),
@@ -719,6 +759,8 @@ class AscendancyTabWidget(QWidget):
             t("dash.asc.col.points"),
             t("dash.asc.col.reward"),
             t("dash.asc.col.verdict"),
+            t("dash.asc.col.fee"),
+            t("dash.asc.col.age"),
             t("dash.asc.col.seller"),
             t("dash.asc.col.act"),
         ])
@@ -820,6 +862,10 @@ class AscendancyTabWidget(QWidget):
         opts = self.build_search_options()
         self.open_trade_requested.emit(opts)
 
+    def _on_live_search_clicked(self) -> None:
+        opts = self.build_search_options()
+        self.live_search_requested.emit(opts)
+
     def _row_info(self, listing: TradeListing, assessment: TrialAssessment | None) -> dict[str, Any]:
         parsed = listing.parsed_item
         item_type = (assessment.kind if assessment is not None else self._mode) or self._mode
@@ -889,6 +935,11 @@ class AscendancyTabWidget(QWidget):
             price_item = QTableWidgetItem(_fmt_price_cell(listing))
             price_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             price_item.setForeground(QBrush(QColor("#F3CA63")))
+            if listing.original_amount and listing.original_currency:
+                tip = f"{listing.original_amount:g} {listing.original_currency}"
+                if listing.exalted_value and listing.exalted_value > 0:
+                    tip += f" (≈ {format_exalted(listing.exalted_value)})"
+                price_item.setToolTip(tip)
             self.results_table.setItem(row_idx, _COL_PRICE, price_item)
 
             type_item = QTableWidgetItem(self._type_short_label(info["item_type"]))
@@ -932,6 +983,18 @@ class AscendancyTabWidget(QWidget):
             v_item.setBackground(QBrush(QColor(v_bg)))
             self.results_table.setItem(row_idx, _COL_VERDICT, v_item)
 
+            fee_txt = f"{listing.gold_fee:,}" if listing.gold_fee else "—"
+            fee_item = QTableWidgetItem(fee_txt)
+            fee_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            fee_item.setForeground(QBrush(QColor("#D4B56A" if listing.gold_fee else "#6C758C")))
+            self.results_table.setItem(row_idx, _COL_FEE, fee_item)
+
+            age_txt = (listing.age_text or "").strip() or "—"
+            age_item = QTableWidgetItem(age_txt)
+            age_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            age_item.setForeground(QBrush(QColor("#9DA7BE")))
+            self.results_table.setItem(row_idx, _COL_AGE, age_item)
+
             seller_item = QTableWidgetItem(info["seller"])
             seller_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             seller_item.setForeground(QBrush(QColor("#B5BED4")))
@@ -958,6 +1021,8 @@ class AscendancyTabWidget(QWidget):
             ho_btn.setObjectName("RowHideoutBtn" if is_sec else "RowWhisperBtn")
             ho_btn.setFixedHeight(22)
             ho_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            if is_sec:
+                ho_btn.setToolTip(t("dash.asc.tip.hideout_btn"))
             ho_btn.clicked.connect(
                 lambda _c=False, lst=listing: self.hideout_requested.emit(lst)
             )

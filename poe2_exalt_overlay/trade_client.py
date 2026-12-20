@@ -205,6 +205,43 @@ class Trade2Client:
             headers["Cookie"] = f"POESESSID={sess}"
         return headers
 
+    def create_trade_search_url(
+        self,
+        league: str,
+        query_payload: dict[str, Any],
+        *,
+        live: bool = False,
+    ) -> str:
+        """Sorguyu Trade2'ye kaydedip doğrudan açılabilir (veya /live) arama URL'si döndürür."""
+        from .stat_matcher import to_live_trade_url
+
+        fallback = build_trade_site_url(league, query_payload)
+        if live:
+            fallback = to_live_trade_url(fallback)
+        try:
+            self.limiter.check("search")
+        except RateLimitWaitError:
+            return fallback
+
+        encoded_league = quote(league)
+        search_url = f"https://www.pathofexile.com/api/trade2/search/poe2/{encoded_league}"
+        try:
+            resp = self.http.post(search_url, json=query_payload, headers=self._request_headers())
+            self.limiter.update_from_headers("search", resp.headers, resp.status_code)
+            if resp.status_code == 200:
+                body = resp.json()
+                query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
+                if query_id:
+                    base = (
+                        f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
+                        if live
+                        else f"https://www.pathofexile.com/trade2/search/poe2/{encoded_league}/{query_id}"
+                    )
+                    return f"{base}/live" if live else base
+        except Exception:
+            pass
+        return fallback
+
     def search_and_fetch(
         self,
         league: str,

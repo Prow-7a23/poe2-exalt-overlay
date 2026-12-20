@@ -420,6 +420,7 @@ class OverlayWindow(QWidget):
 
     trade_search_requested = Signal(object, list, bool, bool, bool)
     open_trade_url_requested = Signal(str)
+    live_search_requested = Signal(str)
     quick_search_query_changed = Signal(str)
     quick_item_selected = Signal(object)
     find_upgrade_requested = Signal(object)
@@ -931,6 +932,13 @@ class OverlayWindow(QWidget):
         self.open_trade_flt_btn.setFixedHeight(30)
         self.open_trade_flt_btn.clicked.connect(self._emit_open_trade_url)
         search_row.addWidget(self.open_trade_flt_btn)
+
+        self.live_search_flt_btn = QPushButton(t("overlay.btn.live_search"))
+        self.live_search_flt_btn.setToolTip(t("overlay.tip.live_search"))
+        self.live_search_flt_btn.setFixedHeight(30)
+        self.live_search_flt_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.live_search_flt_btn.clicked.connect(self._emit_live_search)
+        search_row.addWidget(self.live_search_flt_btn)
         flt_lay.addLayout(search_row)
 
         self.content_splitter.addWidget(self.filter_card)
@@ -1231,6 +1239,9 @@ class OverlayWindow(QWidget):
             t("overlay.btn.search_live") if self.search_live_btn.isEnabled() else t("overlay.btn.searching")
         )
         self.open_trade_flt_btn.setText(t("overlay.btn.trade_site"))
+        if hasattr(self, "live_search_flt_btn"):
+            self.live_search_flt_btn.setText(t("overlay.btn.live_search"))
+            self.live_search_flt_btn.setToolTip(t("overlay.tip.live_search"))
         self.listings_hdr_lbl.setText(t("overlay.listings.hdr"))
         self.listings_table.setHorizontalHeaderLabels(
             [
@@ -2485,6 +2496,10 @@ class OverlayWindow(QWidget):
     def _emit_open_trade_url(self) -> None:
         if self._ctx and self._ctx.trade_url:
             self.open_trade_url_requested.emit(self._ctx.trade_url)
+
+    def _emit_live_search(self) -> None:
+        if self._ctx and self._ctx.trade_url:
+            self.live_search_requested.emit(self._ctx.trade_url)
 
     def _emit_find_upgrade(self) -> None:
         if self._ctx and self._ctx.item:
