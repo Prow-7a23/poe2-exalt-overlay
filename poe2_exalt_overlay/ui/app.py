@@ -17,6 +17,12 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .. import __version__
 from ..alerts import classify_value_tier, play_value_chime
+from ..ascendancy import (
+    AscendancyFinder,
+    AscendancySearchOptions,
+    AscendancySearchResult,
+    build_ascendancy_trade_query,
+)
 from ..build_profile import (
     BUILD_PRESETS,
     BuildProfile,
@@ -229,6 +235,7 @@ class PoE2OverlayController(QObject):
         )
         self.gear_store = EquippedGearStore()
         self.upgrade_finder = UpgradeFinder(self.config, self.economy, self.matcher, self.trade)
+        self.ascendancy_finder = AscendancyFinder(self.config, self.trade, self.economy, self.matcher)
         self.craft_advisor = CraftAdvisor(self.economy)
         self.updater = AppUpdater()
         self.updater.cleanup_old_downloads()
@@ -410,6 +417,10 @@ class PoE2OverlayController(QObject):
         self.dashboard.craft_options_changed.connect(self._recompute_craft_plan)
         self.dashboard.craft_send_to_upgrade_requested.connect(self._send_overlay_item_to_upgrade)
         self.dashboard.craft_refresh_prices_requested.connect(self._refresh_craft_prices)
+
+        self.dashboard.ascendancy_search_requested.connect(self._run_ascendancy_search)
+        self.dashboard.ascendancy_open_trade_requested.connect(self._open_ascendancy_in_browser)
+        self.dashboard.ascendancy_hideout_requested.connect(lambda lst: self._travel_to_hideout(lst, source="dashboard"))
 
         self.dashboard.session_tab.toggle_running_requested.connect(self._on_session_toggle_running)
         self.dashboard.session_tab.reset_requested.connect(self._on_session_reset)
@@ -1400,6 +1411,32 @@ class PoE2OverlayController(QObject):
     ) -> None:
         league = self._shop_league or self.economy.resolve_league(self.config.league)
         payload = self.upgrade_finder.build_custom_query(item_class, filter_rows, options)
+        self._open_url(build_trade_site_url(league, payload))
+
+    def _run_ascendancy_search(self, options: AscendancySearchOptions) -> None:
+        league_override = self._shop_league
+        cached_rates = self._shop_rates
+
+        def _task() -> AscendancySearchResult:
+            league = league_override or self.economy.resolve_league(self.config.league)
+            self.economy.ensure_loaded(league, include_all_categories=False, force_refresh=False)
+            rates = cached_rates or self.economy.get_rates(league)
+            return self.ascendancy_finder.search(options, league=league, rates=rates)
+
+        def _done(res: AscendancySearchResult) -> None:
+            if res.league:
+                self._shop_league = res.league
+            self.dashboard.set_ascendancy_result(res)
+
+        def _err(msg: str) -> None:
+            self.dashboard.set_ascendancy_busy(False)
+            self.dashboard.set_ascendancy_status(t("app.asc.search_err", err=msg), kind="error")
+
+        self._spawn(_task, _done, _err)
+
+    def _open_ascendancy_in_browser(self, options: AscendancySearchOptions) -> None:
+        league = self._shop_league or self.economy.resolve_league(self.config.league)
+        payload = build_ascendancy_trade_query(self.matcher, options)
         self._open_url(build_trade_site_url(league, payload))
 
     def _send_item_to_craft(self, item: ParsedItem) -> None:

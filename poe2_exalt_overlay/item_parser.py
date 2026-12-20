@@ -203,6 +203,13 @@ _API_CLASS_MAP: dict[str, str] = {
     "charms": "Charms",
     "waystone": "Waystones",
     "waystones": "Waystones",
+    "trial coin": "Trial Coins",
+    "trial coins": "Trial Coins",
+    "inscribed ultimatum": "Inscribed Ultimatum",
+    "relic": "Relics",
+    "relics": "Relics",
+    "sanctum relic": "Relics",
+    "sanctum relics": "Relics",
     "tablet": "Precursor Tablets",
     "precursor tablet": "Precursor Tablets",
     "precursor tablets": "Precursor Tablets",
@@ -274,6 +281,9 @@ _ICON_SEGMENT_CLASS_MAP: tuple[tuple[str, str], ...] = (
     ("/talismans/", "Talismans"),
     ("/jewels/", "Jewels"),
     ("/charms/", "Charms"),
+    ("/relics/", "Relics"),
+    ("/sanctum/", "Trial Coins"),
+    ("/ultimatum/", "Inscribed Ultimatum"),
     ("/runes/", "Runes"),
     ("/soulcores/", "Soul Cores"),
     ("/tablets/", "Precursor Tablets"),
@@ -512,6 +522,20 @@ def _is_property_line(line: str) -> bool:
         "Limited to:",
         "Radius:",
         "Area Level:",
+        "Bölge Seviyesi:",
+        "Number of Trials:",
+        "Trials:",
+        "Sınav Sayısı:",
+        "İmtihan Sayısı:",
+        "Kat Sayısı:",
+        "Requires Sacrifice:",
+        "Sacrifice:",
+        "Gereken Fedakârlık:",
+        "Fedakârlık:",
+        "Reward:",
+        "Rewards:",
+        "Ödül:",
+        "Ödüller:",
         "Waystone Tier:",
         "Monster Level:",
         "Revives Available:",
@@ -871,8 +895,51 @@ def parse_item_text(raw_text: str) -> ParsedItem:
                 item.waystone_rare_monsters = int(round(_first_float(line)))
             elif line.startswith("Item Rarity:"):
                 item.waystone_rarity = int(round(_first_float(line)))
+            elif line.startswith(("Area Level:", "Bölge Seviyesi:")):
+                val = int(round(_first_float(line)))
+                if val > 0:
+                    item.area_level = val
+            elif line.startswith(("Number of Trials:", "Trials:", "Sınav Sayısı:", "İmtihan Sayısı:", "Kat Sayısı:")):
+                val = int(round(_first_float(line)))
+                if val > 0:
+                    item.num_trials = val
+            elif line.startswith(("Requires Sacrifice:", "Sacrifice:", "Gereken Fedakârlık:", "Fedakârlık:")):
+                after = line.split(":", 1)[1].strip()
+                if after:
+                    item.ultimatum_sacrifice = after
+            elif line.startswith(("Reward:", "Rewards:", "Ödül:", "Ödüller:")):
+                after = line.split(":", 1)[1].strip()
+                if after:
+                    item.ultimatum_reward = after
             elif not _is_property_line(line):
                 non_prop_lines.append(line)
+
+        # Support multi-line Inscribed Ultimatum blocks:
+        #   Requires Sacrifice:
+        #   1x Divine Orb
+        #   Reward:
+        #   2x Divine Orb
+        if block and len(block) >= 2:
+            b_idx = 0
+            while b_idx < len(block) - 1:
+                cur = block[b_idx].strip()
+                nxt = block[b_idx + 1].strip()
+                cur_low = cur.lower()
+                if cur_low in ("requires sacrifice:", "sacrifice:", "gereken fedakârlık:", "fedakârlık:") and nxt and not _is_property_line(nxt):
+                    if not item.ultimatum_sacrifice:
+                        item.ultimatum_sacrifice = nxt
+                    if nxt in non_prop_lines:
+                        non_prop_lines.remove(nxt)
+                    b_idx += 2
+                    continue
+                if cur_low in ("reward:", "rewards:", "ödül:", "ödüller:") and nxt and not _is_property_line(nxt):
+                    if not item.ultimatum_reward:
+                        item.ultimatum_reward = nxt
+                    if nxt in non_prop_lines:
+                        non_prop_lines.remove(nxt)
+                    b_idx += 2
+                    continue
+                b_idx += 1
 
         if not non_prop_lines:
             continue
@@ -1023,6 +1090,16 @@ def parse_item_text(raw_text: str) -> ParsedItem:
 
     # 5. Pseudo toplamlar
     item.pseudo_totals = _compute_pseudo_totals(item.mods)
+
+    # 6. Djinn Barya / Inscribed Ultimatum / Relic güvenli sınıf tespiti
+    if not item.item_class or item.item_class == "MiscMapItem":
+        bt_low = (item.base_type or item.name or "").lower()
+        if "inscribed ultimatum" in bt_low:
+            item.item_class = "Inscribed Ultimatum"
+        elif "djinn barya" in bt_low or bt_low.endswith(" barya") or bt_low == "barya":
+            item.item_class = "Trial Coins"
+        elif " relic" in bt_low or bt_low == "relic":
+            item.item_class = "Relics"
     return item
 
 
@@ -1189,6 +1266,12 @@ def _infer_api_item_class(item_obj: dict[str, Any], base_type: str, rarity: str)
         return "Runes"
     if "waystone" in bt:
         return "Waystones"
+    if "inscribed ultimatum" in bt:
+        return "Inscribed Ultimatum"
+    if "djinn barya" in bt or bt.endswith(" barya") or bt == "barya":
+        return "Trial Coins"
+    if " relic" in bt or bt == "relic":
+        return "Relics"
     if "tablet" in bt:
         return "Precursor Tablets"
     if "quiver" in bt:
@@ -1455,6 +1538,37 @@ def parse_trade_api_item(
             item.waystone_rare_monsters = int(round(_first_float(first_val)))
         elif nl == "item rarity" or ptype == 3:
             item.waystone_rarity = int(round(_first_float(first_val)))
+        elif nl in ("area level", "bölge seviyesi"):
+            val = int(round(_first_float(first_val)))
+            if val > 0:
+                item.area_level = val
+        elif nl in ("number of trials", "trials", "sınav sayısı", "i̇mtihan sayısı", "imtihan sayısı", "kat sayısı"):
+            val = int(round(_first_float(first_val)))
+            if val > 0:
+                item.num_trials = val
+        elif nl in ("requires sacrifice", "sacrifice", "gereken fedakârlık", "fedakârlık"):
+            sac = ", ".join(val_strs).strip()
+            if sac:
+                item.ultimatum_sacrifice = sac
+        elif nl in ("reward", "rewards", "ödül", "ödüller"):
+            rew = ", ".join(val_strs).strip()
+            if rew:
+                item.ultimatum_reward = rew
+        else:
+            # Handle template strings like "Requires Sacrifice: {0}" or "Reward: {0}"
+            fmt_low = formatted.lower() if _TEMPLATE_ARG_RE.search(pname) else ""
+            if fmt_low.startswith(("requires sacrifice:", "sacrifice:")):
+                item.ultimatum_sacrifice = formatted.split(":", 1)[1].strip()
+            elif fmt_low.startswith(("reward:", "rewards:")):
+                item.ultimatum_reward = formatted.split(":", 1)[1].strip()
+            elif fmt_low.startswith("number of trials:"):
+                val = int(round(_first_float(formatted)))
+                if val > 0:
+                    item.num_trials = val
+            elif fmt_low.startswith("area level:"):
+                val = int(round(_first_float(formatted)))
+                if val > 0:
+                    item.area_level = val
 
     if item.waystone_tier is None and (
         "Waystone" in item.item_class or "waystone" in item.base_type.lower()

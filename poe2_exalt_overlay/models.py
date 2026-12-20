@@ -91,6 +91,10 @@ class ParsedItem:
     waystone_magic_monsters: int | None = None
     waystone_rare_monsters: int | None = None
     waystone_rarity: int | None = None
+    area_level: int | None = None
+    num_trials: int | None = None
+    ultimatum_reward: str = ""
+    ultimatum_sacrifice: str = ""
     icon_url: str = ""
     socket_icons: list[str] = field(default_factory=list)
     display_properties: list[tuple[str, list[tuple[str, int]]]] = field(default_factory=list)

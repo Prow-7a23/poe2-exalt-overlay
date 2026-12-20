@@ -21,6 +21,38 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.24.0",
+        date="2026-12-20",
+        title={
+            "tr": "Ayrı Ascendancy Sekmesi — Djinn Barya, Inscribed Ultimatum & Sanctum Relics",
+            "en": "Dedicated Ascendancy Tab — Djinn Barya, Inscribed Ultimatum & Sanctum Relics",
+            "zh": "独立升华标签页 — 巨灵巴里亚、铭刻通牒与圣物",
+        },
+        features={
+            "tr": [
+                "Ayrı Ascendancy Sekmesi (Build sekmesinin sağında): Djinn Barya (Trial of the Sekhemas), Inscribed Ultimatum (Trial of Chaos) ve Sanctum Relics için bağımsız arama ve analiz ekranı eklendi.",
+                "10 Tek Tık Hazır Şablon: 2./3./4. Ascendancy Barya (Lv45+/2T, Lv60+/3T, Lv75+/4T — Zarokh), 2./3./4. Ascendancy Ultimatum (Lv38+/4T, Lv60+/7T, Lv75+/10T — Trialmaster), Ultimatum Kâr Farm (10T) ve 3 Relic şablonu (Honour Res, Max Honour, Farm).",
+                "Area Level, Number of Trials & Ödül Filtreleri: Trade2 API'de güvenli iLvl/Fiyat/Anında Alım sorgusu atılır; dönen ilanlar istemci tarafında Min/Maks Area Level, Deneme Sayısı ve Ödül/İsim filtresiyle elenir ve En Ucuz / En Pahalı / En Yüksek iLvl / En Yeni / Tahmini Kâr (profit_desc) olarak sıralanır.",
+                "Ascendancy İlerleme Takibi, Relic Kontrol Listesi & Risk/Kâr Analizi: Sağ panelde 1–8 puan için Sekhema/Chaos eşikleri, boss bilgileri, etkileşimli 7 maddelik Sekhema Relic kontrol listesi (%75 Honour Res cap dahil) ve seçili ilan için GÜVENLİ/DİKKAT/RİSKLİ değerlendirmesi + tahmini Exalted kâr hesabı.",
+                "item_parser.py & stat_matcher.py Desteği: EN/TR pano ve Trade2 API'den Area Level, Number of Trials, Requires Sacrifice ve Reward ayrıştırma eklendi (Ctrl+D uyumlu).",
+            ],
+            "en": [
+                "Dedicated Ascendancy Tab (next to Build): Standalone search & analysis view for Djinn Barya (Trial of the Sekhemas), Inscribed Ultimatum (Trial of Chaos), and Sanctum Relics.",
+                "10 One-Click Presets: 2nd/3rd/4th Ascendancy Barya (Lv45+/2T, Lv60+/3T, Lv75+/4T — Zarokh), 2nd/3rd/4th Ultimatum (Lv38+/4T, Lv60+/7T, Lv75+/10T — Trialmaster), Ultimatum Profit Farm (10T), and 3 Relic presets (Honour Res, Max Honour, Farm).",
+                "Area Level, Number of Trials & Reward Filters: Queries Trade2 using only verified keys (ilvl/price/instant), then filters client-side by Area Level, Trials count, and Reward/Name with sorting by Price, iLvl, Newest, and Estimated Profit.",
+                "Progression Tracker, Relic Checklist & Risk/Profit Card: Tracks 1–8 Ascendancy points with Sekhema/Chaos bosses, interactive 7-item Sekhema Relic checklist (75% Honour Res cap), and per-listing SAFE/CAUTION/DANGER verdict + estimated profit in Exalted.",
+                "Parser & Trade2 Support: Added EN/TR clipboard and Trade2 API parsing for Area Level, Number of Trials, Requires Sacrifice, and Reward.",
+            ],
+            "zh": [
+                "独立升华标签页（位于 Build 右侧）：支持巨灵巴里亚（丝克玛试炼）、铭刻通牒（混沌试炼）与圣物的独立搜索与分析面板。",
+                "10 个一键预设：2/3/4 升华巴里亚（Lv45+/2T、Lv60+/3T、Lv75+/4T）、2/3/4 升华通牒（Lv38+/4T、Lv60+/7T、Lv75+/10T）、通牒收益农场与 3 个圣物预设。",
+                "区域等级、试炼次数与奖励过滤：仅使用合法 Trade2 查询键，并在本地按区域等级、试炼次数与奖励关键词过滤，支持按价格、物等、最新与预估收益排序。",
+                "进度追踪、圣物清单与风险/收益卡片：展示 1–8 点升华路线与 Boss、7 项可勾选圣物清单（含 75% 荣誉抗性上限）以及选中物品的安全/注意/危险评级与崇高预估收益。",
+                "解析与 Trade2 支持：新增中英文剪贴板与 Trade2 API 的区域等级、试炼次数、献祭与奖励解析。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.23.0",
         date="2026-12-20",
         title={

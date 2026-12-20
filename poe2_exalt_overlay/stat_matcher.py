@@ -1746,6 +1746,128 @@ class StatMatcher:
             "sort": dict(sort_order) if sort_order else {"price": "asc"},
         }
 
+    def find_sanctum_stat_id(self, keyword: str) -> str | None:
+        """Yalnızca doğrulanmış katalogdan (önce sanctum.* grubu) Relic/Sanctum stat ID'si döndürür."""
+        kw = keyword.strip().lower()
+        if not kw:
+            return None
+        with self._lock:
+            entries = list(self._catalog_entries)
+        fallback_sid: str | None = None
+        for entry in entries:
+            ref = str(entry.get("ref") or "").lower()
+            if kw not in ref:
+                continue
+            ids = entry.get("ids") or {}
+            if "sanctum" in ids and ids["sanctum"]:
+                return str(ids["sanctum"])
+            if fallback_sid is None and "explicit" in ids and ids["explicit"]:
+                # Avoid unrelated global equipment mods unless no sanctum group exists
+                if any(tok in ref for tok in ("honour", "merchant", "sacred water", "fountain", "relic", "zarokh")):
+                    fallback_sid = str(ids["explicit"])
+        return fallback_sid
+
+    def build_trial_trade_query(
+        self,
+        kind: str,
+        *,
+        min_area_level: int | None = None,
+        max_area_level: int | None = None,
+        max_budget: float = 0.0,
+        budget_currency: str = "exalted_eq",
+        instant_only: bool = True,
+        sort_mode: str = "price_asc",
+        name_query: str = "",
+        relic_filters: list[TradeFilterRow] | None = None,
+    ) -> dict[str, Any]:
+        """Djinn Barya, Inscribed Ultimatum ve Sanctum Relics için doğrulanmış Trade2 sorgusu üretir.
+
+        Not: Trade2'de ayrı bir 'area_level' veya 'num_trials' filtresi kullanılmaz (HTTP 400 riski).
+        PoE 2'de Djinn Barya ve Inscribed Ultimatum için Item Level == Area Level olduğundan
+        alan seviyesi aralığı güvenli şekilde type_filters.filters.ilvl ile gönderilir.
+        """
+        norm_kind = (kind or "barya").strip().lower()
+        type_filters: dict[str, Any] = {}
+        stat_filters: list[dict[str, Any]] = []
+
+        # Area Level -> ilvl mapping (PoE 2 Barya & Ultimatum always satisfy ilvl == Area Level)
+        ilvl_rng: dict[str, int] = {}
+        if min_area_level is not None and int(min_area_level) > 0:
+            ilvl_rng["min"] = int(min_area_level)
+        if max_area_level is not None and int(max_area_level) > 0:
+            ilvl_rng["max"] = int(max_area_level)
+        if ilvl_rng:
+            type_filters["ilvl"] = ilvl_rng
+
+        query_obj: dict[str, Any] = {
+            "status": {"option": "securable" if instant_only else "available"},
+            "filters": {
+                "type_filters": {"filters": type_filters},
+            },
+        }
+
+        cleaned_name = (name_query or "").strip()
+        if norm_kind == "barya":
+            query_obj["type"] = cleaned_name or "Djinn Barya"
+        elif norm_kind == "ultimatum":
+            query_obj["type"] = cleaned_name or "Inscribed Ultimatum"
+        elif norm_kind == "relic":
+            if cleaned_name:
+                rk, rv = self.resolve_item_name_query(cleaned_name)
+                if rk == "unique":
+                    query_obj["name"] = rv
+                elif rk == "base":
+                    query_obj["type"] = rv
+                else:
+                    type_filters["category"] = {"option": "sanctum.relic"}
+                    query_obj["term"] = rv
+            else:
+                type_filters["category"] = {"option": "sanctum.relic"}
+        else:
+            query_obj["type"] = cleaned_name or "Djinn Barya"
+
+        for row in relic_filters or ():
+            if not row.enabled:
+                continue
+            sid = (row.stat_id or "").strip()
+            if not sid:
+                continue
+            lo = (-row.max_val if row.max_val is not None else None) if row.invert else row.min_val
+            hi = (-row.min_val if row.min_val is not None else None) if row.invert else row.max_val
+            val_obj: dict[str, float] = {}
+            if lo is not None:
+                val_obj["min"] = lo
+            if hi is not None:
+                val_obj["max"] = hi
+            entry: dict[str, Any] = {"id": sid}
+            if val_obj:
+                entry["value"] = val_obj
+            stat_filters.append(entry)
+
+        if stat_filters:
+            query_obj["stats"] = [{"type": "and", "filters": stat_filters}]
+
+        if max_budget is not None and float(max_budget) > 0:
+            price_filter: dict[str, Any] = {"max": round(float(max_budget), 2)}
+            if budget_currency and budget_currency != "exalted_eq":
+                price_filter["option"] = budget_currency
+            query_obj["filters"]["trade_filters"] = {
+                "filters": {"price": price_filter},
+            }
+
+        sort_map: dict[str, dict[str, str]] = {
+            "price_asc": {"price": "asc"},
+            "price_desc": {"price": "desc"},
+            "newest": {"indexed": "desc"},
+            # Client-side re-sorted in AscendancyFinder (never send unverified Trade2 sort keys)
+            "ilvl_desc": {"price": "asc"},
+            "profit_desc": {"price": "asc"},
+        }
+        return {
+            "query": query_obj,
+            "sort": dict(sort_map.get(sort_mode, {"price": "asc"})),
+        }
+
 
 def build_trade_site_url(league: str, query_payload: dict[str, Any]) -> str:
     """Süresi dolmayan resmi Trade2 tarayıcı arama bağlantısını (?q=...) döndürür."""

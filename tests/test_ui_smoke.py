@@ -884,12 +884,13 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         dash.language_changed.connect(emitted_langs.append)
 
         # Verify initial Turkish
-        assert dash.tabs.count() == 10
+        assert dash.tabs.count() == 11
         assert dash.tabs.tabText(0) == "Piyasa Gezgini"
         assert dash.tabs.tabText(4) == "RegEx"
         assert dash.tabs.tabText(5) == "Oturum"
         assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(9) == "Ayarlar"
+        assert dash.tabs.tabText(7) == "Ascendancy"
+        assert dash.tabs.tabText(10) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
 
@@ -907,7 +908,8 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert dash.tabs.tabText(4) == "RegEx"
         assert dash.tabs.tabText(5) == "Session"
         assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(9) == "Settings"
+        assert dash.tabs.tabText(7) == "Ascendancy"
+        assert dash.tabs.tabText(10) == "Settings"
         assert dash.gear_list_table.item(0, 0).text() == "Weapon (Main)"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "Market"
@@ -915,7 +917,7 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert overlay.tab_price_btn.text() == "Price"
         assert overlay.tab_quick_btn.text() == "Quick Search"
 
-        dash.tabs.setCurrentIndex(9)
+        dash.tabs.setCurrentIndex(10)
         dash.show()
         dock.show()
         dock.position_default()
@@ -938,7 +940,8 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert dash.tabs.tabText(4) == "正则"
         assert dash.tabs.tabText(5) == "会话"
         assert dash.tabs.tabText(6) == "构筑"
-        assert dash.tabs.tabText(9) == "设置"
+        assert dash.tabs.tabText(7) == "升华"
+        assert dash.tabs.tabText(10) == "设置"
         assert dash.gear_list_table.item(0, 0).text() == "主手武器"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "市集"
@@ -959,7 +962,8 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert dash.tabs.tabText(4) == "RegEx"
         assert dash.tabs.tabText(5) == "Oturum"
         assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(9) == "Ayarlar"
+        assert dash.tabs.tabText(7) == "Ascendancy"
+        assert dash.tabs.tabText(10) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
     finally:
@@ -2201,11 +2205,12 @@ def test_faz2_integration_smoke(tmp_path: Path) -> None:
         assert bad_loaded.shop_max_sold_history == 50
         assert bad_loaded.session_hud_enabled is False
 
-        # 2. Dashboard mounts Session (5), Build (6), and Shop Ledger sub-tab
+        # 2. Dashboard mounts Session (5), Build (6), Ascendancy (7), and Shop Ledger sub-tab
         dash = DashboardWindow(loaded)
-        assert dash.tabs.count() == 10
+        assert dash.tabs.count() == 11
         assert dash.tabs.tabText(5) == "Session"
         assert dash.tabs.tabText(6) == "Build"
+        assert dash.tabs.tabText(7) == "Ascendancy"
         assert dash.shop_sub_stack.count() == 3
         dash.shop_sub_ledger_btn.click()
         app.processEvents()
@@ -2325,9 +2330,9 @@ def test_faz3_integration_and_rich_dock_hud(tmp_path: Path) -> None:
         clamp_path.write_text('{"watcher_interval_s": 999}', encoding="utf-8")
         assert AppConfig.load(clamp_path).watcher_interval_s == 300
 
-        # 2. Dashboard keeps 10 top-level tabs with clean sub-tabs & '?' button
+        # 2. Dashboard keeps 11 top-level tabs with clean sub-tabs & '?' button
         dash = DashboardWindow(AppConfig(language="tr"))
-        assert dash.tabs.count() == 10
+        assert dash.tabs.count() == 11
         assert dash.market_sub_stack.count() == 2
         assert dash.shop_sub_stack.count() == 3
         assert dash.regex_sub_stack.count() == 2

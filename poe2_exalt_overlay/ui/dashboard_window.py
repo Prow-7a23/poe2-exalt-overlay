@@ -86,6 +86,7 @@ from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, UpgradeFinder, summa
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
 from .paperdoll_widget import EquipmentPaperdollWidget
+from .tabs.ascendancy_tab import AscendancyTabWidget
 from .tabs.build_tab import BuildTabWidget
 from .tabs.exchange_tab import ExchangeTabWidget
 from .tabs.filter_tab import FilterTabWidget
@@ -340,6 +341,10 @@ class DashboardWindow(QMainWindow):
     craft_options_changed = Signal(object, str, str)  # ParsedItem, budget_mode, goal
     craft_send_to_upgrade_requested = Signal(object)  # ParsedItem
     craft_refresh_prices_requested = Signal()
+
+    ascendancy_search_requested = Signal(object)  # AscendancySearchOptions
+    ascendancy_open_trade_requested = Signal(object)  # AscendancySearchOptions
+    ascendancy_hideout_requested = Signal(object)  # TradeListing
 
     overlay_mode_toggled = Signal(bool)
     hidden_to_game_requested = Signal()
@@ -1609,7 +1614,15 @@ class DashboardWindow(QMainWindow):
         self.build_tab = BuildTabWidget()
         self.tabs.addTab(self.build_tab, t("dash.tab.build"))
 
-        # --- Sekme 8: Test & Pano Sorgula ---
+        # --- Sekme 8: Ascendancy & Trial Bulucu ---
+        self.ascendancy_tab = AscendancyTabWidget()
+        self.ascendancy_tab.search_requested.connect(self.ascendancy_search_requested.emit)
+        self.ascendancy_tab.open_trade_requested.connect(self.ascendancy_open_trade_requested.emit)
+        self.ascendancy_tab.open_trade_url_requested.connect(self.open_trade_url_requested.emit)
+        self.ascendancy_tab.hideout_requested.connect(self.ascendancy_hideout_requested.emit)
+        self.tabs.addTab(self.ascendancy_tab, t("dash.tab.ascendancy"))
+
+        # --- Sekme 9: Test & Pano Sorgula ---
         test_tab = QWidget()
         t_lay = QVBoxLayout(test_tab)
         t_lay.setContentsMargins(10, 10, 10, 10)
@@ -1992,6 +2005,7 @@ class DashboardWindow(QMainWindow):
             "dash.tab.regex",
             "dash.tab.session",
             "dash.tab.build",
+            "dash.tab.ascendancy",
             "dash.tab.test",
             "dash.tab.history",
             "dash.tab.settings",
@@ -2324,6 +2338,8 @@ class DashboardWindow(QMainWindow):
             self.session_tab.retranslate_ui()
         if hasattr(self, "build_tab"):
             self.build_tab.retranslate_ui()
+        if hasattr(self, "ascendancy_tab"):
+            self.ascendancy_tab.retranslate()
 
         # Test & History tabs
         self.test_sample_info_lbl.setText(t("dash.test.info"))
@@ -2458,6 +2474,27 @@ class DashboardWindow(QMainWindow):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def open_ascendancy_tab(self) -> None:
+        if hasattr(self, "ascendancy_tab"):
+            idx = self.tabs.indexOf(self.ascendancy_tab)
+            if idx >= 0:
+                self.tabs.setCurrentIndex(idx)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def set_ascendancy_busy(self, busy: bool) -> None:
+        if hasattr(self, "ascendancy_tab"):
+            self.ascendancy_tab.set_busy(busy)
+
+    def set_ascendancy_result(self, result: object) -> None:
+        if hasattr(self, "ascendancy_tab"):
+            self.ascendancy_tab.set_result(result)
+
+    def set_ascendancy_status(self, text: str, kind: str = "muted") -> None:
+        if hasattr(self, "ascendancy_tab"):
+            self.ascendancy_tab.set_status(text, kind=kind)
 
     def _browse_client_log_settings(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
