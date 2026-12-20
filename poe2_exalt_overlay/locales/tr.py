@@ -144,6 +144,7 @@ STRINGS: dict[str, str] = {
     "trade.http_429": "GGG API hız sınırına (429) ulaşıldı. Birkaç saniye sonra tekrar deneyin.",
     "trade.search_err": "Trade2 arama hatası (HTTP {code})",
     "trade.no_listings": "Bu filtrelerle eşleşen ilan bulunamadı. Bazı modların işaretini kaldırıp tekrar deneyin.",
+    "trade.no_listings_lineage_gem": "Lineage Support Gem'ler PoE 2'de normal Merchant sekmesinde değil, oyun içi Currency Exchange (Alva / Döviz Borsası) üzerinden alınıp satılır.",
     "trade.partial_rate": "Hız limiti koruması nedeniyle ilk {count} ilan incelendi.",
     "trade.partial_fetch_err": "Kısmi ilan verisi alındı ({count} ilan): {err}",
     "trade.fetch_err": "İlan detayları çekilirken hata oluştu: {err}",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .config import AppConfig
 from .economy_client import EconomyClient
+from .i18n import t
 from .item_parser import _CURRENCY_ITEM_CLASSES, parse_item_text
 from .models import (
     EconomyQuote,
@@ -32,7 +33,7 @@ class PriceChecker:
         self.trade = trade
 
     def _is_exchange_item(self, item_class: str, rarity: str, base_type: str) -> bool:
-        if rarity == "Currency":
+        if rarity in ("Currency", "Gem"):
             return True
         if item_class in _CURRENCY_ITEM_CLASSES and "Uncut" in base_type:
             return True
@@ -55,6 +56,12 @@ class PriceChecker:
             "Expedition Currency",
             "Precursor Tablets",
             "Waystones",
+            "Support Gems",
+            "Skill Gems",
+            "Spirit Gems",
+            "Uncut Skill Gems",
+            "Uncut Support Gems",
+            "Uncut Spirit Gems",
         ):
             return True
         if rarity == "Normal" and ("Rune" in base_type or "Soul Core" in base_type):
@@ -146,9 +153,16 @@ class PriceChecker:
             match_all=match_all,
             instant_only=instant_only,
         )
-        return self.trade.search_and_fetch(
+        res = self.trade.search_and_fetch(
             ctx.league,
             payload,
             ctx.rates,
             exclude_account=self.config.account_name,
         )
+        is_lineage_or_support = (
+            ctx.item.item_class == "Support Gems"
+            or (ctx.economy_quote is not None and ctx.economy_quote.category == "LineageSupportGems")
+        )
+        if not res.error and not res.listings and is_lineage_or_support:
+            res.warning = t("trade.no_listings_lineage_gem")
+        return res

@@ -288,3 +288,56 @@ def test_controller_cleanup_stops_timers_and_waits_before_closing_clients(
     assert wait_idx < events.index("close:trade")
     assert wait_idx < events.index("close:updater")
 
+
+
+def test_pricer_routes_lineage_support_gem_to_economy_and_sets_hint() -> None:
+    from types import SimpleNamespace
+
+    from poe2_exalt_overlay.models import CurrencyRates, EconomyQuote, TradeSearchResult
+    from poe2_exalt_overlay.pricer import PriceChecker
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+
+    quote = EconomyQuote(
+        name="Guatelitzi's Ablation",
+        base_type="Guatelitzi's Ablation",
+        category="LineageSupportGems",
+        exalted_value=9.14,
+        divine_value=0.03,
+        chaos_value=0.69,
+        source="poe.ninja",
+    )
+    fake_econ = SimpleNamespace(
+        resolve_league=lambda _lg: "Conquerors of Wraeclast",
+        get_rates=lambda _lg: CurrencyRates(league="Conquerors of Wraeclast", exalted_per_divine=296.5, exalted_per_chaos=13.3),
+        lookup_item=lambda _lg, item: quote if item.name == "Guatelitzi's Ablation" else None,
+        lookup_unidentified_unique=lambda _lg, _bt: [],
+    )
+    fake_trade = SimpleNamespace(
+        set_poesessid=lambda _s: None,
+        search_and_fetch=lambda *_a, **_kw: TradeSearchResult(
+            query_id="q1",
+            total=0,
+            trade_url="https://www.pathofexile.com/trade2/search/poe2/Standard/q1",
+            listings=[],
+            warning="No listings matched these filters.",
+        ),
+    )
+    pricer = PriceChecker(AppConfig(), fake_econ, StatMatcher(), fake_trade)
+    raw = """Item Class: Support Gems
+Rarity: Gem
+Guatelitzi's Ablation
+--------
+Support, Lineage
+--------
+When an Offering from Supported Skills dies, Regenerate 5% of your Life and Mana per second
+Offerings from Supported Skills grant you a Power Charge every 4 seconds
+"""
+    ctx = pricer.prepare_check(raw)
+    assert ctx.mode == "economy"
+    assert ctx.economy_quote is not None
+    assert ctx.economy_quote.exalted_value == 9.14
+    assert ctx.economy_quote.category == "LineageSupportGems"
+
+    res = pricer.run_trade_search(ctx, ctx.filter_rows, use_base_type=True, instant_only=True)
+    assert res.warning is not None
+    assert "Currency Exchange" in res.warning or "Alva" in res.warning

@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.28.0",
+        date="2026-12-20",
+        title={
+            "tr": "Lineage Support Gem (Guatelitzi's Ablation vb.) Anlık Fiyat Sorgulama Düzeltmesi",
+            "en": "Lineage Support Gem (Guatelitzi's Ablation, etc.) Economy Pricing Fix",
+            "zh": "修复血裔辅助宝石（Guatelitzi's Ablation 等）查价",
+        },
+        fixes={
+            "tr": [
+                "Lineage Support Gem Fiyat Eşleştirmesi (pricer.py): Support Gems / Skill Gems / Spirit Gems ve Gem nadirliğindeki eşyalar artık poe.ninja LineageSupportGems (Currency Exchange) kataloğunda aranıyor; 'Guatelitzi's Ablation' gibi Lineage Support Gem'lerde Ctrl+D doğrudan Exalted / Divine / Chaos fiyatını gösterir.",
+                "Açıklayıcı Boş İlan Uyarısı: Normal Merchant sekmesinde 0 ilan döndüğünde 'Bazı modların işaretini kaldırıp tekrar deneyin' yerine Lineage Support Gem'lerin oyun içi Currency Exchange (Alva / Döviz Borsası) üzerinden alınıp satıldığını açıklayan net uyarı gösterilir (TR/EN/ZH).",
+            ],
+            "en": [
+                "Lineage Support Gem Economy Lookup (pricer.py): Support Gems / Skill Gems / Spirit Gems and Gem-rarity items now query poe.ninja's LineageSupportGems (Currency Exchange) catalog so Ctrl+D immediately shows Exalted / Divine / Chaos pricing for gems like Guatelitzi's Ablation.",
+                "Clear Empty-Listing Hint: When Merchant stash tabs return 0 results for a Support Gem, the overlay explains that Lineage Support Gems are traded via Alva's in-game Currency Exchange instead of suggesting to uncheck mods (TR/EN/ZH).",
+            ],
+            "zh": [
+                "血裔辅助宝石行情匹配（pricer.py）：辅助/技能/精魂宝石与 Gem 稀有度物品现会自动查询 poe.ninja 的 LineageSupportGems（通货交易所）数据，按 Ctrl+D 可直接显示崇高/神圣/混沌参考价。",
+                "更清晰的空结果提示：当普通商人仓库页返回 0 条挂单时，悬浮窗会提示血裔辅助宝石通过阿尔瓦通货交易所交易，而非提示取消词缀（TR/EN/ZH）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.27.0",
         date="2026-12-20",
         title={

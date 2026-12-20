@@ -144,6 +144,7 @@ STRINGS: dict[str, str] = {
     "trade.http_429": "已达到 GGG API 请求上限 (429)，请几秒后重试。",
     "trade.search_err": "Trade2 搜索失败 (HTTP {code})",
     "trade.no_listings": "没有符合当前筛选条件的挂单。请取消勾选部分词缀后重试。",
+    "trade.no_listings_lineage_gem": "在 PoE 2 中，血裔辅助宝石通过游戏内通货交易所（阿尔瓦）买卖，而非普通商人仓库页。",
     "trade.partial_rate": "受限流保护限制，已获取前 {count} 条挂单。",
     "trade.partial_fetch_err": "已获取部分挂单数据（{count} 条）：{err}",
     "trade.fetch_err": "获取挂单详情出错：{err}",

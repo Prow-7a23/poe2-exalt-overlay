@@ -144,6 +144,7 @@ STRINGS: dict[str, str] = {
     "trade.http_429": "GGG API rate limit reached (429). Try again in a few seconds.",
     "trade.search_err": "Trade2 search error (HTTP {code})",
     "trade.no_listings": "No listings matched these filters. Try unchecking a few mods.",
+    "trade.no_listings_lineage_gem": "In PoE 2, Lineage Support Gems are traded on the in-game Currency Exchange (Alva) rather than Merchant stash tabs.",
     "trade.partial_rate": "Inspected first {count} listings due to rate limit guard.",
     "trade.partial_fetch_err": "Partial listing data received ({count} items): {err}",
     "trade.fetch_err": "Error fetching listing details: {err}",
