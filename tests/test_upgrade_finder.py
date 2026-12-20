@@ -928,3 +928,50 @@ def test_reduced_attribute_requirements_catalog_and_query() -> None:
         {"type": "and", "filters": [{"id": "explicit.stat_3639275092", "value": {"max": -35.0}}]}
     ]
 
+
+def test_poe2_10_uniques_resolve_and_bypass_nonunique_filter(tmp_path: Path) -> None:
+    cfg = AppConfig()
+    matcher = StatMatcher(cache_dir=tmp_path)
+    econ = EconomyClient(cache_dir=tmp_path)
+    trade = Trade2Client()
+    finder = UpgradeFinder(cfg, econ, matcher, trade)
+    try:
+        expected_uniques = [
+            "Belmund's Bane",
+            "Cradle of Blood",
+            "Echo of Kalandra",
+            "Eshtera's Path",
+            "Horns of Brynden",
+            "Molten Tenet",
+            "Pledge of Absolution",
+            "Reverie",
+            "Sable Edge",
+            "Safrin's Resolve",
+            "The Biting Gale",
+            "Vow of Naoma",
+            "Zaida's Longevity",
+        ]
+        for u_name in expected_uniques:
+            kind, canonical = matcher.resolve_item_name_query(u_name.lower())
+            assert kind == "unique", f"{u_name} did not resolve as unique"
+            assert canonical == u_name
+
+        # Class suggestions include new PoE 2 1.0 two-hand sword uniques
+        th_uniques = matcher.suggest_unique_names_for_class("Two Hand Swords")
+        assert "Sable Edge" in th_uniques
+        assert "Echo of Kalandra" in th_uniques
+
+        # Even if rarity_filter is 'nonunique', searching Sable Edge strips rarity & category
+        q = finder.build_custom_query(
+            "Two Hand Swords",
+            [],
+            UpgradeSearchOptions(max_budget=5.0, budget_currency="divine", name_query="Sable Edge", rarity_filter="nonunique"),
+        )
+        assert q["query"]["name"] == "Sable Edge"
+        assert "term" not in q["query"]
+        assert "rarity" not in q["query"]["filters"]["type_filters"]["filters"]
+        assert "category" not in q["query"]["filters"]["type_filters"]["filters"]
+        assert q["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 5.0, "option": "divine"}
+    finally:
+        econ.close()
+        trade.close()

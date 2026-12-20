@@ -726,7 +726,7 @@ STRINGS: dict[str, str] = {
     "dash.upg.rarity.nonunique": "非暗金 (Rare/Magic)",
     "dash.upg.rarity.rare": "仅稀有 (Rare)",
     "dash.upg.rarity.magic": "仅魔法 (Magic)",
-    "dash.upg.rarity.normal": "仅普通 (Normal)",
+    "dash.upg.rarity.normal": "仅普通 (白色)",
     "dash.upg.rarity.unique": "仅暗金 (Unique)",
     "dash.upg.rarity.any": "全部",
     "dash.upg.match_lbl": "匹配：",
@@ -832,6 +832,8 @@ STRINGS: dict[str, str] = {
     "dash.upg.col.match_type": "类型",
     "dash.upg.custom_empty_hint": "请在上方选择词缀或属性（例：物理 DPS > 100、% 攻速 > 12、最高等级 45）并点击「+ 添加」。",
     "dash.upg.no_custom_results": "未找到符合这些自定义词缀/预算/等级条件的挂单，请尝试放宽下限或更改匹配方式。",
+    "dash.upg.no_custom_name_results": "未找到符合条件的 “{name}” 挂单。暗金装备请将稀有度设为“仅暗金”或“全部”；若价格较高，请提高最高预算或切换为神圣石 (Divine)。",
+    "dash.upg.auto_unique_switched": "检测到暗金物品（{name}）— 稀有度已自动切换为“仅暗金”。",
     "dash.upg.found_custom": "共 {total} 条结果，已列出前 {cand} 件匹配装备。",
     "dash.upg.need_custom_filter": "请至少添加一个词缀过滤条件或填写物品名称。",
     "dash.upg.rm_filter_tip": "移除此过滤条件",
@@ -947,6 +949,19 @@ STRINGS: dict[str, str] = {
     "dash.set.acct_ph": "例：PlayerName#1234 — 用于我的商店追踪",
     "dash.set.lbl.poesessid": "POESESSID (可选)：",
     "dash.set.poesessid_ph": "可选 — 开启一键传送藏身处 (Travel to Hideout) 及解决 HTTP 403",
+    "dash.set.poesessid_eye_tip": "显示 / 隐藏 POESESSID",
+    "dash.set.poesessid_help_show": "? 如何获取？",
+    "dash.set.poesessid_help_hide": "隐藏说明",
+    "dash.set.poesessid_open_site": "打开 pathofexile.com ↗",
+    "dash.set.poesessid_guide_title": "什么是 POESESSID 及如何获取？",
+    "dash.set.poesessid_guide_intro": "这是您浏览器中的临时登录会话密钥，用于让“前往藏身处”按钮直接将角色传送至卖家藏身处。此项为可选；不填写时仅会在浏览器中打开交易页面。",
+    "dash.set.poesessid_guide_steps": (
+        "1. 在浏览器打开 <b>https://www.pathofexile.com</b> 并登录您的账号。<br/>"
+        "2. 按 <b>F12</b> → 切换到 <b>Application（应用）</b> 标签页（Firefox 中为 <b>Storage / 存储</b>）。<br/>"
+        "3. 在左侧展开 <b>Cookies</b> → 点击 <b>https://www.pathofexile.com</b>。<br/>"
+        "4. 复制 <b>POESESSID</b> 一行的 <b>Value</b> 值，粘贴至上方输入框并点击 <b>保存设置</b>。"
+    ),
+    "dash.set.poesessid_guide_warn": "🔒 安全提示：此值等同于您的登录会话密钥，请勿分享给任何人。它仅保存在您的本地电脑上。",
     "dash.set.lbl.start": "启动项：",
     "dash.set.chk.start": "启动程序时自动显示主控面板",
     "dash.set.save_btn": "保存设置",

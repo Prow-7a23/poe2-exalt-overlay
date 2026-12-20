@@ -726,7 +726,7 @@ STRINGS: dict[str, str] = {
     "dash.upg.rarity.nonunique": "Rare / Magic",
     "dash.upg.rarity.rare": "Sadece Rare",
     "dash.upg.rarity.magic": "Sadece Magic",
-    "dash.upg.rarity.normal": "Sadece Normal",
+    "dash.upg.rarity.normal": "Sadece Normal (Beyaz)",
     "dash.upg.rarity.unique": "Sadece Unique",
     "dash.upg.rarity.any": "Tümü",
     "dash.upg.match_lbl": "Eşleşme:",
@@ -832,6 +832,8 @@ STRINGS: dict[str, str] = {
     "dash.upg.col.match_type": "Tür",
     "dash.upg.custom_empty_hint": "Üstten bir affix/stat seçin (örn: Fiziksel DPS > 100, % Saldırı Hızı > 12, Maks. Lv 45) ve '+ Ekle'ye basın.",
     "dash.upg.no_custom_results": "Seçilen affix ve bütçe/seviye kriterleriyle eşleşen ilan bulunamadı. Min değerleri veya Eşleşme modunu esnetmeyi deneyin.",
+    "dash.upg.no_custom_name_results": "'{name}' için bu kriterlerde ilan bulunamadı. Eşsiz (Unique) eşyalarda Nadirlik='Sadece Unique' (veya 'Tümü'), bütçe yetersizse Maks. Bütçe / para birimini (örn. Divine) yükseltmeyi deneyin.",
+    "dash.upg.auto_unique_switched": "Eşsiz eşya algılandı ({name}) — Nadirlik otomatik 'Sadece Unique' yapıldı.",
     "dash.upg.found_custom": "Toplam {total} ilan içinden ilk {cand} eşleşme listelendi.",
     "dash.upg.need_custom_filter": "Lütfen en az bir affix/stat filtresi veya eşya adı girin.",
     "dash.upg.rm_filter_tip": "Bu filtre satırını kaldır",
@@ -947,6 +949,19 @@ STRINGS: dict[str, str] = {
     "dash.set.acct_ph": "Örn: OyuncuAdi#1234 — Dükkanım (Satış Takibi) için",
     "dash.set.lbl.poesessid": "POESESSID (Opsiyonel):",
     "dash.set.poesessid_ph": "Opsiyonel — Tek tık Hideout'a gitme (Travel to Hideout) & HTTP 403 için",
+    "dash.set.poesessid_eye_tip": "POESESSID değerini göster / gizle",
+    "dash.set.poesessid_help_show": "? Nasıl bulunur?",
+    "dash.set.poesessid_help_hide": "Rehberi gizle",
+    "dash.set.poesessid_open_site": "pathofexile.com Aç ↗",
+    "dash.set.poesessid_guide_title": "POESESSID Nedir ve Nasıl Bulunur?",
+    "dash.set.poesessid_guide_intro": "Hideout ışınlanma butonunun karakterini doğrudan satıcının hideout'una gönderebilmesi için tarayıcındaki geçici oturum anahtarıdır. Zorunlu değildir — girmezsen sadece trade sitesi tarayıcıda açılır.",
+    "dash.set.poesessid_guide_steps": (
+        "1. Tarayıcıda <b>https://www.pathofexile.com</b> adresine gir ve hesabına giriş yap.<br/>"
+        "2. Klavyeden <b>F12</b> tuşuna bas → üstten <b>Application</b> (Firefox'ta <b>Storage / Depolama</b>) sekmesine geç.<br/>"
+        "3. Soldan <b>Cookies</b> → <b>https://www.pathofexile.com</b> satırını aç.<br/>"
+        "4. Listedeki <b>POESESSID</b> satırının <b>Value</b> (uzun harf/rakam dizisi) değerini kopyala, yukarıdaki alana yapıştır ve <b>Ayarları Kaydet</b>'e bas."
+    ),
+    "dash.set.poesessid_guide_warn": "🔒 Güvenlik notu: Bu değer hesap oturum anahtarın gibidir; kimseyle paylaşma. Sadece kendi bilgisayarında yerel olarak saklanır.",
     "dash.set.lbl.start": "Başlangıç:",
     "dash.set.chk.start": "Uygulama açıldığında Kontrol Panelini göster",
     "dash.set.save_btn": "Ayarları Kaydet",

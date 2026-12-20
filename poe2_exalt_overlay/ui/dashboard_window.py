@@ -6,11 +6,12 @@ import html
 import re
 from typing import Any
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QStringListModel, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QStringListModel, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QCursor,
+    QDesktopServices,
     QDoubleValidator,
     QGuiApplication,
     QKeyEvent,
@@ -1033,6 +1034,7 @@ class DashboardWindow(QMainWindow):
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.normal"), "normal")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.unique"), "unique")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.any"), "any")
+        self.upg_rarity_combo.currentIndexChanged.connect(self._on_upgrade_rarity_changed)
         row1.addWidget(self.upg_rarity_combo)
         row1.addStretch(1)
         crit_lay.addLayout(row1)
@@ -1742,7 +1744,7 @@ class DashboardWindow(QMainWindow):
         form.setSpacing(5)
         self._settings_form_labels.clear()
 
-        def _add_form_row(key: str, field: QWidget | QHBoxLayout) -> None:
+        def _add_form_row(key: str, field: QWidget | QHBoxLayout | QVBoxLayout) -> None:
             lbl = QLabel(t(key))
             lbl.setStyleSheet("background:transparent;")
             self._settings_form_labels[key] = lbl
@@ -1861,10 +1863,85 @@ class DashboardWindow(QMainWindow):
         self.account_name_edit.textChanged.connect(self._sync_settings_to_shop_account)
         _add_form_row("dash.set.lbl.acct", self.account_name_edit)
 
+        poe_col = QVBoxLayout()
+        poe_col.setSpacing(6)
+        poe_row = QHBoxLayout()
+        poe_row.setSpacing(6)
         self.poesessid_edit = QLineEdit()
         self.poesessid_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
-        _add_form_row("dash.set.lbl.poesessid", self.poesessid_edit)
+        poe_row.addWidget(self.poesessid_edit, 1)
+
+        self.poesessid_eye_btn = QPushButton("👁")
+        self.poesessid_eye_btn.setCheckable(True)
+        self.poesessid_eye_btn.setFixedWidth(34)
+        self.poesessid_eye_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poesessid_eye_btn.setToolTip(t("dash.set.poesessid_eye_tip"))
+        self.poesessid_eye_btn.toggled.connect(self._on_poesessid_eye_toggled)
+        poe_row.addWidget(self.poesessid_eye_btn)
+
+        self.poesessid_help_btn = QPushButton(t("dash.set.poesessid_help_hide"))
+        self.poesessid_help_btn.setCheckable(True)
+        self.poesessid_help_btn.setChecked(True)
+        self.poesessid_help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poesessid_help_btn.toggled.connect(self._on_poesessid_guide_toggled)
+        poe_row.addWidget(self.poesessid_help_btn)
+        poe_col.addLayout(poe_row)
+
+        self.poesessid_guide_card = QFrame()
+        self.poesessid_guide_card.setObjectName("PoeSessIdGuideCard")
+        self.poesessid_guide_card.setStyleSheet(
+            "QFrame#PoeSessIdGuideCard {"
+            "  background-color: #131826;"
+            "  border: 1px solid #4E4026;"
+            "  border-radius: 6px;"
+            "}"
+        )
+        pg_lay = QVBoxLayout(self.poesessid_guide_card)
+        pg_lay.setContentsMargins(12, 10, 12, 10)
+        pg_lay.setSpacing(6)
+
+        pg_hdr_row = QHBoxLayout()
+        pg_hdr_row.setSpacing(8)
+        self.poesessid_guide_title_lbl = QLabel(t("dash.set.poesessid_guide_title"))
+        self.poesessid_guide_title_lbl.setStyleSheet(
+            "color:#F0CF7F;font-size:12px;font-weight:700;background:transparent;"
+        )
+        pg_hdr_row.addWidget(self.poesessid_guide_title_lbl, 1)
+
+        self.poesessid_open_site_btn = QPushButton(t("dash.set.poesessid_open_site"))
+        self.poesessid_open_site_btn.setObjectName("GoldOutlineBtn")
+        self.poesessid_open_site_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poesessid_open_site_btn.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://www.pathofexile.com"))
+        )
+        pg_hdr_row.addWidget(self.poesessid_open_site_btn)
+        pg_lay.addLayout(pg_hdr_row)
+
+        self.poesessid_guide_intro_lbl = QLabel(t("dash.set.poesessid_guide_intro"))
+        self.poesessid_guide_intro_lbl.setWordWrap(True)
+        self.poesessid_guide_intro_lbl.setStyleSheet(
+            "color:#B9C2D4;font-size:11px;background:transparent;"
+        )
+        pg_lay.addWidget(self.poesessid_guide_intro_lbl)
+
+        self.poesessid_guide_steps_lbl = QLabel(t("dash.set.poesessid_guide_steps"))
+        self.poesessid_guide_steps_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.poesessid_guide_steps_lbl.setWordWrap(True)
+        self.poesessid_guide_steps_lbl.setStyleSheet(
+            "color:#E4E9F4;font-size:11px;line-height:145%;background:transparent;"
+        )
+        pg_lay.addWidget(self.poesessid_guide_steps_lbl)
+
+        self.poesessid_guide_warn_lbl = QLabel(t("dash.set.poesessid_guide_warn"))
+        self.poesessid_guide_warn_lbl.setWordWrap(True)
+        self.poesessid_guide_warn_lbl.setStyleSheet(
+            "color:#E6B566;font-size:11px;font-weight:600;background:transparent;"
+        )
+        pg_lay.addWidget(self.poesessid_guide_warn_lbl)
+
+        poe_col.addWidget(self.poesessid_guide_card)
+        _add_form_row("dash.set.lbl.poesessid", poe_col)
 
         self.show_start_chk = QCheckBox(t("dash.set.chk.start"))
         _add_form_row("dash.set.lbl.start", self.show_start_chk)
@@ -2428,6 +2505,19 @@ class DashboardWindow(QMainWindow):
         self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
         self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
         self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
+        if hasattr(self, "poesessid_eye_btn"):
+            self.poesessid_eye_btn.setToolTip(t("dash.set.poesessid_eye_tip"))
+        if hasattr(self, "poesessid_help_btn"):
+            is_open = self.poesessid_help_btn.isChecked()
+            self.poesessid_help_btn.setText(
+                t("dash.set.poesessid_help_hide") if is_open else t("dash.set.poesessid_help_show")
+            )
+        if hasattr(self, "poesessid_open_site_btn"):
+            self.poesessid_open_site_btn.setText(t("dash.set.poesessid_open_site"))
+            self.poesessid_guide_title_lbl.setText(t("dash.set.poesessid_guide_title"))
+            self.poesessid_guide_intro_lbl.setText(t("dash.set.poesessid_guide_intro"))
+            self.poesessid_guide_steps_lbl.setText(t("dash.set.poesessid_guide_steps"))
+            self.poesessid_guide_warn_lbl.setText(t("dash.set.poesessid_guide_warn"))
         self.show_start_chk.setText(t("dash.set.chk.start"))
         self.auto_update_chk.setText(t("dash.set.chk.auto_update"))
         self.show_whats_new_chk.setText(t("dash.set.chk.whats_new"))
@@ -3618,21 +3708,41 @@ class DashboardWindow(QMainWindow):
         if fw.min_edit is not None:
             fw.min_edit.setFocus()
 
+    def _refresh_custom_name_suggestions(self) -> None:
+        if self._stat_catalog_provider is None or not hasattr(self, "upg_name_combo"):
+            return
+        if self._upgrade_mode != "custom":
+            return
+        cls = self._selected_custom_class()
+        rarity = str(self.upg_rarity_combo.currentData() or "nonunique") if hasattr(self, "upg_rarity_combo") else "nonunique"
+        bases = self._stat_catalog_provider.suggest_base_names_for_class(cls)
+        uniques: list[str] = []
+        if hasattr(self._stat_catalog_provider, "suggest_unique_names_for_class"):
+            uniques = self._stat_catalog_provider.suggest_unique_names_for_class(cls)
+        if rarity == "unique":
+            items = uniques or bases
+        elif rarity == "any":
+            items = list(dict.fromkeys([*uniques, *bases]))
+        else:
+            items = list(dict.fromkeys([*bases, *uniques]))
+        if items:
+            self.upg_name_combo.blockSignals(True)
+            cur_txt = self.upg_name_combo.currentText().strip()
+            self.upg_name_combo.clear()
+            self.upg_name_combo.addItems(items)
+            self.upg_name_combo.setCurrentIndex(-1)
+            self.upg_name_combo.setEditText(cur_txt)
+            self.upg_name_combo.blockSignals(False)
+
+    def _on_upgrade_rarity_changed(self, _idx: int = 0) -> None:
+        self._refresh_custom_name_suggestions()
+        self._refresh_upgrade_summary_label()
+
     def _on_custom_class_changed(self, _idx: int = 0) -> None:
         self._sync_sort_combo(preserve_value=True)
         self._refresh_custom_mod_catalog()
         self._refresh_quick_chips()
-        cls = self._selected_custom_class()
-        if self._stat_catalog_provider is not None and hasattr(self, "upg_name_combo"):
-            bases = self._stat_catalog_provider.suggest_base_names_for_class(cls)
-            if bases and self._upgrade_mode == "custom":
-                self.upg_name_combo.blockSignals(True)
-                cur_txt = self.upg_name_combo.currentText().strip()
-                self.upg_name_combo.clear()
-                self.upg_name_combo.addItems(bases)
-                self.upg_name_combo.setCurrentIndex(-1)
-                self.upg_name_combo.setEditText(cur_txt)
-                self.upg_name_combo.blockSignals(False)
+        self._refresh_custom_name_suggestions()
         self._refresh_upgrade_summary_label()
 
     def _on_view_mode_changed(self, view_id: int) -> None:
@@ -3933,10 +4043,14 @@ class DashboardWindow(QMainWindow):
         elif result.warning:
             self.set_upgrade_status(result.warning, kind="warning")
         elif not result.candidates:
-            self.set_upgrade_status(
-                t("dash.upg.no_custom_results") if is_custom else t("dash.upg.no_results"),
-                kind="warning",
-            )
+            name_q = self.upg_name_combo.currentText().strip() if hasattr(self, "upg_name_combo") else ""
+            if is_custom and name_q:
+                msg = t("dash.upg.no_custom_name_results", name=name_q)
+            elif is_custom:
+                msg = t("dash.upg.no_custom_results")
+            else:
+                msg = t("dash.upg.no_results")
+            self.set_upgrade_status(msg, kind="warning")
         else:
             if is_custom:
                 self.set_upgrade_status(
@@ -4175,9 +4289,30 @@ class DashboardWindow(QMainWindow):
         if self._selected_gear_slot:
             self.upgrade_remove_gear_requested.emit(self._selected_gear_slot)
 
+    def _maybe_auto_switch_unique_rarity(self, opts: UpgradeSearchOptions) -> UpgradeSearchOptions:
+        """Bilinen bir Unique eşya adı arandığında UI nadirliğini otomatik 'Sadece Unique' yapar."""
+        if not opts.name_query or self._stat_catalog_provider is None:
+            return opts
+        if not hasattr(self._stat_catalog_provider, "resolve_item_name_query"):
+            return opts
+        if opts.rarity_filter not in ("nonunique", "rare"):
+            return opts
+        kind, canonical = self._stat_catalog_provider.resolve_item_name_query(opts.name_query)
+        if kind != "unique":
+            return opts
+        idx = self.upg_rarity_combo.findData("unique")
+        if idx >= 0:
+            self.upg_rarity_combo.blockSignals(True)
+            self.upg_rarity_combo.setCurrentIndex(idx)
+            self.upg_rarity_combo.blockSignals(False)
+            self._refresh_upgrade_summary_label()
+            self.set_upgrade_status(t("dash.upg.auto_unique_switched", name=canonical), kind="info")
+        return self.current_upgrade_options()
+
     def _on_upgrade_search_clicked(self) -> None:
         opts = self.current_upgrade_options()
         if self._upgrade_mode == "custom":
+            opts = self._maybe_auto_switch_unique_rarity(opts)
             rows = [fw.row for fw in self._custom_filter_widgets if fw.row.enabled]
             if not rows and not opts.name_query:
                 self.set_upgrade_status(t("dash.upg.need_custom_filter"), kind="warning")
@@ -4204,6 +4339,7 @@ class DashboardWindow(QMainWindow):
     def _on_upgrade_open_site_clicked(self) -> None:
         opts = self.current_upgrade_options()
         if self._upgrade_mode == "custom":
+            opts = self._maybe_auto_switch_unique_rarity(opts)
             rows = [fw.row for fw in self._custom_filter_widgets if fw.row.enabled]
             cls = self._selected_custom_class() or "All Weapons"
             self.upgrade_custom_open_trade_requested.emit(cls, rows, opts)
@@ -4217,6 +4353,7 @@ class DashboardWindow(QMainWindow):
     def _on_upgrade_live_search_clicked(self) -> None:
         opts = self.current_upgrade_options()
         if self._upgrade_mode == "custom":
+            opts = self._maybe_auto_switch_unique_rarity(opts)
             rows = [fw.row for fw in self._custom_filter_widgets if fw.row.enabled]
             cls = self._selected_custom_class() or "All Weapons"
             self.upgrade_custom_live_search_requested.emit(cls, rows, opts)
@@ -4638,6 +4775,15 @@ class DashboardWindow(QMainWindow):
             self.chat_macros_chk.setChecked(bool(cfg.chat_macros_enabled))
             self.quick_replies_edit.setPlainText("\n".join(cfg.quick_replies or []))
         self.poesessid_edit.setText(cfg.poesessid)
+        if hasattr(self, "poesessid_help_btn") and hasattr(self, "poesessid_guide_card"):
+            show_guide = not bool((cfg.poesessid or "").strip())
+            self.poesessid_help_btn.blockSignals(True)
+            self.poesessid_help_btn.setChecked(show_guide)
+            self.poesessid_help_btn.setText(
+                t("dash.set.poesessid_help_hide") if show_guide else t("dash.set.poesessid_help_show")
+            )
+            self.poesessid_help_btn.blockSignals(False)
+            self.poesessid_guide_card.setVisible(show_guide)
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
         self.auto_update_chk.setChecked(cfg.auto_check_updates)
         self.show_whats_new_chk.setChecked(cfg.show_whats_new)
@@ -4715,6 +4861,19 @@ class DashboardWindow(QMainWindow):
             elif url:
                 self.open_trade_url_requested.emit(url)
 
+    def _on_poesessid_eye_toggled(self, checked: bool) -> None:
+        self.poesessid_edit.setEchoMode(
+            QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
+        )
+
+    def _on_poesessid_guide_toggled(self, checked: bool) -> None:
+        if hasattr(self, "poesessid_guide_card"):
+            self.poesessid_guide_card.setVisible(checked)
+        if hasattr(self, "poesessid_help_btn"):
+            self.poesessid_help_btn.setText(
+                t("dash.set.poesessid_help_hide") if checked else t("dash.set.poesessid_help_show")
+            )
+
     def _save_settings(self) -> None:
         payload = {
             "language": str(self.lang_combo.currentData() or "tr"),
@@ -4762,6 +4921,8 @@ class DashboardWindow(QMainWindow):
             bool(payload["dashboard_overlay_mode"]),
             opacity=float(payload["dashboard_opacity"]),
         )
+        if payload["poesessid"] and hasattr(self, "poesessid_help_btn") and self.poesessid_help_btn.isChecked():
+            self.poesessid_help_btn.setChecked(False)
         self.settings_saved.emit(payload)
         self.save_status_lbl.setText(t("dash.set.saved_ok"))
 

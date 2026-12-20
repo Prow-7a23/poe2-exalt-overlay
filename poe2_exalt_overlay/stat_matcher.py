@@ -609,6 +609,27 @@ class StatMatcher:
             )
         return sorted(b for b, c in self._base_items.items() if c in cats)
 
+    def suggest_unique_names_for_class(self, item_class: str) -> list[str]:
+        """Seçilen slot / sınıf (veya makro kategori) için uyumlu eşsiz (Unique) eşya isimlerini döndürür."""
+        cls = item_class.strip()
+        if not cls:
+            return sorted(self._unique_items.keys())
+        cats: set[str] = set()
+        single_cat = _ITEM_CLASS_TO_CATALOG_CATEGORY.get(cls)
+        if single_cat:
+            cats.add(single_cat)
+        for mc in _MACRO_CLASS_CATALOG_CATEGORIES.get(cls, ()):
+            cats.add(mc)
+        if not cats:
+            return []
+        base_cat_lower = {k.lower(): v for k, v in self._base_items.items()}
+        out: list[str] = []
+        for u_name, base_name in self._unique_items.items():
+            b_cat = self._base_items.get(base_name) or base_cat_lower.get(base_name.lower(), "")
+            if b_cat in cats:
+                out.append(u_name)
+        return sorted(out)
+
     def _register_entry(
         self,
         matcher_str: str,

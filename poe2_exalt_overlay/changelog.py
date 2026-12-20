@@ -21,6 +21,46 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.30.0",
+        date="2026-12-20",
+        title={
+            "tr": "PoE 2 1.0 Eşsiz Eşya Arama (Sable Edge vb.) + Uygulama İçi POESESSID Rehberi",
+            "en": "PoE 2 1.0 Unique Item Search (Sable Edge, etc.) + In-App POESESSID Guide",
+            "zh": "PoE 2 1.0 暗金装备搜索（Sable Edge 等）+ 应用内 POESESSID 获取指南",
+        },
+        features={
+            "tr": [
+                "Ayarlar → Uygulama İçi POESESSID Rehberi: POESESSID alanına göster/gizle (👁) butonu, '? Nasıl bulunur?' / 'Rehberi gizle' açılır-kapanır kartı, 4 adımlı tarayıcı rehberi, güvenlik notu ve tek tık 'pathofexile.com Aç ↗' butonu eklendi (TR/EN/ZH). Boşken açık, doldurulunca otomatik kapalı gelir.",
+                "Yükseltme Bul → Eşsiz (Unique) Eşya Önerileri ve Otomatik Nadirlik: Sınıf bazlı isim listesine uyumlu Unique eşyalar da eklendi. Bilinen bir Unique eşya adı arandığında Nadirlik 'Rare / Magic' veya 'Sadece Rare' ise otomatik 'Sadece Unique' yapılır.",
+                "Nadirlik Etiketi Netleştirildi: 'Sadece Normal' seçeneği 'Sadece Normal (Beyaz)' olarak güncellendi (TR/EN/ZH).",
+            ],
+            "en": [
+                "Settings → In-App POESESSID Guide: Added show/hide (👁) toggle, collapsible '? How to find?' guide card with the 4 browser steps, security note, and 'Open pathofexile.com ↗' button (TR/EN/ZH). Automatically expands when empty and collapses once configured.",
+                "Upgrade Finder → Unique Name Suggestions & Auto-Rarity: Class dropdown now includes matching Unique items, and searching a known Unique auto-switches Rarity from 'Non-Unique'/'Rare Only' to 'Unique Only'.",
+                "Clearer Normal Rarity Label: Renamed 'Normal Only' to 'Normal Only (White)' (TR/EN/ZH).",
+            ],
+            "zh": [
+                "设置 → 应用内 POESESSID 指南：新增显示/隐藏（👁）按钮、可折叠“? 如何获取？”说明卡片（含 4 步浏览器教程与安全提示）及“打开 pathofexile.com ↗”按钮（TR/EN/ZH）。为空时自动展开，保存后自动折叠。",
+                "升级查找 → 暗金物品下拉推荐与自动切换稀有度：分类下拉框现已包含对应暗金物品；搜索已知暗金名称时，会自动将稀有度从“非暗金/仅稀有”切换为“仅暗金”。",
+                "普通稀有度文案更清晰：将“仅普通 (Normal)”更新为“仅普通 (白色)”（TR/EN/ZH）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "PoE 2 1.0 Eşsiz Eşya Kataloğu Güncellendi (item_names.json): poe2db.tw üzerinden eksik 13 yeni eşsiz eşya (Sable Edge, Echo of Kalandra, Belmund's Bane, Molten Tenet, Cradle of Blood vb.) ve 4 yeni taban (Covetous Blade, Primordial Blade, Winged Dagger, Anemic Flask) eklendi. Artık 'Sable Edge' araması 'Rare / Magic' filtresinde takılı kalmadan doğrudan Unique sorgusu üretir.",
+                "İsimli Aramada 0 Sonuç İpucu: Özel aramada eşya adı varken ilan bulunamazsa Nadirlik ('Sadece Unique'/'Tümü') ve Maks. Bütçe / Divine kontrolünü hatırlatan özel uyarı gösterilir.",
+            ],
+            "en": [
+                "Updated PoE 2 1.0 Unique Catalog (item_names.json): Synced 13 missing PoE 2 1.0 uniques (including Sable Edge, Echo of Kalandra, Belmund's Bane, Molten Tenet, Cradle of Blood) and 4 new bases (Covetous Blade, Primordial Blade, Winged Dagger, Anemic Flask) from poe2db.tw so named unique searches no longer get blocked by 'nonunique'.",
+                "Named Zero-Result Hint: Empty custom searches with an item name now suggest checking Rarity ('Unique Only'/'Any') and Max Budget / Divine currency.",
+            ],
+            "zh": [
+                "更新 PoE 2 1.0 暗金目录（item_names.json）：从 poe2db.tw 补充了 13 件缺失的新暗金（含 Sable Edge、Echo of Kalandra、Belmund's Bane、Molten Tenet、Cradle of Blood 等）及 4 种新底材（Covetous Blade、Primordial Blade、Winged Dagger、Anemic Flask），避免被“非暗金”过滤拦截。",
+                "按名称搜索无结果提示：自定义搜索填写物品名称但无挂单时，会提示检查稀有度（“仅暗金”/“全部”）以及最高预算/神圣石单位。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.29.0",
         date="2026-12-20",
         title={

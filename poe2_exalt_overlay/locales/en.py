@@ -726,7 +726,7 @@ STRINGS: dict[str, str] = {
     "dash.upg.rarity.nonunique": "Non-Unique",
     "dash.upg.rarity.rare": "Rare Only",
     "dash.upg.rarity.magic": "Magic Only",
-    "dash.upg.rarity.normal": "Normal Only",
+    "dash.upg.rarity.normal": "Normal Only (White)",
     "dash.upg.rarity.unique": "Unique Only",
     "dash.upg.rarity.any": "Any",
     "dash.upg.match_lbl": "Match:",
@@ -832,6 +832,8 @@ STRINGS: dict[str, str] = {
     "dash.upg.col.match_type": "Type",
     "dash.upg.custom_empty_hint": "Pick a stat/affix above (e.g. Phys DPS > 100, % Attack Speed > 12, Max Lv 45) and click '+ Add'.",
     "dash.upg.no_custom_results": "No listings matched these custom affix/budget/level filters. Try lowering Min bounds or changing Match mode.",
+    "dash.upg.no_custom_name_results": "No listings matched '{name}' with these filters. For Unique items try Rarity='Unique Only' (or 'Any'), and if the item is expensive try raising Max Budget / switching currency (e.g. Divine).",
+    "dash.upg.auto_unique_switched": "Unique item detected ({name}) — Rarity switched to 'Unique Only'.",
     "dash.upg.found_custom": "Listed top {cand} matches out of {total} total listings.",
     "dash.upg.need_custom_filter": "Please add at least one affix/stat filter or item name.",
     "dash.upg.rm_filter_tip": "Remove this filter row",
@@ -947,6 +949,19 @@ STRINGS: dict[str, str] = {
     "dash.set.acct_ph": "e.g. PlayerName#1234 — used by My Shop tracker",
     "dash.set.lbl.poesessid": "POESESSID (Optional):",
     "dash.set.poesessid_ph": "Optional — Enables 1-click Travel to Hideout & bypasses HTTP 403",
+    "dash.set.poesessid_eye_tip": "Show / hide POESESSID value",
+    "dash.set.poesessid_help_show": "? How to find?",
+    "dash.set.poesessid_help_hide": "Hide guide",
+    "dash.set.poesessid_open_site": "Open pathofexile.com ↗",
+    "dash.set.poesessid_guide_title": "What is POESESSID and How to Find It?",
+    "dash.set.poesessid_guide_intro": "It is your temporary browser login key so the Hideout button can teleport your character straight to the seller's hideout. Optional — without it, the button simply opens the trade site in your browser.",
+    "dash.set.poesessid_guide_steps": (
+        "1. Open <b>https://www.pathofexile.com</b> in your browser and sign in to your account.<br/>"
+        "2. Press <b>F12</b> → switch to the <b>Application</b> tab (<b>Storage</b> in Firefox).<br/>"
+        "3. In the left sidebar expand <b>Cookies</b> → click <b>https://www.pathofexile.com</b>.<br/>"
+        "4. Copy the <b>Value</b> of the <b>POESESSID</b> row, paste it into the field above, and click <b>Save Settings</b>."
+    ),
+    "dash.set.poesessid_guide_warn": "🔒 Security note: Treat this like your login session key — never share it with anyone. It is stored only locally on your PC.",
     "dash.set.lbl.start": "Startup:",
     "dash.set.chk.start": "Show Dashboard window when the app launches",
     "dash.set.save_btn": "Save Settings",
