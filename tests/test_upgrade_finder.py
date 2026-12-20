@@ -975,3 +975,41 @@ def test_poe2_10_uniques_resolve_and_bypass_nonunique_filter(tmp_path: Path) -> 
     finally:
         econ.close()
         trade.close()
+
+
+def test_second_weapon_and_offhand_route_to_set_two_without_overwriting(tmp_path: Path) -> None:
+    store = EquippedGearStore(path=tmp_path / "gear.json")
+    sword_one = parse_item_text(SAMPLE_LEVELING_SWORD)
+    sword_two = parse_item_text("Item Class: Two Hand Swords\nRarity: Unique\nSable Edge\nCovetous Blade\n")
+    sword_three = parse_item_text("Item Class: Wands\nRarity: Rare\nGrim Spire\nBone Wand\n")
+
+    # First weapon goes to Silah (Ana El)
+    assert store.save_item(sword_one) == "Silah (Ana El)"
+    # Second distinct weapon routes automatically to Silah II (Ana El) without overwriting Set I
+    assert store.save_item(sword_two) == "Silah II (Ana El)"
+    loaded = store.load_all()
+    assert loaded["Silah (Ana El)"].display_title == sword_one.display_title
+    assert loaded["Silah II (Ana El)"].display_title == sword_two.display_title
+
+    # Re-pasting the same item updates its own slot cleanly
+    assert store.save_item(sword_one) == "Silah (Ana El)"
+    assert store.save_item(sword_two) == "Silah II (Ana El)"
+
+    # Explicit preferred_weapon_set=2 places a new weapon directly into Set II
+    store_set2 = EquippedGearStore(path=tmp_path / "gear_set2.json")
+    assert store_set2.save_item(sword_three, preferred_weapon_set=2) == "Silah II (Ana El)"
+    assert store_set2.save_item(sword_one, preferred_weapon_set=2) == "Silah (Ana El)"
+    loaded2 = store_set2.load_all()
+    assert loaded2["Silah II (Ana El)"].display_title == sword_three.display_title
+    assert loaded2["Silah (Ana El)"].display_title == sword_one.display_title
+
+    # Explicit slot override still replaces Set I intentionally
+    assert store.save_item(sword_three, slot="Silah (Ana El)") == "Silah (Ana El)"
+    assert store.load_all()["Silah (Ana El)"].display_title == sword_three.display_title
+
+    # Second distinct offhand routes to İkinci El II
+    shield1 = parse_item_text("Item Class: Shields\nRarity: Rare\nIron Aegis\nTower Shield\n")
+    shield2 = parse_item_text("Item Class: Foci\nRarity: Rare\nSoul Orb\nCrystal Focus\n")
+    assert store.save_item(shield1) == "İkinci El"
+    assert store.save_item(shield2) == "İkinci El II"
+

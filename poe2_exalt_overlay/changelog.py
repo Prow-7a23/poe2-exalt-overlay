@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.34.0",
+        date="2026-12-20",
+        title={
+            "tr": "İkinci Silah / İkinci El Yapıştırınca Ezilme Hatası Düzeltildi (Silah Seti I / II)",
+            "en": "Fixed Second Weapon / Offhand Overwriting Slot I on Paste (Weapon Set I / II)",
+            "zh": "修复粘贴第二把武器/副手时覆盖主栏位的问题（武器组 I / II）",
+        },
+        fixes={
+            "tr": [
+                "Otomatik Silah Seti II Algılama (upgrade_finder.py): 'Silah (Ana El)' doluyken farklı bir ikinci silah yapıştırıldığında artık birincisini ezmek yerine otomatik 'Silah II (Ana El)' slotuna kaydedilir. Aynı kural 'İkinci El' / 'İkinci El II' (kalkan, odak, sadak vb.) için de geçerlidir.",
+                "Aktif Set Sekmesine Saygı (app.py): 'Panodan Ekle (Ctrl+C)' tıklandığında karakter ekranında Set II sekmesi açıksa eşya doğrudan Set II'ye eklenir. Aynı isimli silah tekrar yapıştırıldığında mevcut yuvası güncellenir.",
+            ],
+            "en": [
+                "Smart Weapon Set II Routing (upgrade_finder.py): Pasting a different second weapon when 'Silah (Ana El)' is already occupied now saves into 'Silah II (Ana El)' instead of overwriting Set I. Same applies to 'İkinci El' / 'İkinci El II' offhands.",
+                "Respects Active Weapon Set Tab (app.py): Clicking 'Add from Clipboard (Ctrl+C)' while viewing Set II places the weapon/offhand directly into Set II; re-pasting the same item updates its slot in place.",
+            ],
+            "zh": [
+                "智能识别武器组 II（upgrade_finder.py）：主武器栏已有装备时，粘贴另一把不同武器会自动存入“武器组 II”，不再覆盖原武器；副手（盾牌/法器/箭袋等）同样适用。",
+                "尊重当前武器组标签（app.py）：在武器组 II 标签页点击“从剪贴板添加 (Ctrl+C)”会直接存入武器组 II；重复粘贴同名装备则原地更新。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.33.0",
         date="2026-12-20",
         title={

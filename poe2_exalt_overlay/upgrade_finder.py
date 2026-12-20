@@ -161,26 +161,52 @@ def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
     return cls in allowed or slot == "Diğer Ekipman"
 
 
-def infer_gear_slot(item: ParsedItem, existing_slots: dict[str, Any] | None = None) -> str:
+def _slot_item_title(entry: Any) -> str:
+    if isinstance(entry, ParsedItem):
+        return entry.display_title
+    if isinstance(entry, dict):
+        return str(entry.get("title") or "")
+    return ""
+
+
+def _pick_paired_slot(
+    item: ParsedItem,
+    existing_slots: dict[str, Any] | None,
+    primary: str,
+    secondary: str,
+) -> str:
+    if existing_slots and primary in existing_slots:
+        cur_p = _slot_item_title(existing_slots.get(primary))
+        if cur_p and cur_p != item.display_title:
+            cur_s = _slot_item_title(existing_slots.get(secondary))
+            if not cur_s or cur_s == item.display_title:
+                return secondary
+    return primary
+
+
+def infer_gear_slot(
+    item: ParsedItem,
+    existing_slots: dict[str, Any] | None = None,
+    *,
+    preferred_weapon_set: int = 1,
+) -> str:
     """Eşyanın item_class değerinden ekipman slotunu belirler."""
     cls = item.item_class
     if cls in WEAPON_CLASSES:
-        return "Silah (Ana El)"
+        if preferred_weapon_set == 2:
+            return _pick_paired_slot(item, existing_slots, "Silah II (Ana El)", "Silah (Ana El)")
+        return _pick_paired_slot(item, existing_slots, "Silah (Ana El)", "Silah II (Ana El)")
+    if cls in _OFFHAND_CLASSES:
+        if preferred_weapon_set == 2:
+            return _pick_paired_slot(item, existing_slots, "İkinci El II", "İkinci El")
+        return _pick_paired_slot(item, existing_slots, "İkinci El", "İkinci El II")
     if cls == "Rings":
-        if existing_slots and "Yüzük 1" in existing_slots:
-            cur_r1 = existing_slots["Yüzük 1"]
-            r1_title = cur_r1.display_title if isinstance(cur_r1, ParsedItem) else str((cur_r1 or {}).get("title") or "")
-            if r1_title and r1_title != item.display_title:
-                cur_r2 = existing_slots.get("Yüzük 2")
-                r2_title = cur_r2.display_title if isinstance(cur_r2, ParsedItem) else str((cur_r2 or {}).get("title") or "")
-                if not r2_title or r2_title == item.display_title:
-                    return "Yüzük 2"
-        return "Yüzük 1"
+        return _pick_paired_slot(item, existing_slots, "Yüzük 1", "Yüzük 2")
     if cls == "Charms":
         if existing_slots:
             for c_slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3"):
                 cur_c = existing_slots.get(c_slot)
-                c_title = cur_c.display_title if isinstance(cur_c, ParsedItem) else str((cur_c or {}).get("title") or "")
+                c_title = _slot_item_title(cur_c)
                 if not cur_c or c_title == item.display_title:
                     return c_slot
         return "Tılsım 1"
@@ -265,14 +291,20 @@ class EquippedGearStore:
                 continue
         return out
 
-    def save_item(self, item: ParsedItem, slot: str | None = None) -> str:
+    def save_item(
+        self,
+        item: ParsedItem,
+        slot: str | None = None,
+        *,
+        preferred_weapon_set: int = 1,
+    ) -> str:
         raw = self._read_raw()
         if slot and is_slot_compatible(item, slot):
             target_slot = slot
         else:
-            target_slot = slot or infer_gear_slot(item, raw)
+            target_slot = slot or infer_gear_slot(item, raw, preferred_weapon_set=preferred_weapon_set)
             if slot and not is_slot_compatible(item, slot):
-                target_slot = infer_gear_slot(item, raw)
+                target_slot = infer_gear_slot(item, raw, preferred_weapon_set=preferred_weapon_set)
         raw[target_slot] = {
             "title": item.display_title,
             "item_class": item.item_class,

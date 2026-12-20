@@ -1320,7 +1320,10 @@ class PoE2OverlayController(QObject):
             self.dashboard.set_upgrade_status(t("app.upg.no_clip"), kind="warning")
             return
         item = parse_item_text(txt)
-        slot = self.gear_store.save_item(item, slot=target_slot or None)
+        pref_set = 1
+        if hasattr(self.dashboard, "paperdoll") and hasattr(self.dashboard.paperdoll, "weapon_set"):
+            pref_set = self.dashboard.paperdoll.weapon_set()
+        slot = self.gear_store.save_item(item, slot=target_slot or None, preferred_weapon_set=pref_set)
         self._load_equipped_gear_into_ui(selected_slot=slot)
         self.dashboard.set_upgrade_status(
             t("app.upg.added_slot", title=item.display_title, slot=slot_label(slot)),
