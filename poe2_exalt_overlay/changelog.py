@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.26.0",
+        date="2026-12-20",
+        title={
+            "tr": "Ascendancy Tablosunda Elle Ayarlanabilir & Kaydedilen Sütun Genişlikleri",
+            "en": "Resizable & Persistent Column Widths in Ascendancy Table",
+            "zh": "升华表格支持手动拖拽调整列宽并自动记忆",
+        },
+        features={
+            "tr": [
+                "Serbestçe Sürüklenebilen 10 Sütun: Ascendancy sonuç tablosundaki tüm sütunlar (Fiyat, Tür, İsim, Area Lv, Trials, Asc. Puan, Ödül / Modlar, Risk, Satıcı, İşlem) sabit/Stretch moddan çıkarılıp Interactive moda alındı; tüm başlık çizgileri elle daraltılıp genişletilebilir.",
+                "Kesilmeyen Varsayılan Genişlikler: '119.4...' ve 'GÜVE...' gibi kesilmeleri önleyen dengeli varsayılan genişlikler eklendi (Fiyat: 82px, Tür: 70px, İsim: 146px, Ödül/Modlar: 152px, Risk: 76px, Satıcı: 114px, İşlem: 134px) ve akıcı piksel bazlı yatay kaydırma açıldı.",
+                "Otomatik Hafıza & Sıfırlama: Kullanıcının ayarladığı sütun genişlikleri ve sağ rehber paneli splitter oranı otomatik olarak kaydedilir, yeniden açılışta ve dil değişiminde korunur, 'Düzeni Sıfırla' butonuyla varsayılana döner.",
+            ],
+            "en": [
+                "All 10 Columns Interactive: Every column in the Ascendancy results table (Price, Type, Name, Area Lv, Trials, Asc. Pts, Reward / Mods, Risk, Seller, Action) is now manually drag-resizable.",
+                "Truncation-Free Defaults: Balanced default widths prevent clipped prices and badges ('146.0 Ex', 'SAFE'/'CAUTION'/'DANGER') with smooth per-pixel horizontal scrolling.",
+                "Persistent Layout & Reset: Custom column widths and the guide panel splitter ratio are automatically saved, restored across restarts/language switches, and resettable via 'Reset Layout'.",
+            ],
+            "zh": [
+                "全部 10 列可手动拖拽：升华结果表的所有列（价格、类型、名称、区域等级、试炼次数、升华点、奖励/词缀、风险、卖家、操作）现均支持手动调整列宽。",
+                "防截断默认列宽：优化各列默认宽度避免价格与风险徽章被截断，并开启平滑按像素水平滚动。",
+                "自动记忆与重置：自定义列宽与右侧指南分栏比例会自动保存并在重启/切换语言后保留，可通过“重置布局”一键恢复。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.25.0",
         date="2026-12-20",
         title={

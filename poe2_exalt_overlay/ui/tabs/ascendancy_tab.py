@@ -53,6 +53,9 @@ _COL_VERDICT = 7
 _COL_SELLER = 8
 _COL_ACT = 9
 
+# Default widths (px) preventing ellipsis truncation while leaving every column user-resizable.
+DEFAULT_RESULTS_COL_WIDTHS: tuple[int, ...] = (82, 70, 146, 56, 48, 72, 152, 76, 114, 134)
+
 _MODE_ORDER: tuple[tuple[TrialKind, str], ...] = (
     ("barya", "dash.asc.mode.barya"),
     ("ultimatum", "dash.asc.mode.ultimatum"),
@@ -398,21 +401,16 @@ class AscendancyTabWidget(QWidget):
         self.results_table.verticalHeader().setVisible(False)
         self.results_table.verticalHeader().setDefaultSectionSize(28)
         self.results_table.setMinimumHeight(120)
+        self.results_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.results_table.itemSelectionChanged.connect(self._on_selection_changed)
 
         hdr = self.results_table.horizontalHeader()
-        hdr.setMinimumSectionSize(44)
-        hdr.setSectionResizeMode(_COL_PRICE, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(_COL_TYPE, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(_COL_NAME, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(_COL_AREA_LV, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(_COL_TRIALS, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(_COL_POINTS, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(_COL_REWARD, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(_COL_VERDICT, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(_COL_SELLER, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(_COL_ACT, QHeaderView.ResizeMode.Fixed)
-        self.results_table.setColumnWidth(_COL_ACT, 134)
+        hdr.setMinimumSectionSize(36)
+        hdr.setStretchLastSection(False)
+        for col in range(self.results_table.columnCount()):
+            hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
+        for col, width in enumerate(DEFAULT_RESULTS_COL_WIDTHS):
+            self.results_table.setColumnWidth(col, width)
         left_lay.addWidget(self.results_table, 1)
 
         self.empty_hint_lbl = QLabel()

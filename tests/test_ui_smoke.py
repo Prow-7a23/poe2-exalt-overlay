@@ -629,6 +629,7 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
         dash.gear_list_table,
         dash.upg_results_table,
         dash.craft_table,
+        dash.ascendancy_tab.results_table,
         dash.hist_table,
     ]
     for tbl in managed_tables:
@@ -650,6 +651,9 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     app.processEvents()
     dash.upg_results_table.setColumnWidth(2, 235)
     dash.upg_results_table.setColumnWidth(4, 290)
+    dash.ascendancy_tab.results_table.setColumnWidth(0, 130)
+    dash.ascendancy_tab.results_table.setColumnWidth(2, 210)
+    dash.ascendancy_tab.results_table.setColumnWidth(7, 112)
     dash.upg_h_splitter.setSizes([310, max(400, target_w - 340)])
     dash.upg_v_splitter.setSizes([185, max(260, target_h - 400)])
     app.processEvents()
@@ -664,6 +668,9 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     assert saved_layout["window_size"] == [target_w, target_h]
     assert saved_layout["tables"]["upg_results"][2] == 235
     assert saved_layout["tables"]["upg_results"][4] == 290
+    assert saved_layout["tables"]["ascendancy_results"][0] == 130
+    assert saved_layout["tables"]["ascendancy_results"][2] == 210
+    assert saved_layout["tables"]["ascendancy_results"][7] == 112
 
     cfg.ui_layout = saved_layout
     cfg.save(cfg_path)
@@ -681,6 +688,9 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     assert dash2.height() == target_h
     assert dash2.upg_results_table.columnWidth(2) == 235
     assert dash2.upg_results_table.columnWidth(4) == 290
+    assert dash2.ascendancy_tab.results_table.columnWidth(0) == 130
+    assert dash2.ascendancy_tab.results_table.columnWidth(2) == 210
+    assert dash2.ascendancy_tab.results_table.columnWidth(7) == 112
     assert abs(dash2.upg_h_splitter.sizes()[0] - expected_h0) <= 12
     assert abs(dash2.upg_v_splitter.sizes()[0] - expected_v0) <= 12
 
@@ -697,6 +707,8 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     assert (dash2.width(), dash2.height()) == (expected_def_w, expected_def_h)
     assert dash2.upg_results_table.columnWidth(2) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][2]
     assert dash2.upg_results_table.columnWidth(4) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][4]
+    assert dash2.ascendancy_tab.results_table.columnWidth(0) == DashboardWindow._DEFAULT_TABLE_WIDTHS["ascendancy_results"][0]
+    assert dash2.ascendancy_tab.results_table.columnWidth(7) == DashboardWindow._DEFAULT_TABLE_WIDTHS["ascendancy_results"][7]
     assert dash2.reset_layout_btn.text() == "Sıfırlandı ✓"
     dash2.close()
 

@@ -86,7 +86,7 @@ from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, UpgradeFinder, summa
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup
 from .paperdoll_widget import EquipmentPaperdollWidget
-from .tabs.ascendancy_tab import AscendancyTabWidget
+from .tabs.ascendancy_tab import AscendancyTabWidget, DEFAULT_RESULTS_COL_WIDTHS
 from .tabs.build_tab import BuildTabWidget
 from .tabs.exchange_tab import ExchangeTabWidget
 from .tabs.filter_tab import FilterTabWidget
@@ -289,6 +289,7 @@ class DashboardWindow(QMainWindow):
         "shop_v": [330, 128],
         "craft_h": [295, 733],
         "craft_v": [335, 165],
+        "ascendancy_main": [820, 360],
     }
     _DEFAULT_TABLE_WIDTHS: dict[str, list[int]] = {
         "market": [310, 140, 105, 95, 95, 78, 140],
@@ -297,6 +298,7 @@ class DashboardWindow(QMainWindow):
         "gear_list": [76, 124],
         "upg_results": [54, 96, 124, 108, 134, 36, 86, 146],
         "craft_steps": [34, 100, 155, 42, 114, 96, 178],
+        "ascendancy_results": list(DEFAULT_RESULTS_COL_WIDTHS),
         "history": [76, 380, 96, 136, 260],
     }
 
@@ -1622,6 +1624,8 @@ class DashboardWindow(QMainWindow):
         self.ascendancy_tab.open_trade_requested.connect(self.ascendancy_open_trade_requested.emit)
         self.ascendancy_tab.open_trade_url_requested.connect(self.open_trade_url_requested.emit)
         self.ascendancy_tab.hideout_requested.connect(self.ascendancy_hideout_requested.emit)
+        self._configure_resizable_table("ascendancy_results", self.ascendancy_tab.results_table)
+        self._register_splitter("ascendancy_main", self.ascendancy_tab.main_splitter)
         self.tabs.addTab(self.ascendancy_tab, t("dash.tab.ascendancy"))
 
         # --- Sekme 9: Test & Pano Sorgula ---
