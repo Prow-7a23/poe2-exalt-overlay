@@ -41,6 +41,47 @@ def _safe_json_dict(resp: httpx.Response) -> dict[str, Any]:
     return data
 
 
+def localize_trade_api_error(message: str, http_status: int = 0) -> str | None:
+    """Bilinen PoE 2 Trade/Whisper API hata mesajlarını aktif dile çevirir.
+
+    Eşleşme bulunamazsa ``None`` döndürür (çağıran ham mesajı gösterebilir).
+    """
+    low = (message or "").strip().lower()
+    if any(k in low for k in (
+        "item no longer available",
+        "no longer available",
+        "resource not found",
+        "listing not found",
+        "item has been sold",
+    )):
+        return t("trade.err.item_unavailable")
+    if "do not disturb" in low or " dnd" in low or low == "dnd":
+        return t("trade.err.seller_dnd")
+    if any(k in low for k in ("player is offline", "not online", "is offline")):
+        return t("trade.err.seller_offline")
+    if "hideout" in low and any(k in low for k in ("unavailable", "cannot", "unable", "full", "not accessible", "locked")):
+        return t("trade.err.hideout_unavailable")
+    if any(k in low for k in ("own hideout", "own listing", "to yourself")):
+        return t("trade.err.own_listing")
+    if any(k in low for k in ("must be logged in", "not logged in", "not in game", "cannot be reached", "character not online")):
+        return t("trade.err.not_in_game")
+    if any(k in low for k in ("no longer listed", "item moved")) or ("price" in low and ("changed" in low or "mismatch" in low)):
+        return t("trade.err.price_changed")
+    if any(k in low for k in ("query has expired", "invalid query", "invalid token", "token expired", "expired")):
+        return t("trade.err.expired_token")
+    if http_status == 429 or any(k in low for k in ("rate limit", "too many requests")):
+        return t("trade.err.rate_limited")
+    if http_status == 401 or "unauthorized" in low:
+        return t("trade.err.unauthorized")
+    if http_status == 403 or "forbidden" in low:
+        return t("trade.err.forbidden")
+    if any(k in low for k in ("timed out", "timeout")):
+        return t("trade.err.timeout")
+    if any(k in low for k in ("connection error", "connecterror", "name or service not known", "failed to establish")):
+        return t("trade.err.connection")
+    return None
+
+
 class RateLimitWaitError(RuntimeError):
     """GGG API hız limitine yaklaşıldığında fırlatılır."""
 
@@ -702,12 +743,14 @@ class Trade2Client:
                     message=err_msg,
                     seller_url=listing.seller_url,
                     whisper_text=listing.whisper_text,
+                    http_status=resp.status_code,
                 )
             return TradeActionResult(
                 status="error",
                 message=err_msg,
                 seller_url=listing.seller_url,
                 whisper_text=listing.whisper_text,
+                http_status=resp.status_code,
             )
 
         if resp.status_code == 429:
@@ -716,6 +759,7 @@ class Trade2Client:
                 message=t("trade.http_429"),
                 seller_url=listing.seller_url,
                 whisper_text=listing.whisper_text,
+                http_status=429,
             )
 
         if resp.status_code >= 400:
@@ -724,6 +768,7 @@ class Trade2Client:
                 message=f"HTTP {resp.status_code}",
                 seller_url=listing.seller_url,
                 whisper_text=listing.whisper_text,
+                http_status=resp.status_code,
             )
 
         if isinstance(body, dict) and body.get("continue"):

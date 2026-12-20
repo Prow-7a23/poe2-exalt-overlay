@@ -62,7 +62,7 @@ from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
 from ..shop_tracker import ShopTracker, compute_profit_ledger
 from ..stat_matcher import StatMatcher, build_trade_site_url, to_live_trade_url
-from ..trade_client import Trade2Client, build_account_shop_query
+from ..trade_client import Trade2Client, build_account_shop_query, localize_trade_api_error
 from ..tr_item_normalizer import is_poe2_item_text
 from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder, infer_gear_slot
 from ..updater import AppUpdater, UpdateCheckResult, UpdateInfo
@@ -2089,6 +2089,9 @@ class PoE2OverlayController(QObject):
                 _notify(t("trade.action.whisper_copied", seller=listing.seller), "success")
                 return
             if status in ("auth_required", "token_expired", "no_token"):
+                if status == "token_expired" and localize_trade_api_error(res.message or "", res.http_status) == t("trade.err.item_unavailable"):
+                    _notify(t("trade.err.item_unavailable"), "warning")
+                    return
                 if status == "no_token":
                     key = "trade.action.token_missing"
                 elif status == "token_expired":
@@ -2104,10 +2107,18 @@ class PoE2OverlayController(QObject):
                 if target_url:
                     self._open_url(target_url)
                 return
-            _notify(t("trade.action.failed", err=res.message or "Unknown"), "error")
+            friendly = localize_trade_api_error(res.message or "", res.http_status)
+            if friendly:
+                _notify(friendly, "error")
+            else:
+                _notify(t("trade.action.failed", err=res.message or "Unknown"), "error")
 
         def _err(err_msg: str) -> None:
-            _notify(t("trade.action.failed", err=err_msg), "error")
+            friendly = localize_trade_api_error(err_msg)
+            if friendly:
+                _notify(friendly, "error")
+            else:
+                _notify(t("trade.action.failed", err=err_msg), "error")
 
         self._spawn(_task, _done, _err)
 

@@ -435,10 +435,17 @@ def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
     assert not lst.continue_token
     assert post_requests[2][1] == {"token": "ht_abc", "continue": "cont_999"}
 
-    # 5. Bayat jeton (error.code=6) -> token_expired
+    # 5. Bayat jeton (error.code=6) -> token_expired with http_status
     whisper_plan.append((400, {"error": {"code": 6, "message": "Resource not found"}}))
     r_exp = client.travel_to_hideout(lst)
     assert r_exp.status == "token_expired"
+    assert r_exp.http_status == 400
+
+    # 5b. Satilmis / kaldirilmis ilan (error.code=1) -> error with http_status=404
+    whisper_plan.append((404, {"error": {"code": 1, "message": "Resource not found; Item no longer available"}}))
+    r_sold = client.travel_to_hideout(lst)
+    assert r_sold.status == "error"
+    assert r_sold.http_status == 404
 
     # 6. HTTP 401 -> auth_required with http_status=401
     whisper_plan.append((401, {"error": {"message": "Unauthorized"}}))
@@ -456,6 +463,35 @@ def test_trade2_client_search_tokens_and_travel_to_hideout() -> None:
     lst_no_tok = type(lst)(**{**lst.__dict__, "hideout_token": "", "whisper_token": "", "whisper_text": ""})
     r_notok = client.travel_to_hideout(lst_no_tok)
     assert r_notok.status == "no_token"
+
+
+def test_localize_trade_api_error_tr_en_zh() -> None:
+    from poe2_exalt_overlay.i18n import get_language, set_language
+    from poe2_exalt_overlay.trade_client import localize_trade_api_error
+
+    prev = get_language()
+    try:
+        set_language("tr")
+        assert localize_trade_api_error("Resource not found; Item no longer available", 404) == "Bu ilan satılmış veya artık mevcut değil."
+        assert localize_trade_api_error("Player is offline", 400) == "Satıcı çevrimdışı."
+        assert localize_trade_api_error("This player is in Do Not Disturb mode", 400) == "Satıcı Rahatsız Etmeyin (DND) modunda."
+        assert localize_trade_api_error("Hideout is full or unavailable", 400) == "Satıcının Hideout'una şu anda girilemiyor (dolu veya kapalı olabilir)."
+        assert localize_trade_api_error("You must be logged in to use this feature", 400) == "Oyunda aktif karakteriniz bulunamadı — Path of Exile 2'ye giriş yapıp tekrar deneyin."
+        assert localize_trade_api_error("Query has expired", 400) == "Arama veya ilan jetonunun süresi dolmuş — lütfen aramayı yenileyin."
+        assert localize_trade_api_error("", 429) == "Çok fazla istek gönderildi — birkaç saniye bekleyip tekrar deneyin."
+        assert localize_trade_api_error("", 401) == "Oturum geçersiz veya süresi dolmuş (POESESSID'i pathofexile2.com'dan yenileyin)."
+        assert localize_trade_api_error("", 403) == "İstek sunucu tarafından engellendi (HTTP 403)."
+        assert localize_trade_api_error("Request timed out", 0) == "Bağlantı zaman aşımına uğradı — tekrar deneyin."
+        assert localize_trade_api_error("ConnectError: failed to establish", 0) == "Sunucuya bağlanılamadı — internet bağlantınızı kontrol edin."
+        assert localize_trade_api_error("Completely unexpected GGG quirk", 500) is None
+
+        set_language("en")
+        assert localize_trade_api_error("Resource not found; Item no longer available", 404) == "This listing has been sold or is no longer available."
+
+        set_language("zh")
+        assert localize_trade_api_error("Resource not found; Item no longer available", 404) == "该商品已售出或已下架。"
+    finally:
+        set_language(prev)
 
 
 def test_trap_class_inline_plus_and_shrapnel_trap_skill(tmp_path) -> None:

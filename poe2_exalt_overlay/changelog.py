@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.36.0",
+        date="2026-12-20",
+        title={
+            "tr": "Hideout / Fısıltı API Hata Mesajları Türkçeleştirildi (TR / EN / ZH)",
+            "en": "Localized Hideout / Whisper API Error Messages (TR / EN / ZH)",
+            "zh": "本地化藏身处/密语 API 错误提示（TR / EN / ZH）",
+        },
+        features={
+            "tr": [
+                "Anlaşılır Hideout Hata Mesajları: 'Resource not found; Item no longer available' gibi İngilizce API yanıtları artık 'Bu ilan satılmış veya artık mevcut değil.' şeklinde Türkçe (ve EN / ZH) gösterilir.",
+                "Kapsamlı Hata Eşleme: Satıcı çevrimdışı, DND, Hideout dolu/kapalı, oyunda aktif karakter yok, jeton süresi dolmuş, hız limiti (429), oturum geçersiz (401), engelli (403), fiyat değişti ve bağlantı/zaman aşımı hataları yerelleştirildi.",
+                "Satılmış İlanda Tarayıcı Açılmaz: 'Item no longer available' yanıtında gereksiz yere Trade sitesi sekmesi açmak yerine doğrudan uyarı gösterilir.",
+            ],
+            "en": [
+                "Friendly Hideout Error Messages: Raw GGG API responses like 'Resource not found; Item no longer available' are now cleanly localized in TR / EN / ZH.",
+                "Full Error Coverage: Mapped seller offline, DND, Hideout unavailable/full, not in game, expired token, rate limit (429), unauthorized (401), forbidden (403), price changed, and timeout/connection errors.",
+                "No Unnecessary Browser Popups on Sold Items: When a listing reports 'no longer available', the app shows the notice directly instead of opening a dead Trade page.",
+            ],
+            "zh": [
+                "友好藏身处错误提示：“Resource not found; Item no longer available”等英文 API 错误现自动显示为清晰的 TR / EN / ZH 本地化提示。",
+                "全面错误映射：支持卖家离线、DND、藏身处已满/关闭、未进入游戏、令牌过期、请求过频（429）、未授权（401）、被拦截（403）、价格变动及超时/连接错误。",
+                "已售物品不再误开浏览器：接口返回物品已下架时直接提示，避免打开失效页面。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.35.0",
         date="2026-12-20",
         title={
