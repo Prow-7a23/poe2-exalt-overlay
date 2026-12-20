@@ -2240,8 +2240,10 @@ class PoE2OverlayController(QObject):
             ("economy", self.economy),
             ("trade", self.trade),
             ("updater", self.updater),
-            ("data_updater", self.data_updater),
+            ("data_updater", getattr(self, "data_updater", None)),
         ):
+            if client is None:
+                continue
             try:
                 client.close()
             except Exception as exc:
