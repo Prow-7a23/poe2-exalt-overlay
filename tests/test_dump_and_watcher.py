@@ -432,14 +432,16 @@ def test_watcher_tab_widget_signals_retranslate_and_preview() -> None:
     assert len(rule_events) == 1
     assert tab.rules_table.rowCount() == 3
 
-    # Explicit click on hit Trade ↗ and Hideout buttons
+    # Explicit click on hit Trade ↗, ⚡ Live Search, and Hideout buttons
     act_cell = tab.hits_table.cellWidget(0, 4)
     assert act_cell is not None
     buttons = act_cell.findChildren(QPushButton)
-    assert len(buttons) == 2
+    assert len(buttons) == 3
     buttons[0].click()
     buttons[1].click()
-    assert len(url_events) == 1 and "H1" in url_events[0]
+    buttons[2].click()
+    assert len(url_events) == 2 and "H1" in url_events[0]
+    assert "pathofexile2.com" in url_events[1]
     assert len(ho_events) == 1
 
     # Clear hits
