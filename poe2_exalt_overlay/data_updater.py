@@ -15,8 +15,10 @@ import os
 import re
 import shutil
 import stat
+import sys
 import tempfile
 import threading
+import time
 import uuid
 import zipfile
 from dataclasses import dataclass, field
@@ -285,28 +287,205 @@ def _safe_non_negative_int(value: Any) -> int | None:
     return parsed if parsed >= 0 else None
 
 
+_TRANSIENT_WINERRORS = (5, 32)  # ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION
+
+
+def _is_transient_lock_error(exc: BaseException) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    winerr = getattr(exc, "winerror", None)
+    return winerr in _TRANSIENT_WINERRORS
+
+
+def _retry_fs(
+    fn: Callable[[], Any],
+    *,
+    retries: int = 5,
+    base_delay: float = 0.08,
+) -> Any:
+    """Windows antivirüs/dizinleyici kilitlerine karşı kısa üstel geri çekilmeli yeniden deneme."""
+    delay = base_delay
+    for attempt in range(retries + 1):
+        try:
+            return fn()
+        except OSError as exc:
+            if not _is_transient_lock_error(exc) or attempt >= retries:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2.0, 0.5)
+
+
+def _clear_readonly_and_retry(func: Callable[[str], Any], path: str, _exc: Any) -> None:
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        func(path)
+    except OSError:
+        pass
+
+
+def _rmtree_force(path: Path, *, ignore_errors: bool = True) -> None:
+    if not path.exists() and not path.is_symlink():
+        return
+    if sys.version_info >= (3, 12):
+        def _onexc(func: Callable[[str], Any], p: str, exc: BaseException) -> None:
+            if ignore_errors:
+                _clear_readonly_and_retry(func, p, exc)
+            else:
+                os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+                func(p)
+
+        shutil.rmtree(path, onexc=_onexc)
+    else:
+        def _onerror(func: Callable[[str], Any], p: str, exc_info: Any) -> None:
+            if ignore_errors:
+                _clear_readonly_and_retry(func, p, exc_info)
+            else:
+                os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+                func(p)
+
+        shutil.rmtree(path, onerror=_onerror)
+
+
+def _cleanup_stale_hot_data_scratch(scratch_parent: Path, *, skip: Path | None = None) -> None:
+    """Önceki kesintili Windows güncellemelerinden kalan geçici klasörleri sessizce temizler."""
+    if not scratch_parent.is_dir():
+        return
+    skip_resolved = skip.resolve() if skip is not None and skip.exists() else None
+    for entry in list(scratch_parent.iterdir()):
+        if not entry.name.startswith((".hot_data_old_", ".hot_data_stage_")):
+            continue
+        if skip_resolved is not None:
+            try:
+                if entry.resolve() == skip_resolved:
+                    continue
+            except OSError:
+                continue
+        if entry.is_dir() and not entry.is_symlink():
+            _rmtree_force(entry, ignore_errors=True)
+        else:
+            try:
+                entry.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _atomic_write_copy(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", dir=str(dest.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as dst_f, open(src, "rb") as src_f:
+            shutil.copyfileobj(src_f, dst_f)
+        if dest.exists():
+            try:
+                os.chmod(dest, stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass
+        _retry_fs(lambda: os.replace(tmp_path, dest))
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _sync_directory_in_place(stage_dir: Path, target_dir: Path) -> None:
+    """Windows klasör yeniden adlandırmayı engellediğinde dosyaları yerinde atomik günceller.
+
+    ``MANIFEST_FILENAME`` en son yazılır; böylece kısmi durum asla geçerli sayılmaz.
+    """
+    target_dir.mkdir(parents=True, exist_ok=True)
+    staged_rel_files: list[Path] = []
+    manifest_rel: Path | None = None
+
+    for src in stage_dir.rglob("*"):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(stage_dir)
+        if rel == Path(MANIFEST_FILENAME):
+            manifest_rel = rel
+        else:
+            staged_rel_files.append(rel)
+
+    staged_rel_files.sort()
+    for rel in staged_rel_files:
+        _atomic_write_copy(stage_dir / rel, target_dir / rel)
+
+    if manifest_rel is not None:
+        _atomic_write_copy(stage_dir / manifest_rel, target_dir / manifest_rel)
+
+    expected_set = set(staged_rel_files)
+    if manifest_rel is not None:
+        expected_set.add(manifest_rel)
+
+    # Yeni pakette olmayan eski dosyaları en iyi çabayla temizle
+    for existing in list(target_dir.rglob("*")):
+        if existing.is_file() or existing.is_symlink():
+            try:
+                rel = existing.relative_to(target_dir)
+            except ValueError:
+                continue
+            if rel not in expected_set:
+                try:
+                    os.chmod(existing, stat.S_IWRITE | stat.S_IREAD)
+                    existing.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    # Boş kalan alt klasörleri temizle (en derinlerden başlayarak)
+    dirs = [p for p in target_dir.rglob("*") if p.is_dir() and not p.is_symlink()]
+    dirs.sort(key=lambda p: len(p.parts), reverse=True)
+    for d in dirs:
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+
+    _rmtree_force(stage_dir, ignore_errors=True)
+
+
 def _atomic_swap_directory(stage_dir: Path, target_dir: Path, scratch_parent: Path) -> None:
-    """``stage_dir`` dizinini ``target_dir`` ile atomik ve geri alınabilir biçimde değiştirir."""
+    """``stage_dir`` dizinini ``target_dir`` ile atomik ve Windows-dayanıklı biçimde değiştirir."""
     target_dir.parent.mkdir(parents=True, exist_ok=True)
+    _cleanup_stale_hot_data_scratch(scratch_parent, skip=stage_dir)
+
     backup_dir = scratch_parent / f".hot_data_old_{os.getpid()}_{uuid.uuid4().hex[:8]}"
     had_existing = target_dir.exists() or target_dir.is_symlink()
+    target_is_real_dir = target_dir.is_dir() and not target_dir.is_symlink()
 
     if had_existing:
-        os.replace(target_dir, backup_dir)
+        try:
+            _retry_fs(lambda: os.rename(target_dir, backup_dir))
+        except OSError as exc:
+            if target_is_real_dir and _is_transient_lock_error(exc):
+                _sync_directory_in_place(stage_dir, target_dir)
+                return
+            raise
 
     try:
-        os.replace(stage_dir, target_dir)
+        _retry_fs(lambda: os.rename(stage_dir, target_dir))
+    except OSError as exc:
+        if had_existing and backup_dir.exists() and not target_dir.exists():
+            try:
+                _retry_fs(lambda: os.rename(backup_dir, target_dir))
+            except OSError:
+                pass
+        if _is_transient_lock_error(exc) and (not target_dir.exists() or (target_dir.is_dir() and not target_dir.is_symlink())):
+            _sync_directory_in_place(stage_dir, target_dir)
+            return
+        raise
     except Exception:
         if had_existing and backup_dir.exists() and not target_dir.exists():
             try:
-                os.replace(backup_dir, target_dir)
+                _retry_fs(lambda: os.rename(backup_dir, target_dir))
             except OSError:
                 pass
         raise
 
     if backup_dir.exists() or backup_dir.is_symlink():
         if backup_dir.is_dir() and not backup_dir.is_symlink():
-            shutil.rmtree(backup_dir, ignore_errors=True)
+            _rmtree_force(backup_dir, ignore_errors=True)
         else:
             try:
                 backup_dir.unlink(missing_ok=True)
@@ -689,14 +868,21 @@ class HotDataUpdater:
                 except OSError:
                     pass
             if stage_dir is not None and stage_dir.exists():
-                shutil.rmtree(stage_dir, ignore_errors=True)
+                _rmtree_force(stage_dir, ignore_errors=True)
 
     def rollback_or_clear(self) -> None:
         """Kurulu sıcak veriyi silerek gömülü paket verisine geri döner."""
         with self._swap_lock:
             target = self.hot_data_dir
+            manifest_path = target / MANIFEST_FILENAME
             if target.is_symlink() or target.is_file():
                 target.unlink(missing_ok=True)
             elif target.exists():
-                shutil.rmtree(target)
-            _invalidate_manifest_cache(target / MANIFEST_FILENAME)
+                if manifest_path.exists():
+                    try:
+                        os.chmod(manifest_path, stat.S_IWRITE | stat.S_IREAD)
+                        _retry_fs(lambda: manifest_path.unlink(missing_ok=True))
+                    except OSError:
+                        pass
+                _rmtree_force(target, ignore_errors=True)
+            _invalidate_manifest_cache(manifest_path)

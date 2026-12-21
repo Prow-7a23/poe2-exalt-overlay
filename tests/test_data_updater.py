@@ -594,3 +594,102 @@ def test_dashboard_settings_data_update_controls_and_height() -> None:
         win.close()
         win.deleteLater()
 
+
+def test_atomic_swap_retries_transient_winerror5_on_rename(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from poe2_exalt_overlay import data_updater
+
+    hot_dir = tmp_path / "hot_data"
+    hot_dir.mkdir()
+    (hot_dir / "data").mkdir()
+    (hot_dir / "data" / "core_stats.json").write_text('{"ver": 1}', encoding="utf-8")
+
+    stage_dir = tmp_path / ".hot_data_stage_test"
+    stage_dir.mkdir()
+    (stage_dir / "data").mkdir()
+    (stage_dir / "data" / "core_stats.json").write_text('{"ver": 2}', encoding="utf-8")
+    (stage_dir / data_updater.MANIFEST_FILENAME).write_text('{"data_version": "2.0"}', encoding="utf-8")
+
+    real_rename = os.rename
+    calls = {"n": 0}
+
+    def _flaky_rename(src, dst):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise PermissionError(5, "Access is denied")
+        return real_rename(src, dst)
+
+    monkeypatch.setattr(data_updater.os, "rename", _flaky_rename)
+    monkeypatch.setattr(data_updater.time, "sleep", lambda _s: None)
+
+    data_updater._atomic_swap_directory(stage_dir, hot_dir, tmp_path)
+    assert calls["n"] >= 3
+    assert json.loads((hot_dir / "data" / "core_stats.json").read_text(encoding="utf-8")) == {"ver": 2}
+    assert not stage_dir.exists()
+
+
+def test_atomic_swap_falls_back_to_in_place_sync_when_dir_locked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from poe2_exalt_overlay import data_updater
+
+    hot_dir = tmp_path / "hot_data"
+    hot_dir.mkdir()
+    (hot_dir / "data").mkdir()
+    (hot_dir / "data" / "core_stats.json").write_text('{"ver": 1}', encoding="utf-8")
+    (hot_dir / "data" / "obsolete.json").write_text('{"old": true}', encoding="utf-8")
+    (hot_dir / data_updater.MANIFEST_FILENAME).write_text('{"data_version": "1.0"}', encoding="utf-8")
+
+    # Orphaned scratch dir from a previous failed Windows update
+    stale_old = tmp_path / ".hot_data_old_1234_deadbeef"
+    stale_old.mkdir()
+    (stale_old / "leftover.txt").write_text("x", encoding="utf-8")
+
+    stage_dir = tmp_path / ".hot_data_stage_test2"
+    stage_dir.mkdir()
+    (stage_dir / "data").mkdir()
+    (stage_dir / "data" / "core_stats.json").write_text('{"ver": 2}', encoding="utf-8")
+    (stage_dir / "data" / "new_file.json").write_text('{"fresh": true}', encoding="utf-8")
+    (stage_dir / data_updater.MANIFEST_FILENAME).write_text('{"data_version": "2.0"}', encoding="utf-8")
+
+    replace_order: list[str] = []
+    real_replace = os.replace
+
+    def _always_denied_rename(_src, _dst):
+        raise PermissionError(5, "Erişim engellendi")
+
+    def _tracking_replace(src, dst):
+        replace_order.append(Path(dst).name)
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(data_updater.os, "rename", _always_denied_rename)
+    monkeypatch.setattr(data_updater.os, "replace", _tracking_replace)
+    monkeypatch.setattr(data_updater.time, "sleep", lambda _s: None)
+
+    data_updater._atomic_swap_directory(stage_dir, hot_dir, tmp_path)
+
+    # Updated files present, obsolete file removed, stage & stale scratch removed
+    assert json.loads((hot_dir / "data" / "core_stats.json").read_text(encoding="utf-8")) == {"ver": 2}
+    assert json.loads((hot_dir / "data" / "new_file.json").read_text(encoding="utf-8")) == {"fresh": True}
+    assert not (hot_dir / "data" / "obsolete.json").exists()
+    assert not stage_dir.exists()
+    assert not stale_old.exists()
+    # Manifest must be replaced LAST so partial sync never looks valid
+    assert replace_order[-1] == data_updater.MANIFEST_FILENAME
+
+
+def test_rollback_or_clear_handles_readonly_file(tmp_path: Path) -> None:
+    hot_dir = tmp_path / "hot_data"
+    hot_dir.mkdir()
+    (hot_dir / "data").mkdir()
+    ro_file = hot_dir / "data" / "core_stats.json"
+    ro_file.write_text('{"ver": 1}', encoding="utf-8")
+    os.chmod(ro_file, stat.S_IREAD)
+    manifest = hot_dir / ".manifest.json"
+    manifest.write_text('{"data_version": "1.0"}', encoding="utf-8")
+
+    updater = HotDataUpdater(hot_data_dir=hot_dir)
+    try:
+        updater.rollback_or_clear()
+        assert updater.local_data_version() == ""
+        assert not manifest.exists()
+        assert not hot_dir.exists()
+    finally:
+        updater.close()

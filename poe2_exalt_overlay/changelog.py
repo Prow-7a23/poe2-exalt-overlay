@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.37.0",
+        date="2026-12-21",
+        title={
+            "tr": "Windows Veri Paketi Güncelleme '[WinError 5] Erişim Engellendi' Hatası Düzeltildi",
+            "en": "Fixed Windows '[WinError 5] Access Denied' Hot-Data Update Error",
+            "zh": "修复 Windows 更新数据包时出现“[WinError 5] 拒绝访问”错误",
+        },
+        fixes={
+            "tr": [
+                "Otomatik Yeniden Deneme ve Salt-Okunur Temizleme (data_updater.py): Windows Defender / Norton 360 gibi antivirüs taramaları nedeniyle geçici kilitlenen hot_data klasörü için yeniden deneme ve salt-okunur öznitelik temizleme eklendi.",
+                "Yerinde Atomik Dosya Eşitleme Yedeği: Windows klasör yeniden adlandırmayı ('hot_data -> .hot_data_old_*') engellerse güncelleme artık hata vermeden dosyaları yerinde atomik olarak (manifest dosyasını en son yazarak) günceller ve eski kalıntı klasörleri temizler.",
+                "Güvenli 'Paketli Veriye Dön': Antivirüs veya dosya kilidi olsa bile manifest önce kaldırılır ve kalan dosyalar güvenle temizlenir.",
+            ],
+            "en": [
+                "Retry & Read-Only Clearing (data_updater.py): Added short retry backoff and read-only attribute clearing to handle transient locks from Windows Defender / Norton 360 during hot-data updates.",
+                "In-Place Atomic File Sync Fallback: When Windows refuses to rename the 'hot_data' directory ('WinError 5'), updates now fall back to atomic per-file replacement (writing the manifest last) and clean up stale scratch folders.",
+                "Resilient 'Revert to Bundled Data': Removes the manifest first and safely clears remaining files even when a folder handle is transiently locked.",
+            ],
+            "zh": [
+                "重试与只读属性清理（data_updater.py）：针对 Windows Defender / Norton 360 扫描导致的临时锁定，增加自动重试与只读属性清理。",
+                "原地原子文件同步回退：当 Windows 阻止重命名 'hot_data' 目录（WinError 5）时，自动改用逐文件原子替换（最后写入 manifest）并清理残留临时目录。",
+                "更稳定的“恢复内置数据”：优先移除 manifest，并在目录被短暂锁定时安全清理文件。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.36.0",
         date="2026-12-20",
         title={
