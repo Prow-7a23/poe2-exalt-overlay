@@ -266,7 +266,9 @@ class PoE2OverlayController(QObject):
 
         self.overlay = OverlayWindow()
         self.live_search_win = LiveSearchWindow()
+        self.live_search_win.set_catalog_provider(self.matcher)
         self.live_search_win.new_ids_received.connect(self._fetch_live_search_ids)
+        self.live_search_win.search_requested.connect(self._start_filtered_live_search)
         self.live_search_win.hideout_requested.connect(
             lambda lst: self._travel_to_hideout(lst, source="live_search")
         )
@@ -388,6 +390,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.market_hideout_requested.connect(
             lambda lst: self._travel_to_hideout(lst, source="market")
         )
+        self.dashboard.open_live_market_requested.connect(self._open_live_market_studio)
         self.dashboard.settings_saved.connect(self._apply_settings)
         self.dashboard.layout_changed.connect(self._save_ui_layout)
         self.dashboard.overlay_mode_toggled.connect(self._on_dashboard_overlay_mode_toggled)
@@ -1091,6 +1094,8 @@ class PoE2OverlayController(QObject):
             leagues, active, rates, quotes = res
             self._shop_league = active
             self._shop_rates = rates
+            if hasattr(self, "live_search_win"):
+                self.live_search_win.set_rates(rates)
             self._last_market_quotes = list(quotes)
             self.dashboard.set_leagues(leagues, active)
             self.dashboard.set_rates_header(rates)
@@ -1540,12 +1545,41 @@ class PoE2OverlayController(QObject):
 
         self._spawn(_task, _done, _err)
 
+    def _open_live_market_studio(self) -> None:
+        """Piyasa Gezgini'nden filtreli Canlı Market Arama penceresini açar."""
+        if not hasattr(self, "live_search_win"):
+            return
+        active = self.economy.resolve_league(self.config.league)
+        self.live_search_win.set_rates(self._shop_rates)
+        self.live_search_win.set_filters_visible(True)
+        if not self.live_search_win.active_league:
+            self.live_search_win._league = active
+        self.live_search_win.show()
+        self.live_search_win.raise_()
+        self.live_search_win.activateWindow()
+
+    def _start_filtered_live_search(self, payload: dict[str, Any]) -> None:
+        """LiveSearchWindow filtre panelinden oluşturulan sorguyu WebSocket'e bağlar."""
+        active = self.economy.resolve_league(self.config.league)
+        q_obj = (payload or {}).get("query") or {}
+        label = str(q_obj.get("name") or q_obj.get("type") or q_obj.get("term") or active)
+        self._open_live_query_url(
+            active,
+            payload,
+            notify_fn=lambda msg, kind: self.live_search_win.show_action_feedback(msg, kind=kind)
+            if hasattr(self, "live_search_win")
+            else None,
+            label=label,
+            prefill=False,
+        )
+
     def _open_live_query_url(
         self,
         league: str,
         payload: dict[str, Any],
         notify_fn: Callable[[str, str], None] | None = None,
         label: str = "",
+        prefill: bool = True,
     ) -> None:
         """Sorguyu uygulama içi gerçek zamanlı WebSocket Anlık Arama penceresinde başlatır."""
         if notify_fn is not None:
@@ -1560,6 +1594,9 @@ class PoE2OverlayController(QObject):
         def _done(res: tuple[str, str, str]) -> None:
             qid, live_url, err = res
             if hasattr(self, "live_search_win"):
+                self.live_search_win.set_rates(self._shop_rates)
+                if prefill:
+                    self.live_search_win.prefill_from_payload(payload, label=label)
                 self.live_search_win.start_session(
                     league=league,
                     query_id=qid,

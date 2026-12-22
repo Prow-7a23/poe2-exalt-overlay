@@ -316,6 +316,7 @@ class DashboardWindow(QMainWindow):
     market_live_search_requested = Signal(str, object, bool)  # raw_query, selected_quote_or_None, instant_only
     market_live_watch_requested = Signal(str, object, bool)  # raw_query, selected_quote_or_None, instant_only
     market_hideout_requested = Signal(object)  # TradeListing
+    open_live_market_requested = Signal()
     settings_saved = Signal(dict)
     layout_changed = Signal(dict)
 
@@ -571,6 +572,13 @@ class DashboardWindow(QMainWindow):
         mkt_sub_row.addWidget(self.market_sub_prices_btn)
         mkt_sub_row.addWidget(self.market_sub_exchange_btn)
         mkt_sub_row.addStretch(1)
+        self.open_live_market_btn = QPushButton(t("live.flt.open_studio"))
+        self.open_live_market_btn.setObjectName("GoldOutlineBtn")
+        self.open_live_market_btn.setToolTip(t("live.flt.open_studio_tip"))
+        self.open_live_market_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_live_market_btn.setFixedHeight(26)
+        self.open_live_market_btn.clicked.connect(self.open_live_market_requested.emit)
+        mkt_sub_row.addWidget(self.open_live_market_btn)
         market_outer_lay.addLayout(mkt_sub_row)
 
         self.market_sub_stack = QStackedWidget()
@@ -2348,6 +2356,9 @@ class DashboardWindow(QMainWindow):
             self.cat_combo.setCurrentIndex(cat_idx)
         self.cat_combo.blockSignals(False)
 
+        if hasattr(self, "open_live_market_btn"):
+            self.open_live_market_btn.setText(t("live.flt.open_studio"))
+            self.open_live_market_btn.setToolTip(t("live.flt.open_studio_tip"))
         self.market_search.setPlaceholderText(t("dash.mkt.ph"))
         self.all_cats_chk.setText(t("dash.mkt.all_cats"))
         self.all_cats_chk.setToolTip(t("dash.mkt.all_cats_tip"))

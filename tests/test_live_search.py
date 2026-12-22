@@ -144,3 +144,114 @@ def test_live_search_window_feed_gone_no_sess_and_i18n() -> None:
     assert "实时搜索" in win.windowTitle()
     set_language("tr")
     win.close()
+
+
+def test_live_search_filter_studio_payload_prefill_deals_and_preview() -> None:
+    from pathlib import Path
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+    from poe2_exalt_overlay.ui.live_search_window import (
+        LiveSearchFilterSpec,
+        LiveStatFilterSpec,
+        build_live_search_payload,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    matcher = StatMatcher()
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_divine=304.7,
+        exalted_per_chaos=10.7,
+        currency_to_exalted={"exalted": 1.0, "chaos": 10.7, "divine": 304.7},
+    )
+
+    spec = LiveSearchFilterSpec(
+        query_text="Painter's Servant Runemastered Torn Gloves",
+        item_class="Gloves",
+        rarity="unique",
+        max_price=5.0,
+        price_currency="chaos",
+        instant_only=True,
+        hide_above_cap=True,
+        min_ilvl=60,
+        max_req_level=70,
+        stats=[
+            LiveStatFilterSpec(stat_id="explicit.stat_3372524247", min_val=30.0, max_val=45.0),
+        ],
+    )
+    payload = build_live_search_payload(spec, matcher)
+    q = payload["query"]
+    assert q["name"] == "Painter's Servant"
+    assert q["type"] == "Runemastered Torn Gloves"
+    assert q["status"] == {"option": "securable"}
+    assert q["filters"]["type_filters"]["filters"]["category"] == {"option": "armour.gloves"}
+    assert q["filters"]["type_filters"]["filters"]["rarity"] == {"option": "unique"}
+    assert q["filters"]["trade_filters"]["filters"]["price"] == {"max": 5.0, "option": "chaos"}
+    assert q["filters"]["misc_filters"]["filters"]["ilvl"] == {"min": 60}
+    assert q["filters"]["req_filters"]["filters"]["lvl"] == {"max": 70}
+    assert q["stats"] == [{"type": "and", "filters": [{"id": "explicit.stat_3372524247", "value": {"min": 30.0, "max": 45.0}}]}]
+
+    # Window prefill + deal highlighting + hide_above_cap check
+    win = LiveSearchWindow()
+    win.set_catalog_provider(matcher)
+    win.set_rates(rates)
+    win.prefill_from_payload(payload, label="Painter's Servant")
+    win.flt_hide_over_chk.setChecked(True)
+    rebuilt = win.build_current_payload()
+    assert rebuilt["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 5.0, "option": "chaos"}
+    assert rebuilt["query"]["filters"]["type_filters"]["filters"]["category"] == {"option": "armour.gloves"}
+    assert len(win._stat_rows) == 1
+
+    emitted: list[dict] = []
+    win.search_requested.connect(emitted.append)
+    win._on_apply_filters_clicked()
+    assert len(emitted) == 1
+
+    # 5 Chaos * 10.7 = 53.5 Ex cap -> 32.1 Ex is a DEAL, 90 Ex is hidden!
+    deal_lst = TradeListing(
+        listing_id="d1",
+        seller="FastSeller#11",
+        indexed="2026-12-22T20:00:00Z",
+        age_text="4sn",
+        original_amount=3.0,
+        original_currency="chaos",
+        exalted_value=32.1,
+        divine_value=0.11,
+        item_name="Painter's Servant (Runemastered Torn Gloves)",
+        item_level=68,
+        hideout_token="ht_d1",
+    )
+    over_lst = TradeListing(
+        listing_id="d2",
+        seller="Expensive#22",
+        indexed="2026-12-22T20:00:01Z",
+        age_text="6sn",
+        original_amount=90.0,
+        original_currency="exalted",
+        exalted_value=90.0,
+        divine_value=0.30,
+        item_name="Painter's Servant (Runemastered Torn Gloves)",
+        item_level=70,
+        hideout_token="ht_d2",
+    )
+    win.add_listings([deal_lst, over_lst])
+    assert win.feed_table.rowCount() == 1
+    assert "FIRSAT" in win.feed_table.item(0, 1).text()
+
+    # Render visual preview
+    win._league = "Conquerors of Wraeclast"
+    win._query_id = "LIVE_DEMO"
+    win._on_ws_message(json.dumps({"auth": True}))
+    win.resize(960, 560)
+    win.show()
+    app.processEvents()
+    out = Path(
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+        "ca523889-718d-48fe-929e-f06a9b1f1e25/live_search_studio_preview.png"
+    )
+    win.grab().save(str(out))
+    assert out.is_file()
+    win.close()
+

@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.40.0",
+        date="2026-12-22",
+        title={
+            "tr": "Filtreli Canlı (Live) Market Arama Stüdyosu",
+            "en": "Filtered Live Market Search Studio",
+            "zh": "带筛选条件的实时市集盯盘工作室",
+        },
+        features={
+            "tr": [
+                "Anlık Market Filtre Stüdyosu (live_search_window.py): Uygulama içi WebSocket Canlı Arama penceresine açılır/kapanır filtre paneli eklendi. Eşya adı, kategori, nadirlik, Maks Fiyat (Exalted / Chaos / Divine), iLvl ≥, Seviye ≤, DPS ≥ ve 'Sadece Anında' seçenekleriyle canlı markete düşen ilanları anında yakalayabilirsiniz.",
+                "Stat / Affix Aralık Filtresi (+ Stat Ekle): Türkçe, İngilizce ve Çince aranabilir resmi PoE 2 stat kataloğundan istediğiniz kadar stat ekleyip Min / Maks aralığı belirleyebilirsiniz (örn. ateş direnci ≥ 30, life ≥ 70, attack speed ≥ 12).",
+                "Fırsat Vurgusu & Üstündekileri Gizle: Belirlediğiniz Exalted/Chaos/Divine fiyat eşiğinin altındaki yeni ilanlar ★ [FIRSAT] etiketiyle yeşil vurgulanır ve sesli uyarı verir; dilerseniz kur çevrimi sonrası eşiği aşan ilanlar otomatik gizlenir.",
+                "Tek Tık Erişim & Otomatik Doldurma: Piyasa Gezgini'ndeki yeni '⚡ Canlı Market' butonu filtre stüdyosunu doğrudan açar; herhangi bir aramadaki '⚡ Anlık' butonu da mevcut filtreleri otomatik doldurur.",
+            ],
+            "en": [
+                "Live Market Filter Studio (live_search_window.py): Added a collapsible filter panel directly inside the WebSocket Live Search window with item name, category, rarity, Max Price (Exalted / Chaos / Divine), min iLvl, max req level, min DPS, and Instant Only controls.",
+                "Stat / Affix Range Filters (+ Add Stat): Search the official TR/EN/ZH PoE 2 stat catalog and attach Min / Max bounds for any number of mods (e.g. fire resistance ≥ 30, life ≥ 70, attack speed ≥ 12).",
+                "Deal Alerts & Hide Above Cap: Incoming listings priced at or below your converted Exalted/Chaos/Divine cap highlight green with a ★ [DEAL] badge and chime; optionally hide listings exceeding the cap.",
+                "One-Click Studio & Auto-Prefill: Added the '⚡ Live Market' button in Market Explorer to launch custom live watches directly, and all existing '⚡ Live' buttons now prefill the Filter Studio.",
+            ],
+            "zh": [
+                "实时市集筛选工作室（live_search_window.py）：在应用内 WebSocket 实时搜索窗口新增可折叠筛选面板，支持物品名、分类、稀有度、最高价（崇高石/混沌石/神圣石）、最低物等、最高需求等级、最低 DPS 与仅限直购。",
+                "词缀数值区间筛选（+ 添加词缀）：支持 TR/EN/ZH 三语检索官方 PoE 2 词缀库，为任意词缀设置最小/最大数值范围（如火焰抗性 ≥ 30、生命 ≥ 70、攻速 ≥ 12）。",
+                "低价高亮与超价隐藏：低于设定价格上限（按实时汇率折算）的新挂单会显示绿色 ★ [低价] 标记并提示音提醒，还可勾选隐藏超价挂单。",
+                "一键打开与自动填充：市集浏览器新增“⚡ 实时市集”按钮；其他位置的“⚡ 实时”按钮也会自动将当前条件填入筛选面板。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.39.0",
         date="2026-12-22",
         title={
