@@ -688,7 +688,13 @@ def get_smart_presets(
             keys.extend(["life", "ele_res", "rarity_mf"])
         return [_VERIFIED_CHIPS[k] for k in dict.fromkeys(keys) if k in _VERIFIED_CHIPS][:8]
 
-    # 4. Rare / Any -> sınıfa göre en çok aranan endgame meta modlar + Vaal / Craft kısayolu
+    # 4. Flask / Charm -> sadece geçerli Vaal / Kalite çipleri (soket / zırh / hareket hızı ekleme!)
+    if cls in ("Life Flasks", "Mana Flasks", "Flasks"):
+        return [_VERIFIED_CHIPS[k] for k in ("quality_20", "corrupt_yes", "corrupt_no")]
+    if cls == "Charms":
+        return [_VERIFIED_CHIPS[k] for k in ("corrupt_yes", "corrupt_no")]
+
+    # 5. Rare / Any -> sınıfa göre en çok aranan endgame meta modlar + Vaal / Craft kısayolu
     if cls in _CASTER_WEAPONS:
         keys.extend(["plus_spell", "spell_dmg", "cast_speed", "crit_dmg", "spirit", "plus_minion", "corrupt_yes", "open_suffix"])
     elif cls in _WEAPON_CLASSES:

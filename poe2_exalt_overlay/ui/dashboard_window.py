@@ -3921,7 +3921,7 @@ class DashboardWindow(QMainWindow):
             ]
 
         if hasattr(self, "upg_quick_lbl"):
-            self.upg_quick_lbl.setVisible(bool(specs) or rar in ("unique", "magic", "normal"))
+            self.upg_quick_lbl.setVisible(bool(specs))
         for label, target, mode in specs:
             btn = QPushButton(label)
             btn.setObjectName("QuickStatChip")
@@ -3929,33 +3929,38 @@ class DashboardWindow(QMainWindow):
             self.upg_quick_chips_layout.addWidget(btn)
 
         # Ortak smart_search_presets.py üzerinden Vaal / Unique / Magic (Craft) kısayolları
-        from ..smart_search_presets import get_smart_presets
-        existing_targets = {t_val.lower() for _l, t_val, _m in specs}
-        for chip in get_smart_presets(cls, rar, u_name):
-            if chip.kind == "corrupt":
-                continue  # Corrupted filtre kutusu olmayan Upgrade Finder'da sadece uygulanabilir stat/ekipman/soket/ilvl çipleri
-            if chip.stat_id:
-                dup_key = chip.label().lower()
-                if dup_key in existing_targets:
+        if cls not in ("Life Flasks", "Mana Flasks", "Charms", "Flasks"):
+            from ..smart_search_presets import get_smart_presets
+            existing_targets = {t_val.lower() for _l, t_val, _m in specs}
+            added_any = False
+            for chip in get_smart_presets(cls, rar, u_name):
+                if chip.kind == "corrupt":
+                    continue  # Corrupted filtre kutusu olmayan Upgrade Finder'da sadece uygulanabilir stat/ekipman/soket/ilvl çipleri
+                if chip.stat_id:
+                    dup_key = chip.label().lower()
+                    if dup_key in existing_targets:
+                        continue
+                elif chip.filter_kind and chip.filter_kind.lower() in existing_targets:
                     continue
-            elif chip.filter_kind and chip.filter_kind.lower() in existing_targets:
-                continue
-            if chip.group_tag in ("VAAL", "UNIQUE", "MAGIC"):
-                s_btn = QPushButton(chip.label())
-                s_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                col_map = {
-                    "VAAL": "background:#261829;border:1px solid #9652A3;color:#EDB8F7;",
-                    "UNIQUE": "background:#2A2012;border:1px solid #A67B30;color:#F6CF75;",
-                    "MAGIC": "background:#152236;border:1px solid #4A78B8;color:#9EC5FF;",
-                }
-                s_btn.setStyleSheet(
-                    f"QPushButton {{ {col_map[chip.group_tag]} border-radius:10px; font-size:10px; font-weight:700; padding:2px 8px; }}"
-                    "QPushButton:hover { border-color:#FFFFFF; color:#FFFFFF; }"
-                )
-                if chip.tooltip():
-                    s_btn.setToolTip(chip.tooltip())
-                s_btn.clicked.connect(lambda _=False, ch=chip: self._on_smart_upgrade_chip_clicked(ch))
-                self.upg_quick_chips_layout.addWidget(s_btn)
+                if chip.group_tag in ("VAAL", "UNIQUE", "MAGIC"):
+                    s_btn = QPushButton(chip.label())
+                    s_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    col_map = {
+                        "VAAL": "background:#261829;border:1px solid #9652A3;color:#EDB8F7;",
+                        "UNIQUE": "background:#2A2012;border:1px solid #A67B30;color:#F6CF75;",
+                        "MAGIC": "background:#152236;border:1px solid #4A78B8;color:#9EC5FF;",
+                    }
+                    s_btn.setStyleSheet(
+                        f"QPushButton {{ {col_map[chip.group_tag]} border-radius:10px; font-size:10px; font-weight:700; padding:2px 8px; }}"
+                        "QPushButton:hover { border-color:#FFFFFF; color:#FFFFFF; }"
+                    )
+                    if chip.tooltip():
+                        s_btn.setToolTip(chip.tooltip())
+                    s_btn.clicked.connect(lambda _=False, ch=chip: self._on_smart_upgrade_chip_clicked(ch))
+                    self.upg_quick_chips_layout.addWidget(s_btn)
+                    added_any = True
+            if added_any and hasattr(self, "upg_quick_lbl"):
+                self.upg_quick_lbl.setVisible(True)
         self.upg_quick_chips_layout.addStretch(1)
 
     def _on_smart_upgrade_chip_clicked(self, chip: Any) -> None:

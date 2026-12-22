@@ -21,6 +21,26 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.44.2",
+        date="2026-12-22",
+        title={
+            "tr": "Şişe ve Charm Hızlı Çip Düzeltmesi",
+            "en": "Flask & Charm Smart Chip Fix",
+            "zh": "药剂与护符快捷标签修复",
+        },
+        fixes={
+            "tr": [
+                "Flask ve Charm slotlarında geçersiz soket/zırh/hareket hızı hızlı çipleri kaldırıldı.",
+            ],
+            "en": [
+                "Omitted inapplicable socket/armour/movement smart chips for Flasks and Charms.",
+            ],
+            "zh": [
+                "移除了药剂与护符上不适用的插槽/护甲/移速快捷标签。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.44.1",
         date="2026-12-22",
         title={
