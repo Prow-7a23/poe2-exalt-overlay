@@ -1,0 +1,1044 @@
+{
+  "schema_version": 1,
+  "game_version": "1.0",
+  "league": "Conquerors of Wraeclast",
+  "sections": {
+    "acts": [
+      {
+        "id": "resist_penalties",
+        "tag": "-60% ELE",
+        "accent": "#F48B8B",
+        "title": {
+          "tr": "Direnç Cezaları (Act → Harita)",
+          "en": "Resistance Penalties (Act → Maps)",
+          "zh": "抗性惩罚（章节 → 地图）"
+        },
+        "subtitle": {
+          "tr": "Elemental: -60%  |  Chaos: %0 ceza (PoE 1'den farklı!)",
+          "en": "Elemental: -60%  |  Chaos: 0% penalty (unlike PoE 1!)",
+          "zh": "元素抗性：-60%  |  混沌抗性：0% 惩罚（不同于 PoE 1！）"
+        },
+        "bullets": {
+          "tr": [
+            "Act 1: %0  |  Act 2: -10%  |  Act 3: -20%  |  Act 4: -30%  |  Act 5: -40%  |  Act 6: -50%  |  Atlas/Haritalar: -60% Elemental direnç.",
+            "Chaos Direnci için %0 ceza vardır; pozitif Chaos direnci doğrudan hasar azaltır.",
+            "Act 1–3 kalıcı ödülleri: +10% Soğuk, +10% Yıldırım ve +10% Ateş direnci.",
+            "Patch 1.0: Exposure elemental dirençleri %30 düşürür (eski: %20). Harita öncesi 75% Ele Res hedefle."
+          ],
+          "en": [
+            "Act 1: 0%  |  Act 2: -10%  |  Act 3: -20%  |  Act 4: -30%  |  Act 5: -40%  |  Act 6: -50%  |  Atlas/Maps: -60% Elemental res.",
+            "Chaos Resistance has 0% penalty; any positive Chaos Res scales smoothly from 0%.",
+            "Permanent Act 1–3 bonuses grant +10% Cold, +10% Lightning, and +10% Fire Resistance.",
+            "Patch 1.0: Exposure lowers elemental resistances by 30% (up from 20%). Cap 75% Ele Res before mapping."
+          ],
+          "zh": [
+            "第1章：0% | 第2章：-10% | 第3章：-20% | 第4章：-30% | 第5章：-40% | 第6章：-50% | 异界地图：-60% 元素抗性。",
+            "混沌抗性无惩罚（0%），任何正混沌抗性都直接生效。",
+            "第1–3章永久奖励提供 +10% 冰冷、+10% 闪电、+10% 火焰抗性。",
+            "1.0 版本：暴露效果降低 30% 元素抗性（原为 20%）。进图前请将元素抗性叠满至 75%。"
+          ]
+        },
+        "keywords": ["resistance", "penalty", "ele", "elemental", "chaos", "-60", "0%", "exposure", "direnç", "ceza", "抗性", "惩罚"]
+      },
+      {
+        "id": "campaign_totals",
+        "tag": "24 PTS",
+        "accent": "#F3CA63",
+        "title": {
+          "tr": "Kampanya Toplam Kalıcı Ödüller",
+          "en": "Total Permanent Campaign Rewards",
+          "zh": "战役永久奖励总览"
+        },
+        "subtitle": {
+          "tr": "Haritaya geçmeden önce envanterdeki kitaplara sağ tıkla!",
+          "en": "Right-click every Book of Specialisation before mapping!",
+          "zh": "进图前请右键使用所有专精之书！"
+        },
+        "bullets": {
+          "tr": [
+            "+24 Silah Seti Pasif Puanı (her Act'te 4 puan).",
+            "+100 Maksimum Spirit (Act 1: +30, Act 3: +30, Act 5: +40).",
+            "+10% Soğuk / +10% Yıldırım / +10% Ateş Direnci.",
+            "+20 düz Can (Act 1), +%5 Maks. Can (Act 5), +%5 Maks. Mana (Act 4)."
+          ],
+          "en": [
+            "+24 Weapon Set Passive Skill Points (4 per Act).",
+            "+100 Maximum Spirit (Act 1: +30, Act 3: +30, Act 5: +40).",
+            "+10% Cold / +10% Lightning / +10% Fire Resistance.",
+            "+20 flat Life (Act 1), 5% inc. Max Life (Act 5), 5% inc. Max Mana (Act 4)."
+          ],
+          "zh": [
+            "+24 武器套天赋点（每章 4 点）。",
+            "+100 最大精魂（第1章 +30、第3章 +30、第5章 +40）。",
+            "+10% 冰冷 / +10% 闪电 / +10% 火焰抗性。",
+            "+20 基础生命（第1章）、5% 最大生命提高（第5章）、5% 最大魔力提高（第4章）。"
+          ]
+        },
+        "keywords": ["total", "passive", "spirit", "life", "mana", "book", "specialisation", "toplam", "kalıcı", "puan", "永久", "精魂"]
+      },
+      {
+        "id": "act_1",
+        "tag": "ACT 1",
+        "accent": "#7CC4FF",
+        "title": {
+          "tr": "Act 1 — Clearfell Encampment",
+          "en": "Act 1 — Clearfell Encampment",
+          "zh": "第1章 — 克利尔费尔营地"
+        },
+        "subtitle": {
+          "tr": "Seviye 1–15  |  Boss: Count Geonor  |  Ceza: %0",
+          "en": "Area Lv 1–15  |  Boss: Count Geonor  |  Penalty: 0%",
+          "zh": "区域等级 1–15  |  Boss：吉奥诺伯爵  |  抗性惩罚：0%"
+        },
+        "bullets": {
+          "tr": [
+            "Clearfell (Beira of the Rotten Pack): Head of the Winter Wolf → +10% Soğuk Direnci.",
+            "Hunting Grounds (The Crowbell) & Ogham Farmlands (Una's Lute) → toplam +4 Silah Seti Puanı.",
+            "Freythorn (The King in the Mists): +30 Spirit (Gembloom Skull).",
+            "Ogham Village (Renley's Tools) → Salvage Bench açılır.  |  Ogham Manor 1F (Candlemass) → +20 Maks. Can."
+          ],
+          "en": [
+            "Clearfell (Beira of the Rotten Pack): Head of the Winter Wolf → +10% Cold Resistance.",
+            "Hunting Grounds (The Crowbell) & Ogham Farmlands (Una's Lute) → +4 Weapon Set Passive Points total.",
+            "Freythorn (The King in the Mists): +30 Spirit (Gembloom Skull).",
+            "Ogham Village (Renley's Tools) → Salvage Bench unlock.  |  Ogham Manor 1F (Candlemass) → +20 Max Life."
+          ],
+          "zh": [
+            "克利尔费尔（腐群贝拉）：冬狼之首 → +10% 冰冷抗性。",
+            "狩猎场（鸦钟）与奥格姆农田（乌娜的鲁特琴）→ 共 +4 武器套天赋点。",
+            "弗雷索恩（迷雾之王）：+30 精魂（宝石花骷髅）。",
+            "奥格姆村（伦利的工具）→ 解锁拆解台。  |  奥格姆庄园 1 层（烛弥撒）→ +20 最大生命。"
+          ]
+        },
+        "keywords": ["act 1", "clearfell", "beira", "cold", "spirit", "freythorn", "crowbell", "una", "renley", "salvage", "candlemass", "geonor"]
+      },
+      {
+        "id": "act_2",
+        "tag": "ACT 2",
+        "accent": "#E8B96A",
+        "title": {
+          "tr": "Act 2 — The Ardura Caravan",
+          "en": "Act 2 — The Ardura Caravan",
+          "zh": "第2章 — 阿杜拉商队"
+        },
+        "subtitle": {
+          "tr": "Seviye 16–32  |  Boss: Jamanra  |  Ceza: -10% Ele",
+          "en": "Area Lv 16–32  |  Boss: Jamanra  |  Penalty: -10% Ele",
+          "zh": "区域等级 16–32  |  Boss：贾曼拉  |  抗性惩罚：-10% 元素"
+        },
+        "bullets": {
+          "tr": [
+            "Keth (Kabala, Constrictor Queen) → +2 Silah Seti Puanı.",
+            "Valley of the Titans (Kabala + Sun Clan Relic) → +1 Charm Slotu + değiştirilebilir Charm buff (%30 şarj veya süre).",
+            "Deshar (Final Letter → Shambrin) → +2 Silah Seti Puanı.",
+            "Spires of Deshar (Sisters of Garukhan Shrine) → +10% Yıldırım Direnci.  |  Trial of the Sekhemas: ilk Ascendancy."
+          ],
+          "en": [
+            "Keth (Kabala, Constrictor Queen) → +2 Weapon Set Passive Points.",
+            "Valley of the Titans (Kabala + Sun Clan Relics) → +1 Charm Slot + swappable Charm buff (+30% charges or duration).",
+            "Deshar (Final Letter → Shambrin) → +2 Weapon Set Passive Points.",
+            "Spires of Deshar (Sisters of Garukhan Shrine) → +10% Lightning Resistance.  |  Trial of the Sekhemas: first Ascendancy."
+          ],
+          "zh": [
+            "凯斯（绞杀女王卡巴拉）→ +2 武器套天赋点。",
+            "泰坦之谷（卡巴拉与日族遗物）→ +1 护符栏位 + 可切换护符增益（+30% 充能或持续时间）。",
+            "德沙尔（遗书 → 尚布林）→ +2 武器套天赋点。",
+            "德沙尔尖塔（加鲁汗姐妹祭坛）→ +10% 闪电抗性。  |  塞克马试炼：首次升华。"
+          ]
+        },
+        "keywords": ["act 2", "ardura", "jamanra", "kabala", "charm", "deshar", "lightning", "garukhan", "sekhemas", "ascendancy"]
+      },
+      {
+        "id": "act_3",
+        "tag": "ACT 3",
+        "accent": "#70E69A",
+        "title": {
+          "tr": "Act 3 — Ziggurat Encampment",
+          "en": "Act 3 — Ziggurat Encampment",
+          "zh": "第3章 — 金字塔营地"
+        },
+        "subtitle": {
+          "tr": "Seviye 32–45  |  Boss: Doryani  |  Ceza: -20% Ele",
+          "en": "Area Lv 32–45  |  Boss: Doryani  |  Penalty: -20% Ele",
+          "zh": "区域等级 32–45  |  Boss：多利亚尼  |  抗性惩罚：-20% 元素"
+        },
+        "bullets": {
+          "tr": [
+            "Jungle Ruins (Mighty Silverfist) & Aggorat (Sacrificial Heart Altar) → toplam +4 Silah Seti Puanı.",
+            "Venom Crypts (Corpse-snake Venom → Servi): seç → +%25 Stun Threshold, +%30 Ele Ailment Threshold veya +%25 Mana Yenileme.",
+            "Azak Bog (Ignagduk, the Bog Witch) → +30 Spirit (Gemrot Skull).",
+            "Jiquani's Machinarium (Blackjaw / Flame Core) → +10% Ateş Direnci.  |  Molten Vault (Mektul) → Reforging Bench."
+          ],
+          "en": [
+            "Jungle Ruins (Mighty Silverfist) & Aggorat (Sacrificial Heart Altar) → +4 Weapon Set Passive Points total.",
+            "Venom Crypts (Corpse-snake Venom → Servi): choose 25% Stun Threshold, 30% Ele Ailment Threshold, or 25% Mana Regen.",
+            "Azak Bog (Ignagduk, the Bog Witch) → +30 Spirit (Gemrot Skull).",
+            "Jiquani's Machinarium (Blackjaw / Flame Core) → +10% Fire Resistance.  |  Molten Vault (Mektul) → Reforging Bench."
+          ],
+          "zh": [
+            "丛林遗迹（巨力银拳）与阿戈拉特（祭祀之心祭坛）→ 共 +4 武器套天赋点。",
+            "剧毒地穴（尸蛇之毒 → 塞尔维）：三选一（25% 晕眩阈值 / 30% 元素异常阈值 / 25% 魔力回复）。",
+            "阿扎克沼泽（沼泽女巫伊格纳杜克）→ +30 精魂（腐宝石骷髅）。",
+            "吉夸尼机械厅（黑颚 / 火焰核心）→ +10% 火焰抗性。  |  熔火宝库（梅克图尔）→ 解锁重铸台。"
+          ]
+        },
+        "keywords": ["act 3", "ziggurat", "doryani", "venom", "mana regen", "stun", "ailment", "azak", "spirit", "fire", "blackjaw", "reforging", "silverfist", "aggorat", "chaos"]
+      },
+      {
+        "id": "act_4",
+        "tag": "ACT 4",
+        "accent": "#5CE0D2",
+        "title": {
+          "tr": "Act 4 — Kingsmarch (Karui Adaları)",
+          "en": "Act 4 — Kingsmarch (Karui Islands)",
+          "zh": "第4章 — 金斯马奇（卡鲁群岛）"
+        },
+        "subtitle": {
+          "tr": "Seviye 46–53  |  Boss: Tavakai  |  Ceza: -30% Ele",
+          "en": "Area Lv 46–53  |  Boss: Tavakai  |  Penalty: -30% Ele",
+          "zh": "区域等级 46–53  |  Boss：塔瓦凯  |  抗性惩罚：-30% 元素"
+        },
+        "bullets": {
+          "tr": [
+            "Doğrusal olmayan ada rotası: adaları istediğin sırayla temizle.",
+            "Eye of Hinekora (Silent Hall): +%5 Maksimum Mana.",
+            "Halls of the Dead: Tattoo seçimi (+5 Str/+%5 Ateş, +5 Dex/+%5 Yıldırım veya +5 Int/+%5 Soğuk) + Navali → +2 Silah Seti Puanı.",
+            "Arastas: Morning & Evening Bells → 3 Regal + 3 Exalted Orb.  |  Ada görevleri toplam +4 Silah Seti Puanı verir."
+          ],
+          "en": [
+            "Non-linear archipelago: sail between the Karui islands in any order.",
+            "Eye of Hinekora (Silent Hall): +5% increased Maximum Mana.",
+            "Halls of the Dead: Tattoo choice (+5 Str/+5% Fire, +5 Dex/+5% Lightning, or +5 Int/+5% Cold) + Navali → +2 Weapon Set Points.",
+            "Arastas: Morning & Evening Bells → 3 Regal + 3 Exalted Orbs.  |  Act 4 island quests grant +4 Weapon Set Points total."
+          ],
+          "zh": [
+            "非线性群岛路线：可按任意顺序航行探索各岛。",
+            "希内科拉之眼（寂静之厅）：最大魔力提高 5%。",
+            "亡者大厅：纹身选择（+5 力量/+5% 火抗、+5 敏捷/+5% 电抗或 +5 智慧/+5% 冰抗）+ 纳瓦莉 → +2 武器套天赋点。",
+            "阿拉斯塔斯：晨钟与暮钟 → 3 个富豪石 + 3 个崇高石。  |  第4章共 +4 武器套天赋点。"
+          ]
+        },
+        "keywords": ["act 4", "kingsmarch", "tavakai", "karui", "hinekora", "mana", "tattoo", "halls of the dead", "yama", "navali", "arastas", "bells"]
+      },
+      {
+        "id": "act_5",
+        "tag": "ACT 5",
+        "accent": "#C8A3FF",
+        "title": {
+          "tr": "Act 5 — The Hideaway (Gizli Yer)",
+          "en": "Act 5 — The Hideaway",
+          "zh": "第5章 — 藏身处（The Hideaway）"
+        },
+        "subtitle": {
+          "tr": "Seviye 54–60  |  Boss: Lumerius, the Saviour  |  Ceza: -40% Ele",
+          "en": "Area Lv 54–60  |  Boss: Lumerius, the Saviour  |  Penalty: -40% Ele",
+          "zh": "区域等级 54–60  |  Boss：救世主卢梅里乌斯  |  抗性惩罚：-40% 元素"
+        },
+        "bullets": {
+          "tr": [
+            "The Cisterns (Restoring the Supply): Mysterious Vial → +%5 Maksimum Can (kesinlikle atlama!).",
+            "Blighted Crypt (The Blighted): Gemcrust Skull → +40 Spirit + Lv 14 Uncut Skill Gem.",
+            "Grand Arena (Dear Veronica / Thrax) & Den of Pleasure (Pleasure and Pain / Armando) → 2x Book (+4 Silah Seti Puanı).",
+            "Lumerius öncesi öncelik: Yıldırım (75% hedef) ve Ateş direnci. Direnç ödülü yok."
+          ],
+          "en": [
+            "The Cisterns (Restoring the Supply): Mysterious Vial → 5% increased Maximum Life (never skip!).",
+            "Blighted Crypt (The Blighted): Gemcrust Skull → +40 Spirit + Lv 14 Uncut Skill Gem.",
+            "Grand Arena (Dear Veronica / Thrax) & Den of Pleasure (Pleasure and Pain / Armando) → 2 Books (+4 Weapon Set Points).",
+            "Before Lumerius: prioritise Lightning Res (cap 75%) then Fire Res. Act 5 has no resistance rewards."
+          ],
+          "zh": [
+            "蓄水池（恢复补给）：神秘药瓶 → 最大生命提高 5%（必做！）。",
+            "疫病墓穴（疫病之患）：宝石壳骷髅 → +40 精魂 + 14级未雕刻技能石。",
+            "大竞技场（亲爱的维罗妮卡 / 斯拉克斯）与欢愉之穴（苦与乐 / 阿曼多）→ 2 本专精之书（+4 武器套天赋点）。",
+            "战卢梅里乌斯前优先堆满闪电抗性（75%），其次火焰抗性。第5章无抗性奖励。"
+          ]
+        },
+        "keywords": ["act 5", "hideaway", "gizli yer", "oriath", "lumerius", "cisterns", "life", "blighted", "spirit", "grand arena", "den of pleasure", "thrax", "armando"]
+      },
+      {
+        "id": "act_6",
+        "tag": "ACT 6",
+        "accent": "#FF9B71",
+        "title": {
+          "tr": "Act 6 — All That Remains",
+          "en": "Act 6 — All That Remains",
+          "zh": "第6章 — 万象余烬（All That Remains）"
+        },
+        "subtitle": {
+          "tr": "Seviye 61–64  |  Final Boss: The Beast  |  Ceza: -50% → -60% Ele",
+          "en": "Area Lv 61–64  |  Final Boss: The Beast  |  Penalty: -50% → -60% Ele",
+          "zh": "区域等级 61–64  |  最终 Boss：巨兽（The Beast）  |  惩罚：-50% → -60% 元素"
+        },
+        "bullets": {
+          "tr": [
+            "Kısa rüya bölümü: Corrupted Expanse → 3 Rüya (Asala, Doryani, Tavakai — sırasız) → Oriana's Dream → Nexus of Nightmare.",
+            "Oriana, the Fractured → Book of Specialisation (+2 Silah Seti Puanı).",
+            "The Beast sonrası Ziggurat Refuge'de Doryani ile konuş → Book of Specialisation (+2 Silah Seti Puanı).",
+            "Act 6'da Spirit/Can/Direnç ödülü yok. Haritaya girince Elemental direnç cezası -60% olur (Chaos %0)."
+          ],
+          "en": [
+            "Compact finale: Corrupted Expanse → 3 Dreams (Asala, Doryani, Tavakai — any order) → Oriana's Dream → Nexus of Nightmare.",
+            "Oriana, the Fractured → Book of Specialisation (+2 Weapon Set Passive Points).",
+            "After The Beast, talk to Doryani in Ziggurat Refuge → Book of Specialisation (+2 Weapon Set Passive Points).",
+            "No Spirit/Life/Res rewards in Act 6. Endgame Maps apply -60% Elemental Res penalty (0% Chaos penalty)."
+          ],
+          "zh": [
+            "紧凑终章：腐化荒原 → 三个梦境（阿萨拉/多利亚尼/塔瓦凯，任意顺序）→ 奥莉安娜之梦 → 噩梦枢纽。",
+            "破碎者奥莉安娜 → 专精之书（+2 武器套天赋点）。",
+            "击败巨兽后在金字塔避难所与多利亚尼对话 → 专精之书（+2 武器套天赋点）。",
+            "第6章无精魂/生命/抗性奖励。进入异界地图后元素抗性惩罚为 -60%（混沌仍为 0%）。"
+          ]
+        },
+        "keywords": ["act 6", "all that remains", "the beast", "oriana", "dreams", "nexus of nightmare", "doryani", "endgame", "-60%"]
+      }
+    ],
+    "bosses": [
+      {
+        "id": "arbiter_of_ash",
+        "tag": "PHYS / FIRE",
+        "accent": "#FF8B5E",
+        "title": {
+          "tr": "The Arbiter of Ash",
+          "en": "The Arbiter of Ash",
+          "zh": "灰烬仲裁者（Arbiter of Ash）"
+        },
+        "subtitle": {
+          "tr": "Burning Monolith  |  3 Crisis Fragment (Iron/Copper/Stone Citadel)",
+          "en": "Burning Monolith  |  3 Crisis Fragments (Iron/Copper/Stone Citadel)",
+          "zh": "燃烧巨石阵  |  3 块危机碎片（铁/铜/石堡垒）"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Fiziksel ve Ateş. Kırmızı parlamalı / sesli uyarı veren saldırıları MUTLAKA Dodge Roll ile atlat.",
+            "Savunma: Yüksek Ateş direnci (75%+), fiziksel azaltma ve yeterli hareket hızı (küre/tohum mekanikleri için).",
+            "Citadel Bossları (Doryani, Jamanra, Geonor) Waystone Drop Chance ile ölçeklenen Fragment düşürür.",
+            "İlk kesimden sonra zorluk seviyesi ve Uber (Calamity Fragments) erişimi açılır."
+          ],
+          "en": [
+            "Primary Damage: Physical & Fire. Red-flash / audio-cue attacks MUST be dodged.",
+            "Defences: Capped Fire Res (75%+), strong physical mitigation, and movement speed for changing seed/sphere rules.",
+            "Citadel bosses (Doryani, Jamanra, Geonor) drop Crisis Fragments scaling with Waystone Drop Chance.",
+            "Defeating base Arbiter unlocks higher difficulty and Uber (Calamity Fragments)."
+          ],
+          "zh": [
+            "主要伤害：物理与火焰。红光闪烁/音效提示的技能必须翻滚躲避。",
+            "防御建议：堆满火焰抗性（75%+）、物理减伤与足够移速以应对种子/法球规则变化。",
+            "三大堡垒 Boss（多利亚尼、贾曼拉、吉奥诺）掉落危机碎片，数量受引路石掉落率加成。",
+            "首杀后解锁更高难度与终极版本（灾厄碎片）。"
+          ]
+        },
+        "keywords": ["arbiter", "ash", "monolith", "citadel", "crisis", "calamity", "fire", "physical", "pinnacle"]
+      },
+      {
+        "id": "atziri",
+        "tag": "PHYS / FIRE / LTN",
+        "accent": "#F46E7D",
+        "title": {
+          "tr": "Atziri, the Red Queen / Fell Serpent",
+          "en": "Atziri, the Red Queen / Fell Serpent",
+          "zh": "红女王阿兹里 / 堕蛇形态"
+        },
+        "subtitle": {
+          "tr": "Vaal Temple  |  İki ardışık faz",
+          "en": "Vaal Temple  |  Two consecutive forms",
+          "zh": "瓦尔神庙  |  连续双形态战斗"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Fiziksel, Ateş ve Yıldırım (Blood Spear, Flameblast, Storm Call, Lightning Dash).",
+            "Savunma: Ateş ve Yıldırım direncini %75+ sabitle; kanama (Bleed) / yanma (Ignite) Charm veya bağışıklığı taşı.",
+            "Dönen alev duvarları ve Storm Call alanlarında kenara sıkışmamak için arenanın ortasını koru.",
+            "Red Queen ardından gelen Fell Serpent fazı için şişe şarjlarını ve kurtarma mekanizmasını sakla."
+          ],
+          "en": [
+            "Primary Damage: Physical, Fire & Lightning (Blood Spear, Flameblast, Storm Call, Lightning Dash).",
+            "Defences: Cap Fire & Lightning Res (75%+); bring Bleed/Ignite mitigation or Charms.",
+            "Avoid hugging arena walls during spinning Flame Walls and overlapping Storm Call circles.",
+            "Save flask charges and recovery cooldowns for the consecutive Fell Serpent form."
+          ],
+          "zh": [
+            "主要伤害：物理、火焰与闪电（血矛、烈焰爆破、风暴呼唤、闪电冲刺）。",
+            "防御建议：火抗与电抗堆满（75%+），准备流血/点燃应对护符。",
+            "旋转火墙与风暴呼唤重叠时避免被逼入墙角，保持向中央退让的空间。",
+            "保留药剂充能与回复技能应对第二形态“堕蛇”。"
+          ]
+        },
+        "keywords": ["atziri", "red queen", "fell serpent", "vaal", "temple", "fire", "lightning", "physical", "flameblast", "storm call"]
+      },
+      {
+        "id": "xesht",
+        "tag": "PHYS / CHAOS / ELE",
+        "accent": "#C27CFF",
+        "title": {
+          "tr": "Xesht, We That Are One",
+          "en": "Xesht, We That Are One",
+          "zh": "合众为一·谢什特（Xesht）"
+        },
+        "subtitle": {
+          "tr": "Breach Pinnacle  |  Twisted Domain (süreli giriş)",
+          "en": "Breach Pinnacle  |  Twisted Domain (timed run)",
+          "zh": "裂隙终极 Boss  |  扭曲领域（限时清图）"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Xesht'in kendisi Fiziksel + Chaos; çağırdığı Breachlord'lar (Xoph/Tul/Esh) Ateş/Soğuk/Yıldırım vurur.",
+            "Savunma: Chaos direncini yükselt (özellikle düşük Can'lı ES buildlerde!), Thawing/Freeze Charm zorunlu gibi düşün.",
+            "Kendi dirençleri: %30 Elemental, %0 Chaos. Arena öncesi ~45sn'lik Twisted Domain için %25+ bot hızı ve iyi clear gerekir.",
+            "Dev el darbesi (Hand Slam) vuruş anına kadar takip eder — erken yuvarlanma."
+          ],
+          "en": [
+            "Primary Damage: Physical + Chaos (Xesht); summoned Breachlords (Xoph/Tul/Esh) add Fire/Cold/Lightning.",
+            "Defences: Raise Chaos Res (critical for low-Life ES builds) and carry Freeze protection (Thawing Charm).",
+            "Boss resists: 30% Elemental, 0% Chaos. Bring 25%+ boot speed and solid clear for the timed ~45s Twisted Domain.",
+            "Giant Hand Slam tracks until commit — don't dodge-roll too early."
+          ],
+          "zh": [
+            "主要伤害：谢什特本体为物理+混沌；召唤的裂隙领主（索普/托尔/艾许）附加火/冰/电。",
+            "防御建议：务必提高混沌抗性（低血护盾流尤甚），建议携带解冻护符应对托尔冰锥。",
+            "Boss 抗性：30% 元素、0% 混沌。限时扭曲领域建议 25%+ 移速与流畅清图能力。",
+            "巨手砸地会持续追踪直到落点锁定——切勿过早翻滚。"
+          ]
+        },
+        "keywords": ["xesht", "breach", "twisted domain", "chaos", "physical", "freeze", "tul", "xoph", "esh", "hand slam"]
+      },
+      {
+        "id": "olroth",
+        "tag": "PHYS / COLD",
+        "accent": "#7CC4FF",
+        "title": {
+          "tr": "Olroth, Origin of the Fall",
+          "en": "Olroth, Origin of the Fall",
+          "zh": "陨落之源·奥尔罗斯（Olroth）"
+        },
+        "subtitle": {
+          "tr": "Expedition Pinnacle  |  Kalguuran Tomb (iLv 79–80 Logbook / Splinters)",
+          "en": "Expedition Pinnacle  |  Kalguuran Tomb (iLv 79–80 Logbook / Splinters)",
+          "zh": "先祖秘藏 Boss  |  卡古兰古墓（物等 79–80 日志/裂片）"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Fiziksel ve Soğuk. Donmaya karşı Freeze Charm ve %75+ Soğuk direnci şart.",
+            "Arenada dönen Triskelion Flame diskini sürekli takip et; en tehlikeli saldırıların çoğu oradan işaretlenir.",
+            "Ateş direnci en düşüktür (%0) — Ateş hasarı buildleri avantajlıdır.",
+            "Faz geçişlerinde can yeniler; yüksek zorlukta kenardaki aynalardan Remnant etkileriyle iskeletler doğar."
+          ],
+          "en": [
+            "Primary Damage: Physical & Cold. Bring a Freeze Charm and capped Cold Res (75%+).",
+            "Track the rotating Triskelion Flame disc around the arena — major telegraphed attacks originate from it.",
+            "Lowest base resistance is Fire (0%); Fire builds perform best here.",
+            "Heals between phases. Higher tiers spawn skeletons from mirrors inheriting Expedition remnant mods."
+          ],
+          "zh": [
+            "主要伤害：物理与冰冷。必带解冻护符并堆满冰抗（75%+）。",
+            "持续观察绕场旋转的三曲焰盘——最具威胁的技能常从焰盘处预警发出。",
+            "基础火焰抗性最低（0%），火焰输出流派更具优势。",
+            "转阶段会回血；高难度会从边缘镜子刷出携带秘藏词缀的骷髅。"
+          ]
+        },
+        "keywords": ["olroth", "expedition", "cold", "physical", "freeze", "triskelion", "logbook", "kalguuran"]
+      },
+      {
+        "id": "king_in_the_mists",
+        "tag": "PHYS / CHAOS",
+        "accent": "#8CE0A8",
+        "title": {
+          "tr": "The King in the Mists",
+          "en": "The King in the Mists",
+          "zh": "迷雾之王（King in the Mists）"
+        },
+        "subtitle": {
+          "tr": "Ritual Boss  |  Crux of Nothingness (Petition Splinters)",
+          "en": "Ritual Boss  |  Crux of Nothingness (Petition Splinters)",
+          "zh": "驱灵仪式 Boss  |  虚无之枢（请愿裂片）"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Fiziksel ve Chaos. Pozitif Chaos direnci hayatta kalmayı dramatik biçimde kolaylaştırır.",
+            "Kırmızı parlamalı / sesli uyarı veren vuruşları yuvarlanarak atlat; faz arası iyileşme nedeniyle tek-hedef DPS önemli.",
+            "Sürekli hasar (DoT) ve hareket halindeyken hasar verebilen buildler oldukça rahattır.",
+            "Kampanyadaki Act 1 (Freythorn) versiyonu kalıcı +30 Spirit verir; atlama!"
+          ],
+          "en": [
+            "Primary Damage: Physical & Chaos. Positive Chaos Resistance dramatically improves survivability.",
+            "Dodge red-flash / audio-cue slams; heals between phases so steady single-target DPS matters.",
+            "DoT and mobile DPS builds handle the arena comfortably.",
+            "Campaign Act 1 version (Freythorn) grants permanent +30 Spirit — never skip it!"
+          ],
+          "zh": [
+            "主要伤害：物理与混沌。堆高混沌抗性可显著提升生存率。",
+            "翻滚躲避红光/音效提示的重击；转阶段会回血，需要稳定单体输出。",
+            "持续伤害与移动输出流派在此战非常舒适。",
+            "第1章弗雷索恩剧情版必打，奖励永久 +30 精魂！"
+          ]
+        },
+        "keywords": ["king in the mists", "ritual", "chaos", "physical", "crux", "petition", "freythorn", "spirit"]
+      },
+      {
+        "id": "zarokh",
+        "tag": "PHYS / HONOUR",
+        "accent": "#F3CA63",
+        "title": {
+          "tr": "Zarokh, the Temporal",
+          "en": "Zarokh, the Temporal",
+          "zh": "时空之主·扎洛克（Zarokh）"
+        },
+        "subtitle": {
+          "tr": "Trial of the Sekhemas (4. Kat)  |  Son Ascendancy",
+          "en": "Trial of the Sekhemas (Floor 4)  |  Final Ascendancy",
+          "zh": "塞克马试炼第 4 层  |  最终升华"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Fiziksel. Armour hem fiziksel hasarı hem de Honour kaybını düşürür.",
+            "Savunma: Relic'lerden %75 Honour Resistance ve yüksek Maks. Honour şart.",
+            "Kum saati (Hourglass) fazı için %25–35 bot hareket hızı ve varsa Blink/hareket skilli kullan.",
+            "Yavaş küreleri Minion/Totem/Frost Wall engelleyebilir. 30% Ele Res taşır; Temporal Chains neredeyse anında silinir."
+          ],
+          "en": [
+            "Primary Damage: Physical. Armour reduces both physical hit damage and Honour loss.",
+            "Defences: Stack 75% Honour Resistance and high Max Honour from Relics.",
+            "Aim for 25–35% boot movement speed (and Blink if available) for the Hourglass collection phase.",
+            "Minions/Totems/Frost Wall can block his slow orbs. 30% Ele Res; strips Temporal Chains almost instantly."
+          ],
+          "zh": [
+            "主要伤害：物理。护甲可同时降低物理伤害与荣誉值损失。",
+            "防御建议：圣物叠满 75% 荣誉抗性并尽量提高最大荣誉。",
+            "沙漏阶段需要 25–35% 鞋子移速（有闪烁技能更佳）。",
+            "召唤物/图腾/冰墙可阻挡慢速法球。基础 30% 元素抗性，几乎瞬解时空锁链。"
+          ]
+        },
+        "keywords": ["zarokh", "temporal", "sekhemas", "honour", "physical", "armour", "hourglass", "temporalis", "ascendancy"]
+      },
+      {
+        "id": "trialmaster",
+        "tag": "PHYS / TRI-ELE",
+        "accent": "#E8B96A",
+        "title": {
+          "tr": "The Trialmaster",
+          "en": "The Trialmaster",
+          "zh": "试炼大师（The Trialmaster）"
+        },
+        "subtitle": {
+          "tr": "Trial of Chaos  |  Son Ascendancy alternatifi",
+          "en": "Trial of Chaos  |  Final Ascendancy alternative",
+          "zh": "混沌试炼  |  最终升华另一路径"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Çoğunlukla Fiziksel; silahsız küre saldırıları Ateş/Soğuk/Yıldırım vurur.",
+            "Dirençleri: %30 Elemental, %0 Chaos. Trial modifier'ları boss dövüşüne uygulanmaz!",
+            "Dövüş sırasında oyun duraklatılamaz (no pause) — giriş öncesi flask ve buildini hazırla.",
+            "Saldırıları net telgraflanır; sabırlı kal ve dodge pencerelerini bekle."
+          ],
+          "en": [
+            "Primary Damage: Mostly Physical; unarmed orb attacks deal Fire/Cold/Lightning.",
+            "Boss resists: 30% Elemental, 0% Chaos. Trial modifiers do NOT apply to his fight.",
+            "You cannot pause during this encounter — prepare flasks and gear before entering.",
+            "Attacks are cleanly telegraphed; play patiently around dodge windows."
+          ],
+          "zh": [
+            "主要伤害：以物理为主；徒手法球技能造成火/冰/电元素伤害。",
+            "Boss 抗性：30% 元素、0% 混沌。试炼词缀不会作用于 Boss 战。",
+            "战斗中无法暂停，进门前请确认药剂与装备。",
+            "技能前摇清晰，保持耐心卡准翻滚窗口。"
+          ]
+        },
+        "keywords": ["trialmaster", "trial of chaos", "ultimatum", "physical", "elemental", "pause", "ascendancy"]
+      },
+      {
+        "id": "simulacrum",
+        "tag": "DELIRIUM",
+        "accent": "#9DA7BE",
+        "title": {
+          "tr": "Simulacrum (Omniphobia & Kosis)",
+          "en": "Simulacrum (Omniphobia & Kosis)",
+          "zh": "幻象异界（全惧魔与科西斯）"
+        },
+        "subtitle": {
+          "tr": "Delirium Endgame  |  Dalga bazlı yoğun dayanıklılık testi",
+          "en": "Delirium Endgame  |  Wave-based density & tankiness test",
+          "zh": "迷雾终局  |  高密度波次生存测试"
+        },
+        "bullets": {
+          "tr": [
+            "Ana Hasar: Karışık Fiziksel, Elemental ve Chaos — özellikle kritik + çoklu hasar modlarına dikkat.",
+            "Savunma: Yüksek toparlanma (recovery/leech/ES recharge), Stun/Freeze koruması ve capped dirençler gerekir.",
+            "Kosis'in sıçrama ve ışın saldırılarından dik açıyla uzaklaş; köşelerde sıkışma.",
+            "Yüksek tek-hedef + AoE dengesi olmayan buildler son dalgalarda zorlanır."
+          ],
+          "en": [
+            "Primary Damage: Mixed Physical, Elemental & Chaos — watch overlapping damage and crit waves.",
+            "Defences: Strong recovery (leech/regen/ES recharge), Stun/Freeze immunity, and capped resistances.",
+            "Sidestep Kosis beams and slams perpendicularly; never get cornered by spawning packs.",
+            "Demands both dense AoE clear and fast single-target burst on final waves."
+          ],
+          "zh": [
+            "主要伤害：混合物理、元素与混沌——警惕增伤与暴击词缀叠加。",
+            "防御建议：高回复（吸取/秒回/护盾充能）、晕眩与冰冻防护及满抗性。",
+            "垂直闪避科西斯的射线与重砸，切勿被怪群逼入死角。",
+            "需要兼顾清群与末波高额单体爆发。"
+          ]
+        },
+        "keywords": ["simulacrum", "delirium", "kosis", "omniphobia", "tangmazu", "chaos", "stun", "waves"]
+      }
+    ],
+    "crafting": [
+      {
+        "id": "exalt_tiers",
+        "tag": "EXALT",
+        "accent": "#F3CA63",
+        "title": {
+          "tr": "Normal / Greater / Perfect Exalted Orb",
+          "en": "Normal / Greater / Perfect Exalted Orb",
+          "zh": "普通 / 高阶 / 完美崇高石"
+        },
+        "subtitle": {
+          "tr": "PoE 2'de Crafting Bench, Scouring ve Homogenising Exaltation YOKTUR.",
+          "en": "PoE 2 has NO Crafting Bench, NO Scouring, and NO Homogenising Exaltation.",
+          "zh": "PoE 2 无工艺台、无重铸石、无已移除的 Homogenising Exaltation。"
+        },
+        "bullets": {
+          "tr": [
+            "Exalted Orb: 1 rastgele mod ekler (minimum mod seviyesi 0).",
+            "Greater Exalted Orb: 1 rastgele mod ekler — minimum mod seviyesi 35+ (düşük çöp tier'ları eler!).",
+            "Perfect Exalted Orb: 1 rastgele mod ekler — minimum mod seviyesi 50+ (yüksek tier hedefleme için ideal).",
+            "Eşya iLv yeterliyse değerli tabanlarda (yüksek DPS / ES / +Level) Greater veya Perfect kullan."
+          ],
+          "en": [
+            "Exalted Orb: Adds 1 random modifier (min mod level 0).",
+            "Greater Exalted Orb: Adds 1 random modifier with minimum mod level 35+ (cuts low-tier clutter).",
+            "Perfect Exalted Orb: Adds 1 random modifier with minimum mod level 50+ (best for endgame high-tier pushes).",
+            "Save Greater/Perfect Exalts for strong bases with sufficient item level (iLv)."
+          ],
+          "zh": [
+            "崇高石：添加 1 条随机词缀（无最低等级限制）。",
+            "高阶崇高石：添加 1 条最低等级 35+ 的随机词缀（过滤低阶废词缀）。",
+            "完美崇高石：添加 1 条最低等级 50+ 的随机词缀（冲刺高阶词缀必备）。",
+            "建议在高物等优质底子上使用高阶/完美崇高石。"
+          ]
+        },
+        "keywords": ["exalt", "exalted", "greater", "perfect", "35+", "50+", "tier", "craft", "no bench", "no scouring"]
+      },
+      {
+        "id": "exalt_omens",
+        "tag": "OMENS",
+        "accent": "#C8A3FF",
+        "title": {
+          "tr": "Exalt Omen'ları (Prefix / Suffix / Çift)",
+          "en": "Exalt Omens (Side, Double & Catalyst)",
+          "zh": "崇高预兆（前/后缀、双词缀与催化）"
+        },
+        "subtitle": {
+          "tr": "Envanterde sağ tıklayıp aktif et — sonraki Exalted Orb'da tüketilir.",
+          "en": "Right-click to activate in inventory — consumed on next Exalted Orb.",
+          "zh": "背包右键激活——下次使用崇高石时消耗。"
+        },
+        "bullets": {
+          "tr": [
+            "Omen of Sinistral Exaltation: Sonraki Exalt YALNIZCA Prefix ekler.",
+            "Omen of Dextral Exaltation: Sonraki Exalt YALNIZCA Suffix ekler.",
+            "Omen of Greater Exaltation: 2+ boş yer varsa sonraki Exalt 2 mod birden ekler.",
+            "Omen of Catalysing Exaltation: Ring/Amulet üzerindeki Catalyst kalitesini tüketip eşleşen tag'lere eğilim sağlar (Tahmini)."
+          ],
+          "en": [
+            "Omen of Sinistral Exaltation: Next Exalted Orb adds a Prefix only.",
+            "Omen of Dextral Exaltation: Next Exalted Orb adds a Suffix only.",
+            "Omen of Greater Exaltation: Next Exalted Orb adds 2 modifiers (when 2+ open slots exist).",
+            "Omen of Catalysing Exaltation: Consumes Catalyst quality on Rings/Amulets to bias matching modifier tags (Est.)."
+          ],
+          "zh": [
+            "左翼崇高预兆（Sinistral）：下次崇高石仅添加前缀。",
+            "右翼崇高预兆（Dextral）：下次崇高石仅添加后缀。",
+            "高阶崇高预兆（Greater）：至少有 2 个空词缀槽时，一次添加 2 条词缀。",
+            "催化崇高预兆（Catalysing）：消耗戒指/项链的催化剂品质，偏向对应标签词缀（估算）。"
+          ]
+        },
+        "keywords": ["omen", "sinistral", "dextral", "greater", "catalysing", "prefix", "suffix", "exaltation"]
+      },
+      {
+        "id": "risk_omens",
+        "tag": "RISK",
+        "accent": "#F48B8B",
+        "title": {
+          "tr": "Chaos, Annul & Desecrated Omen'ları",
+          "en": "Chaos, Annul & Desecrated Omens",
+          "zh": "混沌、剥离与亵渎预兆"
+        },
+        "subtitle": {
+          "tr": "⚠ Yıkıcı risk! Önce Ctrl+Alt+C ile mod iLv ve kaynaklarını kontrol et.",
+          "en": "⚠ Destructive risk! Check mod iLv & origins with Ctrl+Alt+C first.",
+          "zh": "⚠ 具有破坏风险！操作前先按 Ctrl+Alt+C 确认词缀物等与来源。"
+        },
+        "bullets": {
+          "tr": [
+            "Omen of Whittling (Chaos): En DÜŞÜK item-level'lı modu silip yeni mod ekler (hover ile hangisi silinecek görülür!).",
+            "Omen of Light (Annul): Sonraki Orb of Annulment YALNIZCA Desecrated modu siler (güvenli temizlik).",
+            "Omen of Abyssal Echoes (Well of Souls): Desecrated mod seçeneklerini 1 kez yeniden atma (reroll) hakkı verir.",
+            "Omen of Putrefaction (Chaos): YÜKSEK RİSK! Desecrated Chaos sonucu üretir — oranlar resmi olarak açıklanmamıştır."
+          ],
+          "en": [
+            "Omen of Whittling (Chaos): Removes the lowest item-level modifier before adding a new one (hover shows exact target).",
+            "Omen of Light (Annul): Next Orb of Annulment removes ONLY a Desecrated modifier (safe removal).",
+            "Omen of Abyssal Echoes (Well of Souls): Rerolls Desecrated reveal choices once at the Well of Souls.",
+            "Omen of Putrefaction (Chaos): HIGH RISK! Forces a Desecrated Chaos outcome — unpublished odds."
+          ],
+          "zh": [
+            "削凿预兆（Whittling + 混沌）：移除物等最低的词缀并新增一条（悬停可预览目标）。",
+            "光明预兆（Light + 剥离）：下次剥离石仅移除亵渎词缀（安全清理）。",
+            "深渊回响预兆（Abyssal Echoes）：在灵魂之井可重摇 1 次亵渎揭秘选项。",
+            "腐化预兆（Putrefaction + 混沌）：高危！强制产生亵渎混沌结果，官方未公布概率。"
+          ]
+        },
+        "keywords": ["whittling", "light", "abyssal echoes", "putrefaction", "chaos", "annul", "desecrated", "well of souls", "erasure"]
+      },
+      {
+        "id": "forgemark",
+        "tag": "iLv ≤ 35",
+        "accent": "#F8B84E",
+        "title": {
+          "tr": "Forgemark Uyarısı (iLv ≤ 35)",
+          "en": "Forgemark Warning (iLv ≤ 35)",
+          "zh": "锻印警告（物等 ≤ 35）"
+        },
+        "subtitle": {
+          "tr": "Yükseltici Forgemark'lar endgame eşyalarda ÇALIŞMAZ!",
+          "en": "Upgrading Forgemarks only work up to item level 35!",
+          "zh": "升级类锻印仅对物品等级 ≤ 35 的装备生效！"
+        },
+        "bullets": {
+          "tr": [
+            "Normal Forgemark / yükseltme sürümleri iLv ≤ 35 campaign eşyaları içindir.",
+            "Harita (iLv 65+) eşyalarına basmadan önce item level'ı kontrol et; yanlış alımda Exalted boşa gider.",
+            "Endgame nadir eşyalarda Greater/Perfect Exalt + Omen veya Sanguine Iron / Bloodvial yollarını incele."
+          ],
+          "en": [
+            "Upgrading Forgemarks are capped at item level 35 — designed for leveling gear only.",
+            "Always check iLv before buying Forgemarks for mapping gear (iLv 65+); they won't apply.",
+            "For endgame bases, use Greater/Perfect Exalts + Omens or League-specific Sanguine Iron / Bloodvials."
+          ],
+          "zh": [
+            "升级类锻印上限为物等 35，仅适用于开荒期装备。",
+            "给异界装备（物等 65+）购买前务必确认物等，避免浪费通货。",
+            "终局底子请使用高阶/完美崇高石+预兆，或赛季专属猩红铁/血瓶。"
+          ]
+        },
+        "keywords": ["forgemark", "ilv 35", "35", "leveling", "warning", "sanguine iron", "bloodvial", "锻印"]
+      },
+      {
+        "id": "catalysts",
+        "tag": "CATALYST",
+        "accent": "#6FE7D8",
+        "title": {
+          "tr": "Catalyst (Yüzük & Kolye Kalitesi)",
+          "en": "Catalysts (Ring & Amulet Quality)",
+          "zh": "催化剂（戒指与项链品质）"
+        },
+        "subtitle": {
+          "tr": "Tek tür kalite (normal %20) — Refined sürümler Jewel içindir.",
+          "en": "One quality type (20% cap on standard) — Refined variants are for Jewels.",
+          "zh": "同件装备仅保留一种品质（普通上限 20%）——精炼版用于珠宝。"
+        },
+        "bullets": {
+          "tr": [
+            "Xoph (Ateş)  |  Tul (Soğuk)  |  Esh (Yıldırım)  |  Uul-Netol (Fiziksel)  |  Chayula (Chaos).",
+            "Reaver (Attack)  |  Sibilant (Caster)  |  Skittering (Speed)  |  Neural (Mana)  |  Adaptive (Attributes).",
+            "Carapace (Armour/Ev/ES)  |  Necrotic (Minion). Breach Ring'ler %20 üstü kalite alabilir.",
+            "İpucu: Önce Catalyst uygula → sonra Omen of Catalysing Exaltation + Exalt bas."
+          ],
+          "en": [
+            "Xoph (Fire)  |  Tul (Cold)  |  Esh (Lightning)  |  Uul-Netol (Physical)  |  Chayula (Chaos).",
+            "Reaver (Attack)  |  Sibilant (Caster)  |  Skittering (Speed)  |  Neural (Mana)  |  Adaptive (Attributes).",
+            "Carapace (Armour/Ev/ES)  |  Necrotic (Minion). Breach Rings accept quality above 20%.",
+            "Tip: Apply matching Catalyst quality first → then combine with Omen of Catalysing Exaltation."
+          ],
+          "zh": [
+            "索普（火焰）| 托尔（冰冷）| 艾许（闪电）| 乌尔尼托（物理）| 夏乌拉（混沌）。",
+            "掠夺（攻击）| 嘶鸣（施法）| 疾行（速度）| 神经（魔力）| 适应（属性）。",
+            "甲壳（护甲/闪避/护盾）| 死灵（召唤）。裂隙戒指品质可超过 20%。",
+            "技巧：先打对应催化剂提高品质，再配合催化崇高预兆提升目标词缀倾向。"
+          ]
+        },
+        "keywords": ["catalyst", "xoph", "tul", "esh", "uul-netol", "chayula", "reaver", "sibilant", "skittering", "neural", "adaptive", "carapace", "necrotic", "refined", "ring", "amulet"]
+      },
+      {
+        "id": "uncut_gems",
+        "tag": "GEM 18→20",
+        "accent": "#28C7B7",
+        "title": {
+          "tr": "Uncut Skill Gem Kırılım Noktaları (18 → 20)",
+          "en": "Uncut Skill Gem Breakpoints (18 → 20)",
+          "zh": "未雕刻技能石等级节点（18 → 20）"
+        },
+        "subtitle": {
+          "tr": "Karakter seviye gereksinimleri 18'den sonra hızla sıçrar!",
+          "en": "Character level requirements jump steeply from gem level 18 onward!",
+          "zh": "18级后技能石的角色等级需求大幅飙升！"
+        },
+        "bullets": {
+          "tr": [
+            "Lv 18 Uncut Skill Gem → Kuşanmak için Karakter Seviyesi 78 gerekir.",
+            "Lv 19 Uncut Skill Gem → Kuşanmak için Karakter Seviyesi 84 gerekir.",
+            "Lv 20 Uncut Skill Gem → Kuşanmak için Karakter Seviyesi 90 gerekir (çok nadir düşer, pahalıdır).",
+            "Satın almadan önce karakter seviyeni kontrol et; yüksek seviye gemi takamayabilirsin."
+          ],
+          "en": [
+            "Lv 18 Uncut Skill Gem → requires Character Level 78 to equip.",
+            "Lv 19 Uncut Skill Gem → requires Character Level 84 to equip.",
+            "Lv 20 Uncut Skill Gem → requires Character Level 90 to equip (very rare & high value).",
+            "Check your character level before buying high-level gems or +gem level upgrades."
+          ],
+          "zh": [
+            "18 级未雕刻技能石 → 需要角色等级 78。",
+            "19 级未雕刻技能石 → 需要角色等级 84。",
+            "20 级未雕刻技能石 → 需要角色等级 90（极稀有且价值高）。",
+            "购买前请先核对角色等级，避免买来无法装备。"
+          ]
+        },
+        "keywords": ["uncut", "gem", "18", "19", "20", "78", "84", "90", "skill gem", "breakpoint", "技能石"]
+      }
+    ],
+    "glossary": [
+      {
+        "code": "DESC",
+        "aliases": ["DES", "DESEC", "DESECRATED"],
+        "accent": "#70E69A",
+        "title": {
+          "tr": "Desecrated (Kutsallığı Bozulmuş Mod)",
+          "en": "Desecrated Modifier",
+          "zh": "亵渎词缀（Desecrated）"
+        },
+        "description": {
+          "tr": "Well of Souls üzerinden eklenen/açığa çıkarılan özel mod. Omen of Light yalnızca bunu siler; Omen of Abyssal Echoes seçimini 1 kez yeniler.",
+          "en": "Special modifier revealed via the Well of Souls. Omen of Light removes only Desecrated mods; Omen of Abyssal Echoes rerolls choices once.",
+          "zh": "通过灵魂之井揭秘的特殊词缀。光明预兆仅移除此类词缀；深渊回响可重摇 1 次选项。"
+        }
+      },
+      {
+        "code": "FRAC",
+        "aliases": ["FRACTURED"],
+        "accent": "#F3CA63",
+        "title": {
+          "tr": "Fractured (Kilitli Mod)",
+          "en": "Fractured Modifier",
+          "zh": "裂痕锁定词缀（Fractured）"
+        },
+        "description": {
+          "tr": "Eşyaya kalıcı olarak kilitlenmiş altın renkli mod. Chaos, Annul veya diğer crafting adımlarıyla değiştirilemez veya silinemez.",
+          "en": "Permanently locked gold modifier. Cannot be removed or rerolled by Chaos, Annul, or other crafting orbs — ideal crafting base.",
+          "zh": "永久锁定的金色词缀，混沌石、剥离石等无法移除或重洗，是极佳的制作底子。"
+        }
+      },
+      {
+        "code": "SANCT",
+        "aliases": ["SANCTUM", "SANCTIFIED"],
+        "accent": "#9ED4FF",
+        "title": {
+          "tr": "Sanctified / Sanctum (Kutsanmış)",
+          "en": "Sanctified / Sanctum",
+          "zh": "圣化 / 圣所词缀（Sanctified）"
+        },
+        "description": {
+          "tr": "Kutsama / Relic / Sanctum kaynaklı özel etiket. Normal explicit craft modlarından ayrı değerlendirilir ve genellikle yeniden craft edilemez.",
+          "en": "Special tag from Sanctum/Relic or Sanctified sources. Tracked separately from standard explicit modifiers and usually locked from normal crafting.",
+          "zh": "来自圣所/圣物或圣化机制的特殊标签，独立于常规显性词缀计算，通常不可常规重洗。"
+        }
+      },
+      {
+        "code": "CORR",
+        "aliases": ["CORRUPTED"],
+        "accent": "#F46E7D",
+        "title": {
+          "tr": "Corrupted (Bozulmuş — Kilitli)",
+          "en": "Corrupted (Locked)",
+          "zh": "已腐化（锁定）"
+        },
+        "description": {
+          "tr": "Vaal Orb vb. ile bozulmuş eşya. Normal crafting, kalite artırma ve Exalt/Chaos işlemleri kilitlidir; piyasada fiyatlamada dikkat et.",
+          "en": "Item modified by Vaal Orb or corruption. Normal crafting, quality, and Exalt/Chaos orbs are permanently locked.",
+          "zh": "经瓦尔宝珠等腐化的装备，无法再进行常规制作、打品质或使用崇高/混沌石。"
+        }
+      },
+      {
+        "code": "MIRR",
+        "aliases": ["MIRRORED"],
+        "accent": "#8CE8FF",
+        "title": {
+          "tr": "Mirrored (Aynalanmış Kopya)",
+          "en": "Mirrored Copy",
+          "zh": "已复制（镜像）"
+        },
+        "description": {
+          "tr": "Mirror of Kalandra ile üretilen birebir kopya. Üzerinde hiçbir crafting değişikliği yapılamaz.",
+          "en": "Exact duplicate created by a Mirror of Kalandra. Permanently locked — no currency or crafting can modify it.",
+          "zh": "通过卡兰德的魔镜复制出的镜像装备，永久锁定无法修改。"
+        }
+      },
+      {
+        "code": "EXP",
+        "aliases": ["EXPLICIT", "MOD"],
+        "accent": "#B5BED4",
+        "title": {
+          "tr": "Explicit (Ana Eşya Modu)",
+          "en": "Explicit Modifier",
+          "zh": "显性词缀（Explicit）"
+        },
+        "description": {
+          "tr": "Normal Prefix/Suffix havuzundan gelen ana eşya özellikleri (maksimum 3 Prefix + 3 Suffix).",
+          "en": "Standard rolled Prefix/Suffix modifiers on Magic or Rare gear (up to 3 Prefixes + 3 Suffixes).",
+          "zh": "魔法或稀有装备上的常规前后缀词缀（最多 3 前缀 + 3 后缀）。"
+        }
+      },
+      {
+        "code": "IMP",
+        "aliases": ["IMPLICIT"],
+        "accent": "#6FE7D8",
+        "title": {
+          "tr": "Implicit (Taban Doğal Modu)",
+          "en": "Implicit Modifier",
+          "zh": "基底词缀（Implicit）"
+        },
+        "description": {
+          "tr": "Eşya taban tipinin üst çizgisindeki sabit özelliği (ör. yüzük direnci). Chaos/Exalt ile değişmez.",
+          "en": "Innate modifier above the separator line tied to the item base (e.g., ring resistance). Unaffected by Exalt/Chaos orbs.",
+          "zh": "分割线上方由底子决定的固定属性（如戒指抗性），不受崇高/混沌石影响。"
+        }
+      },
+      {
+        "code": "RUNE",
+        "aliases": ["SOCKET", "SOCK"],
+        "accent": "#7CC4FF",
+        "title": {
+          "tr": "Rune / Soul Core (Soket Modu)",
+          "en": "Rune / Soul Core Modifier",
+          "zh": "符文 / 灵魂核心插槽词缀"
+        },
+        "description": {
+          "tr": "Eşyanın boş soketlerine takılan Rune veya Pinnacle bosslardan düşen güçlü Soul Core bonusları.",
+          "en": "Bonus granted by Runes or stronger Pinnacle-drop Soul Cores placed into item sockets.",
+          "zh": "镶嵌于装备插槽中的符文或终极 Boss 掉落的灵魂核心所提供的加成。"
+        }
+      },
+      {
+        "code": "SPIRIT",
+        "aliases": [],
+        "accent": "#E8B96A",
+        "title": {
+          "tr": "Spirit (Kalıcı Buff Kaynağı)",
+          "en": "Spirit (Persistent Buff Resource)",
+          "zh": "精魂（常驻增益资源）"
+        },
+        "description": {
+          "tr": "Auralar, persistent bufflar ve minion çağırmak için ayrılan PoE 2 kaynağı. Kampanyadan +100 Spirit gelir (Act 1/3/5).",
+          "en": "PoE 2 reservation resource used for persistent buffs, auras, and minions. Campaign grants +100 permanent Spirit (Acts 1/3/5).",
+          "zh": "PoE 2 中用于光环、常驻增益与召唤物的保留资源。战役共赠送 +100 永久精魂（第1/3/5章）。"
+        }
+      },
+      {
+        "code": "DEF",
+        "aliases": ["DEFENCE", "DEFENSE"],
+        "accent": "#8FA6D4",
+        "title": {
+          "tr": "DEF (Toplam Savunma Değeri)",
+          "en": "DEF (Total Defence)",
+          "zh": "DEF（总防御值）"
+        },
+        "description": {
+          "tr": "Zırh üzerindeki Armour, Evasion ve Energy Shield toplamlarının kalite dahil hesaplanmış özet göstergesi.",
+          "en": "Calculated summary of Armour, Evasion, and Energy Shield on gear (including local rolls and quality).",
+          "zh": "装备上护甲、闪避与能量护盾（含局部词缀与品质）的综合防御数值。"
+        }
+      },
+      {
+        "code": "DPS",
+        "aliases": ["PDPS", "EDPS"],
+        "accent": "#FF9B71",
+        "title": {
+          "tr": "DPS (Saniye Başına Hasar)",
+          "en": "DPS (Damage Per Second)",
+          "zh": "DPS（每秒伤害）"
+        },
+        "description": {
+          "tr": "Silahın taban hasarı, yerel +% fiziksel/flat modları ve saldırı hızından hesaplanan fiziksel + elemental DPS özeti.",
+          "en": "Weapon Physical + Elemental DPS calculated from base damage, local flat/% rolls, quality, and attack speed.",
+          "zh": "根据武器基础伤害、局部点伤/百分比词缀、品质与攻速计算的物理/元素秒伤汇总。"
+        }
+      },
+      {
+        "code": "META",
+        "aliases": [],
+        "accent": "#F8C165",
+        "title": {
+          "tr": "META (Meta / Popüler Özellik)",
+          "en": "META (Meta / High-Demand Stat)",
+          "zh": "META（热门高价值属性）"
+        },
+        "description": {
+          "tr": "Overlay'in yüksek talep gören özelliklere (ör. +Skill Level, Spirit, Hareket Hızı, Crit) verdiği hızlı dikkat rozeti.",
+          "en": "Overlay highlight badge flagging high-demand stats (e.g., +Skill Levels, Spirit, Movement Speed, Crit).",
+          "zh": "悬浮窗用来标记高需求热门词缀（如技能等级、精魂、移速、暴击）的徽章。"
+        }
+      },
+      {
+        "code": "PSD",
+        "aliases": ["PSEUDO"],
+        "accent": "#F3CA63",
+        "title": {
+          "tr": "PSD (Pseudo / Birleşik Mod)",
+          "en": "PSD (Pseudo Combined Stat)",
+          "zh": "PSD（综合等效词缀）"
+        },
+        "description": {
+          "tr": "Birden fazla satırı tek aramada toplayan ticaret filtresi (ör. Toplam Elemental Direnç veya Toplam Can).",
+          "en": "Trade-aggregated stat combining multiple lines into one search filter (e.g., Total Elemental Resistance or Total Life).",
+          "zh": "将多条同类型词缀合并搜索的市集筛选属性（如总元素抗性、总生命）。"
+        }
+      },
+      {
+        "code": "WAYSTONE",
+        "aliases": ["MAP", "WS"],
+        "accent": "#7CE0D2",
+        "title": {
+          "tr": "Waystone (Atlas Haritası)",
+          "en": "Waystone (Atlas Map Key)",
+          "zh": "引路石（异界地图钥匙）"
+        },
+        "description": {
+          "tr": "Atlas nodlarını açmak için kullanılan harita taşı (T1–T16). T1–14 sustain odaklıdır; T15–16 yüksek Rarity/Juice ile farmlanır.",
+          "en": "Map key used to open Atlas nodes (T1–T16). T1–14 focus on sustain; T15–16 prioritise high Rarity/Quantity juice.",
+          "zh": "开启异界节点的地图钥匙（T1–T16）。T1–14 重视续航，T15–16 追求高稀有度/数量收益。"
+        }
+      },
+      {
+        "code": "TABLET",
+        "aliases": ["TAB"],
+        "accent": "#C8A3FF",
+        "title": {
+          "tr": "Tablet (Precursor Kule Tableti)",
+          "en": "Tablet (Precursor Tower Modifier)",
+          "zh": "先驱石板（高塔增益）"
+        },
+        "description": {
+          "tr": "Atlas kulelerine takılarak çevredeki haritalara Breach, Ritual, Expedition, Delirium vb. ve ekstra modlar ekleyen eşya.",
+          "en": "Socketed into Atlas towers to radiate mechanics (Breach, Ritual, Expedition, Delirium) and bonus modifiers onto nearby maps.",
+          "zh": "放入异界高塔，为周围地图辐射裂隙、驱灵、先祖秘藏、迷雾等机制与额外加成。"
+        }
+      },
+      {
+        "code": "NEXUS",
+        "aliases": ["CORRUPTED NEXUS"],
+        "accent": "#F46E7D",
+        "title": {
+          "tr": "Corrupted Nexus (Bozulmuş Merkez)",
+          "en": "Corrupted Nexus",
+          "zh": "腐化枢纽（Corrupted Nexus）"
+        },
+        "description": {
+          "tr": "Atlas üzerinde Corruption temizleyip Cleansed Area açmak için 4-mod Waystone ile girilmesi gereken özel merkez düğüm.",
+          "en": "Atlas focal node cleared with a 4-mod Waystone to cleanse surrounding corruption into high-value Cleansed Areas.",
+          "zh": "需使用 4 词缀引路石挑战的异界核心节点，清除后将周围腐化区转化为高收益净化区域。"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+[package]
+name = "poe2-telemetry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+poe2-core.workspace = true

@@ -1,0 +1,814 @@
+{
+  "match_cases": [
+    {
+      "item_class": "Two Hand Swords",
+      "mod": {
+        "raw_text": "+6.5% to Critical Hit Chance",
+        "clean_text": "+6.5% to Critical Hit Chance",
+        "values": [
+          6.5
+        ],
+        "origin": "explicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "explicit.stat_518292764",
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "Two Hand Swords",
+      "mod": {
+        "raw_text": "+14% to Critical Damage Bonus",
+        "clean_text": "+14% to Critical Damage Bonus",
+        "values": [
+          14.0
+        ],
+        "origin": "explicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "explicit.stat_2694482655",
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "Two Hand Swords",
+      "mod": {
+        "raw_text": "Leeches 9.58% of Physical Damage as Life",
+        "clean_text": "Leeches 9.58% of Physical Damage as Life",
+        "values": [
+          9.58
+        ],
+        "origin": "implicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "implicit.stat_55876295",
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "Two Hand Swords",
+      "mod": {
+        "raw_text": "Grants Skill: Level 18 Fangs of Agnar",
+        "clean_text": "Grants Skill: Level 18 Fangs of Agnar",
+        "values": [
+          18.0
+        ],
+        "origin": "implicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "skill.fangs_of_agnar",
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "Body Armours",
+      "mod": {
+        "raw_text": "74% increased Armour",
+        "clean_text": "74% increased Armour",
+        "values": [
+          74.0
+        ],
+        "origin": "explicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "explicit.stat_1062208444",
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "Body Armours",
+      "mod": {
+        "raw_text": "+26% to Cold Resistance",
+        "clean_text": "+26% to Cold Resistance",
+        "values": [
+          26.0
+        ],
+        "origin": "explicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "explicit.stat_4220027924",
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "Body Armours",
+      "mod": {
+        "raw_text": "Cannot be Light Stunned",
+        "clean_text": "Cannot be Light Stunned",
+        "values": [],
+        "origin": "implicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "implicit.stat_1000739259",
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "One Hand Swords",
+      "mod": {
+        "raw_text": "Grants Skill: Parry",
+        "clean_text": "Grants Skill: Parry",
+        "values": [],
+        "origin": "implicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": null,
+      "is_inverted": false,
+      "fixed_val": null
+    },
+    {
+      "item_class": "Boots",
+      "mod": {
+        "raw_text": "10% reduced Movement Speed",
+        "clean_text": "10% reduced Movement Speed",
+        "values": [
+          10.0
+        ],
+        "origin": "explicit",
+        "affix_type": null,
+        "tier": null,
+        "mod_name": null,
+        "roll_min": null,
+        "roll_max": null
+      },
+      "stat_id": "explicit.stat_2250533757",
+      "is_inverted": true,
+      "fixed_val": null
+    }
+  ],
+  "market_queries": {
+    "agnar_runemastered": {
+      "query": {
+        "status": {
+          "option": "available"
+        },
+        "stats": [
+          {
+            "type": "and",
+            "filters": []
+          }
+        ],
+        "name": "Agnar",
+        "type": "Runemastered Vampiric Longsword",
+        "filters": {
+          "type_filters": {
+            "filters": {
+              "rarity": {
+                "option": "unique"
+              }
+            }
+          }
+        }
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "agnar_free_text": {
+      "query": {
+        "status": {
+          "option": "available"
+        },
+        "stats": [
+          {
+            "type": "and",
+            "filters": []
+          }
+        ],
+        "name": "Agnar",
+        "type": "Runemastered Vampiric Longsword",
+        "filters": {
+          "type_filters": {
+            "filters": {
+              "rarity": {
+                "option": "unique"
+              }
+            }
+          }
+        }
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "runemastered_base": {
+      "query": {
+        "status": {
+          "option": "available"
+        },
+        "stats": [
+          {
+            "type": "and",
+            "filters": []
+          }
+        ],
+        "type": "Runemastered Vampiric Longsword"
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "agnor_filtered": {
+      "query": {
+        "status": {
+          "option": "available"
+        },
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_518292764",
+                "value": {
+                  "min": 6.4,
+                  "max": 7.0
+                }
+              }
+            ]
+          }
+        ],
+        "name": "Agnar",
+        "type": "Runemastered Vampiric Longsword",
+        "filters": {
+          "type_filters": {
+            "filters": {
+              "rarity": {
+                "option": "unique"
+              }
+            }
+          },
+          "misc_filters": {
+            "filters": {
+              "corrupted": {
+                "option": "true"
+              }
+            }
+          },
+          "equipment_filters": {
+            "filters": {
+              "rune_sockets": {
+                "min": 3
+              }
+            }
+          }
+        }
+      },
+      "sort": {
+        "price": "asc"
+      }
+    }
+  },
+  "live_search": {
+    "spec": {
+      "query_text": "Runemastered Vampiric Longsword [Base · Two Hand Swords]",
+      "item_class": "",
+      "rarity": "any",
+      "min_price": 2.0,
+      "max_price": 5.0,
+      "price_currency": "chaos",
+      "instant_only": true,
+      "hide_above_cap": false,
+      "min_ilvl": 80,
+      "max_req_level": 0,
+      "min_dps": 0.0,
+      "corrupt_state": "true",
+      "stats": [
+        {
+          "stat_id": "explicit.stat_518292764",
+          "min_val": 6.2,
+          "max_val": 7.0,
+          "display": ""
+        }
+      ],
+      "preserved_filters": {}
+    },
+    "payload": {
+      "query": {
+        "status": {
+          "option": "securable"
+        },
+        "stats": [
+          {
+            "type": "and",
+            "filters": [
+              {
+                "id": "explicit.stat_518292764",
+                "value": {
+                  "min": 6.2,
+                  "max": 7.0
+                }
+              }
+            ]
+          }
+        ],
+        "type": "Runemastered Vampiric Longsword",
+        "filters": {
+          "type_filters": {
+            "filters": {
+              "ilvl": {
+                "min": 80
+              }
+            }
+          },
+          "misc_filters": {
+            "filters": {
+              "corrupted": {
+                "option": "true"
+              }
+            }
+          },
+          "trade_filters": {
+            "filters": {
+              "price": {
+                "min": 2.0,
+                "max": 5.0,
+                "option": "chaos"
+              }
+            }
+          }
+        }
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "conditions": [
+      "2–5 chaos",
+      "iLvl ≥ 80",
+      "Instant",
+      "stat 518292 6.2–7"
+    ]
+  },
+  "comparison_bounds": [
+    {
+      "val": 10.0,
+      "lt": false,
+      "eq": false,
+      "gt": false,
+      "is_float": false,
+      "min": null,
+      "max": null,
+      "prefix": ""
+    },
+    {
+      "val": 10.0,
+      "lt": true,
+      "eq": false,
+      "gt": false,
+      "is_float": false,
+      "min": null,
+      "max": 9.0,
+      "prefix": "<"
+    },
+    {
+      "val": 10.0,
+      "lt": true,
+      "eq": true,
+      "gt": false,
+      "is_float": false,
+      "min": null,
+      "max": 10.0,
+      "prefix": "≤"
+    },
+    {
+      "val": 10.0,
+      "lt": false,
+      "eq": true,
+      "gt": false,
+      "is_float": false,
+      "min": 10.0,
+      "max": 10.0,
+      "prefix": "="
+    },
+    {
+      "val": 10.0,
+      "lt": false,
+      "eq": true,
+      "gt": true,
+      "is_float": false,
+      "min": 10.0,
+      "max": null,
+      "prefix": "≥"
+    },
+    {
+      "val": 10.0,
+      "lt": false,
+      "eq": false,
+      "gt": true,
+      "is_float": false,
+      "min": 11.0,
+      "max": null,
+      "prefix": ">"
+    },
+    {
+      "val": 12.5,
+      "lt": false,
+      "eq": false,
+      "gt": false,
+      "is_float": true,
+      "min": null,
+      "max": null,
+      "prefix": ""
+    },
+    {
+      "val": 12.5,
+      "lt": true,
+      "eq": false,
+      "gt": false,
+      "is_float": true,
+      "min": null,
+      "max": 12.4,
+      "prefix": "<"
+    },
+    {
+      "val": 12.5,
+      "lt": true,
+      "eq": true,
+      "gt": false,
+      "is_float": true,
+      "min": null,
+      "max": 12.5,
+      "prefix": "≤"
+    },
+    {
+      "val": 12.5,
+      "lt": false,
+      "eq": true,
+      "gt": false,
+      "is_float": true,
+      "min": 12.5,
+      "max": 12.5,
+      "prefix": "="
+    },
+    {
+      "val": 12.5,
+      "lt": false,
+      "eq": true,
+      "gt": true,
+      "is_float": true,
+      "min": 12.5,
+      "max": null,
+      "prefix": "≥"
+    },
+    {
+      "val": 12.5,
+      "lt": false,
+      "eq": false,
+      "gt": true,
+      "is_float": true,
+      "min": 12.6,
+      "max": null,
+      "prefix": ">"
+    }
+  ],
+  "strip_suffix_cases": [
+    [
+      "Runemastered Vampiric Longsword [Base · Two Hand Swords]",
+      "Runemastered Vampiric Longsword"
+    ],
+    [
+      "Agnar (Vampiric Longsword) [Unique · Two Hand Swords]",
+      "Agnar (Vampiric Longsword)"
+    ]
+  ],
+  "typo_agnor": {
+    "kind": "unique",
+    "name": "Agnar",
+    "base_type": "Vampiric Longsword",
+    "item_class": "Two Hand Swords"
+  },
+  "smart_presets": {
+    "agnar": [
+      "flat_crit",
+      "flat_crit_dmg",
+      "life_leech",
+      "sockets_2",
+      "corrupt_yes",
+      "corrupt_no",
+      "enchant_hit",
+      "quality_20"
+    ],
+    "life_flask": [
+      "quality_20",
+      "corrupt_yes",
+      "corrupt_no"
+    ],
+    "charm": [
+      "corrupt_yes",
+      "corrupt_no"
+    ],
+    "magic_boots": [
+      "ilvl_81",
+      "open_prefix",
+      "open_suffix",
+      "corrupt_no",
+      "move_speed",
+      "life",
+      "ele_res"
+    ]
+  },
+  "unique_extract_agnar": [
+    {
+      "stat_id": "explicit.stat_2694482655",
+      "label": "+#% to Critical Damage Bonus",
+      "origin": "explicit",
+      "obs_min": 12.0,
+      "obs_max": 14.0,
+      "variable": true
+    },
+    {
+      "stat_id": "explicit.stat_518292764",
+      "label": "+#% to Critical Hit Chance",
+      "origin": "explicit",
+      "obs_min": 6.24,
+      "obs_max": 6.5,
+      "variable": true
+    },
+    {
+      "stat_id": "explicit.stat_1893592604",
+      "label": "Hits with this Weapon have # to # Added Cold Damage per Player Level",
+      "origin": "explicit",
+      "obs_min": null,
+      "obs_max": null,
+      "variable": true
+    },
+    {
+      "stat_id": "implicit.stat_55876295",
+      "label": "Leeches #% of Physical Damage as Life",
+      "origin": "implicit",
+      "obs_min": 8.9,
+      "obs_max": 9.58,
+      "variable": true
+    },
+    {
+      "stat_id": "explicit.stat_4154621190",
+      "label": "Hits with this Weapon Penetrate #% Cold Resistance against Frozen Enemies",
+      "origin": "explicit",
+      "obs_min": null,
+      "obs_max": null,
+      "variable": false
+    }
+  ],
+  "bow_filter_rows": [
+    {
+      "label": "Toplam DPS (Q20): 299.7 (Ham: 290.5)",
+      "stat_id": null,
+      "filter_kind": "dps",
+      "value": 299.7,
+      "min_val": 269.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": true,
+      "origin_tag": "DPS",
+      "tier_tag": "",
+      "note": "",
+      "is_key_mod": true,
+      "is_low_value": false
+    },
+    {
+      "label": "Bow Attacks fire an additional Arrow",
+      "stat_id": "implicit.stat_3885405204",
+      "filter_kind": "",
+      "value": 1.0,
+      "min_val": 1.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": true,
+      "origin_tag": "IMP",
+      "tier_tag": "",
+      "note": "",
+      "is_key_mod": true,
+      "is_low_value": false
+    },
+    {
+      "label": "142% increased Physical Damage",
+      "stat_id": "explicit.stat_1509134228",
+      "filter_kind": "",
+      "value": 142.0,
+      "min_val": 120.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": false,
+      "origin_tag": "EXP",
+      "tier_tag": "P T2",
+      "note": "DPS içinde",
+      "is_key_mod": false,
+      "is_low_value": false
+    },
+    {
+      "label": "Adds 24 to 48 Cold Damage",
+      "stat_id": "explicit.stat_1037193709",
+      "filter_kind": "",
+      "value": 36.0,
+      "min_val": 30.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": false,
+      "origin_tag": "EXP",
+      "tier_tag": "P T2",
+      "note": "DPS içinde",
+      "is_key_mod": false,
+      "is_low_value": false
+    },
+    {
+      "label": "Adds 14 to 82 Lightning Damage",
+      "stat_id": "explicit.stat_3336890334",
+      "filter_kind": "",
+      "value": 48.0,
+      "min_val": 40.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": false,
+      "origin_tag": "EXP",
+      "tier_tag": "P T1",
+      "note": "DPS içinde",
+      "is_key_mod": false,
+      "is_low_value": false
+    },
+    {
+      "label": "+4 to Level of all Projectile Skills",
+      "stat_id": "explicit.stat_1202301673",
+      "filter_kind": "",
+      "value": 4.0,
+      "min_val": 3.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": true,
+      "origin_tag": "EXP",
+      "tier_tag": "S T1",
+      "note": "",
+      "is_key_mod": true,
+      "is_low_value": false
+    },
+    {
+      "label": "+2.40% to Critical Hit Chance",
+      "stat_id": "explicit.stat_518292764",
+      "filter_kind": "",
+      "value": 2.4,
+      "min_val": 2.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": false,
+      "origin_tag": "EXP",
+      "tier_tag": "S T2",
+      "note": "DPS içinde",
+      "is_key_mod": false,
+      "is_low_value": false
+    },
+    {
+      "label": "19% increased Attack Speed",
+      "stat_id": "explicit.stat_210067635",
+      "filter_kind": "",
+      "value": 19.0,
+      "min_val": 16.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": false,
+      "origin_tag": "EXP",
+      "tier_tag": "S T2",
+      "note": "DPS içinde",
+      "is_key_mod": false,
+      "is_low_value": false
+    },
+    {
+      "label": "Item Level: 81",
+      "stat_id": null,
+      "filter_kind": "ilvl",
+      "value": 81.0,
+      "min_val": 81.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": true,
+      "origin_tag": "META",
+      "tier_tag": "",
+      "note": "",
+      "is_key_mod": false,
+      "is_low_value": false
+    },
+    {
+      "label": "Rune Soketleri: 2",
+      "stat_id": null,
+      "filter_kind": "sockets",
+      "value": 2.0,
+      "min_val": 2.0,
+      "max_val": null,
+      "invert": false,
+      "enabled": false,
+      "origin_tag": "SOCK",
+      "tier_tag": "",
+      "note": "",
+      "is_key_mod": false,
+      "is_low_value": false
+    },
+    {
+      "label": "Corrupted Değil",
+      "stat_id": null,
+      "filter_kind": "corrupted",
+      "value": 0.0,
+      "min_val": null,
+      "max_val": null,
+      "invert": false,
+      "enabled": true,
+      "origin_tag": "CORR",
+      "tier_tag": "",
+      "note": "",
+      "is_key_mod": false,
+      "is_low_value": false
+    }
+  ],
+  "bow_trade_query": {
+    "query": {
+      "status": {
+        "option": "securable"
+      },
+      "filters": {
+        "type_filters": {
+          "filters": {
+            "rarity": {
+              "option": "nonunique"
+            },
+            "category": {
+              "option": "weapon.bow"
+            },
+            "ilvl": {
+              "min": 81
+            }
+          }
+        },
+        "equipment_filters": {
+          "filters": {
+            "dps": {
+              "min": 269.0
+            }
+          }
+        },
+        "misc_filters": {
+          "filters": {
+            "corrupted": {
+              "option": "false"
+            }
+          }
+        }
+      },
+      "stats": [
+        {
+          "type": "and",
+          "filters": [
+            {
+              "id": "implicit.stat_3885405204",
+              "value": {
+                "min": 1.0
+              }
+            },
+            {
+              "id": "explicit.stat_1202301673",
+              "value": {
+                "min": 3.0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "sort": {
+      "price": "asc"
+    }
+  },
+  "trade_urls": {
+    "site": "https://pathofexile2.com/trade/search/poe2/Standard?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22rarity%22%3A%7B%22option%22%3A%22nonunique%22%7D%2C%22category%22%3A%7B%22option%22%3A%22weapon.bow%22%7D%2C%22ilvl%22%3A%7B%22min%22%3A81%7D%7D%7D%2C%22equipment_filters%22%3A%7B%22filters%22%3A%7B%22dps%22%3A%7B%22min%22%3A269.0%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22implicit.stat_3885405204%22%2C%22value%22%3A%7B%22min%22%3A1.0%7D%7D%2C%7B%22id%22%3A%22explicit.stat_1202301673%22%2C%22value%22%3A%7B%22min%22%3A3.0%7D%7D%5D%7D%5D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D",
+    "seller": "https://pathofexile2.com/trade/search/poe2/Standard?q=%7B%22query%22%3A%7B%22status%22%3A%7B%22option%22%3A%22securable%22%7D%2C%22filters%22%3A%7B%22type_filters%22%3A%7B%22filters%22%3A%7B%22rarity%22%3A%7B%22option%22%3A%22nonunique%22%7D%2C%22category%22%3A%7B%22option%22%3A%22weapon.bow%22%7D%2C%22ilvl%22%3A%7B%22min%22%3A81%7D%7D%7D%2C%22equipment_filters%22%3A%7B%22filters%22%3A%7B%22dps%22%3A%7B%22min%22%3A269.0%7D%7D%7D%2C%22misc_filters%22%3A%7B%22filters%22%3A%7B%22corrupted%22%3A%7B%22option%22%3A%22false%22%7D%7D%7D%2C%22trade_filters%22%3A%7B%22filters%22%3A%7B%22account%22%3A%7B%22input%22%3A%22Exile%231%22%7D%7D%7D%7D%2C%22stats%22%3A%5B%7B%22type%22%3A%22and%22%2C%22filters%22%3A%5B%7B%22id%22%3A%22implicit.stat_3885405204%22%2C%22value%22%3A%7B%22min%22%3A1.0%7D%7D%2C%7B%22id%22%3A%22explicit.stat_1202301673%22%2C%22value%22%3A%7B%22min%22%3A3.0%7D%7D%5D%7D%5D%7D%2C%22sort%22%3A%7B%22price%22%3A%22asc%22%7D%7D",
+    "live": "https://pathofexile2.com/trade/search/poe2/Standard/Q123/live"
+  }
+}
