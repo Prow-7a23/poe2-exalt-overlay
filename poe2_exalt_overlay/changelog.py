@@ -21,6 +21,49 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.44.0",
+        date="2026-12-22",
+        title={
+            "tr": "Ortak Akıllı Arama Stüdyosu: Yazım Hatası Koruması, Vaal/Unique/Magic Çipleri ve Görünür −/+ Butonları",
+            "en": "Unified Smart Search Studio: Typo Guard, Vaal/Unique/Magic Chips & Crisp −/+ Steppers",
+            "zh": "统一智能搜索工作台：拼写纠错、瓦尔/暗金/魔法快捷词缀与清晰 −/+ 按钮",
+        },
+        features={
+            "tr": [
+                "Ortak Arama & Stat Stüdyosu (smart_search_presets.py, ui/search_studio.py): Canlı Market ve Yükseltme Bul aynı akıllı stat/çip motorunu ve ortak stat satırı bileşenini kullanır (daha az tekrar eden kod, tek tutarlı arayüz).",
+                "Bulanık Eşya Adı Tamamlama & Yazım Hatası Koruması: 525 Unique + 2.516 taban eşya destekli otomatik tamamlama; ör. 'agnor' yazıldığında sessizce boş arama açmak yerine 'Bunu mu demek istediniz: Agnar (Vampiric Longsword)?' uyarısı ve tek tık 'Seç ve Ara' butonu çıkar.",
+                "Nadirliğe Göre Akıllı Vaal / Unique / Magic / Rare Çipleri: Unique'lerde 'Vaal / Corrupted', 'Temiz (Vaal Adayı)', '2+ Soket', 'Kalite ≥20%', 'Vaal Enchant' ve bilinen imza roll kısayolları; Magic'te 'iLvl ≥81', 'Açık Prefix/Suffix' ve sınıfın en değerli craft modları; Rare'de en çok aranan endgame meta modları tek tıkla eklenir (tamamı core_stats.json'da doğrulanmış gerçek ID'ler).",
+                "3 Durumlu Vaal/Corrupted Anahtarı & Canlı Sorgu Önizlemesi: 'Corrupt: Tümü' / 'Corrupted (Vaal)' / 'Temiz (Vaal Adayı)' anahtarı ve Trade2'ye gönderilecek gerçek sorguyu tek satırda gösteren önizleme şeridi eklendi.",
+            ],
+            "en": [
+                "Unified Search & Stat Studio (smart_search_presets.py, ui/search_studio.py): Live Search and Upgrade Finder share one verified stat/preset engine and unified stat-row widget.",
+                "Fuzzy Item Autocomplete & Typo Guard: Covers 525 Uniques + 2,516 base items; typing 'agnor' now warns 'Did you mean: Agnar (Vampiric Longsword)?' with a 1-click 'Pick & Search' button instead of silently watching a nonexistent item.",
+                "Rarity-Aware Vaal / Unique / Magic / Rare Chips: Unique mode prioritizes Corrupted/Clean Vaal hunt, 2+ Sockets, Quality ≥20%, Enchant hits, and signature unique rolls; Magic mode adds iLvl ≥81, Open Prefix/Suffix, and top craft mods; Rare mode offers endgame meta mods.",
+                "3-State Vaal/Corrupted Toggle & Live Query Preview: Clearly shows the exact Trade2 query before starting.",
+            ],
+            "zh": [
+                "统一搜索与词缀工作台（smart_search_presets.py、ui/search_studio.py）：实时市集与升级查找共用同一套词缀行与预设引擎。",
+                "模糊补全与拼写纠错：覆盖 525 暗金 + 2,516 底材；输入“agnor”时不再静默空搜，而是提示“您是不是要找：Agnar (Vampiric Longsword)?”并提供一键选择并搜索。",
+                "按稀有度智能快捷标签（瓦尔/暗金/魔法/稀有）：暗金侧重腐化/未腐化、2+ 插槽、品质 ≥20%、瓦尔附魔及热门暗金核心词缀；魔法侧重物等 ≥81 与空前后缀；稀有提供热门终局词缀。",
+                "3 态腐化切换与实时查询预览：启动前清晰展示将发送到 Trade2 的真实条件。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Görünmez Siyah ± Okları Düzeltildi (live_search_window.py, watcher_tab.py): Tüm ham QSpinBox/QDoubleSpinBox kontrolleri altın renkli net '− / +' butonlu DarkSpinBox/DarkDoubleSpinBox ile değiştirildi; 'Min/Maks' alanlarında '+' tıklandığında -99994 yerine doğrudan 0'dan başlar.",
+                "Yükseltme Bul Özel Stat Listesi Genişletildi (dashboard_window.py): Silah/zırh için APS, Crit %, Block %, Spirit ve Ward eklendi; üst header butonlarına açıklayıcı ipuçları (tooltip) eklendi.",
+            ],
+            "en": [
+                "Fixed Invisible Black Spinbox Arrows (live_search_window.py, watcher_tab.py): Replaced all raw QSpinBox/QDoubleSpinBox widgets with crisp gold −/+ DarkSpinBox/DarkDoubleSpinBox; clicking '+' on empty Min/Max jumps cleanly to 0.",
+                "Expanded Upgrade Finder Special Stats (dashboard_window.py): Added APS, Crit %, Block %, Spirit, and Ward; added clear tooltips to Live Search header controls.",
+            ],
+            "zh": [
+                "修复不可见的黑色数字框箭头（live_search_window.py、watcher_tab.py）：全部替换为金色清晰 −/+ 按钮的 DarkSpinBox/DarkDoubleSpinBox；空值点“+”直接从 0 开始。",
+                "扩展升级查找特殊属性（dashboard_window.py）：新增 APS、Crit %、Block %、Spirit、Ward，并为实时搜索顶部按钮补充清晰提示。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.43.0",
         date="2026-12-22",
         title={

@@ -3919,13 +3919,57 @@ class DashboardWindow(QMainWindow):
             ]
 
         if hasattr(self, "upg_quick_lbl"):
-            self.upg_quick_lbl.setVisible(bool(specs))
+            self.upg_quick_lbl.setVisible(bool(specs) or rar in ("unique", "magic", "normal"))
         for label, target, mode in specs:
             btn = QPushButton(label)
             btn.setObjectName("QuickStatChip")
             btn.clicked.connect(lambda _=False, trg=target, md=mode, lbl=label: self._on_quick_chip_clicked(trg, md, lbl))
             self.upg_quick_chips_layout.addWidget(btn)
+
+        # Ortak smart_search_presets.py üzerinden Vaal / Unique / Magic (Craft) kısayolları
+        from ..smart_search_presets import get_smart_presets
+        existing_targets = {t_val.lower() for _l, t_val, _m in specs}
+        for chip in get_smart_presets(cls, rar, u_name):
+            if chip.kind == "corrupt":
+                continue  # Corrupted filtre kutusu olmayan Upgrade Finder'da sadece uygulanabilir stat/ekipman/soket/ilvl çipleri
+            if chip.stat_id:
+                dup_key = chip.label().lower()
+                if dup_key in existing_targets:
+                    continue
+            elif chip.filter_kind and chip.filter_kind.lower() in existing_targets:
+                continue
+            if chip.group_tag in ("VAAL", "UNIQUE", "MAGIC"):
+                s_btn = QPushButton(chip.label())
+                s_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                col_map = {
+                    "VAAL": "background:#261829;border:1px solid #9652A3;color:#EDB8F7;",
+                    "UNIQUE": "background:#2A2012;border:1px solid #A67B30;color:#F6CF75;",
+                    "MAGIC": "background:#152236;border:1px solid #4A78B8;color:#9EC5FF;",
+                }
+                s_btn.setStyleSheet(
+                    f"QPushButton {{ {col_map[chip.group_tag]} border-radius:10px; font-size:10px; font-weight:700; padding:2px 8px; }}"
+                    "QPushButton:hover { border-color:#FFFFFF; color:#FFFFFF; }"
+                )
+                if chip.tooltip():
+                    s_btn.setToolTip(chip.tooltip())
+                s_btn.clicked.connect(lambda _=False, ch=chip: self._on_smart_upgrade_chip_clicked(ch))
+                self.upg_quick_chips_layout.addWidget(s_btn)
         self.upg_quick_chips_layout.addStretch(1)
+
+    def _on_smart_upgrade_chip_clicked(self, chip: Any) -> None:
+        if chip.filter_kind:
+            self._on_quick_chip_clicked(chip.filter_kind, "kind", chip.label())
+        elif chip.stat_id:
+            row = TradeFilterRow(
+                label=chip.label(),
+                enabled=True,
+                stat_id=chip.stat_id,
+                min_val=chip.min_val,
+                origin_tag="PSEUDO" if chip.stat_id.startswith("pseudo.") else "EXPLICIT",
+                tier_tag=chip.group_tag,
+                is_key_mod=True,
+            )
+            self._append_custom_filter_row(row)
 
     def _on_quick_chip_clicked(self, target: str, mode: str, fallback_label: str) -> None:
         for fw in self._custom_filter_widgets:
@@ -4011,6 +4055,7 @@ class DashboardWindow(QMainWindow):
 
     def _on_upgrade_rarity_changed(self, _idx: int = 0) -> None:
         self._refresh_custom_name_suggestions()
+        self._refresh_quick_chips()
         self._refresh_upgrade_summary_label()
 
     def _on_custom_class_changed(self, _idx: int = 0) -> None:
@@ -5802,6 +5847,13 @@ class DashboardWindow(QMainWindow):
         super().closeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and self._overlay_mode:
+            event.accept()
+            self.hide_to_game()
+            return
+        super().keyPressEvent(event)
+
+:
         if event.key() == Qt.Key.Key_Escape and self._overlay_mode:
             event.accept()
             self.hide_to_game()

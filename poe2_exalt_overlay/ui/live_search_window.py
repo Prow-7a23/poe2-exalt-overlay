@@ -46,8 +46,20 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..i18n import t
 from ..models import CurrencyRates, TradeListing
+from ..smart_search_presets import (
+    ItemSuggestion,
+    SmartPresetChip,
+    format_human_query_summary,
+)
 from ..stat_matcher import CATEGORIES
-from .theme import DARK_QSS, format_exalted
+from .search_studio import (
+    SharedCorruptToggle,
+    SharedItemNameEdit,
+    SharedQueryPreviewPill,
+    SharedStatChipsBar,
+    SharedStatFilterRow,
+)
+from .theme import DARK_QSS, DarkDoubleSpinBox, DarkSpinBox, format_exalted
 
 _COL_TIME = 0
 _COL_ITEM = 1
@@ -180,6 +192,7 @@ class LiveSearchFilterSpec:
     min_ilvl: int = 0
     max_req_level: int = 0
     min_dps: float = 0.0
+    corrupt_state: str = ""  # "" | "true" | "false"
     stats: list[LiveStatFilterSpec] = field(default_factory=list)
     preserved_filters: dict[str, Any] = field(default_factory=dict)
 
@@ -492,6 +505,11 @@ def build_live_search_payload(
         req_filters["lvl"] = {"max": int(spec.max_req_level)}
     if spec.min_dps and spec.min_dps > 0:
         equip_filters["dps"] = {"min": float(spec.min_dps)}
+    corr_opt = (spec.corrupt_state or "").strip().lower()
+    if corr_opt in ("true", "false"):
+        misc_filters["corrupted"] = {"option": corr_opt}
+    elif corr_opt == "any":
+        misc_filters.pop("corrupted", None)
 
     if type_filters:
         filters["type_filters"] = {"filters": type_filters}
@@ -566,10 +584,8 @@ def _format_listing_price(lst: TradeListing) -> str:
     return price_txt
 
 
-class _LiveStatFilterRow(QWidget):
-    """Tek bir aranabilir TR/EN/ZH stat + Min/Maks aralık satırı."""
-
-    removed = Signal(object)
+class _LiveStatFilterRow(SharedStatFilterRow):
+    """SharedStatFilterRow üzerine kurulu geriye dönük uyumlu Live Search stat satırı."""
 
     def __init__(
         self,
@@ -580,119 +596,24 @@ class _LiveStatFilterRow(QWidget):
         max_val: float | None = None,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__(parent)
-        self._entries = entries
-        self._display_to_sid: dict[str, str] = {}
-        self._sid_to_display: dict[str, str] = {}
-
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 1, 0, 1)
-        lay.setSpacing(6)
-
-        self.stat_edit = QLineEdit()
-        self.stat_edit.setPlaceholderText(t("live.flt.stat_ph"))
-        self.stat_edit.setFixedHeight(25)
-        self._completer_model = QStringListModel(self)
-        self._completer = QCompleter(self._completer_model, self)
-        self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        self._completer.setFilterMode(Qt.MatchFlag.MatchContains)
-        self._completer.setMaxVisibleItems(12)
-        self.stat_edit.setCompleter(self._completer)
-        self._completer.activated.connect(self._on_completer_pick)
-        self.stat_edit.textEdited.connect(self._update_suggestions)
-        lay.addWidget(self.stat_edit, 1)
-
-        self.min_edit = QLineEdit("" if min_val is None else f"{min_val:g}")
-        self.min_edit.setPlaceholderText(t("live.flt.min_ph"))
-        self.min_edit.setFixedSize(64, 25)
-        self.min_edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(self.min_edit)
-
-        self.max_edit = QLineEdit("" if max_val is None else f"{max_val:g}")
-        self.max_edit.setPlaceholderText(t("live.flt.max_ph"))
-        self.max_edit.setFixedSize(64, 25)
-        self.max_edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(self.max_edit)
-
-        self.rm_btn = QPushButton("×")
-        self.rm_btn.setFixedSize(28, 26)
-        self.rm_btn.setStyleSheet(
-            "QPushButton { padding: 0px; font-size: 14px; font-weight: 700; color: #F48B8B; "
-            "background: #231920; border: 1px solid #59333A; border-radius: 4px; }"
-            "QPushButton:hover { border-color: #F46060; color: #FFD0D0; }"
+        super().__init__(
+            entries,
+            stat_id=stat_id,
+            min_val=min_val,
+            max_val=max_val,
+            parent=parent,
         )
-        self.rm_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.rm_btn.clicked.connect(lambda: self.removed.emit(self))
-        lay.addWidget(self.rm_btn)
-
-        self._selected_sid = ""
-        self.set_entries(entries)
-        if stat_id:
-            self._selected_sid = stat_id
-            disp = self._sid_to_display.get(stat_id, stat_id)
-            self.stat_edit.setText(disp)
-
-    def set_entries(self, entries: list[dict[str, Any]]) -> None:
-        self._entries = entries
-        self._display_to_sid.clear()
-        self._sid_to_display.clear()
-        for e in entries:
-            disp = str(e.get("display") or e.get("ref") or "")
-            sid = str(e.get("stat_id") or "")
-            if disp and sid:
-                self._display_to_sid[disp] = sid
-                self._sid_to_display.setdefault(sid, disp)
-        self._completer_model.setStringList(list(self._display_to_sid.keys())[:120])
-
-    def _update_suggestions(self, typed: str) -> None:
-        q = (typed or "").strip().lower()
-        if not q:
-            self._completer_model.setStringList(list(self._display_to_sid.keys())[:80])
-            return
-        toks = [tok for tok in q.split() if tok]
-        hits: list[str] = []
-        for e in self._entries:
-            hay = str(e.get("search_text") or e.get("display") or "").lower()
-            if all(tok in hay for tok in toks):
-                disp = str(e.get("display") or e.get("ref") or "")
-                if disp:
-                    hits.append(disp)
-                if len(hits) >= 40:
-                    break
-        self._completer_model.setStringList(hits)
-        if hits:
-            self._completer.complete()
-
-    def _on_completer_pick(self, text: str) -> None:
-        self._selected_sid = self._display_to_sid.get(text, "")
 
     def to_spec(self) -> LiveStatFilterSpec | None:
-        txt = self.stat_edit.text().strip()
-        sid = self._display_to_sid.get(txt) or self._selected_sid
-        if not sid and txt.startswith((
-            "explicit.", "implicit.", "pseudo.", "enchant.", "crafted.", "fractured.",
-            "skill.", "rune.", "desecrated.", "sanctum.", "ultimatum.", "veiled.", "delve.",
-        )):
-            sid = txt
-        if not sid and txt:
-            q = txt.lower()
-            for e in self._entries:
-                if q in str(e.get("search_text") or "").lower():
-                    sid = str(e.get("stat_id") or "")
-                    break
-        if not sid:
+        uni = self.to_unified_spec()
+        if uni is None or not uni.stat_id:
             return None
         return LiveStatFilterSpec(
-            stat_id=sid,
-            min_val=_parse_optional_float(self.min_edit.text()),
-            max_val=_parse_optional_float(self.max_edit.text()),
-            display=txt,
+            stat_id=uni.stat_id,
+            min_val=uni.min_val,
+            max_val=uni.max_val,
+            display=uni.display,
         )
-
-    def retranslate(self) -> None:
-        self.stat_edit.setPlaceholderText(t("live.flt.stat_ph"))
-        self.min_edit.setPlaceholderText(t("live.flt.min_ph"))
-        self.max_edit.setPlaceholderText(t("live.flt.max_ph"))
 
 
 class LiveSearchWindow(QDialog):
@@ -838,14 +759,16 @@ class LiveSearchWindow(QDialog):
 
         row1 = QHBoxLayout()
         row1.setSpacing(6)
-        self.flt_name_edit = QLineEdit()
+        self.flt_name_edit = SharedItemNameEdit()
         self.flt_name_edit.setFixedHeight(26)
+        self.flt_name_edit.item_picked.connect(self._on_item_suggestion_picked)
+        self.flt_name_edit.textChanged.connect(lambda _t: self._refresh_studio_helpers())
         self.flt_name_edit.returnPressed.connect(self._on_apply_filters_clicked)
         row1.addWidget(self.flt_name_edit, 2)
 
         self.flt_cat_combo = QComboBox()
         self.flt_cat_combo.setFixedHeight(26)
-        self.flt_cat_combo.setMinimumWidth(140)
+        self.flt_cat_combo.setMinimumWidth(148)
         for cls_key, _label in _LIVE_CATEGORY_ITEMS:
             self.flt_cat_combo.addItem(cls_key or t("live.flt.cat_all"), cls_key)
         self.flt_cat_combo.currentIndexChanged.connect(self._on_filter_class_changed)
@@ -862,25 +785,26 @@ class LiveSearchWindow(QDialog):
             ("nonunique", "live.flt.rarity_nonunique"),
         ):
             self.flt_rarity_combo.addItem(t(key), val)
+        self.flt_rarity_combo.currentIndexChanged.connect(lambda _i: self._refresh_studio_helpers())
         row1.addWidget(self.flt_rarity_combo)
 
         self.flt_max_price_lbl = QLabel()
         self.flt_max_price_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;background:transparent;")
         row1.addWidget(self.flt_max_price_lbl)
 
-        self.flt_max_price_spin = QDoubleSpinBox()
+        self.flt_max_price_spin = DarkDoubleSpinBox()
         self.flt_max_price_spin.setRange(0.0, 99999.0)
         self.flt_max_price_spin.setDecimals(1)
         self.flt_max_price_spin.setSingleStep(5.0)
-        self.flt_max_price_spin.setFixedSize(78, 26)
-        self.flt_max_price_spin.valueChanged.connect(lambda _v: self._sync_cap_exalted())
+        self.flt_max_price_spin.setFixedSize(108, 26)
+        self.flt_max_price_spin.valueChanged.connect(lambda _v: (self._sync_cap_exalted(), self._refresh_query_preview()))
         row1.addWidget(self.flt_max_price_spin)
 
         self.flt_currency_combo = QComboBox()
         self.flt_currency_combo.setFixedHeight(26)
         for cur_label, cur_code in _LIVE_PRICE_CURRENCIES:
             self.flt_currency_combo.addItem(cur_label, cur_code)
-        self.flt_currency_combo.currentIndexChanged.connect(lambda _i: self._sync_cap_exalted())
+        self.flt_currency_combo.currentIndexChanged.connect(lambda _i: (self._sync_cap_exalted(), self._refresh_query_preview()))
         row1.addWidget(self.flt_currency_combo)
         fc_lay.addLayout(row1)
 
@@ -889,29 +813,38 @@ class LiveSearchWindow(QDialog):
         self.flt_ilvl_lbl = QLabel()
         self.flt_ilvl_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
         row2.addWidget(self.flt_ilvl_lbl)
-        self.flt_ilvl_spin = QSpinBox()
+        self.flt_ilvl_spin = DarkSpinBox()
         self.flt_ilvl_spin.setRange(0, 100)
-        self.flt_ilvl_spin.setFixedSize(56, 24)
+        self.flt_ilvl_spin.setFixedSize(88, 26)
+        self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_ilvl_spin)
 
         self.flt_req_lvl_lbl = QLabel()
         self.flt_req_lvl_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
         row2.addWidget(self.flt_req_lvl_lbl)
-        self.flt_req_lvl_spin = QSpinBox()
+        self.flt_req_lvl_spin = DarkSpinBox()
         self.flt_req_lvl_spin.setRange(0, 100)
-        self.flt_req_lvl_spin.setFixedSize(56, 24)
+        self.flt_req_lvl_spin.setFixedSize(88, 26)
+        self.flt_req_lvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_req_lvl_spin)
 
         self.flt_dps_lbl = QLabel()
         self.flt_dps_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
         row2.addWidget(self.flt_dps_lbl)
-        self.flt_dps_spin = QDoubleSpinBox()
+        self.flt_dps_spin = DarkDoubleSpinBox()
         self.flt_dps_spin.setRange(0.0, 9999.0)
         self.flt_dps_spin.setDecimals(0)
-        self.flt_dps_spin.setFixedSize(64, 24)
+        self.flt_dps_spin.setSingleStep(25.0)
+        self.flt_dps_spin.setFixedSize(98, 26)
+        self.flt_dps_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_dps_spin)
 
+        self.corrupt_toggle = SharedCorruptToggle()
+        self.corrupt_toggle.state_changed.connect(lambda _s: self._refresh_query_preview())
+        row2.addWidget(self.corrupt_toggle)
+
         self.flt_instant_chk = QCheckBox()
+        self.flt_instant_chk.toggled.connect(lambda _c: self._refresh_query_preview())
         row2.addWidget(self.flt_instant_chk)
 
         self.flt_hide_over_chk = QCheckBox()
@@ -919,20 +852,38 @@ class LiveSearchWindow(QDialog):
         row2.addWidget(self.flt_hide_over_chk)
 
         row2.addStretch(1)
+        fc_lay.addLayout(row2)
+
+        # Smart 1-click chips bar (Unique / Magic / Rare / Vaal Hunt)
+        self.smart_chips_bar = SharedStatChipsBar()
+        self.smart_chips_bar.chip_clicked.connect(self._on_smart_chip_clicked)
+        fc_lay.addWidget(self.smart_chips_bar)
+
+        # Stat rows stack
+        self.stat_rows_lay = QVBoxLayout()
+        self.stat_rows_lay.setContentsMargins(0, 0, 0, 0)
+        self.stat_rows_lay.setSpacing(3)
+        fc_lay.addLayout(self.stat_rows_lay)
+
+        # Live Query Preview + Action Row
+        row3 = QHBoxLayout()
+        row3.setSpacing(6)
+        self.query_preview_pill = SharedQueryPreviewPill()
+        row3.addWidget(self.query_preview_pill, 1)
 
         self.flt_add_stat_btn = QPushButton()
         self.flt_add_stat_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.flt_add_stat_btn.setFixedHeight(28)
         self.flt_add_stat_btn.setStyleSheet("QPushButton { padding: 0 10px; }")
         self.flt_add_stat_btn.clicked.connect(lambda: self._add_stat_row())
-        row2.addWidget(self.flt_add_stat_btn)
+        row3.addWidget(self.flt_add_stat_btn)
 
         self.flt_clear_btn = QPushButton()
         self.flt_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.flt_clear_btn.setFixedHeight(28)
         self.flt_clear_btn.setStyleSheet("QPushButton { padding: 0 10px; }")
         self.flt_clear_btn.clicked.connect(self.clear_filters)
-        row2.addWidget(self.flt_clear_btn)
+        row3.addWidget(self.flt_clear_btn)
 
         self.flt_apply_btn = QPushButton()
         self.flt_apply_btn.setObjectName("GoldButton")
@@ -945,17 +896,13 @@ class LiveSearchWindow(QDialog):
             "QPushButton#GoldButton:hover { border-color: #FFF0B8; }"
         )
         self.flt_apply_btn.clicked.connect(self._on_apply_filters_clicked)
-        row2.addWidget(self.flt_apply_btn)
-        fc_lay.addLayout(row2)
-
-        self.stat_rows_lay = QVBoxLayout()
-        self.stat_rows_lay.setContentsMargins(0, 0, 0, 0)
-        self.stat_rows_lay.setSpacing(3)
-        fc_lay.addLayout(self.stat_rows_lay)
+        row3.addWidget(self.flt_apply_btn)
+        fc_lay.addLayout(row3)
 
         root.addWidget(self.filter_card)
 
-        # Info / error banner
+        # Info / error banner (+ 1-click typo correction button)
+        self._pending_typo_suggestion: ItemSuggestion | None = None
         self.banner_frame = QFrame()
         self.banner_frame.setObjectName("WarningBanner")
         b_lay = QHBoxLayout(self.banner_frame)
@@ -965,6 +912,19 @@ class LiveSearchWindow(QDialog):
         self.banner_lbl.setWordWrap(True)
         self.banner_lbl.setStyleSheet("color:#F3CA63;font-size:11px;background:transparent;")
         b_lay.addWidget(self.banner_lbl, 1)
+
+        self.typo_fix_btn = QPushButton()
+        self.typo_fix_btn.setObjectName("GoldButton")
+        self.typo_fix_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.typo_fix_btn.setFixedHeight(24)
+        self.typo_fix_btn.setStyleSheet(
+            "QPushButton#GoldButton { padding: 0 10px; font-size: 11px; font-weight: 700; "
+            "background: #C99A32; color: #14110A; border: 1px solid #FFE29A; border-radius: 4px; }"
+            "QPushButton#GoldButton:hover { background: #E3B64B; }"
+        )
+        self.typo_fix_btn.clicked.connect(self._on_apply_typo_fix)
+        self.typo_fix_btn.hide()
+        b_lay.addWidget(self.typo_fix_btn)
 
         self.settings_btn = QPushButton()
         self.settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1143,6 +1103,7 @@ class LiveSearchWindow(QDialog):
             min_ilvl=int(self.flt_ilvl_spin.value()),
             max_req_level=int(self.flt_req_lvl_spin.value()),
             min_dps=float(self.flt_dps_spin.value()),
+            corrupt_state=self.corrupt_toggle.corrupt_state(),
             stats=stat_specs,
             preserved_filters=copy.deepcopy(self._preserved_filters),
         )
@@ -1159,6 +1120,7 @@ class LiveSearchWindow(QDialog):
         self.flt_ilvl_spin.setValue(0)
         self.flt_req_lvl_spin.setValue(0)
         self.flt_dps_spin.setValue(0.0)
+        self.corrupt_toggle.set_corrupt_state("")
         self.flt_instant_chk.setChecked(False)
         self.flt_hide_over_chk.setChecked(False)
         for row in list(self._stat_rows):
@@ -1167,6 +1129,10 @@ class LiveSearchWindow(QDialog):
         self._cap_exalted = 0.0
         self._hide_above_cap = False
         self._editing_watch_id = ""
+        self._pending_typo_suggestion = None
+        if hasattr(self, "typo_fix_btn"):
+            self.typo_fix_btn.hide()
+        self._refresh_studio_helpers()
 
     def prefill_from_payload(self, payload: dict[str, Any] | None, *, label: str = "") -> None:
         """Mevcut Trade2 sorgusunu Filtre Stüdyosu alanlarına yükler."""
@@ -1230,7 +1196,10 @@ class LiveSearchWindow(QDialog):
                 self.flt_ilvl_spin.setValue(int(ilvl_obj["min"]))
             except (TypeError, ValueError):
                 pass
-        extra_mf = {k: copy.deepcopy(v) for k, v in mf.items() if k != "ilvl"}
+        if isinstance(mf.get("corrupted"), dict):
+            corr_opt = str(mf["corrupted"].get("option") or "").lower()
+            self.corrupt_toggle.set_corrupt_state(corr_opt)
+        extra_mf = {k: copy.deepcopy(v) for k, v in mf.items() if k not in ("ilvl", "corrupted")}
         if extra_mf:
             preserved["misc_filters"] = extra_mf
 
@@ -1847,6 +1816,107 @@ class LiveSearchWindow(QDialog):
         entries = self._current_catalog_entries()
         for row in self._stat_rows:
             row.set_entries(entries)
+        self._refresh_studio_helpers()
+
+    def _on_item_suggestion_picked(self, sug: ItemSuggestion) -> None:
+        if sug.item_class:
+            idx = self.flt_cat_combo.findData(sug.item_class)
+            if idx >= 0:
+                self.flt_cat_combo.blockSignals(True)
+                self.flt_cat_combo.setCurrentIndex(idx)
+                self.flt_cat_combo.blockSignals(False)
+        if sug.kind == "unique":
+            u_idx = self.flt_rarity_combo.findData("unique")
+            if u_idx >= 0:
+                self.flt_rarity_combo.blockSignals(True)
+                self.flt_rarity_combo.setCurrentIndex(u_idx)
+                self.flt_rarity_combo.blockSignals(False)
+        entries = self._current_catalog_entries()
+        for row in self._stat_rows:
+            row.set_entries(entries)
+        self._pending_typo_suggestion = None
+        if hasattr(self, "typo_fix_btn"):
+            self.typo_fix_btn.hide()
+        self._hide_banner()
+        self._refresh_studio_helpers()
+
+    def _on_smart_chip_clicked(self, chip: SmartPresetChip) -> None:
+        if chip.kind == "corrupt":
+            self.corrupt_toggle.set_corrupt_state(chip.corrupt_opt)
+        elif chip.kind == "ilvl" and chip.min_val is not None:
+            self.flt_ilvl_spin.setValue(int(chip.min_val))
+        elif chip.kind == "quality" and chip.min_val is not None:
+            tf_extra = dict(self._preserved_filters.get("type_filters") or {})
+            tf_extra["quality"] = {"min": int(chip.min_val)}
+            self._preserved_filters["type_filters"] = tf_extra
+        elif chip.kind == "sockets" and chip.min_val is not None:
+            ef_extra = dict(self._preserved_filters.get("equipment_filters") or {})
+            ef_extra["rune_sockets"] = {"min": int(chip.min_val)}
+            self._preserved_filters["equipment_filters"] = ef_extra
+        elif chip.kind == "equipment":
+            if chip.filter_kind == "dps" and chip.min_val is not None:
+                self.flt_dps_spin.setValue(float(chip.min_val))
+            elif chip.filter_kind:
+                ef_extra = dict(self._preserved_filters.get("equipment_filters") or {})
+                ef_extra[chip.filter_kind] = {"min": float(chip.min_val or 0)}
+                self._preserved_filters["equipment_filters"] = ef_extra
+        elif chip.stat_id:
+            for existing in self._stat_rows:
+                spec = existing.to_spec()
+                if spec is not None and spec.stat_id == chip.stat_id:
+                    existing.min_spin.setFocus()
+                    return
+            self._add_stat_row(stat_id=chip.stat_id, min_val=chip.min_val, max_val=chip.max_val)
+        self._refresh_query_preview()
+
+    def _on_apply_typo_fix(self) -> None:
+        sug = self._pending_typo_suggestion
+        if sug is None:
+            return
+        self.flt_name_edit.setText(sug.query_text)
+        self._on_item_suggestion_picked(sug)
+        self._on_apply_filters_clicked()
+
+    def _refresh_studio_helpers(self) -> None:
+        cls = str(self.flt_cat_combo.currentData() or "")
+        rar = str(self.flt_rarity_combo.currentData() or "any")
+        raw_name = self.flt_name_edit.text().strip()
+        if hasattr(self, "flt_name_edit"):
+            self.flt_name_edit.set_scope(cls, rar)
+        if hasattr(self, "smart_chips_bar"):
+            self.smart_chips_bar.update_context(cls, rar, raw_name)
+        self._refresh_query_preview()
+
+    def _refresh_query_preview(self) -> None:
+        if not hasattr(self, "query_preview_pill"):
+            return
+        raw_name = self.flt_name_edit.text().strip()
+        if raw_name and not self.flt_name_edit.is_known_name(raw_name):
+            typo = self.flt_name_edit.best_typo_match(raw_name)
+            if typo is not None:
+                msg = _tr(
+                    "studio.typo.preview",
+                    "⚠ '{typed}' katalogda yok — Bunu mu demek istediniz: {sug}?",
+                    typed=raw_name,
+                    sug=typo.display,
+                )
+                self.query_preview_pill.set_summary(msg, warn=True)
+                return
+        payload = self.build_current_payload()
+        conds = format_payload_conditions(payload, stat_labels=self._stat_label_map)
+        summary = format_human_query_summary(
+            payload,
+            conditions=conds,
+            corrupt_state=self.corrupt_toggle.corrupt_state(),
+        )
+        prefix = _tr("studio.preview.prefix", "Aranacak:")
+        if summary:
+            self.query_preview_pill.set_summary(f"{prefix} {summary}", warn=False)
+        else:
+            self.query_preview_pill.set_summary(
+                _tr("studio.preview.empty", "Aranacak: Tüm eşyalar (filtre ekleyin veya eşya adı yazın)"),
+                warn=False,
+            )
 
     def _add_stat_row(
         self,
@@ -1863,8 +1933,10 @@ class LiveSearchWindow(QDialog):
             parent=self.filter_card,
         )
         row.removed.connect(self._remove_stat_row)
+        row.changed.connect(self._refresh_query_preview)
         self._stat_rows.append(row)
         self.stat_rows_lay.addWidget(row)
+        self._refresh_query_preview()
         return row
 
     def _remove_stat_row(self, row: _LiveStatFilterRow) -> None:
@@ -1874,6 +1946,7 @@ class LiveSearchWindow(QDialog):
         row.hide()
         row.setParent(None)
         row.deleteLater()
+        self._refresh_query_preview()
 
     def _sync_cap_exalted(self) -> None:
         max_p = float(self.flt_max_price_spin.value())
@@ -1886,6 +1959,29 @@ class LiveSearchWindow(QDialog):
         self._apply_toggle_button_styles()
 
     def _on_apply_filters_clicked(self) -> None:
+        raw_name = self.flt_name_edit.text().strip()
+        if raw_name and not self.flt_name_edit.is_known_name(raw_name):
+            typo = self.flt_name_edit.best_typo_match(raw_name)
+            if typo is not None:
+                self._pending_typo_suggestion = typo
+                self._show_banner(
+                    _tr(
+                        "studio.typo.banner",
+                        "'{typed}' katalogda bulunamadı. Yanlış yazılmış olabilir — önerilen eşya: {sug}",
+                        typed=raw_name,
+                        sug=typo.display,
+                    ),
+                    kind="warning",
+                    show_settings=False,
+                )
+                self.typo_fix_btn.setText(
+                    _tr("studio.typo.fix_btn", "Seç ve Ara: {name}", name=typo.name)
+                )
+                self.typo_fix_btn.show()
+                return
+        self._pending_typo_suggestion = None
+        if hasattr(self, "typo_fix_btn"):
+            self.typo_fix_btn.hide()
         self._sync_cap_exalted()
         payload = self.build_current_payload()
         self._query_payload = payload
@@ -2720,12 +2816,14 @@ class LiveSearchWindow(QDialog):
             f"color:{'#F48B8B' if is_err else '#F3CA63'};font-size:11px;background:transparent;"
         )
         self.banner_lbl.setText(text)
+        self.typo_fix_btn.hide()
         self.settings_btn.setVisible(show_settings)
         self.banner_frame.style().unpolish(self.banner_frame)
         self.banner_frame.style().polish(self.banner_frame)
         self.banner_frame.show()
 
     def _hide_banner(self) -> None:
+        self.typo_fix_btn.hide()
         self.banner_frame.hide()
 
     def _on_toggle_clicked(self) -> None:

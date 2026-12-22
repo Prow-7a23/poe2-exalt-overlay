@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
-    QSpinBox,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -29,7 +28,7 @@ from ...live_watcher import (
     WatchRule,
 )
 from ...stat_matcher import build_trade_site_url, to_live_trade_url
-from ..theme import format_exalted
+from ..theme import DarkSpinBox, format_exalted
 
 _RCOL_NAME = 0
 _RCOL_MAX_EX = 1
@@ -134,12 +133,12 @@ class WatcherTabWidget(QWidget):
         self.interval_lbl.setStyleSheet("background: transparent; color: #A6B0C6; font-size: 11px;")
         hdr_lay.addWidget(self.interval_lbl)
 
-        self.interval_spin = QSpinBox()
+        self.interval_spin = DarkSpinBox()
         self.interval_spin.setRange(MIN_POLL_INTERVAL_S, MAX_POLL_INTERVAL_S)
         self.interval_spin.setSingleStep(5)
         self.interval_spin.setValue(60)
         self.interval_spin.setSuffix("s")
-        self.interval_spin.setFixedWidth(82)
+        self.interval_spin.setFixedWidth(98)
         self.interval_spin.valueChanged.connect(self._on_interval_changed)
         hdr_lay.addWidget(self.interval_spin)
 
