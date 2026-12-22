@@ -739,6 +739,7 @@ class ShopTracker:
                 use_base_type=use_base,
                 match_all=False,
                 instant_only=self.config.instant_buyout_only,
+                rarity_filter="unique" if parsed_item.rarity == "Unique" else None,
             )
             item_trade_url = build_trade_site_url(league, q_payload)
 
@@ -814,6 +815,7 @@ class ShopTracker:
             use_base_type=use_base,
             match_all=False,
             instant_only=self.config.instant_buyout_only,
+            rarity_filter="unique" if item.rarity == "Unique" else None,
         )
         res = self.trade.search_and_fetch(
             league,

@@ -66,7 +66,13 @@ def _make_sample_rule(interval_s: int, league: str = "Standard") -> WatchRule:
         query_payload={
             "query": {
                 "status": {"option": "securable"},
-                "type": {"category": "accessory.ring"},
+                "filters": {
+                    "type_filters": {
+                        "filters": {
+                            "category": {"option": "accessory.ring"},
+                        }
+                    }
+                },
                 "stats": [{"type": "and", "filters": []}],
             },
             "sort": {"price": "asc"},
@@ -267,6 +273,7 @@ class WatcherTabWidget(QWidget):
     def _on_clear_hits(self) -> None:
         self._hits.clear()
         self._render_hits()
+        self.rules_changed.emit()
 
     def _on_rule_toggle(self, rule_id: str) -> None:
         for rule in self._rules:
@@ -287,16 +294,28 @@ class WatcherTabWidget(QWidget):
             self._render_rules()
             self.rules_changed.emit()
 
+    def _fallback_trade_url_for_hit(self, hit: WatchHit) -> str:
+        payload = None
+        league = self._league
+        for rule in self._rules:
+            if rule.rule_id == hit.rule_id:
+                payload = rule.query_payload or None
+                league = rule.league or self._league
+                break
+        if not payload:
+            payload = {"query": {}, "sort": {"price": "asc"}}
+        return build_trade_site_url(league, payload)
+
     def _on_open_hit_trade(self, hit: WatchHit) -> None:
         url = (hit.listing.seller_url or "").strip()
         if not url:
-            url = build_trade_site_url(self._league, {"query": {}, "sort": {"price": "asc"}})
+            url = self._fallback_trade_url_for_hit(hit)
         self.open_trade_url_requested.emit(url)
 
     def _on_open_hit_live(self, hit: WatchHit) -> None:
         url = (hit.listing.seller_url or "").strip()
         if not url:
-            url = build_trade_site_url(self._league, {"query": {}, "sort": {"price": "asc"}})
+            url = self._fallback_trade_url_for_hit(hit)
         self.open_trade_url_requested.emit(to_live_trade_url(url))
 
     def _on_hideout_hit(self, hit: WatchHit) -> None:

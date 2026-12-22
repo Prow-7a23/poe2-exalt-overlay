@@ -189,7 +189,7 @@ def test_live_search_filter_studio_payload_prefill_deals_and_preview() -> None:
     assert q["filters"]["type_filters"]["filters"]["category"] == {"option": "armour.gloves"}
     assert q["filters"]["type_filters"]["filters"]["rarity"] == {"option": "unique"}
     assert q["filters"]["trade_filters"]["filters"]["price"] == {"max": 5.0, "option": "chaos"}
-    assert q["filters"]["misc_filters"]["filters"]["ilvl"] == {"min": 60}
+    assert q["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 60}
     assert q["filters"]["req_filters"]["filters"]["lvl"] == {"max": 70}
     assert q["stats"] == [{"type": "and", "filters": [{"id": "explicit.stat_3372524247", "value": {"min": 30.0, "max": 45.0}}]}]
 

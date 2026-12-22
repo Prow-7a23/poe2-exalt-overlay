@@ -279,6 +279,7 @@ _ICON_SEGMENT_CLASS_MAP: tuple[tuple[str, str], ...] = (
     ("/claws/", "Claws"),
     ("/flails/", "Flails"),
     ("/talismans/", "Talismans"),
+    ("/traps/", "Traps"),
     ("/jewels/", "Jewels"),
     ("/charms/", "Charms"),
     ("/relics/", "Relics"),
@@ -771,7 +772,8 @@ def parse_item_text(raw_text: str) -> ParsedItem:
                 else:
                     item.base_type = _MAGIC_SUFFIX_RE.sub("", raw_title).strip() or raw_title
             else:
-                item.base_type = _MAGIC_SUFFIX_RE.sub("", raw_title).strip() or raw_title
+                stripped = _MAGIC_SUFFIX_RE.sub("", raw_title).strip() or raw_title
+                item.base_type = _resolve_magic_base_type(stripped)
     else:
         if header_lines:
             item.base_type = header_lines[0]
@@ -819,7 +821,9 @@ def parse_item_text(raw_text: str) -> ParsedItem:
             elif line.startswith("Item Level:"):
                 item.item_level = int(round(_first_float(line)))
             elif line.startswith("Level:") and (
-                item.rarity == "Gem" or "Gem" in item.item_class
+                item.rarity == "Gem"
+                or "Gem" in item.item_class
+                or "uncut" in (item.base_type or "").lower()
             ):
                 item.gem_level = int(round(_first_float(line)))
             elif line.startswith("Stack Size:"):
@@ -1137,6 +1141,7 @@ _CATALOG_CATEGORY_TO_ITEM_CLASS: dict[str, str] = {
     "Talisman": "Talismans",
     "Targe": "Targes",
     "TowerAugment": "Precursor Tablets",
+    "TrapTool": "Traps",
     "Two Hand Axe": "Two Hand Axes",
     "Two Hand Mace": "Two Hand Maces",
     "Two Hand Sword": "Two Hand Swords",
@@ -1145,19 +1150,23 @@ _CATALOG_CATEGORY_TO_ITEM_CLASS: dict[str, str] = {
 }
 
 _BASE_CLASS_CACHE: dict[str, str] | None = None
+_BASE_CANONICAL_CACHE: dict[str, str] | None = None
+_BASE_SORTED_CACHE: list[tuple[str, str]] | None = None
 
 
 def reset_base_item_class_cache() -> None:
     """Sıcak veri paketi güncellemesi veya geri dönüşü sonrası taban eşya sınıf önbelleğini temizler."""
-    global _BASE_CLASS_CACHE
+    global _BASE_CLASS_CACHE, _BASE_CANONICAL_CACHE, _BASE_SORTED_CACHE
     _BASE_CLASS_CACHE = None
+    _BASE_CANONICAL_CACHE = None
+    _BASE_SORTED_CACHE = None
 
 
-def _get_base_item_class_map() -> dict[str, str]:
-    """Paketli item_names.json kataloğundan taban eşya -> Item Class haritasını yükler."""
-    global _BASE_CLASS_CACHE
-    if _BASE_CLASS_CACHE is not None:
-        return _BASE_CLASS_CACHE
+def _load_base_item_caches() -> tuple[dict[str, str], dict[str, str], list[tuple[str, str]]]:
+    """Paketli item_names.json kataloğundan taban eşya sınıf ve kanonik isim önbelleklerini yükler."""
+    global _BASE_CLASS_CACHE, _BASE_CANONICAL_CACHE, _BASE_SORTED_CACHE
+    if _BASE_CLASS_CACHE is not None and _BASE_CANONICAL_CACHE is not None and _BASE_SORTED_CACHE is not None:
+        return _BASE_CLASS_CACHE, _BASE_CANONICAL_CACHE, _BASE_SORTED_CACHE
 
     from .data_updater import resolve_data_file
 
@@ -1172,6 +1181,7 @@ def _get_base_item_class_map() -> dict[str, str]:
         path = Path(__file__).resolve().parent / "data" / "item_names.json"
 
     mapping: dict[str, str] = {}
+    canonical: dict[str, str] = {}
     try:
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -1183,6 +1193,7 @@ def _get_base_item_class_map() -> dict[str, str]:
                     if not bname or not cat:
                         continue
                     bl = bname.lower()
+                    canonical[bl] = bname
                     if cat == "SoulCore":
                         cls_name = "Runes" if "rune" in bl else "Soul Cores"
                     elif cat == "Flask":
@@ -1203,8 +1214,33 @@ def _get_base_item_class_map() -> dict[str, str]:
     except Exception:
         pass
 
+    sorted_bases = sorted(canonical.items(), key=lambda kv: len(kv[0]), reverse=True)
     _BASE_CLASS_CACHE = mapping
-    return mapping
+    _BASE_CANONICAL_CACHE = canonical
+    _BASE_SORTED_CACHE = sorted_bases
+    return mapping, canonical, sorted_bases
+
+
+def _get_base_item_class_map() -> dict[str, str]:
+    """Paketli item_names.json kataloğundan taban eşya -> Item Class haritasını yükler."""
+    return _load_base_item_caches()[0]
+
+
+def _resolve_magic_base_type(raw_title: str) -> str:
+    """Magic eşya başlığından prefix'leri soyup (en uzun taban eşya son ekiyle) gerçek base_type döndürür."""
+    clean = raw_title.strip()
+    if not clean:
+        return clean
+    low = clean.lower()
+    _cls_map, canonical, sorted_bases = _load_base_item_caches()
+    if low in canonical:
+        return canonical[low]
+    for base_low, base_canon in sorted_bases:
+        if len(base_low) < 4:
+            continue
+        if low.endswith(" " + base_low):
+            return base_canon
+    return clean
 
 
 def _decode_poecdn_icon_path(icon_url: str) -> str:

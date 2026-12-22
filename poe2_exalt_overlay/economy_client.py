@@ -465,9 +465,32 @@ class EconomyClient:
             meta = items_meta.get(item_id, {})
             name = str(meta.get("name") or item_id.replace("-", " ").title())
             primary_val = float(line.get("primaryValue") or 0.0)
-            exalted_val = round(primary_val * exalt_per_primary, 4) if exalt_per_primary > 0 else 0.0
-            divine_val = round(primary_val * divine_per_primary, 4) if divine_per_primary > 0 else 0.0
-            chaos_val = round(primary_val * chaos_per_primary, 4) if chaos_per_primary > 0 else 0.0
+            if category == "Currency" and item_id in ("exalted", "divine", "chaos") and core_rates:
+                def _core_val(target: str) -> float:
+                    if item_id == target:
+                        return 1.0
+                    if item_id == primary:
+                        val = float(core_rates.get(target) or 0.0)
+                        return val if val > 0 else 0.0
+                    r_item = float(core_rates.get(item_id) or 0.0)
+                    if r_item <= 0:
+                        return 0.0
+                    if target == primary:
+                        return 1.0 / r_item
+                    r_target = float(core_rates.get(target) or 0.0)
+                    return (r_target / r_item) if r_target > 0 else 0.0
+
+                raw_ex = _core_val("exalted") or (primary_val * exalt_per_primary if exalt_per_primary > 0 else 0.0)
+                raw_div = _core_val("divine") or (primary_val * divine_per_primary if divine_per_primary > 0 else 0.0)
+                raw_ch = _core_val("chaos") or (primary_val * chaos_per_primary if chaos_per_primary > 0 else 0.0)
+            else:
+                raw_ex = 1.0 if item_id == "exalted" else (primary_val * exalt_per_primary if exalt_per_primary > 0 else 0.0)
+                raw_div = 1.0 if item_id == "divine" else (primary_val * divine_per_primary if divine_per_primary > 0 else 0.0)
+                raw_ch = 1.0 if item_id == "chaos" else (primary_val * chaos_per_primary if chaos_per_primary > 0 else 0.0)
+
+            exalted_val = 1.0 if item_id == "exalted" else (round(raw_ex, 6 if 0 < raw_ex < 1.0 else 4) if raw_ex > 0 else 0.0)
+            divine_val = 1.0 if item_id == "divine" else (round(raw_div, 6 if 0 < raw_div < 1.0 else 4) if raw_div > 0 else 0.0)
+            chaos_val = 1.0 if item_id == "chaos" else (round(raw_ch, 6 if 0 < raw_ch < 1.0 else 4) if raw_ch > 0 else 0.0)
 
             spark = line.get("sparkline") or {}
             change_7d = spark.get("totalChange") if isinstance(spark, dict) else None
@@ -1073,7 +1096,13 @@ class EconomyClient:
     ) -> list[EconomyQuote]:
         """Piyasa gezgini ve hızlı arama için akıllı isim/kategori filtreler."""
         resolved = self.resolve_league(league)
-        self.ensure_loaded(resolved, include_all_categories=include_all)
+        is_non_core = bool(
+            category
+            and category != "ALL"
+            and category not in CORE_EXCHANGE_CATEGORIES
+            and category not in CORE_STASH_CATEGORIES
+        )
+        self.ensure_loaded(resolved, include_all_categories=bool(include_all or is_non_core))
         with self._lock:
             quotes = list(self._league_quotes.get(resolved, []))
         q_norm = _norm_key(query)

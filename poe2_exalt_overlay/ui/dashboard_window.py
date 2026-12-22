@@ -52,7 +52,12 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from ..config import AppConfig
-from ..economy_client import ALL_EXCHANGE_CATEGORIES, ALL_STASH_CATEGORIES
+from ..economy_client import (
+    ALL_EXCHANGE_CATEGORIES,
+    ALL_STASH_CATEGORIES,
+    CORE_EXCHANGE_CATEGORIES,
+    CORE_STASH_CATEGORIES,
+)
 from ..i18n import (
     SUPPORTED_LANGUAGES,
     category_label,
@@ -2924,11 +2929,31 @@ class DashboardWindow(QMainWindow):
         parts.append(f"{src_label} + Trade2")
         self.ticker_lbl.setText(" · ".join(parts))
 
+    @staticmethod
+    def _quote_display_name(q: EconomyQuote) -> str:
+        name_txt = f"{q.name} ({q.base_type})" if q.base_type and q.base_type != q.name else q.name
+        return f"{name_txt} [{q.variant}]" if q.variant else name_txt
+
+    @classmethod
+    def _quote_matches_typed(cls, typed: str, q: EconomyQuote | None) -> bool:
+        if q is None:
+            return False
+        t_low = typed.strip().lower()
+        if not t_low:
+            return True
+        base_disp = f"{q.name} ({q.base_type})" if q.base_type and q.base_type != q.name else q.name
+        return t_low in (
+            (q.name or "").strip().lower(),
+            (q.base_type or "").strip().lower(),
+            base_disp.strip().lower(),
+            cls._quote_display_name(q).strip().lower(),
+        )
+
     def set_market_rows(self, quotes: list[EconomyQuote]) -> None:
         self._market_rows = list(quotes)
         self.market_table.setRowCount(len(quotes))
         for r, q in enumerate(quotes):
-            name_txt = f"{q.name} ({q.base_type})" if q.base_type and q.base_type != q.name else q.name
+            name_txt = self._quote_display_name(q)
             self.market_table.setItem(r, 0, QTableWidgetItem(name_txt))
             self.market_table.setItem(r, 1, QTableWidgetItem(category_label(q.category)))
 
@@ -2953,10 +2978,12 @@ class DashboardWindow(QMainWindow):
                 vol_txt = "—"
             self.market_table.setItem(r, 6, QTableWidgetItem(vol_txt))
 
-        if quotes and hasattr(self, "market_history_chart"):
-            if self.market_search.text().strip() or self._market_selected_quote is None:
+        if hasattr(self, "market_history_chart"):
+            if not quotes:
+                self._show_market_quote_detail(None, query_fallback=self.market_search.text().strip())
+            elif self.market_search.text().strip() or self._market_selected_quote is None:
                 self._show_market_quote_detail(quotes[0])
-                if self.market_table.currentRow() < 0:
+                if self.market_table.currentRow() != 0:
                     self.market_table.blockSignals(True)
                     self.market_table.selectRow(0)
                     self.market_table.blockSignals(False)
@@ -5088,11 +5115,16 @@ class DashboardWindow(QMainWindow):
             self.reset_data_btn.setEnabled(bool(getattr(self, "_active_data_pack_ver", "")))
 
     def _emit_market_filter(self) -> None:
-        cat = self.cat_combo.currentData() or "ALL"
+        cat = str(self.cat_combo.currentData() or "ALL")
+        is_non_core = (
+            cat != "ALL"
+            and cat not in CORE_EXCHANGE_CATEGORIES
+            and cat not in CORE_STASH_CATEGORIES
+        )
         self.market_filter_changed.emit(
             self.market_search.text(),
-            str(cat),
-            self.all_cats_chk.isChecked(),
+            cat,
+            bool(self.all_cats_chk.isChecked() or is_non_core),
         )
 
     def _open_market_row(self, row: int) -> None:
@@ -5132,9 +5164,12 @@ class DashboardWindow(QMainWindow):
         row = self.market_table.currentRow()
         sel_quote: EconomyQuote | None = None
         if 0 <= row < len(self._market_rows):
-            sel_quote = self._market_rows[row]
+            cand = self._market_rows[row]
             if not typed:
-                typed = sel_quote.name
+                sel_quote = cand
+                typed = cand.name
+            elif self._quote_matches_typed(typed, cand):
+                sel_quote = cand
         if not typed and sel_quote is None:
             self.market_live_status_lbl.setText(t("dash.mkt.live_need_query"))
             self.market_live_status_lbl.setStyleSheet("color:#F3CA63;font-size:10px;background:transparent;")
@@ -5149,6 +5184,8 @@ class DashboardWindow(QMainWindow):
     def _on_market_live_watch_clicked(self) -> None:
         typed = self.market_search.text().strip()
         sel_quote = self._selected_market_quote_or_none()
+        if typed and not self._quote_matches_typed(typed, sel_quote):
+            sel_quote = None
         if not typed and sel_quote is None:
             self.market_live_status_lbl.setText(t("dash.mkt.live_need_query"))
             self.market_live_status_lbl.setStyleSheet("color:#F3CA63;font-size:10px;background:transparent;")
@@ -5212,7 +5249,7 @@ class DashboardWindow(QMainWindow):
             )
             return
 
-        title = f"{quote_obj.name} ({quote_obj.base_type})" if quote_obj.base_type and quote_obj.base_type != quote_obj.name else quote_obj.name
+        title = self._quote_display_name(quote_obj)
         self.market_detail_title.setText(title)
         meta_parts = [category_label(quote_obj.category)]
         if quote_obj.listing_count is not None:
@@ -5338,8 +5375,16 @@ class DashboardWindow(QMainWindow):
         self.market_live_table.setRowCount(len(listings))
 
         if not listings:
-            self.market_live_status_lbl.setText(t("dash.mkt.live_empty"))
-            self.market_live_status_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
+            active_quote = matched_quote if matched_quote is not None else (None if query_text else self._market_selected_quote)
+            if active_quote is not None and active_quote.category == "LineageSupportGems":
+                hint_txt = t("trade.no_listings_lineage_gem")
+                self.market_live_status_lbl.setText(
+                    hint_txt if hint_txt != "trade.no_listings_lineage_gem" else t("dash.mkt.live_empty")
+                )
+                self.market_live_status_lbl.setStyleSheet("color:#F3CA63;font-size:10px;background:transparent;")
+            else:
+                self.market_live_status_lbl.setText(t("dash.mkt.live_empty"))
+                self.market_live_status_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
             return
 
         if live_summary is not None:

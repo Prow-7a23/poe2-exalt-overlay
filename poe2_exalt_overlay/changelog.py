@@ -21,6 +21,58 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.43.0",
+        date="2026-12-22",
+        title={
+            "tr": "Kapsamlı Arama & Kategori Denetimi: Lineage Gem, 7 Günlük Grafik ve 20+ Arama Düzeltmesi",
+            "en": "Full Search & Category Audit: Lineage Gems, 7-Day Chart & 20+ Search Fixes",
+            "zh": "全面搜索与分类审查：血裔辅助宝石、7天价格图与 20+ 项修复",
+        },
+        features={
+            "tr": [
+                "Canlı Market Filtre Stüdyosu Tüm Kategorileri Destekliyor: Eksik 18 Trade2 kategorisi (Skill/Support/Spirit Gems, Uncut Gems, Life/Mana Flasks, Bucklers, Talismans, Traps, Maps, Pinnacle Keys, Sanctum Relics vb.) eklendi; 49/49 kategori artık kayıpsız geri yükleniyor.",
+                "Precursor Tablet Nadirlik Ayrımı: [Normal] / [Magic] / [Rare] varyantları artık Piyasa Gezgini'nde ayrı gösteriliyor ve canlı aramada doğru nadirlik filtresiyle sorgulanıyor.",
+                "7 Ek Para Birimi Desteği: Canlı Market Filtre Stüdyosu'na Chance, Alchemy, Regal ve Vaal Orb eklendi; '5 chance' artık yanlışlıkla '5 exalted' olmuyor.",
+            ],
+            "en": [
+                "Live Search Filter Studio Covers All 49/49 Trade2 Categories: Added 18 missing categories (Skill/Support/Spirit Gems, Uncut Gems, Life/Mana Flasks, Bucklers, Talismans, Traps, Maps, Pinnacle Keys, Sanctum Relics, etc.) with collision-free round-trip mapping.",
+                "Precursor Tablet Variant Support: Displays [Normal] / [Magic] / [Rare] variants distinctly in Market Explorer and forwards rarity in live Trade2 queries.",
+                "Expanded Live Search Price Currencies: Added Chance, Alchemy, Regal, and Vaal Orb so '5 chance' is never rewritten to '5 exalted'.",
+            ],
+            "zh": [
+                "实时市集筛选器覆盖全部 49/49 Trade2 分类：补齐 18 个缺失分类（技能/辅助/精魂宝石、未切割宝石、生命/魔力药剂、轻盾、护符、陷阱、地图、巅峰钥匙、圣域遗物等），无冲突往返映射。",
+                "先驱石碑变体区分：市集浏览器清晰展示 [Normal] / [Magic] / [Rare]，实时查询时自动附带对应稀有度。",
+                "扩展实时搜索计价通货：新增 Chance、Alchemy、Regal、Vaal Orb，避免“5 chance”被错误改为“5 exalted”。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Lineage Gem'ler ve Diğer 8 Kategori Artık Boş Dönmüyor (economy_client.py, dashboard_window.py): 'Tüm Kategoriler' işaretsiz olsa bile açılır menüden seçilen non-core 9 kategori (LineageSupportGems [86], UncutGems [42], Expedition, Idols, Verisium, Forgemarks, UniqueSanctumRelics, UniqueTablets, PrecursorTablets) otomatik yükleniyor.",
+                "7 Günlük Fiyat Grafiği 10× Ölçek Hatası Düzeltildi (sparkline.py): Tüm değerleri pozitif yüzde serisi dönen 195 eşyada (ör. Chaos Orb 2.89 Ex → 9.88 Ex) grafik artık doğru ölçekleniyor.",
+                "Eski Seçili Satır ve Async Çakışma Hataları Düzeltildi (dashboard_window.py, app.py): Enter / ⚡ Anlık artık eski seçili eşya yerine yazılan aramayı çalıştırıyor; yenileme aktif filtreyi silmiyor; yarış koşulu (seq guard) ve UI donması giderildi.",
+                "Hayalet Arbitraj & Lineage Gem İpucu: Çekirdek kur yuvarlama farkından doğan sahte +%0.99 kâr giderildi; Lineage Gem boş Trade2 sonucunda Alva Döviz Borsası ipucu gösteriliyor.",
+                "Çekirdek Trade2 Arama Düzeltmeleri (stat_matcher.py, item_parser.py, shop_tracker.py, pricer.py, trade_client.py, overlay_window.py): Quarterstaves→Warstaff eşleşmesi, Unique bölme + normal/magic nadirlik çakışması, Superior/Exceptional beyaz taban, TrapTool, Uncut Gem seviyesi, önekli Magic taban, çift dirençli pseudo sayımı, tanımlanmamış Unique Dükkan araması, rollenmiş Waystone/Tablet fiyatlandırması, HTTP 400/403/429 ayrıntılı hata mesajları ve %2F lig kodlaması düzeltildi.",
+                "Watcher & Live Studio & Upgrade Finder: Watcher örnek kuralındaki geçersiz Trade2 payload'u (HTTP 400), 0 fiyatla tavan aşma, ilvl/pdps/corrupted/count filtre kaybı, rune.*/sanctum.* manuel stat önekleri, yerinde takip düzenleme ve eksik silah/kalkan slot sınıfları düzeltildi.",
+            ],
+            "en": [
+                "Fixed Empty 'Lineage Gems' & 8 Non-Core Categories (economy_client.py, dashboard_window.py): Selecting any non-core category from the dropdown now auto-loads it even when 'All Categories' is unchecked.",
+                "Fixed 10× 7-Day Price Chart Scaling (sparkline.py): All-positive relative-% series matching change_7d now reconstruct accurately (e.g. Chaos Orb day-0: 9.88 Ex instead of 2.89 Ex).",
+                "Fixed Stale Selection, Refresh Wipe, Race Condition & UI Freeze (dashboard_window.py, app.py): Enter / ⚡ Live now searches the typed query, economy refresh preserves active filters, monotonic sequence guard drops stale callbacks, and live-watch resolution runs off the UI thread.",
+                "Eliminated Phantom Arbitrage & Added Lineage Gem Hint: Exact core currency ratios remove phantom +0.99% spreads; empty Lineage Gem Trade2 results display the Alva Currency Exchange tip.",
+                "Core Trade2 Fixes (stat_matcher.py, item_parser.py, shop_tracker.py, pricer.py, trade_client.py, overlay_window.py): Quarterstaves→Warstaff, Unique name+type split & conflicting rarity drop, Superior/Exceptional prefix stripping, TrapTool mapping, Uncut Gem level parsing, prefix-only Magic bases, dual-res pseudo count, unidentified Unique shop queries, rolled Waystone/Tablet pricing, shared HTTP error formatting, %2F league encoding, and unmapped-currency warnings.",
+                "Watcher, Live Studio & Upgrade Finder: Fixed invalid Watcher sample rule payload (HTTP 400), zero-price cap bypass, ilvl/pdps/corrupted/count round-trip loss, rune.*/sanctum.* manual stat IDs, in-place watch editing, and missing main/off-hand slot classes.",
+            ],
+            "zh": [
+                "修复“血裔宝石”及其他 8 个非核心分类空白问题：即使未勾选“全部分类”，从下拉框选择任一非核心分类都会自动加载。",
+                "修复 7 天价格图 10 倍缩放错误：全正相对百分比序列现已正确还原真实价格（如 Chaos Orb 第 0 天 9.88 Ex）。",
+                "修复旧选中行误搜、刷新清空筛选、异步竞态与界面卡顿。",
+                "消除核心通货四舍五入导致的虚假套利（+0.99%），血裔宝石空结果提示前往阿尔瓦通货交易所。",
+                "核心 Trade2 修复：Quarterstaves→Warstaff、暗金拆分与稀有度冲突、Superior/Exceptional 前缀、TrapTool 识别、Uncut 宝石等级、仅前缀魔法底材、双抗 pseudo 统计、未鉴定暗金商店查询、有词缀地图/石碑定价、HTTP 详细错误提示与 lig `%2F` 编码。",
+                "监控、实时筛选器与升级查找：修复监控示例规则无效 payload（HTTP 400）、零价绕过价格上限、ilvl/pdps/corrupted/count 往返丢失、rune.*/sanctum.* 词缀前缀、原地编辑监控以及缺失的武器/盾牌槽位类别。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.42.0",
         date="2026-12-22",
         title={

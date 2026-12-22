@@ -99,38 +99,38 @@ _OFFHAND_EXCLUDED_WEAPONS = {
 
 SLOT_ITEM_CLASSES: dict[str, tuple[str, ...]] = {
     "Silah (Ana El)": (
-        "All Weapons", "Two Hand Melee", "One Hand Weapons",
+        "All Weapons", "Two Hand Melee", "One Hand Weapons", "One Hand Melee",
         "Two Hand Swords", "One Hand Swords", "Bows", "Crossbows",
         "Spears", "Quarterstaves", "Two Hand Maces", "One Hand Maces",
         "Two Hand Axes", "One Hand Axes", "Wands", "Sceptres",
-        "Staves", "Claws", "Daggers", "Flails", "Talismans",
+        "Staves", "Claws", "Daggers", "Flails", "Talismans", "Traps",
     ),
     "Silah II (Ana El)": (
-        "All Weapons", "Two Hand Melee", "One Hand Weapons",
+        "All Weapons", "Two Hand Melee", "One Hand Weapons", "One Hand Melee",
         "Two Hand Swords", "One Hand Swords", "Bows", "Crossbows",
         "Spears", "Quarterstaves", "Two Hand Maces", "One Hand Maces",
         "Two Hand Axes", "One Hand Axes", "Wands", "Sceptres",
-        "Staves", "Claws", "Daggers", "Flails", "Talismans",
+        "Staves", "Claws", "Daggers", "Flails", "Talismans", "Traps",
     ),
     "Silah III (Ana El)": (
-        "All Weapons", "Two Hand Melee", "One Hand Weapons",
+        "All Weapons", "Two Hand Melee", "One Hand Weapons", "One Hand Melee",
         "Two Hand Swords", "One Hand Swords", "Bows", "Crossbows",
         "Spears", "Quarterstaves", "Two Hand Maces", "One Hand Maces",
         "Two Hand Axes", "One Hand Axes", "Wands", "Sceptres",
-        "Staves", "Claws", "Daggers", "Flails", "Talismans",
+        "Staves", "Claws", "Daggers", "Flails", "Talismans", "Traps",
     ),
     "İkinci El": (
-        "Shields", "Bucklers", "Targes", "Foci", "Quivers",
+        "Shields", "Bucklers", "Targes", "Tower Shields", "Crest Shields", "Foci", "Quivers",
         "One Hand Weapons", "One Hand Swords", "One Hand Axes",
         "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
     ),
     "İkinci El II": (
-        "Shields", "Bucklers", "Targes", "Foci", "Quivers",
+        "Shields", "Bucklers", "Targes", "Tower Shields", "Crest Shields", "Foci", "Quivers",
         "One Hand Weapons", "One Hand Swords", "One Hand Axes",
         "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
     ),
     "İkinci El III": (
-        "Shields", "Bucklers", "Targes", "Foci", "Quivers",
+        "Shields", "Bucklers", "Targes", "Tower Shields", "Crest Shields", "Foci", "Quivers",
         "One Hand Weapons", "One Hand Swords", "One Hand Axes",
         "One Hand Maces", "Daggers", "Claws", "Wands", "Sceptres",
     ),
@@ -1129,8 +1129,9 @@ class UpgradeFinder:
         eff_profile = build_profile if build_profile is not None else getattr(options, "build_profile", None)
         eff_keep_caps = bool(keep_caps_and_reqs or getattr(options, "keep_caps_and_reqs", False))
 
+        target_cls = options.item_class_override or current_item.item_class
         want_2h_parry_multi = (
-            current_item.item_class == "Two Hand Swords"
+            target_cls == "Two Hand Swords"
             and not options.name_query.strip()
             and not options.same_base_only
             and any(

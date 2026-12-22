@@ -293,6 +293,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.filter_tab.set_preset_key(self.config.active_build_preset)
         self.cheatsheet = CheatSheetOverlay()
         self._last_market_quotes: list[EconomyQuote] = []
+        self._market_filter_seq: int = 0
         self._last_shop_audits: list[ShopItemAudit] = []
         self._watcher = LiveSearchWatcher(get_config_dir() / "live_watcher.json")
         self._watcher.load()
@@ -1108,7 +1109,13 @@ class PoE2OverlayController(QObject):
                 self.dashboard.ticker_lbl.setText(
                     t("app.warn.hotkey_failed", keys=", ".join(self._failed_hotkeys))
                 )
-            self.dashboard.set_market_rows(quotes)
+            cur_cat = str(self.dashboard.cat_combo.currentData() or "ALL")
+            cur_query = self.dashboard.market_search.text().strip()
+            cur_all = bool(self.dashboard.all_cats_chk.isChecked())
+            if cur_cat != "ALL" or cur_query:
+                self._update_dashboard_market(cur_query, cur_cat, cur_all)
+            else:
+                self.dashboard.set_market_rows(quotes)
             self.dashboard.exchange_tab.update_market_data(rates, quotes)
             self.dashboard.filter_tab.set_market_data(rates, quotes)
             self.dashboard.watcher_tab.set_league(active)
@@ -1120,20 +1127,28 @@ class PoE2OverlayController(QObject):
         self._spawn(_task, _done, lambda msg: logger.warning("refresh_economy failed: %s", msg))
 
     def _update_dashboard_market(self, query: str, category: str, include_all: bool) -> None:
+        self._market_filter_seq += 1
+        seq = self._market_filter_seq
+
         def _task():
             active = self.economy.resolve_league(self.config.league)
             return self.economy.search_market(active, query, category, include_all=include_all)
 
+        def _done(rows: list[EconomyQuote]) -> None:
+            if seq != self._market_filter_seq:
+                return
+            self.dashboard.set_market_rows(rows)
+
         self._spawn(
             _task,
-            self.dashboard.set_market_rows,
+            _done,
             lambda msg: logger.warning("dashboard market update failed: %s", msg),
         )
 
     def _update_quick_search(self, query: str) -> None:
         def _task():
             active = self.economy.resolve_league(self.config.league)
-            return self.economy.search_market(active, query, "ALL", include_all=False)
+            return self.economy.search_market(active, query, "ALL", include_all=True)
 
         self._spawn(
             _task,
@@ -1156,6 +1171,15 @@ class PoE2OverlayController(QObject):
         active = self.economy.resolve_league(self.config.league)
         quote_obj = selected_quote
         q_clean = (raw_query or "").strip()
+        if quote_obj is not None and q_clean:
+            q_low = q_clean.lower()
+            q_name = (getattr(quote_obj, "name", "") or "").strip().lower()
+            q_base = (getattr(quote_obj, "base_type", "") or "").strip().lower()
+            q_var = (getattr(quote_obj, "variant", "") or "").strip()
+            disp = f"{quote_obj.name} ({quote_obj.base_type})" if quote_obj.base_type and quote_obj.base_type != quote_obj.name else quote_obj.name
+            disp_var = f"{disp} [{q_var}]" if q_var else disp
+            if q_low not in (q_name, q_base, disp.strip().lower(), disp_var.strip().lower()):
+                quote_obj = None
         if quote_obj is None and q_clean:
             hits = self.economy.search_market(active, q_clean, "ALL", include_all=False)
             if not hits:
@@ -1211,15 +1235,26 @@ class PoE2OverlayController(QObject):
         instant_only: bool,
     ) -> None:
         q_clean = (raw_query or "").strip()
-        active, quote_obj, payload = self._resolve_market_quote_and_payload(
-            q_clean, selected_quote, instant_only
-        )
-        label = (quote_obj.name if quote_obj is not None else q_clean) or active
-        self._open_live_query_url(
-            active,
-            payload,
-            notify_fn=lambda msg, kind: self.dashboard.set_market_action_feedback(msg, kind=kind),
-            label=label,
+
+        def _task():
+            return self._resolve_market_quote_and_payload(
+                q_clean, selected_quote, instant_only
+            )
+
+        def _done(out: tuple) -> None:
+            active, quote_obj, payload = out
+            label = (quote_obj.name if quote_obj is not None else q_clean) or active
+            self._open_live_query_url(
+                active,
+                payload,
+                notify_fn=lambda msg, kind: self.dashboard.set_market_action_feedback(msg, kind=kind),
+                label=label,
+            )
+
+        self._spawn(
+            _task,
+            _done,
+            lambda msg: self.dashboard.set_market_action_feedback(msg, kind="error"),
         )
 
     def _scan_shop(self, account_name: str) -> None:

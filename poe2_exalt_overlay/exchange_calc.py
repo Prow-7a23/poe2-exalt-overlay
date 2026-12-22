@@ -129,13 +129,24 @@ def _build_pair_rates(
             q_key = normalize_currency_key(quote.name)
             if not q_key or (q_key not in _CORE_CURRENCIES and q_key not in target_keys):
                 continue
+            def _set_quote_pair(src_k: str, dst_k: str, q_val: float) -> None:
+                if src_k in _CORE_CURRENCIES and dst_k in _CORE_CURRENCIES:
+                    src_ex = ex_value.get(src_k)
+                    dst_ex = ex_value.get(dst_k)
+                    if _is_positive_finite(src_ex) and _is_positive_finite(dst_ex):
+                        implied = float(src_ex) / float(dst_ex)
+                        if implied > 0.0 and abs(q_val - implied) / implied < 0.01:
+                            pair_rates.setdefault((src_k, dst_k), implied)
+                            return
+                pair_rates.setdefault((src_k, dst_k), q_val)
+
             if q_key != "exalted" and _is_positive_finite(quote.exalted_value):
-                pair_rates.setdefault((q_key, "exalted"), float(quote.exalted_value))
+                _set_quote_pair(q_key, "exalted", float(quote.exalted_value))
                 ex_value.setdefault(q_key, float(quote.exalted_value))
             if q_key != "divine" and _is_positive_finite(quote.divine_value):
-                pair_rates.setdefault((q_key, "divine"), float(quote.divine_value))
+                _set_quote_pair(q_key, "divine", float(quote.divine_value))
             if q_key != "chaos" and _is_positive_finite(quote.chaos_value):
-                pair_rates.setdefault((q_key, "chaos"), float(quote.chaos_value))
+                _set_quote_pair(q_key, "chaos", float(quote.chaos_value))
 
     all_nodes = set(_CORE_CURRENCIES) | target_keys
     for src in all_nodes:

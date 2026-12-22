@@ -302,7 +302,10 @@ class _FilterRowWidget(QWidget):
             layout.addWidget(toggle)
             self.cmp_toggle = toggle
 
-            self._is_float = abs(row.value) < 100 and row.value != int(row.value)
+            self._is_float = (
+                row.filter_kind in ("crit", "aps", "dps", "pdps", "edps")
+                or (abs(row.value) < 100 and row.value != int(row.value))
+            )
             spin = QDoubleSpinBox()
             if row.filter_kind == "map_tier":
                 spin.setRange(1.0, 20.0)
@@ -1265,10 +1268,37 @@ class OverlayWindow(QWidget):
         )
 
         if self._ctx is not None:
+            saved_filter_state: list[tuple[str, bool, str, bool, float | None]] = [
+                (
+                    fw.row.filter_kind or fw.row.stat_id or fw.row.label,
+                    fw.row.enabled,
+                    fw.cmp_toggle._op_dir if fw.cmp_toggle is not None else "",
+                    fw.cmp_toggle._use_eq if fw.cmp_toggle is not None else False,
+                    fw.min_spin.value() if fw.min_spin is not None else None,
+                )
+                for fw in self._filter_widgets
+            ]
             prev_mute = self._mute_retranslate_chime
             self._mute_retranslate_chime = True
             try:
                 self.set_context(self._ctx, instant_buyout_default=self._last_instant_default)
+                if len(saved_filter_state) == len(self._filter_widgets):
+                    for fw, (key, en, op_dir, use_eq, spin_val) in zip(self._filter_widgets, saved_filter_state):
+                        cur_key = fw.row.filter_kind or fw.row.stat_id or fw.row.label
+                        if cur_key != key:
+                            continue
+                        fw.checkbox.blockSignals(True)
+                        fw.checkbox.setChecked(en)
+                        fw.checkbox.blockSignals(False)
+                        fw.row.enabled = en
+                        if fw.min_spin is not None and fw.cmp_toggle is not None and spin_val is not None:
+                            fw.cmp_toggle._op_dir = op_dir
+                            fw.cmp_toggle._use_eq = use_eq
+                            fw.cmp_toggle._refresh_styles()
+                            fw.min_spin.blockSignals(True)
+                            fw.min_spin.setValue(spin_val)
+                            fw.min_spin.blockSignals(False)
+                            fw._sync_spin_bounds(emit=False)
                 for chip, state in (
                     (self.chip_base, base_chk),
                     (self.chip_instant, inst_chk),
@@ -1974,6 +2004,7 @@ class OverlayWindow(QWidget):
                 self.copy_bo_btn.hide()
             self.filter_card.show()
             self._populate_filters(ctx.filter_rows, use_base=True, instant_only=instant_buyout_default)
+            self.chip_base.setEnabled(False)
         else:
             # Rare / Magic / Normal / Cut Gem
             self.hero_caption_lbl.setText(t("overlay.rare.cap"))
@@ -1984,6 +2015,7 @@ class OverlayWindow(QWidget):
             self.spark_container.hide()
             self.copy_bo_btn.hide()
             self.filter_card.show()
+            self.chip_base.setEnabled(True)
             self._populate_filters(
                 ctx.filter_rows,
                 use_base=(item.rarity == "Normal"),

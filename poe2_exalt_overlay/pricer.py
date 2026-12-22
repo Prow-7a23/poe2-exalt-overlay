@@ -54,8 +54,6 @@ class PriceChecker:
             "Map Fragments",
             "Pinnacle Keys",
             "Expedition Currency",
-            "Precursor Tablets",
-            "Waystones",
             "Support Gems",
             "Skill Gems",
             "Spirit Gems",
@@ -63,6 +61,8 @@ class PriceChecker:
             "Uncut Support Gems",
             "Uncut Spirit Gems",
         ):
+            return True
+        if item_class in ("Precursor Tablets", "Waystones") and rarity in ("", "Normal"):
             return True
         if rarity == "Normal" and ("Rune" in base_type or "Soul Core" in base_type):
             return True

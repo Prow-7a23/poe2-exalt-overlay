@@ -41,6 +41,30 @@ def _safe_json_dict(resp: httpx.Response) -> dict[str, Any]:
     return data
 
 
+def _format_http_error(resp: httpx.Response, fallback_key: str, *, is_shop: bool = False) -> str:
+    """HTTP 403/429 ve JSON error.message detaylarını tutarlı biçimde biçimlendirir."""
+    if resp.status_code == 403:
+        return t("trade.shop_403") if is_shop else t("trade.http_403")
+    if resp.status_code == 429:
+        return t("trade.http_429")
+    detail = ""
+    try:
+        err_data = resp.json()
+        if isinstance(err_data, dict):
+            err_obj = err_data.get("error")
+            if isinstance(err_obj, dict):
+                detail = str(err_obj.get("message") or "").strip()
+            elif err_obj:
+                detail = str(err_obj).strip()
+    except Exception:
+        detail = ""
+    msg = t(fallback_key, code=resp.status_code)
+    if detail:
+        base = msg.rstrip(".")
+        return f"{base}: {detail}"
+    return msg if msg.endswith(".") else f"{msg}."
+
+
 def localize_trade_api_error(message: str, http_status: int = 0) -> str | None:
     """Bilinen PoE 2 Trade/Whisper API hata mesajlarını aktif dile çevirir.
 
@@ -268,7 +292,7 @@ class Trade2Client:
         except RateLimitWaitError as exc:
             return "", fallback, str(exc)
 
-        encoded_league = quote(league)
+        encoded_league = quote(league, safe="")
         search_url = f"https://pathofexile2.com/api/trade/search/poe2/{encoded_league}"
         try:
             resp = self.http.post(search_url, json=query_payload, headers=self._request_headers())
@@ -279,11 +303,7 @@ class Trade2Client:
                 if query_id:
                     base = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
                     return query_id, (f"{base}/live" if live else base), ""
-            if resp.status_code == 403:
-                return "", fallback, t("trade.http_403")
-            if resp.status_code == 429:
-                return "", fallback, t("trade.http_429")
-            return "", fallback, t("trade.search_err", code=resp.status_code)
+            return "", fallback, _format_http_error(resp, "trade.search_err")
         except Exception as exc:
             return "", fallback, t("trade.conn_err", err=exc)
 
@@ -332,39 +352,12 @@ class Trade2Client:
                 error=t("trade.conn_err", err=exc),
             )
 
-        if resp.status_code == 403:
-            return TradeSearchResult(
-                query_id="",
-                total=0,
-                trade_url=trade_url,
-                error=t("trade.http_403"),
-            )
-        if resp.status_code == 429:
-            return TradeSearchResult(
-                query_id="",
-                total=0,
-                trade_url=trade_url,
-                error=t("trade.http_429"),
-            )
         if resp.status_code >= 400:
-            detail = ""
-            try:
-                err_data = resp.json()
-                if isinstance(err_data, dict):
-                    err_obj = err_data.get("error")
-                    if isinstance(err_obj, dict):
-                        detail = str(err_obj.get("message") or "").strip()
-                    elif err_obj:
-                        detail = str(err_obj).strip()
-            except Exception:
-                detail = ""
-            msg = t("trade.search_err", code=resp.status_code)
-            msg = f"{msg}: {detail}" if detail else f"{msg}."
             return TradeSearchResult(
                 query_id="",
                 total=0,
                 trade_url=trade_url,
-                error=msg,
+                error=_format_http_error(resp, "trade.search_err"),
             )
 
         try:
@@ -384,11 +377,16 @@ class Trade2Client:
         direct_url = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
 
         if not result_ids:
+            warn_msg = (
+                f"{t('trade.no_listings')} (total={total}, 0 fetchable IDs returned)"
+                if total > 0
+                else t("trade.no_listings")
+            )
             return TradeSearchResult(
                 query_id=query_id,
                 total=total,
                 trade_url=direct_url,
-                warning=t("trade.no_listings"),
+                warning=warn_msg,
             )
 
         raw_entries: list[dict[str, Any]] = []
@@ -431,7 +429,7 @@ class Trade2Client:
                     query_id=query_id,
                     total=total,
                     trade_url=direct_url,
-                    error=t("trade.fetch_http", code=fresp.status_code),
+                    error=_format_http_error(fresp, "trade.fetch_http"),
                 )
 
             try:
@@ -451,6 +449,7 @@ class Trade2Client:
                 if isinstance(entry, dict):
                     raw_entries.append(entry)
 
+        unconverted: list[str] = []
         listings, self_filtered = self._parse_raw_entries(
             raw_entries=raw_entries,
             league=league,
@@ -458,6 +457,7 @@ class Trade2Client:
             rates=rates,
             exclude_account=exclude_account,
             query_id=query_id,
+            unconverted_out=unconverted,
         )
 
         if sort_by_price:
@@ -476,6 +476,12 @@ class Trade2Client:
         warning: str | None = chunk_warn
         if not listings and self_filtered > 0:
             warning = t("trade.only_self")
+        elif not listings and unconverted:
+            cur_list = ", ".join(sorted(set(unconverted))[:5])
+            warning = f"{len(unconverted)} listing(s) hidden due to unrated currency ({cur_list})."
+        elif not warning and unconverted:
+            cur_list = ", ".join(sorted(set(unconverted))[:5])
+            warning = f"{len(unconverted)} listing(s) skipped due to unrated currency ({cur_list})."
         elif not warning and 0 < total < 5:
             warning = t("trade.low_results", total=total)
 
@@ -506,6 +512,7 @@ class Trade2Client:
         rates: CurrencyRates,
         exclude_account: str = "",
         query_id: str = "",
+        unconverted_out: list[str] | None = None,
     ) -> tuple[list[TradeListing], int]:
         listings: list[TradeListing] = []
         exclude_norm = exclude_account.strip().lower()
@@ -525,6 +532,8 @@ class Trade2Client:
 
             ex_val = convert_to_exalted(amount, currency, rates)
             if ex_val <= 0:
+                if unconverted_out is not None:
+                    unconverted_out.append(currency)
                 continue
             div_val = round(ex_val / rates.exalted_per_divine, 2) if rates.exalted_per_divine > 0 else 0.0
 
@@ -627,7 +636,7 @@ class Trade2Client:
             fresp = self.http.get(fetch_url, headers=self._request_headers())
             self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
             if fresp.status_code != 200:
-                return [], t("trade.fetch_http", code=fresp.status_code)
+                return [], _format_http_error(fresp, "trade.fetch_http")
             fetch_data = _safe_json_dict(fresp)
         except Exception as exc:
             return [], t("trade.fetch_err", err=exc)
@@ -875,28 +884,12 @@ class Trade2Client:
                 "warning": None,
             }
 
-        if resp.status_code == 403:
-            return {
-                "total": 0,
-                "entries": [],
-                "shop_trade_url": shop_trade_url,
-                "error": t("trade.shop_403"),
-                "warning": None,
-            }
-        if resp.status_code == 429:
-            return {
-                "total": 0,
-                "entries": [],
-                "shop_trade_url": shop_trade_url,
-                "error": t("trade.http_429"),
-                "warning": None,
-            }
         if resp.status_code >= 400:
             return {
                 "total": 0,
                 "entries": [],
                 "shop_trade_url": shop_trade_url,
-                "error": t("trade.shop_err", code=resp.status_code),
+                "error": _format_http_error(resp, "trade.shop_err", is_shop=True),
                 "warning": None,
             }
 
@@ -975,7 +968,7 @@ class Trade2Client:
                     "total": total,
                     "entries": [],
                     "shop_trade_url": direct_url,
-                    "error": t("trade.fetch_http", code=fresp.status_code),
+                    "error": _format_http_error(fresp, "trade.fetch_http"),
                     "warning": None,
                 }
 

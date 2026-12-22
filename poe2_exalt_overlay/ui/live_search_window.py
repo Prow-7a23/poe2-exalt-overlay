@@ -8,6 +8,7 @@ ve kullanıcının tek tıkla 'Hideout' veya 'Trade ↗' butonuna basmasına ola
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from dataclasses import dataclass, field
@@ -62,6 +63,9 @@ _POLL_INTERVAL_MS = 45_000
 _LIVE_CATEGORY_ITEMS: tuple[tuple[str, str], ...] = (
     ("", "ALL"),
     ("All Weapons", "All Weapons"),
+    ("One Hand Weapons", "One Hand Weapons"),
+    ("One Hand Melee", "One Hand Melee"),
+    ("Two Hand Melee", "Two Hand Melee"),
     ("Two Hand Swords", "Two Hand Swords"),
     ("One Hand Swords", "One Hand Swords"),
     ("Two Hand Axes", "Two Hand Axes"),
@@ -78,27 +82,51 @@ _LIVE_CATEGORY_ITEMS: tuple[tuple[str, str], ...] = (
     ("Daggers", "Daggers"),
     ("Claws", "Claws"),
     ("Flails", "Flails"),
+    ("Talismans", "Talismans"),
+    ("Traps", "Traps"),
     ("All Armour", "All Armour"),
     ("Helmets", "Helmets"),
     ("Body Armours", "Body Armours"),
     ("Gloves", "Gloves"),
     ("Boots", "Boots"),
     ("Shields", "Shields"),
+    ("Bucklers", "Bucklers"),
     ("Foci", "Foci"),
     ("Quivers", "Quivers"),
+    ("All Accessories", "All Accessories"),
     ("Rings", "Rings"),
     ("Amulets", "Amulets"),
     ("Belts", "Belts"),
     ("Jewels", "Jewels"),
     ("Flasks", "Flasks"),
+    ("Life Flasks", "Life Flasks"),
+    ("Mana Flasks", "Mana Flasks"),
     ("Charms", "Charms"),
+    ("Maps", "Maps"),
     ("Waystones", "Waystones"),
     ("Precursor Tablets", "Precursor Tablets"),
+    ("Pinnacle Keys", "Pinnacle Keys"),
+    ("Sanctum Relics", "Sanctum Relics"),
+    ("Skill Gems", "Skill Gems"),
+    ("Support Gems", "Support Gems"),
+    ("Spirit Gems", "Spirit Gems"),
+    ("Uncut Skill Gems", "Uncut Skill Gems"),
+    ("Uncut Support Gems", "Uncut Support Gems"),
+    ("Uncut Spirit Gems", "Uncut Spirit Gems"),
 )
 
-_TRADE_CATEGORY_TO_CLASS: dict[str, str] = {
-    v: k for k, v in CATEGORIES.items()
-}
+_LIVE_CATEGORY_KEYS: frozenset[str] = frozenset(k for k, _ in _LIVE_CATEGORY_ITEMS if k)
+
+_TRADE_CATEGORY_TO_CLASS: dict[str, str] = {}
+for _cls_k, _cat_v in CATEGORIES.items():
+    if _cat_v not in _TRADE_CATEGORY_TO_CLASS:
+        _TRADE_CATEGORY_TO_CLASS[_cat_v] = _cls_k
+    elif (
+        _cls_k in _LIVE_CATEGORY_KEYS
+        and _TRADE_CATEGORY_TO_CLASS[_cat_v] not in _LIVE_CATEGORY_KEYS
+    ):
+        _TRADE_CATEGORY_TO_CLASS[_cat_v] = _cls_k
+del _cls_k, _cat_v
 
 _RARITY_LABELS: dict[str, str] = {
     "unique": "Unique",
@@ -128,19 +156,32 @@ class LiveStatFilterSpec:
     display: str = ""
 
 
+_LIVE_PRICE_CURRENCIES: tuple[tuple[str, str], ...] = (
+    ("Exalted", "exalted"),
+    ("Chaos", "chaos"),
+    ("Divine", "divine"),
+    ("Chance", "chance"),
+    ("Alch", "alch"),
+    ("Regal", "regal"),
+    ("Vaal", "vaal"),
+)
+_ALLOWED_PRICE_CURRENCIES: frozenset[str] = frozenset(code for _lbl, code in _LIVE_PRICE_CURRENCIES)
+
+
 @dataclass
 class LiveSearchFilterSpec:
     query_text: str = ""
     item_class: str = ""
     rarity: str = "any"
     max_price: float = 0.0
-    price_currency: str = "exalted"  # exalted | chaos | divine
+    price_currency: str = "exalted"  # exalted | chaos | divine | chance | alch | regal | vaal
     instant_only: bool = False
     hide_above_cap: bool = False
     min_ilvl: int = 0
     max_req_level: int = 0
     min_dps: float = 0.0
     stats: list[LiveStatFilterSpec] = field(default_factory=list)
+    preserved_filters: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -310,8 +351,8 @@ def format_payload_conditions(
 
     # iLvl / Req Lvl / DPS
     mf = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
-    if isinstance(mf.get("ilvl"), dict):
-        ilvl = mf["ilvl"]
+    ilvl = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf.get("ilvl") if isinstance(mf.get("ilvl"), dict) else None)
+    if isinstance(ilvl, dict):
         if ilvl.get("min") is not None:
             chips.append(f"iLvl ≥ {_fmt_num(ilvl['min'])}")
         elif ilvl.get("max") is not None:
@@ -398,11 +439,13 @@ def build_live_search_payload(
         "status": {"option": status_opt},
         "stats": [{"type": "and", "filters": []}],
     }
+    preserved = spec.preserved_filters if isinstance(spec.preserved_filters, dict) else {}
     filters: dict[str, Any] = {}
-    type_filters: dict[str, Any] = {}
-    req_filters: dict[str, Any] = {}
-    misc_filters: dict[str, Any] = {}
-    equip_filters: dict[str, Any] = {}
+    type_filters: dict[str, Any] = copy.deepcopy(preserved.get("type_filters") or {})
+    req_filters: dict[str, Any] = copy.deepcopy(preserved.get("req_filters") or {})
+    misc_filters: dict[str, Any] = copy.deepcopy(preserved.get("misc_filters") or {})
+    equip_filters: dict[str, Any] = copy.deepcopy(preserved.get("equipment_filters") or {})
+    map_filters: dict[str, Any] = copy.deepcopy(preserved.get("map_filters") or {})
     trade_filters: dict[str, Any] = {}
 
     raw_name = (spec.query_text or "").strip()
@@ -426,20 +469,25 @@ def build_live_search_payload(
         if cat_opt:
             type_filters["category"] = {"option": cat_opt}
 
-    # Nadirlik override'ı (any değilse kullanıcının seçimi geçerli)
+    # Nadirlik override'ı (Unique olarak çözümlenmiş 'name' sorgusunu nonunique/rare ile ezme)
     rarity = (spec.rarity or "any").strip().lower()
     if rarity and rarity != "any":
-        type_filters["rarity"] = {"option": rarity}
+        if not (q_obj.get("name") and rarity != "unique"):
+            type_filters["rarity"] = {"option": rarity}
 
-    # Maksimum fiyat filtresi (exalted / chaos / divine)
+    # Maksimum fiyat filtresi (exalted / chaos / divine / chance / alch / regal / vaal)
+    price_obj: dict[str, Any] = copy.deepcopy(preserved.get("trade_filters_price") or {})
     if spec.max_price and spec.max_price > 0:
         cur = (spec.price_currency or "exalted").strip().lower()
-        if cur not in ("exalted", "chaos", "divine"):
+        if cur not in _ALLOWED_PRICE_CURRENCIES:
             cur = "exalted"
-        trade_filters["price"] = {"max": float(spec.max_price), "option": cur}
+        price_obj["max"] = float(spec.max_price)
+        price_obj["option"] = cur
+    if price_obj:
+        trade_filters["price"] = price_obj
 
     if spec.min_ilvl and spec.min_ilvl > 0:
-        misc_filters["ilvl"] = {"min": int(spec.min_ilvl)}
+        type_filters["ilvl"] = {"min": int(spec.min_ilvl)}
     if spec.max_req_level and spec.max_req_level > 0:
         req_filters["lvl"] = {"max": int(spec.max_req_level)}
     if spec.min_dps and spec.min_dps > 0:
@@ -453,6 +501,8 @@ def build_live_search_payload(
         filters["misc_filters"] = {"filters": misc_filters}
     if equip_filters:
         filters["equipment_filters"] = {"filters": equip_filters}
+    if map_filters:
+        filters["map_filters"] = {"filters": map_filters}
     if trade_filters:
         filters["trade_filters"] = {"filters": trade_filters}
     if filters:
@@ -473,7 +523,15 @@ def build_live_search_payload(
             entry["value"] = val_obj
         stat_filters.append(entry)
 
-    q_obj["stats"] = [{"type": "and", "filters": stat_filters}]
+    grp_type = str(preserved.get("stats_group_type") or "and").strip().lower()
+    grp_val = preserved.get("stats_group_value")
+    if stat_filters and grp_type and grp_type != "and":
+        stat_group: dict[str, Any] = {"type": grp_type, "filters": stat_filters}
+        if isinstance(grp_val, dict) and grp_val:
+            stat_group["value"] = copy.deepcopy(grp_val)
+        q_obj["stats"] = [stat_group]
+    else:
+        q_obj["stats"] = [{"type": "and", "filters": stat_filters}]
     return {"query": q_obj, "sort": {"price": "asc"}}
 
 
@@ -611,7 +669,10 @@ class _LiveStatFilterRow(QWidget):
     def to_spec(self) -> LiveStatFilterSpec | None:
         txt = self.stat_edit.text().strip()
         sid = self._display_to_sid.get(txt) or self._selected_sid
-        if not sid and txt.startswith(("explicit.", "implicit.", "pseudo.", "enchant.", "crafted.", "fractured.", "skill.")):
+        if not sid and txt.startswith((
+            "explicit.", "implicit.", "pseudo.", "enchant.", "crafted.", "fractured.",
+            "skill.", "rune.", "desecrated.", "sanctum.", "ultimatum.", "veiled.", "delve.",
+        )):
             sid = txt
         if not sid and txt:
             q = txt.lower()
@@ -667,6 +728,7 @@ class LiveSearchWindow(QDialog):
         self._stat_label_map: dict[str, str] = {}
         self._rates: CurrencyRates | None = None
         self._stat_rows: list[_LiveStatFilterRow] = []
+        self._preserved_filters: dict[str, Any] = {}
         self._cap_exalted: float = 0.0
         self._hide_above_cap: bool = False
 
@@ -816,9 +878,8 @@ class LiveSearchWindow(QDialog):
 
         self.flt_currency_combo = QComboBox()
         self.flt_currency_combo.setFixedHeight(26)
-        self.flt_currency_combo.addItem("Exalted", "exalted")
-        self.flt_currency_combo.addItem("Chaos", "chaos")
-        self.flt_currency_combo.addItem("Divine", "divine")
+        for cur_label, cur_code in _LIVE_PRICE_CURRENCIES:
+            self.flt_currency_combo.addItem(cur_label, cur_code)
         self.flt_currency_combo.currentIndexChanged.connect(lambda _i: self._sync_cap_exalted())
         row1.addWidget(self.flt_currency_combo)
         fc_lay.addLayout(row1)
@@ -1083,6 +1144,7 @@ class LiveSearchWindow(QDialog):
             max_req_level=int(self.flt_req_lvl_spin.value()),
             min_dps=float(self.flt_dps_spin.value()),
             stats=stat_specs,
+            preserved_filters=copy.deepcopy(self._preserved_filters),
         )
 
     def build_current_payload(self) -> dict[str, Any]:
@@ -1101,6 +1163,7 @@ class LiveSearchWindow(QDialog):
         self.flt_hide_over_chk.setChecked(False)
         for row in list(self._stat_rows):
             self._remove_stat_row(row)
+        self._preserved_filters = {}
         self._cap_exalted = 0.0
         self._hide_above_cap = False
         self._editing_watch_id = ""
@@ -1120,12 +1183,14 @@ class LiveSearchWindow(QDialog):
         if name and q_type and q_type.lower() != name.lower():
             self.flt_name_edit.setText(f"{name} {q_type}")
         else:
-            self.flt_name_edit.setText(name or q_type or term or label)
+            self.flt_name_edit.setText(name or q_type or term)
 
         status_opt = str(((q_obj.get("status") or {}).get("option")) or "").lower()
         self.flt_instant_chk.setChecked(status_opt == "securable")
 
         q_filters = q_obj.get("filters") or {}
+        preserved: dict[str, Any] = {}
+
         tf = ((q_filters.get("type_filters") or {}).get("filters")) or {}
         if isinstance(tf.get("category"), dict):
             cat_opt = str(tf["category"].get("option") or "")
@@ -1138,6 +1203,9 @@ class LiveSearchWindow(QDialog):
             idx = self.flt_rarity_combo.findData(rar)
             if idx >= 0:
                 self.flt_rarity_combo.setCurrentIndex(idx)
+        extra_tf = {k: copy.deepcopy(v) for k, v in tf.items() if k not in ("category", "rarity", "ilvl")}
+        if extra_tf:
+            preserved["type_filters"] = extra_tf
 
         trf = ((q_filters.get("trade_filters") or {}).get("filters")) or {}
         if isinstance(trf.get("price"), dict):
@@ -1151,13 +1219,20 @@ class LiveSearchWindow(QDialog):
             idx = self.flt_currency_combo.findData(p_opt)
             if idx >= 0:
                 self.flt_currency_combo.setCurrentIndex(idx)
+            extra_price = {k: copy.deepcopy(v) for k, v in trf["price"].items() if k not in ("max", "option")}
+            if extra_price:
+                preserved["trade_filters_price"] = extra_price
 
         mf = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
-        if isinstance(mf.get("ilvl"), dict) and mf["ilvl"].get("min") is not None:
+        ilvl_obj = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf.get("ilvl") if isinstance(mf.get("ilvl"), dict) else None)
+        if isinstance(ilvl_obj, dict) and ilvl_obj.get("min") is not None:
             try:
-                self.flt_ilvl_spin.setValue(int(mf["ilvl"]["min"]))
+                self.flt_ilvl_spin.setValue(int(ilvl_obj["min"]))
             except (TypeError, ValueError):
                 pass
+        extra_mf = {k: copy.deepcopy(v) for k, v in mf.items() if k != "ilvl"}
+        if extra_mf:
+            preserved["misc_filters"] = extra_mf
 
         rf = ((q_filters.get("req_filters") or {}).get("filters")) or {}
         if isinstance(rf.get("lvl"), dict) and rf["lvl"].get("max") is not None:
@@ -1165,6 +1240,9 @@ class LiveSearchWindow(QDialog):
                 self.flt_req_lvl_spin.setValue(int(rf["lvl"]["max"]))
             except (TypeError, ValueError):
                 pass
+        extra_rf = {k: copy.deepcopy(v) for k, v in rf.items() if k != "lvl"}
+        if extra_rf:
+            preserved["req_filters"] = extra_rf
 
         ef = ((q_filters.get("equipment_filters") or {}).get("filters")) or {}
         if isinstance(ef.get("dps"), dict) and ef["dps"].get("min") is not None:
@@ -1172,10 +1250,23 @@ class LiveSearchWindow(QDialog):
                 self.flt_dps_spin.setValue(float(ef["dps"]["min"]))
             except (TypeError, ValueError):
                 pass
+        extra_ef = {k: copy.deepcopy(v) for k, v in ef.items() if k != "dps"}
+        if extra_ef:
+            preserved["equipment_filters"] = extra_ef
 
-        for grp in q_obj.get("stats") or []:
-            if not isinstance(grp, dict):
-                continue
+        map_f = ((q_filters.get("map_filters") or {}).get("filters")) or {}
+        if isinstance(map_f, dict) and map_f:
+            preserved["map_filters"] = copy.deepcopy(map_f)
+
+        stat_groups = [g for g in (q_obj.get("stats") or []) if isinstance(g, dict)]
+        if stat_groups:
+            first_grp = stat_groups[0]
+            grp_type = str(first_grp.get("type") or "and").strip().lower()
+            if grp_type and grp_type != "and":
+                preserved["stats_group_type"] = grp_type
+                if isinstance(first_grp.get("value"), dict):
+                    preserved["stats_group_value"] = copy.deepcopy(first_grp["value"])
+        for grp in stat_groups:
             for flt in grp.get("filters") or []:
                 if not isinstance(flt, dict) or not flt.get("id"):
                     continue
@@ -1185,6 +1276,7 @@ class LiveSearchWindow(QDialog):
                     min_val=float(val["min"]) if isinstance(val, dict) and val.get("min") is not None else None,
                     max_val=float(val["max"]) if isinstance(val, dict) and val.get("max") is not None else None,
                 )
+        self._preserved_filters = preserved
         self._sync_cap_exalted()
 
     def add_or_update_watch(
@@ -1209,11 +1301,17 @@ class LiveSearchWindow(QDialog):
 
         # Mevcut watch eşleştirmesi
         target_id = (watch_id or "").strip()
+        editing_in_place = False
         if not target_id:
             for existing_id, existing in self._watches.items():
                 if existing.league == lg and existing.query_id == qid and qid:
                     target_id = existing_id
                     break
+        if not target_id and self._editing_watch_id and self._editing_watch_id in self._watches:
+            target_id = self._editing_watch_id
+            editing_in_place = True
+        if self._editing_watch_id and (not target_id or target_id == self._editing_watch_id):
+            self._editing_watch_id = ""
         if not target_id:
             target_id = f"{lg}:{qid}" if (lg and qid) else f"watch:{len(self._watches) + 1}"
 
@@ -1249,7 +1347,7 @@ class LiveSearchWindow(QDialog):
                 sess.payload = query_payload
                 sess.conditions = conditions
                 sess.cap_exalted = cap_ex
-            if label:
+            if label or (editing_in_place and query_payload is not None):
                 sess.label = effective_label
             sess.hide_above_cap = bool(hide_above_cap)
             if needs_reconnect:
@@ -1791,7 +1889,6 @@ class LiveSearchWindow(QDialog):
         self._sync_cap_exalted()
         payload = self.build_current_payload()
         self._query_payload = payload
-        self._editing_watch_id = ""
         self.search_requested.emit(payload)
 
     # --- Internal Watch Card Construction & Rendering ---

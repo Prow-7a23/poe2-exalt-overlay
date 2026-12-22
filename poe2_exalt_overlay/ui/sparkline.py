@@ -107,7 +107,7 @@ def reconstruct_price_history(
     looks_like_pct = (
         abs(first) < 0.01
         or any(p < 0 for p in pts)
-        or (change_7d is not None and abs(last - change_7d) <= 1.5 and abs(first) < 2.0)
+        or (change_7d is not None and abs(last - change_7d) <= 1.5)
     )
     if looks_like_pct:
         end_mult = 1.0 + last / 100.0

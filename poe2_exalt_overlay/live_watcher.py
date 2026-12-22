@@ -202,7 +202,7 @@ class LiveSearchWatcher:
             if (
                 rule.max_price_ex is not None
                 and rule.max_price_ex > 0
-                and listing.exalted_value > rule.max_price_ex
+                and (listing.exalted_value <= 0 or listing.exalted_value > rule.max_price_ex)
             ):
                 continue
             rule.hit_count += 1

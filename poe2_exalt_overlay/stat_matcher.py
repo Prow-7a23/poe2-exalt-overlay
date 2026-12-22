@@ -212,7 +212,7 @@ _ITEM_CLASS_TO_CATALOG_CATEGORY: dict[str, str] = {
     "Wands": "Wand",
     "Sceptres": "Sceptre",
     "Staves": "Staff",
-    "Quarterstaves": "Quarterstaff",
+    "Quarterstaves": "Warstaff",
     "Spears": "Spear",
     "Flails": "Flail",
     "Claws": "Claw",
@@ -243,9 +243,9 @@ _MACRO_CLASS_CATALOG_CATEGORIES: dict[str, tuple[str, ...]] = {
     "All Weapons": (
         "Two Hand Sword", "One Hand Sword", "Two Hand Axe", "One Hand Axe",
         "Two Hand Mace", "One Hand Mace", "Bow", "Crossbow", "Spear",
-        "Quarterstaff", "Staff", "Wand", "Sceptre", "Claw", "Dagger", "Flail", "Talisman", "TrapTool",
+        "Warstaff", "Staff", "Wand", "Sceptre", "Claw", "Dagger", "Flail", "Talisman", "TrapTool",
     ),
-    "Two Hand Melee": ("Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Quarterstaff", "Talisman"),
+    "Two Hand Melee": ("Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Warstaff", "Talisman"),
     "One Hand Weapons": ("One Hand Sword", "One Hand Axe", "One Hand Mace", "Spear", "Wand", "Sceptre", "Dagger", "Claw", "Flail", "TrapTool"),
     "One Hand Melee": ("One Hand Sword", "One Hand Axe", "One Hand Mace", "Spear", "Dagger", "Claw", "Flail"),
     "All Armour": ("Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Targe", "Buckler", "Focus"),
@@ -554,6 +554,11 @@ class StatMatcher:
             return "unique", self._unique_lower[ql]
         if ql in self._base_lower:
             return "base", self._base_lower[ql]
+        for prefix in ("superior ", "exceptional "):
+            if ql.startswith(prefix):
+                stripped = ql[len(prefix):].strip()
+                if stripped in self._base_lower:
+                    return "base", self._base_lower[stripped]
         fb = fallback_base_type.strip()
         if fb and fb.lower() == ql:
             return "base", fb
@@ -619,6 +624,7 @@ class StatMatcher:
             q_name = str(getattr(quote, "name", "") or "").strip()
             q_base = str(getattr(quote, "base_type", "") or "").strip()
             q_cat = str(getattr(quote, "category", "") or "").strip()
+            q_var = str(getattr(quote, "variant", "") or "").strip().lower()
             if q_cat.startswith("Unique") and q_name:
                 q_obj["name"] = q_name
                 if q_base and q_base.lower() != q_name.lower():
@@ -626,6 +632,8 @@ class StatMatcher:
                 q_obj["filters"] = {"type_filters": {"filters": {"rarity": {"option": "unique"}}}}
             elif q_name:
                 q_obj["type"] = q_name
+                if q_cat == "PrecursorTablets" and q_var in ("normal", "magic", "rare"):
+                    q_obj["filters"] = {"type_filters": {"filters": {"rarity": {"option": q_var}}}}
         elif q_clean:
             kind, canonical = self.resolve_item_name_query(q_clean)
             if kind == "unique":
@@ -1202,7 +1210,11 @@ class StatMatcher:
         category = category_for(item.item_class)
         is_unique = item.rarity == "Unique" and bool(item.name) and not item.unidentified
         is_normal = item.rarity == "Normal"
-        is_gem = item.rarity == "Gem" or "Gem" in item.item_class
+        is_gem = (
+            item.rarity == "Gem"
+            or "Gem" in item.item_class
+            or "uncut" in (item.base_type or "").lower()
+        )
 
         # 1. Silah DPS / Saldırı filtreleri
         if item.weapon:
@@ -1391,10 +1403,17 @@ class StatMatcher:
         if item.item_class in WEAPON_CLASSES:
             key_hints = key_hints + _KEY_MOD_HINTS_BY_SLOT["weapon"]
 
-        ele_res_count = sum(
-            1 for m in item.mods
-            if re.search(r"to (Fire|Cold|Lightning) Resistance|to all Elemental Resistances", m.clean_text, re.I)
+        _single_ele_re = re.compile(r"to (Fire|Cold|Lightning) Resistance\b", re.I)
+        _dual_ele_re = re.compile(
+            r"to (Fire|Cold|Lightning) and (Fire|Cold|Lightning) Resistances?\b", re.I
         )
+        _all_ele_re = re.compile(r"to all Elemental Resistances?\b", re.I)
+        ele_res_count = 0
+        for m in item.mods:
+            if _dual_ele_re.search(m.clean_text):
+                ele_res_count += 2
+            elif _single_ele_re.search(m.clean_text) or _all_ele_re.search(m.clean_text):
+                ele_res_count += 1
 
         merge_idx_by_stat: dict[str, int] = {}
         merge_parts_by_idx: dict[int, list[str]] = {}
@@ -1491,9 +1510,7 @@ class StatMatcher:
 
             # Varsayılan aktiflik: Unique'lerde rollar kapalı (isteğe bağlı), Rarelarda key modlar açık
             # Eğer 2+ elemental direnç varsa bireyseller yerine pseudo toplam direnci açacağız
-            is_single_ele_res = bool(
-                re.search(r"to (Fire|Cold|Lightning) Resistance", mod.clean_text, re.I)
-            )
+            is_single_ele_res = bool(_single_ele_re.search(mod.clean_text))
             enabled = (
                 not is_unique
                 and not is_normal
@@ -1726,8 +1743,16 @@ class StatMatcher:
             name_query,
             fallback_base_type=item.base_type,
         )
+        resolved_embedded_base = ""
+        if resolved_name_kind == "term":
+            embedded_unique, embedded_base = self.extract_unique_and_base(resolved_name_val)
+            if embedded_unique:
+                resolved_name_kind = "unique"
+                resolved_name_val = embedded_unique
+                if embedded_base and embedded_base.lower() != embedded_unique.lower():
+                    resolved_embedded_base = embedded_base
         if resolved_name_kind == "unique":
-            if type_filters.get("rarity", {}).get("option") in ("nonunique", "rare"):
+            if type_filters.get("rarity", {}).get("option") not in (None, "unique"):
                 type_filters.pop("rarity", None)
             type_filters.pop("category", None)
         elif resolved_name_kind == "base":
@@ -1847,6 +1872,8 @@ class StatMatcher:
                 }]
         if resolved_name_kind == "unique":
             query_obj["name"] = resolved_name_val
+            if resolved_embedded_base:
+                query_obj["type"] = resolved_embedded_base
         elif resolved_name_kind == "base":
             query_obj["type"] = resolved_name_val
         elif resolved_name_kind == "term":
