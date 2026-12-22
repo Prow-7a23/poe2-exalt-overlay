@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.39.0",
+        date="2026-12-22",
+        title={
+            "tr": "Piyasa Gezgini Canlı Aramada Tam Taban (Base Type) Eşleştirmesi Düzeltildi",
+            "en": "Fixed Market Explorer Live Search Filtering Exact Unique Base Type",
+            "zh": "修复市集浏览器实时查询未限定暗金底材（Base Type）的问题",
+        },
+        fixes={
+            "tr": [
+                "Taban Eşya Filtresi (stat_matcher.py): 'Painter's Servant (Runemastered Torn Gloves)' gibi aynı Unique'in farklı taban varyantları aranırken Trade2 sorgusuna artık 'type' (taban eşya adı) de gönderilir. Böylece ucuz düz 'Torn Gloves' ilanları yerine yalnızca seçilen varyantın gerçek ilanları listelenir.",
+                "Serbest Metinden Taban Çıkarma: poe.ninja verisi olmasa bile 'Painter's Servant Runemastered Torn Gloves' yazıldığında hem Unique adı hem taban eşya adı birlikte ayrıştırılır; aynı düzeltme '⚡ Anlık' WebSocket aramasına da uygulanır.",
+            ],
+            "en": [
+                "Exact Base Type Filter (stat_matcher.py): Searching a Unique variant such as 'Painter's Servant (Runemastered Torn Gloves)' now includes 'type' (the base item name) in the Trade2 query, preventing cheap plain 'Torn Gloves' listings from mixing in.",
+                "Free-Text Unique + Base Extraction: Full names like 'Painter's Servant Runemastered Torn Gloves' resolve both name and base type even without poe.ninja data, benefiting both 'Live Search' and '⚡ Live' WebSocket watch.",
+            ],
+            "zh": [
+                "精准底材过滤（stat_matcher.py）：查询 'Painter's Servant (Runemastered Torn Gloves)' 等不同底材暗金变体时，Trade2 请求现会同时传入 'type'（底材名称），不再混入廉价的普通 'Torn Gloves' 挂单。",
+                "自由文本暗金+底材提取：即使没有 poe.ninja 数据，输入完整装备名也会同时解析暗金名与底材名，并同步生效于“⚡ 实时”WebSocket 搜索。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.38.0",
         date="2026-12-22",
         title={

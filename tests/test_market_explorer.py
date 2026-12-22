@@ -84,20 +84,46 @@ def test_smart_market_matching_handles_full_prefixed_item_names() -> None:
 def test_build_market_trade_query_for_unique_base_currency_and_raw_term(tmp_path: Path) -> None:
     matcher = StatMatcher(cache_dir=tmp_path)
 
-    # Embedded unique extracted from noisy full name
+    # Embedded unique + base extracted from noisy full name
     assert matcher.find_unique_in_text("Painter's Servant Runemastered Torn Gloves") == "Painter's Servant"
+    assert matcher.extract_unique_and_base("Painter's Servant Runemastered Torn Gloves") == (
+        "Painter's Servant",
+        "Runemastered Torn Gloves",
+    )
 
     q_raw_unique = matcher.build_market_trade_query("Painter's Servant Runemastered Torn Gloves")
     assert q_raw_unique["query"]["name"] == "Painter's Servant"
+    assert q_raw_unique["query"]["type"] == "Runemastered Torn Gloves"
     assert q_raw_unique["query"]["filters"]["type_filters"]["filters"]["rarity"] == {"option": "unique"}
     assert q_raw_unique["query"]["status"] == {"option": "available"}
     assert q_raw_unique["sort"] == {"price": "asc"}
 
-    # With EconomyQuote (Unique + instant_only)
-    uq = EconomyQuote(name="Painter's Servant", base_type="Torn Gloves", category="UniqueArmours", exalted_value=145.0, divine_value=0.49, chaos_value=13.4)
-    q_quote = matcher.build_market_trade_query("", uq, instant_only=True)
+    # With EconomyQuote (Unique variant + instant_only) preserves exact base_type
+    uq_rm = EconomyQuote(
+        name="Painter's Servant",
+        base_type="Runemastered Torn Gloves",
+        category="UniqueArmours",
+        exalted_value=54.1,
+        divine_value=0.18,
+        chaos_value=5.0,
+    )
+    q_quote = matcher.build_market_trade_query("", uq_rm, instant_only=True)
     assert q_quote["query"]["name"] == "Painter's Servant"
+    assert q_quote["query"]["type"] == "Runemastered Torn Gloves"
     assert q_quote["query"]["status"] == {"option": "securable"}
+
+    # Plain base variant stays isolated from Runemastered
+    uq_plain = EconomyQuote(
+        name="Painter's Servant",
+        base_type="Torn Gloves",
+        category="UniqueArmours",
+        exalted_value=2.0,
+        divine_value=0.007,
+        chaos_value=0.2,
+    )
+    q_plain = matcher.build_market_trade_query("", uq_plain)
+    assert q_plain["query"]["name"] == "Painter's Servant"
+    assert q_plain["query"]["type"] == "Torn Gloves"
 
     # Non-unique currency quote
     cq = EconomyQuote(name="Divine Orb", base_type="Divine Orb", category="Currency", exalted_value=298.6, divine_value=1.0, chaos_value=27.6)

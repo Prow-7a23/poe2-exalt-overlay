@@ -561,21 +561,44 @@ class StatMatcher:
 
     def find_unique_in_text(self, raw_query: str) -> str:
         """'Painter's Servant Runemastered Torn Gloves' gibi tam isim içinden bilinen Unique adını çıkarır."""
+        unique_name, _base_name = self.extract_unique_and_base(raw_query)
+        return unique_name
+
+    def extract_unique_and_base(self, raw_query: str) -> tuple[str, str]:
+        """Tam eşya adından hem Unique adını hem varsa taban eşya adını (örn. Runemastered Torn Gloves) çıkarır."""
         q_clean = " ".join(raw_query.strip().lower().replace("’", "'").split())
         if not q_clean:
-            return ""
+            return "", ""
         if q_clean in self._unique_lower:
-            return self._unique_lower[q_clean]
+            return self._unique_lower[q_clean], ""
         # En uzun eşleşen Unique adını seç (yanlış kısa alt-string eşleşmesini önler)
-        best = ""
-        for u_low, u_name in self._unique_lower.items():
+        best_u = ""
+        best_span: tuple[int, int] | None = None
+        for u_low in self._unique_lower:
             if len(u_low) < 4:
                 continue
             pat = r"(?<![a-z0-9'])" + re.escape(u_low) + r"(?![a-z0-9'])"
-            if re.search(pat, q_clean):
-                if len(u_low) > len(best):
-                    best = u_low
-        return self._unique_lower[best] if best else ""
+            m = re.search(pat, q_clean)
+            if m and len(u_low) > len(best_u):
+                best_u = u_low
+                best_span = m.span()
+        if not best_u or best_span is None:
+            return "", ""
+        unique_name = self._unique_lower[best_u]
+        rem = (q_clean[:best_span[0]] + " " + q_clean[best_span[1]:]).strip(" ()-–—·,")
+        rem = " ".join(rem.split())
+        if not rem:
+            return unique_name, ""
+        if rem in self._base_lower:
+            return unique_name, self._base_lower[rem]
+        best_b = ""
+        for b_low in self._base_lower:
+            if len(b_low) < 4:
+                continue
+            pat = r"(?<![a-z0-9'])" + re.escape(b_low) + r"(?![a-z0-9'])"
+            if re.search(pat, rem) and len(b_low) > len(best_b):
+                best_b = b_low
+        return unique_name, (self._base_lower[best_b] if best_b else "")
 
     def build_market_trade_query(
         self,
@@ -594,9 +617,12 @@ class StatMatcher:
 
         if quote is not None:
             q_name = str(getattr(quote, "name", "") or "").strip()
+            q_base = str(getattr(quote, "base_type", "") or "").strip()
             q_cat = str(getattr(quote, "category", "") or "").strip()
             if q_cat.startswith("Unique") and q_name:
                 q_obj["name"] = q_name
+                if q_base and q_base.lower() != q_name.lower():
+                    q_obj["type"] = q_base
                 q_obj["filters"] = {"type_filters": {"filters": {"rarity": {"option": "unique"}}}}
             elif q_name:
                 q_obj["type"] = q_name
@@ -608,9 +634,11 @@ class StatMatcher:
             elif kind == "base":
                 q_obj["type"] = canonical
             else:
-                embedded = self.find_unique_in_text(q_clean)
-                if embedded:
-                    q_obj["name"] = embedded
+                embedded_unique, embedded_base = self.extract_unique_and_base(q_clean)
+                if embedded_unique:
+                    q_obj["name"] = embedded_unique
+                    if embedded_base and embedded_base.lower() != embedded_unique.lower():
+                        q_obj["type"] = embedded_base
                     q_obj["filters"] = {"type_filters": {"filters": {"rarity": {"option": "unique"}}}}
                 else:
                     q_obj["term"] = q_clean
