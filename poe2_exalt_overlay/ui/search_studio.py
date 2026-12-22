@@ -24,6 +24,7 @@ from ..smart_search_presets import (
     SmartPresetChip,
     get_smart_presets,
     load_item_catalog_suggester,
+    strip_suggestion_suffix,
 )
 from .theme import DarkDoubleSpinBox
 
@@ -58,6 +59,21 @@ class UnifiedStatSpec:
     display: str = ""
 
 
+class _ItemNameCompleter(QCompleter):
+    """Tamamlama seçildiğinde '[Base · ...]' / '[Unique · ...]' etiketini metne yazmadan temiz eşya adını döndürür."""
+
+    def __init__(self, display_map: dict[str, ItemSuggestion], model: QStringListModel, parent: QWidget | None = None) -> None:
+        super().__init__(model, parent)
+        self._display_map = display_map
+
+    def pathFromIndex(self, index) -> str:  # noqa: N802
+        disp = super().pathFromIndex(index)
+        sug = self._display_map.get(disp)
+        if sug is not None:
+            return sug.query_text
+        return strip_suggestion_suffix(disp)
+
+
 class SharedItemNameEdit(QLineEdit):
     """525 Unique + 2.516 taban eşya için bulanık (typo-toleranslı) otomatik tamamlamalı arama kutusu."""
 
@@ -75,7 +91,7 @@ class SharedItemNameEdit(QLineEdit):
         self._display_map: dict[str, ItemSuggestion] = {}
 
         self._model = QStringListModel(self)
-        self._completer = QCompleter(self._model, self)
+        self._completer = _ItemNameCompleter(self._display_map, self._model, self)
         self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self._completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self._completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
@@ -91,20 +107,20 @@ class SharedItemNameEdit(QLineEdit):
 
     def is_known_name(self, text: str | None = None) -> bool:
         val = self.text() if text is None else text
-        return self._suggester.is_known_name(val)
+        return self._suggester.is_known_name(strip_suggestion_suffix(val))
 
     def lookup(self, text: str | None = None) -> ItemSuggestion | None:
         val = self.text() if text is None else text
-        return self._suggester.lookup(val)
+        return self._suggester.lookup(strip_suggestion_suffix(val))
 
     def best_typo_match(self, text: str | None = None) -> ItemSuggestion | None:
         val = self.text() if text is None else text
         return self._suggester.best_typo_match(
-            val, item_class=self._item_class, rarity=self._rarity
+            strip_suggestion_suffix(val), item_class=self._item_class, rarity=self._rarity
         )
 
     def _on_text_edited(self, text: str) -> None:
-        q = (text or "").strip()
+        q = strip_suggestion_suffix(text)
         if not q:
             self._display_map.clear()
             self._model.setStringList([])
@@ -112,19 +128,22 @@ class SharedItemNameEdit(QLineEdit):
         hits = self._suggester.suggest(
             q, item_class=self._item_class, rarity=self._rarity, limit=18
         )
-        self._display_map = {h.display: h for h in hits}
+        self._display_map.clear()
+        self._display_map.update({h.display: h for h in hits})
         self._model.setStringList([h.display for h in hits])
         if hits:
             self._completer.complete()
 
     def _on_completer_activated(self, display_text: str) -> None:
         sug = self._display_map.get(display_text)
-        if sug is None:
-            return
+        clean_text = sug.query_text if sug is not None else strip_suggestion_suffix(display_text)
         self.blockSignals(True)
-        self.setText(sug.query_text)
+        self.setText(clean_text)
         self.blockSignals(False)
-        self.item_picked.emit(sug)
+        if sug is not None:
+            self.item_picked.emit(sug)
+        else:
+            self.textChanged.emit(clean_text)
 
 
 class SharedCorruptToggle(QPushButton):

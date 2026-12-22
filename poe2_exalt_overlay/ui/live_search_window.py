@@ -50,6 +50,7 @@ from ..smart_search_presets import (
     ItemSuggestion,
     SmartPresetChip,
     format_human_query_summary,
+    strip_suggestion_suffix,
 )
 from ..stat_matcher import CATEGORIES
 from .search_studio import (
@@ -185,6 +186,7 @@ class LiveSearchFilterSpec:
     query_text: str = ""
     item_class: str = ""
     rarity: str = "any"
+    min_price: float = 0.0
     max_price: float = 0.0
     price_currency: str = "exalted"  # exalted | chaos | divine | chance | alch | regal | vaal
     instant_only: bool = False
@@ -211,6 +213,7 @@ class LiveWatchSession:
     listings: list[TradeListing] = field(default_factory=list)
     sold_ids: set[str] = field(default_factory=set)
     unread_count: int = 0
+    min_exalted: float = 0.0
     cap_exalted: float = 0.0
     hide_above_cap: bool = False
     connected: bool = False
@@ -273,25 +276,36 @@ def _convert_price_to_exalted(amount: float, currency: str, rates: CurrencyRates
     return amount * mult if mult > 0 else amount
 
 
-def _extract_price_cap(payload: dict[str, Any] | None, rates: CurrencyRates | None) -> float:
+def _extract_price_bounds(payload: dict[str, Any] | None, rates: CurrencyRates | None) -> tuple[float, float]:
     if not isinstance(payload, dict):
-        return 0.0
+        return 0.0, 0.0
     q_obj = payload.get("query") or {}
     if not isinstance(q_obj, dict):
-        return 0.0
+        return 0.0, 0.0
     trf = (((q_obj.get("filters") or {}).get("trade_filters") or {}).get("filters")) or {}
     price = trf.get("price")
     if not isinstance(price, dict):
-        return 0.0
-    p_max = price.get("max")
-    if p_max is None:
-        return 0.0
-    try:
-        amt = float(p_max)
-    except (TypeError, ValueError):
-        return 0.0
+        return 0.0, 0.0
     cur = str(price.get("option") or "exalted")
-    return _convert_price_to_exalted(amt, cur, rates) if amt > 0 else 0.0
+    min_ex = 0.0
+    max_ex = 0.0
+    if price.get("min") is not None:
+        try:
+            amt_min = float(price["min"])
+            min_ex = _convert_price_to_exalted(amt_min, cur, rates) if amt_min > 0 else 0.0
+        except (TypeError, ValueError):
+            pass
+    if price.get("max") is not None:
+        try:
+            amt_max = float(price["max"])
+            max_ex = _convert_price_to_exalted(amt_max, cur, rates) if amt_max > 0 else 0.0
+        except (TypeError, ValueError):
+            pass
+    return min_ex, max_ex
+
+
+def _extract_price_cap(payload: dict[str, Any] | None, rates: CurrencyRates | None) -> float:
+    return _extract_price_bounds(payload, rates)[1]
 
 
 def _fmt_num(val: Any) -> str:
@@ -461,7 +475,7 @@ def build_live_search_payload(
     map_filters: dict[str, Any] = copy.deepcopy(preserved.get("map_filters") or {})
     trade_filters: dict[str, Any] = {}
 
-    raw_name = (spec.query_text or "").strip()
+    raw_name = strip_suggestion_suffix(spec.query_text or "")
     if raw_name:
         if matcher is not None and hasattr(matcher, "build_market_trade_query"):
             base_q = matcher.build_market_trade_query(raw_name, None, instant_only=spec.instant_only)
@@ -488,13 +502,18 @@ def build_live_search_payload(
         if not (q_obj.get("name") and rarity != "unique"):
             type_filters["rarity"] = {"option": rarity}
 
-    # Maksimum fiyat filtresi (exalted / chaos / divine / chance / alch / regal / vaal)
+    # Fiyat aralığı filtresi (Min / Maks — exalted / chaos / divine / chance / alch / regal / vaal)
     price_obj: dict[str, Any] = copy.deepcopy(preserved.get("trade_filters_price") or {})
-    if spec.max_price and spec.max_price > 0:
+    has_min = bool(spec.min_price and spec.min_price > 0)
+    has_max = bool(spec.max_price and spec.max_price > 0)
+    if has_min or has_max:
         cur = (spec.price_currency or "exalted").strip().lower()
         if cur not in _ALLOWED_PRICE_CURRENCIES:
             cur = "exalted"
-        price_obj["max"] = float(spec.max_price)
+        if has_min:
+            price_obj["min"] = float(spec.min_price)
+        if has_max:
+            price_obj["max"] = float(spec.max_price)
         price_obj["option"] = cur
     if price_obj:
         trade_filters["price"] = price_obj
@@ -650,6 +669,7 @@ class LiveSearchWindow(QDialog):
         self._rates: CurrencyRates | None = None
         self._stat_rows: list[_LiveStatFilterRow] = []
         self._preserved_filters: dict[str, Any] = {}
+        self._min_exalted: float = 0.0
         self._cap_exalted: float = 0.0
         self._hide_above_cap: bool = False
 
@@ -761,10 +781,11 @@ class LiveSearchWindow(QDialog):
         row1.setSpacing(6)
         self.flt_name_edit = SharedItemNameEdit()
         self.flt_name_edit.setFixedHeight(26)
+        self.flt_name_edit.setMinimumWidth(220)
         self.flt_name_edit.item_picked.connect(self._on_item_suggestion_picked)
         self.flt_name_edit.textChanged.connect(lambda _t: self._refresh_studio_helpers())
         self.flt_name_edit.returnPressed.connect(self._on_apply_filters_clicked)
-        row1.addWidget(self.flt_name_edit, 2)
+        row1.addWidget(self.flt_name_edit, 3)
 
         self.flt_cat_combo = QComboBox()
         self.flt_cat_combo.setFixedHeight(26)
@@ -776,6 +797,7 @@ class LiveSearchWindow(QDialog):
 
         self.flt_rarity_combo = QComboBox()
         self.flt_rarity_combo.setFixedHeight(26)
+        self.flt_rarity_combo.setMinimumWidth(104)
         for val, key in (
             ("any", "live.flt.rarity_all"),
             ("unique", "live.flt.rarity_unique"),
@@ -787,35 +809,50 @@ class LiveSearchWindow(QDialog):
             self.flt_rarity_combo.addItem(t(key), val)
         self.flt_rarity_combo.currentIndexChanged.connect(lambda _i: self._refresh_studio_helpers())
         row1.addWidget(self.flt_rarity_combo)
+        fc_lay.addLayout(row1)
 
+        # Row 2: Buyout Price (Min – Max + Currency) & Item/Req/DPS bounds
+        row2 = QHBoxLayout()
+        row2.setSpacing(6)
         self.flt_max_price_lbl = QLabel()
-        self.flt_max_price_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;background:transparent;")
-        row1.addWidget(self.flt_max_price_lbl)
+        self.flt_max_price_lbl.setStyleSheet("color:#F0CF7F;font-size:11px;font-weight:700;background:transparent;")
+        row2.addWidget(self.flt_max_price_lbl)
+
+        self.flt_min_price_spin = DarkDoubleSpinBox()
+        self.flt_min_price_spin.setRange(0.0, 99999.0)
+        self.flt_min_price_spin.setDecimals(1)
+        self.flt_min_price_spin.setSingleStep(5.0)
+        self.flt_min_price_spin.setFixedSize(96, 26)
+        self.flt_min_price_spin.valueChanged.connect(lambda _v: (self._sync_cap_exalted(), self._refresh_query_preview()))
+        row2.addWidget(self.flt_min_price_spin)
+
+        price_sep = QLabel("–")
+        price_sep.setStyleSheet("color:#7D879E;font-size:12px;font-weight:700;background:transparent;")
+        row2.addWidget(price_sep)
 
         self.flt_max_price_spin = DarkDoubleSpinBox()
         self.flt_max_price_spin.setRange(0.0, 99999.0)
         self.flt_max_price_spin.setDecimals(1)
         self.flt_max_price_spin.setSingleStep(5.0)
-        self.flt_max_price_spin.setFixedSize(108, 26)
+        self.flt_max_price_spin.setFixedSize(96, 26)
         self.flt_max_price_spin.valueChanged.connect(lambda _v: (self._sync_cap_exalted(), self._refresh_query_preview()))
-        row1.addWidget(self.flt_max_price_spin)
+        row2.addWidget(self.flt_max_price_spin)
 
         self.flt_currency_combo = QComboBox()
         self.flt_currency_combo.setFixedHeight(26)
+        self.flt_currency_combo.setMinimumWidth(86)
         for cur_label, cur_code in _LIVE_PRICE_CURRENCIES:
             self.flt_currency_combo.addItem(cur_label, cur_code)
         self.flt_currency_combo.currentIndexChanged.connect(lambda _i: (self._sync_cap_exalted(), self._refresh_query_preview()))
-        row1.addWidget(self.flt_currency_combo)
-        fc_lay.addLayout(row1)
+        row2.addWidget(self.flt_currency_combo)
 
-        row2 = QHBoxLayout()
-        row2.setSpacing(6)
+        row2.addSpacing(6)
         self.flt_ilvl_lbl = QLabel()
         self.flt_ilvl_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
         row2.addWidget(self.flt_ilvl_lbl)
         self.flt_ilvl_spin = DarkSpinBox()
         self.flt_ilvl_spin.setRange(0, 100)
-        self.flt_ilvl_spin.setFixedSize(88, 26)
+        self.flt_ilvl_spin.setFixedSize(80, 26)
         self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_ilvl_spin)
 
@@ -824,7 +861,7 @@ class LiveSearchWindow(QDialog):
         row2.addWidget(self.flt_req_lvl_lbl)
         self.flt_req_lvl_spin = DarkSpinBox()
         self.flt_req_lvl_spin.setRange(0, 100)
-        self.flt_req_lvl_spin.setFixedSize(88, 26)
+        self.flt_req_lvl_spin.setFixedSize(80, 26)
         self.flt_req_lvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_req_lvl_spin)
 
@@ -835,24 +872,29 @@ class LiveSearchWindow(QDialog):
         self.flt_dps_spin.setRange(0.0, 9999.0)
         self.flt_dps_spin.setDecimals(0)
         self.flt_dps_spin.setSingleStep(25.0)
-        self.flt_dps_spin.setFixedSize(98, 26)
+        self.flt_dps_spin.setFixedSize(86, 26)
         self.flt_dps_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_dps_spin)
+        row2.addStretch(1)
+        fc_lay.addLayout(row2)
 
+        # Row 3: Corrupt / Instant / Hide Outside Range toggles (clean breathing room at 900px)
+        row2b = QHBoxLayout()
+        row2b.setSpacing(10)
         self.corrupt_toggle = SharedCorruptToggle()
         self.corrupt_toggle.state_changed.connect(lambda _s: self._refresh_query_preview())
-        row2.addWidget(self.corrupt_toggle)
+        row2b.addWidget(self.corrupt_toggle)
 
         self.flt_instant_chk = QCheckBox()
         self.flt_instant_chk.toggled.connect(lambda _c: self._refresh_query_preview())
-        row2.addWidget(self.flt_instant_chk)
+        row2b.addWidget(self.flt_instant_chk)
 
         self.flt_hide_over_chk = QCheckBox()
         self.flt_hide_over_chk.toggled.connect(lambda _c: self._sync_cap_exalted())
-        row2.addWidget(self.flt_hide_over_chk)
+        row2b.addWidget(self.flt_hide_over_chk)
 
-        row2.addStretch(1)
-        fc_lay.addLayout(row2)
+        row2b.addStretch(1)
+        fc_lay.addLayout(row2b)
 
         # Smart 1-click chips bar (Unique / Magic / Rare / Vaal Hunt)
         self.smart_chips_bar = SharedStatChipsBar()
@@ -1076,8 +1118,9 @@ class LiveSearchWindow(QDialog):
         self._sync_cap_exalted()
         for sess in self._watches.values():
             if sess.payload:
-                new_cap = _extract_price_cap(sess.payload, self._rates)
-                if new_cap != sess.cap_exalted:
+                new_min, new_cap = _extract_price_bounds(sess.payload, self._rates)
+                if new_min != sess.min_exalted or new_cap != sess.cap_exalted:
+                    sess.min_exalted = new_min
                     sess.cap_exalted = new_cap
                     self._render_watch_feed(sess)
 
@@ -1093,9 +1136,10 @@ class LiveSearchWindow(QDialog):
             if spec is not None:
                 stat_specs.append(spec)
         return LiveSearchFilterSpec(
-            query_text=self.flt_name_edit.text().strip(),
+            query_text=strip_suggestion_suffix(self.flt_name_edit.text()),
             item_class=str(self.flt_cat_combo.currentData() or ""),
             rarity=str(self.flt_rarity_combo.currentData() or "any"),
+            min_price=float(self.flt_min_price_spin.value()),
             max_price=float(self.flt_max_price_spin.value()),
             price_currency=str(self.flt_currency_combo.currentData() or "exalted"),
             instant_only=self.flt_instant_chk.isChecked(),
@@ -1115,6 +1159,7 @@ class LiveSearchWindow(QDialog):
         self.flt_name_edit.clear()
         self.flt_cat_combo.setCurrentIndex(0)
         self.flt_rarity_combo.setCurrentIndex(0)
+        self.flt_min_price_spin.setValue(0.0)
         self.flt_max_price_spin.setValue(0.0)
         self.flt_currency_combo.setCurrentIndex(0)
         self.flt_ilvl_spin.setValue(0)
@@ -1126,6 +1171,7 @@ class LiveSearchWindow(QDialog):
         for row in list(self._stat_rows):
             self._remove_stat_row(row)
         self._preserved_filters = {}
+        self._min_exalted = 0.0
         self._cap_exalted = 0.0
         self._hide_above_cap = False
         self._editing_watch_id = ""
@@ -1175,8 +1221,14 @@ class LiveSearchWindow(QDialog):
 
         trf = ((q_filters.get("trade_filters") or {}).get("filters")) or {}
         if isinstance(trf.get("price"), dict):
+            p_min = trf["price"].get("min")
             p_max = trf["price"].get("max")
             p_opt = str(trf["price"].get("option") or "exalted").lower()
+            if p_min is not None:
+                try:
+                    self.flt_min_price_spin.setValue(float(p_min))
+                except (TypeError, ValueError):
+                    pass
             if p_max is not None:
                 try:
                     self.flt_max_price_spin.setValue(float(p_max))
@@ -1185,7 +1237,7 @@ class LiveSearchWindow(QDialog):
             idx = self.flt_currency_combo.findData(p_opt)
             if idx >= 0:
                 self.flt_currency_combo.setCurrentIndex(idx)
-            extra_price = {k: copy.deepcopy(v) for k, v in trf["price"].items() if k not in ("max", "option")}
+            extra_price = {k: copy.deepcopy(v) for k, v in trf["price"].items() if k not in ("min", "max", "option")}
             if extra_price:
                 preserved["trade_filters_price"] = extra_price
 
@@ -1286,7 +1338,11 @@ class LiveSearchWindow(QDialog):
 
         effective_label = (label or "").strip() or _derive_watch_label(query_payload, fallback=qid or lg)
         conditions = format_payload_conditions(query_payload, stat_labels=self._stat_label_map)
-        cap_ex = _extract_price_cap(query_payload, self._rates) if query_payload else self._cap_exalted
+        min_ex, cap_ex = (
+            _extract_price_bounds(query_payload, self._rates)
+            if query_payload
+            else (self._min_exalted, self._cap_exalted)
+        )
 
         sess = self._watches.get(target_id)
         if sess is None:
@@ -1299,6 +1355,7 @@ class LiveSearchWindow(QDialog):
                 payload=query_payload,
                 label=effective_label,
                 conditions=conditions,
+                min_exalted=min_ex,
                 cap_exalted=cap_ex,
                 hide_above_cap=bool(hide_above_cap),
                 status_text=t("live.status.stopped"),
@@ -1315,6 +1372,7 @@ class LiveSearchWindow(QDialog):
             if query_payload is not None:
                 sess.payload = query_payload
                 sess.conditions = conditions
+                sess.min_exalted = min_ex
                 sess.cap_exalted = cap_ex
             if label or (editing_in_place and query_payload is not None):
                 sess.label = effective_label
@@ -1482,6 +1540,8 @@ class LiveSearchWindow(QDialog):
         # Filtre stüdyosu cap'i güncellendiyse payload'suz/default takibe yansıt
         if sess.payload is None or sess.watch_id == "default":
             self._sync_cap_exalted()
+            if self._min_exalted > 0:
+                sess.min_exalted = self._min_exalted
             if self._cap_exalted > 0:
                 sess.cap_exalted = self._cap_exalted
             sess.hide_above_cap = self._hide_above_cap
@@ -1697,7 +1757,8 @@ class LiveSearchWindow(QDialog):
             if idx < self.flt_rarity_combo.count():
                 self.flt_rarity_combo.setItemText(idx, t(rk))
 
-        self.flt_max_price_lbl.setText(t("live.flt.max_price"))
+        self.flt_max_price_lbl.setText(t("live.flt.price_lbl"))
+        self.flt_min_price_spin.setToolTip(t("live.flt.min_price_tip"))
         self.flt_max_price_spin.setToolTip(t("live.flt.max_price_tip"))
         self.flt_ilvl_lbl.setText(t("live.flt.ilvl_min"))
         self.flt_req_lvl_lbl.setText(t("live.flt.req_lvl_max"))
@@ -1949,8 +2010,10 @@ class LiveSearchWindow(QDialog):
         self._refresh_query_preview()
 
     def _sync_cap_exalted(self) -> None:
+        min_p = float(self.flt_min_price_spin.value())
         max_p = float(self.flt_max_price_spin.value())
         cur = str(self.flt_currency_combo.currentData() or "exalted")
+        self._min_exalted = _convert_price_to_exalted(min_p, cur, self._rates) if min_p > 0 else 0.0
         self._cap_exalted = _convert_price_to_exalted(max_p, cur, self._rates) if max_p > 0 else 0.0
         self._hide_above_cap = self.flt_hide_over_chk.isChecked()
 
@@ -1959,7 +2022,11 @@ class LiveSearchWindow(QDialog):
         self._apply_toggle_button_styles()
 
     def _on_apply_filters_clicked(self) -> None:
-        raw_name = self.flt_name_edit.text().strip()
+        raw_name = strip_suggestion_suffix(self.flt_name_edit.text())
+        if raw_name != self.flt_name_edit.text().strip():
+            self.flt_name_edit.blockSignals(True)
+            self.flt_name_edit.setText(raw_name)
+            self.flt_name_edit.blockSignals(False)
         if raw_name and not self.flt_name_edit.is_known_name(raw_name):
             typo = self.flt_name_edit.best_typo_match(raw_name)
             if typo is not None:
@@ -2447,8 +2514,11 @@ class LiveSearchWindow(QDialog):
             lid = (lst.listing_id or "").strip()
             if lid and lid in sess.listing_ids:
                 continue
-            if sess.hide_above_cap and sess.cap_exalted > 0 and lst.exalted_value > sess.cap_exalted:
-                continue
+            if sess.hide_above_cap:
+                if sess.min_exalted > 0 and lst.exalted_value < sess.min_exalted:
+                    continue
+                if sess.cap_exalted > 0 and lst.exalted_value > sess.cap_exalted:
+                    continue
             sess.listings.insert(0, lst)
             if lid:
                 sess.listing_ids.add(lid)
@@ -2648,6 +2718,7 @@ class LiveSearchWindow(QDialog):
             payload=self._query_payload,
             label=_derive_watch_label(self._query_payload, fallback=self._query_id or self._league or "Live Watch"),
             conditions=format_payload_conditions(self._query_payload, stat_labels=self._stat_label_map),
+            min_exalted=self._min_exalted,
             cap_exalted=self._cap_exalted,
             hide_above_cap=self._hide_above_cap,
             status_text=t("live.status.stopped"),

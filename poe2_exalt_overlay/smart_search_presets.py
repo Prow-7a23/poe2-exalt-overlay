@@ -121,6 +121,16 @@ def load_item_catalog_suggester() -> "ItemCatalogSuggester":
     return ItemCatalogSuggester.from_file(_DATA_PATH)
 
 
+import re as _re
+
+_SUGGESTION_SUFFIX_RE = _re.compile(r"\s*\[(?:Base|Unique)(?:\s*·[^\]]*)?\]\s*$", _re.IGNORECASE)
+
+
+def strip_suggestion_suffix(text: str) -> str:
+    """Otomatik tamamlama etiketini ('[Base · Two Hand Swords]', '[Unique · ...]') metinden temizler."""
+    return _SUGGESTION_SUFFIX_RE.sub("", (text or "").strip()).strip()
+
+
 class ItemCatalogSuggester:
     """525 Unique + 2.516 taban eşya için hızlı otomatik tamamlama ve yazım hatası düzeltici."""
 
@@ -182,7 +192,7 @@ class ItemCatalogSuggester:
         return True
 
     def is_known_name(self, query: str) -> bool:
-        q = (query or "").strip().lower()
+        q = strip_suggestion_suffix(query).lower()
         if not q:
             return True
         for prefix in ("superior ", "exceptional ", "runemastered ", "runeforged "):
@@ -197,7 +207,7 @@ class ItemCatalogSuggester:
         return False
 
     def lookup(self, query: str) -> ItemSuggestion | None:
-        q = (query or "").strip().lower()
+        q = strip_suggestion_suffix(query).lower()
         if not q:
             return None
         if q in self._by_lower:

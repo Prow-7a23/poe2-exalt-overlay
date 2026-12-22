@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.47.0",
+        date="2026-12-22",
+        title={
+            "tr": "Canlı Arama Min–Maks Fiyat Aralığı, Otomatik Tamamlama & Yerleşim Düzeltmesi",
+            "en": "Live Search Min–Max Price Range, Autocomplete & Layout Fix",
+            "zh": "实时搜索最低–最高价格区间、自动补全与布局修复",
+        },
+        features={
+            "tr": [
+                "Uygulama İçi Anlık Arama penceresine oyun içi marketteki gibi Min (Taban) – Maks (Tavan) Fiyat aralığı ve para birimi seçimi eklendi.",
+                "'Aralık dışını gizle' seçeneği artık hem alt hem üst fiyat sınırına göre gelen ilanları filtreliyor.",
+            ],
+            "en": [
+                "Added Min–Max Buyout Price range inputs and currency selector to the in-app Live Search window, matching the in-game PoE2 market UI.",
+                "'Hide outside range' now filters incoming listings against both the lower and upper price bounds.",
+            ],
+            "zh": [
+                "应用内实时搜索窗口新增最低–最高一口价区间输入与货币选择，与游戏内 PoE2 市场界面保持一致。",
+                "“隐藏超范围”现已同时依据价格下限和上限过滤新挂单。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Otomatik tamamlamadan eşya seçildiğinde '[Base · ...]' / '[Unique · ...]' etiketinin arama kutusuna yapışıp sahte yazım hatası üretmesi ve sorguyu bozması düzeltildi (_ItemNameCompleter.pathFromIndex + strip_suggestion_suffix).",
+                "Dar pencerelerde (örn. ~920px) Fiyat kutusunun Nadirlik açılır listesiyle ve onay kutularıyla çakışması 3 satırlı temiz yerleşimle giderildi.",
+            ],
+            "en": [
+                "Fixed QCompleter leaking '[Base · ...]' / '[Unique · ...]' display labels into the search box and triggering false typo warnings (_ItemNameCompleter.pathFromIndex + strip_suggestion_suffix).",
+                "Reflowed the Live Search filter studio into 3 clean rows so Price inputs no longer overlap the Rarity dropdown or checkboxes on ~920px windows.",
+            ],
+            "zh": [
+                "修复自动补全选中物品后将 '[Base · ...]' / '[Unique · ...]' 标签写入搜索框并误报拼写错误的问题。",
+                "将实时搜索筛选工作台重排为 3 行整洁布局，避免约 920px 宽窗口下价格框与稀有度下拉框或复选框重叠。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.46.0",
         date="2026-12-22",
         title={

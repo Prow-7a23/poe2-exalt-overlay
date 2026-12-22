@@ -162,3 +162,85 @@ def test_shared_studio_widgets_dark_spinboxes_and_typo_banner_previews(tmp_path:
     win.grab().save(str(studio_png))
     assert studio_png.is_file()
     win.close()
+
+
+def test_live_search_min_max_price_and_autocomplete_suffix(tmp_path: Path) -> None:
+    """Min-Maks fiyat aralığı, '[Base · ...]' suffix temizliği ve 920px çakışmasız düzen."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    from poe2_exalt_overlay.i18n import set_language
+    from poe2_exalt_overlay.smart_search_presets import strip_suggestion_suffix
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow, format_payload_conditions
+    from poe2_exalt_overlay.ui.theme import DARK_QSS
+
+    app = QApplication.instance() or QApplication([])
+    set_language("tr")
+
+    # 1. '[Base · ...]' ve '[Unique · ...]' etiket temizliği
+    assert strip_suggestion_suffix("Runemastered Vampiric Longsword [Base · Two Hand Swords]") == "Runemastered Vampiric Longsword"
+    assert strip_suggestion_suffix("Agnar (Vampiric Longsword) [Unique · Two Hand Swords]") == "Agnar (Vampiric Longsword)"
+
+    win = LiveSearchWindow()
+    win._matcher = StatMatcher()
+    win.setStyleSheet(DARK_QSS)
+    win.resize(920, 560)
+    win.show()
+    app.processEvents()
+
+    # 2. QCompleter pathFromIndex temiz sorgu döndürmeli & sahte yazım hatası çıkmamalı
+    win.flt_name_edit._on_text_edited("Runemastered Vampiric")
+    assert win.flt_name_edit._model.rowCount() >= 1
+    first_idx = win.flt_name_edit._model.index(0, 0)
+    picked_path = win.flt_name_edit._completer.pathFromIndex(first_idx)
+    assert "[Base" not in picked_path and "[Unique" not in picked_path
+    assert "Runemastered Vampiric Longsword" in picked_path
+
+    # Suffix yanlışlıkla metin kutusunda kalsa bile payload temiz gider ve yazım uyarısı çıkmaz
+    win.flt_name_edit.setText("Runemastered Vampiric Longsword [Base · Two Hand Swords]")
+    assert win.flt_name_edit.is_known_name() is True
+
+    # 3. Min & Max Fiyat (Chaos) payload & prefill & condition chips
+    win.flt_min_price_spin.setValue(2.0)
+    win.flt_max_price_spin.setValue(5.0)
+    idx_c = win.flt_currency_combo.findData("chaos")
+    assert idx_c >= 0
+    win.flt_currency_combo.setCurrentIndex(idx_c)
+    app.processEvents()
+
+    payload = win.build_current_payload()
+    assert payload["query"]["type"] == "Runemastered Vampiric Longsword"
+    assert payload["query"]["filters"]["trade_filters"]["filters"]["price"] == {
+        "min": 2.0,
+        "max": 5.0,
+        "option": "chaos",
+    }
+    chips = format_payload_conditions(payload)
+    assert "2–5 chaos" in chips
+
+    # Prefill round-trip
+    win.prefill_from_payload(payload)
+    assert win.flt_min_price_spin.value() == 2.0
+    assert win.flt_max_price_spin.value() == 5.0
+    assert win.flt_currency_combo.currentData() == "chaos"
+
+    # 4. 920px genişlikte Unique combo ile Fiyat etiketi/spinbox çakışmamalı
+    rarity_geo = win.flt_rarity_combo.geometry()
+    price_geo = win.flt_max_price_lbl.geometry()
+    min_spin_geo = win.flt_min_price_spin.geometry()
+    assert not rarity_geo.intersects(price_geo)
+    assert not rarity_geo.intersects(min_spin_geo)
+
+    # Preview PNG
+    out_dir = Path(
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+        "ca523889-718d-48fe-929e-f06a9b1f1e25"
+    )
+    if not out_dir.is_dir():
+        out_dir = tmp_path
+    out_png = out_dir / "live_search_920_minmax_preview.png"
+    win.grab().save(str(out_png))
+    assert out_png.is_file()
+    win.close()
+
