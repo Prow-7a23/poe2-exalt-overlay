@@ -268,6 +268,7 @@ class PoE2OverlayController(QObject):
         self.live_search_win = LiveSearchWindow()
         self.live_search_win.set_catalog_provider(self.matcher)
         self.live_search_win.new_ids_received.connect(self._fetch_live_search_ids)
+        self.live_search_win.poll_watch_requested.connect(self._poll_live_search_watch)
         self.live_search_win.search_requested.connect(self._start_filtered_live_search)
         self.live_search_win.hideout_requested.connect(
             lambda lst: self._travel_to_hideout(lst, source="live_search")
@@ -1690,7 +1691,11 @@ class PoE2OverlayController(QObject):
         self._open_url(live_url)
 
     def _fetch_live_search_ids(self, league: str, query_id: str, item_ids: list[str]) -> None:
-        if not item_ids or not hasattr(self.trade, "fetch_listings_by_ids"):
+        if not item_ids:
+            return
+        has_detailed = hasattr(self.trade, "fetch_listings_by_ids_detailed")
+        has_plain = hasattr(self.trade, "fetch_listings_by_ids")
+        if not has_detailed and not has_plain:
             return
         cached_rates = self._shop_rates
         payload = None
@@ -1700,9 +1705,18 @@ class PoE2OverlayController(QObject):
             if payload is None:
                 payload = self.live_search_win.active_query_payload
 
-        def _task() -> list[TradeListing]:
+        def _task() -> tuple[list[TradeListing], str]:
             rates = cached_rates or self.economy.get_rates(league)
-            return self.trade.fetch_listings_by_ids(
+            if has_detailed:
+                return self.trade.fetch_listings_by_ids_detailed(
+                    league=league,
+                    query_id=query_id,
+                    item_ids=item_ids,
+                    rates=rates,
+                    query_payload=payload,
+                    exclude_account=self.config.account_name,
+                )
+            res_list = self.trade.fetch_listings_by_ids(
                 league=league,
                 query_id=query_id,
                 item_ids=item_ids,
@@ -1710,16 +1724,66 @@ class PoE2OverlayController(QObject):
                 query_payload=payload,
                 exclude_account=self.config.account_name,
             )
+            return res_list, ""
 
-        def _done(listings: list[TradeListing]) -> None:
-            if listings and hasattr(self, "live_search_win"):
+        def _done(out: tuple[list[TradeListing], str]) -> None:
+            listings, err = out
+            if not hasattr(self, "live_search_win"):
+                return
+            if err and hasattr(self.live_search_win, "report_fetch_error"):
+                self.live_search_win.report_fetch_error(query_id, err)
+                return
+            if listings:
                 if hasattr(self.live_search_win, "add_listings_for_query"):
                     self.live_search_win.add_listings_for_query(query_id, listings)
                 else:
                     self.live_search_win.add_listings(listings)
 
-        def _err(_msg: str) -> None:
-            pass
+        def _err(msg: str) -> None:
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "report_fetch_error"):
+                self.live_search_win.report_fetch_error(query_id, msg)
+
+        self._spawn(_task, _done, _err)
+
+    def _poll_live_search_watch(
+        self,
+        league: str,
+        query_id: str,
+        payload: dict[str, Any],
+        force_show: bool,
+    ) -> None:
+        if not hasattr(self.trade, "poll_newest_listings") or not isinstance(payload, dict):
+            return
+        cached_rates = self._shop_rates
+
+        def _task() -> TradeSearchResult:
+            rates = cached_rates or self.economy.get_rates(league)
+            return self.trade.poll_newest_listings(
+                league=league,
+                query_payload=payload,
+                rates=rates,
+                max_listings=10,
+                exclude_account=self.config.account_name,
+            )
+
+        def _done(res: TradeSearchResult) -> None:
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "add_polled_listings"):
+                self.live_search_win.add_polled_listings(
+                    query_id,
+                    res.listings,
+                    total=res.total,
+                    error=res.error or "",
+                    force_show=force_show,
+                )
+
+        def _err(msg: str) -> None:
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "add_polled_listings"):
+                self.live_search_win.add_polled_listings(
+                    query_id,
+                    [],
+                    error=msg,
+                    force_show=force_show,
+                )
 
         self._spawn(_task, _done, _err)
 

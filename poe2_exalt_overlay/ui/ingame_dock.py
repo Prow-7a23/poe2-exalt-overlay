@@ -86,7 +86,7 @@ class IngameDockWidget(QWidget):
             "  border: 1px solid #9D7A2F;"
             "  border-radius: 9px;"
             "}"
-            "QWidget#DockDragHandle, QWidget#DockButtonsWrap, QWidget#DockRepliesWrap, QWidget#DockHudWrap {"
+            "QWidget#DockDragHandle, QWidget#DockButtonsWrap, QWidget#DockCollapsedLiveWrap, QWidget#DockRepliesWrap, QWidget#DockHudWrap {"
             "  background: transparent;"
             "}"
             "QFrame#DockRoot QPushButton {"
@@ -357,6 +357,24 @@ class IngameDockWidget(QWidget):
         lay.addWidget(self.btn_collapse)
         root_v.addLayout(lay)
 
+        # Daraltılmış mini mod ([PoE2 »]) altında her zaman erişilebilir kompakt Canlı + Hideout şeridi
+        self.collapsed_live_wrap = QWidget()
+        self.collapsed_live_wrap.setObjectName("DockCollapsedLiveWrap")
+        cl_lay = QHBoxLayout(self.collapsed_live_wrap)
+        cl_lay.setContentsMargins(0, 1, 0, 0)
+        cl_lay.setSpacing(4)
+
+        self.collapsed_live_btn = self._make_hud_chip("DockLivePillIdle", self.live_search_clicked.emit)
+        cl_lay.addWidget(self.collapsed_live_btn)
+
+        self.collapsed_ho_btn = self._make_hud_chip(
+            "DockLiveQuickHoBtn", self._emit_live_quick_hideout
+        )
+        cl_lay.addWidget(self.collapsed_ho_btn)
+        cl_lay.addStretch(1)
+        self.collapsed_live_wrap.setVisible(False)
+        root_v.addWidget(self.collapsed_live_wrap)
+
         # Faz 3: Zengin, tıklanabilir Mini-HUD Telemetri Satırı
         self.hud_wrap = QWidget()
         self.hud_wrap.setObjectName("DockHudWrap")
@@ -416,7 +434,7 @@ class IngameDockWidget(QWidget):
         root_v.addWidget(self.replies_wrap)
 
     def _fit_size(self) -> None:
-        for wrap in (self.hud_wrap, self.replies_wrap, self.buttons_wrap, self.root):
+        for wrap in (self.collapsed_live_wrap, self.hud_wrap, self.replies_wrap, self.buttons_wrap, self.root):
             if wrap.layout() is not None:
                 wrap.layout().invalidate()
                 wrap.layout().activate()
@@ -567,6 +585,7 @@ class IngameDockWidget(QWidget):
             self.hud_watcher_lbl.setVisible(False)
 
         self.hud_wrap.setVisible(self._hud_enabled and not self._collapsed and any_chip)
+        self.collapsed_live_wrap.setVisible(self._collapsed)
 
     @staticmethod
     def _tr_fallback(key: str, fallback: str, **kwargs: object) -> str:
@@ -635,39 +654,55 @@ class IngameDockWidget(QWidget):
             if detail:
                 tip = f"{tip}\n{detail}"
             self.live_pill_btn.setToolTip(tip)
+
+            self.collapsed_live_btn.setText(f"⚡ {unread}!")
+            self._set_chip_variant(self.collapsed_live_btn, "DockLivePillUnread")
+            self.collapsed_live_btn.setToolTip(tip)
         elif active > 0:
             self.live_pill_btn.setText(
                 self._tr_fallback("dock.live.active", "⚡ {count} Canlı", count=active)
             )
             self._set_chip_variant(self.live_pill_btn, "DockLivePillActive")
-            self.live_pill_btn.setToolTip(
-                self._tr_fallback(
-                    "dock.live.tip_active",
-                    "{count} canlı piyasa takibi aktif — yönetmek için tıkla",
-                    count=active,
-                )
+            tip = self._tr_fallback(
+                "dock.live.tip_active",
+                "{count} canlı piyasa takibi aktif — yönetmek için tıkla",
+                count=active,
             )
+            self.live_pill_btn.setToolTip(tip)
+
+            self.collapsed_live_btn.setText(f"⚡ {active}")
+            self._set_chip_variant(self.collapsed_live_btn, "DockLivePillActive")
+            self.collapsed_live_btn.setToolTip(tip)
         else:
             self.live_pill_btn.setText(self._tr_fallback("dock.live.idle", "⚡ Canlı"))
             self._set_chip_variant(self.live_pill_btn, "DockLivePillIdle")
-            self.live_pill_btn.setToolTip(
-                self._tr_fallback(
-                    "dock.live.tip_idle",
-                    "Canlı Piyasa Takibini aç (şu an aktif takip yok)",
-                )
+            tip = self._tr_fallback(
+                "dock.live.tip_idle",
+                "Canlı Piyasa Takibini aç (şu an aktif takip yok)",
             )
+            self.live_pill_btn.setToolTip(tip)
+
+            self.collapsed_live_btn.setText("⚡")
+            self._set_chip_variant(self.collapsed_live_btn, "DockLivePillIdle")
+            self.collapsed_live_btn.setToolTip(tip)
         self.live_pill_btn.setVisible(True)
+        self.collapsed_live_btn.setVisible(True)
 
         show_ho = latest is not None and unread > 0
-        self.live_quick_ho_btn.setText(self._tr_fallback("dock.live.quick_hideout", "Hideout"))
+        ho_txt = self._tr_fallback("dock.live.quick_hideout", "Hideout")
         ho_tip = self._tr_fallback(
             "dock.live.tip_quick_hideout",
             "En son bulunan eşyanın satıcısına tek tıkla Hideout'a ışınlan",
         )
         if detail:
             ho_tip = f"{ho_tip}\n{detail}"
+        self.live_quick_ho_btn.setText(ho_txt)
         self.live_quick_ho_btn.setToolTip(ho_tip)
         self.live_quick_ho_btn.setVisible(show_ho)
+
+        self.collapsed_ho_btn.setText(ho_txt)
+        self.collapsed_ho_btn.setToolTip(ho_tip)
+        self.collapsed_ho_btn.setVisible(show_ho)
 
     def set_live_status(
         self,

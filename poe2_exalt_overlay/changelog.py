@@ -21,6 +21,49 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.42.0",
+        date="2026-12-22",
+        title={
+            "tr": "Daraltılmış Mini Dock Hızlı Hideout, Gerçek WS Durumu ve Yedek İlan Kontrolü",
+            "en": "Collapsed Dock Quick Hideout, Truthful WS Auth Status & Fallback Polling",
+            "zh": "折叠迷你停靠栏快捷藏身处、真实 WS 验证状态与备用轮询",
+        },
+        features={
+            "tr": [
+                "Daraltılmış Mini Dock Canlı + Hideout Şeridi (ingame_dock.py): Hızlı çubuk [PoE2 »] boyutuna küçültüldüğünde bile altında kompakt '⚡ / ⚡ N!' rozeti ve yeni eşya geldiğinde tek tıkla satıcının sığınağına ışınlayan 'Hideout' butonu görünür.",
+                "Yedek HTTP İlan Kontrolü (Fallback Poll): GGG'nin resmi WebSocket canlı aramasının sessiz kaldığı/bildirim atladığı durumlarda her 45 saniyede bir en yeni (indexed desc) ilanları güvenli RateLimiter altında kontrol eden 'Yedek Kontrol' anahtarı ve her takip kartında tek tık '↻ Şimdi Kontrol Et' butonu eklendi.",
+                "Canlı Tanılama Satırı (Diagnostics): Her takip kartının altında WS doğrulama durumu, gelen ID sayısı, son yedek kontrol saati/toplamı ve varsa /fetch hata mesajı canlı olarak gösterilir.",
+            ],
+            "en": [
+                "Collapsed Mini Dock Live + Hideout Strip (ingame_dock.py): Even when collapsed to [PoE2 »], a compact '⚡ / ⚡ N!' pill and a 1-click 'Hideout' micro-button appear right beneath it whenever a new listing drops.",
+                "Fallback HTTP Polling: Added a toggleable 'Fallback Poll' (45s safe interval respecting RateLimiter, sort=indexed desc) and a per-card '↻' manual check-now button to catch new listings when GGG's official WebSocket silently drops notifications.",
+                "Per-Card Diagnostics Line: Displays live WS auth state, received ID count, last fallback poll timestamp/total, and any /fetch error right inside each watch card.",
+            ],
+            "zh": [
+                "折叠迷你停靠栏实时+藏身处快捷条（ingame_dock.py）：即使折叠成 [PoE2 »]，下方仍保留紧凑的“⚡ / ⚡ N!”徽章，有新挂单时直接显示一键“藏身处”按钮。",
+                "备用 HTTP 轮询：新增可开关的“备用轮询”（遵循限流、每 45 秒按 indexed desc 检查最新挂单）及每张卡片的“↻”手动立即检查按钮，应对官方 WebSocket 静默漏推。",
+                "卡片实时诊断行：在每张监控卡片内直接显示 WS 验证状态、收到 ID 数、上次备用轮询时间/总数及 /fetch 错误信息。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Gerçek WebSocket Durum Göstergesi (live_search_window.py): TCP bağlantısı açıldığı anda auth:true gelmeden yeşil '• CANLI' gösterilmesi düzeltildi; doğrulama gelene kadar sarı 'DOĞRULANIYOR…' gösterilir ve auth:false / error çerçeveleri açıkça raporlanır.",
+                "Sessiz /fetch Hataları Düzeltildi (trade_client.py, app.py): fetch_listings_by_ids_detailed eklendi; HTTP 429/403/500 veya rate-limit hataları artık yutulmayıp ilgili takip kartında gösterilir.",
+                "Gömülü 2 satırlık tablo yüksekliğine 4 px nefes payı eklenerek kenardaki hafif kaydırma çubuğu izi temizlendi.",
+            ],
+            "en": [
+                "Truthful WebSocket Status (live_search_window.py): No longer shows green '• LIVE' before GGG sends auth:true; displays amber 'VERIFYING…' until verified and surfaces auth:false / error frames explicitly.",
+                "No More Silent /fetch Failures (trade_client.py, app.py): Added fetch_listings_by_ids_detailed so HTTP 429/403/500 or rate-limit errors are surfaced directly on the watch card instead of silently returning empty lists.",
+                "Added 4px extra vertical padding to embedded watch tables to remove the faint scrollbar track.",
+            ],
+            "zh": [
+                "真实 WebSocket 状态（live_search_window.py）：在收到官方 auth:true 之前不再误显示绿色“• 实时”，而是显示黄色“验证中…”，并明确提示 auth:false 或错误帧。",
+                "修复 /fetch 静默失败（trade_client.py、app.py）：新增 fetch_listings_by_ids_detailed，HTTP 429/403/500 或限流错误会直接显示在对应监控卡片上。",
+                "为卡片内嵌表格增加 4px 底部留白，消除右侧微弱滚动条痕迹。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.41.0",
         date="2026-12-22",
         title={

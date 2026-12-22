@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
-from PySide6.QtCore import QStringListModel, Qt, QUrl, Signal
+from PySide6.QtCore import QStringListModel, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QBrush, QCloseEvent, QColor
 from PySide6.QtNetwork import QAbstractSocket, QNetworkRequest
 from PySide6.QtWebSockets import QWebSocket
@@ -57,6 +57,7 @@ _MAX_WATCH_ROWS = 25
 _MAX_VISIBLE_TABLE_ROWS = 8
 _ROW_HEIGHT_PX = 30
 _TABLE_HDR_HEIGHT_PX = 25
+_POLL_INTERVAL_MS = 45_000
 
 _LIVE_CATEGORY_ITEMS: tuple[tuple[str, str], ...] = (
     ("", "ALL"),
@@ -165,9 +166,19 @@ class LiveWatchSession:
     status_color: str = "#8E97AD"
     ws: QWebSocket | None = None
 
-    # İç takip kümeleri
+    # İç takip kümeleri ve tanılama (diagnostics)
     listing_ids: set[str] = field(default_factory=set)
     unread_ids: set[str] = field(default_factory=set)
+    ws_ids_received: int = 0
+    fetch_errors: int = 0
+    last_fetch_error: str = ""
+    last_ws_event: str = ""
+    last_poll_time: str = ""
+    poll_total: int | None = None
+    poll_error: str = ""
+    poll_initialized: bool = False
+    poll_baseline_ids: set[str] = field(default_factory=set)
+    poll_in_flight: bool = False
 
     # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
     card_frame: QFrame | None = None
@@ -176,11 +187,13 @@ class LiveWatchSession:
     label_lbl: QLabel | None = None
     chips_lay: QHBoxLayout | None = None
     unread_btn: QPushButton | None = None
+    check_btn: QPushButton | None = None
     toggle_btn: QPushButton | None = None
     trade_btn: QPushButton | None = None
     edit_btn: QPushButton | None = None
     remove_btn: QPushButton | None = None
     body_frame: QWidget | None = None
+    diag_lbl: QLabel | None = None
     waiting_lbl: QLabel | None = None
     table: QTableWidget | None = None
 
@@ -630,6 +643,7 @@ class LiveSearchWindow(QDialog):
     open_url_requested = Signal(str)
     open_settings_requested = Signal()
     watch_summary_changed = Signal(int, int, object)  # active_watch_count, total_unread_count, latest_unsold_listing
+    poll_watch_requested = Signal(str, str, object, bool)  # league, query_id, payload, force_show
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -648,6 +662,7 @@ class LiveSearchWindow(QDialog):
         self._connected: bool = False
         self._auth_ok: bool = False
         self._sound_enabled: bool = True
+        self._poll_enabled: bool = True
         self._matcher: Any = None
         self._stat_label_map: dict[str, str] = {}
         self._rates: CurrencyRates | None = None
@@ -668,6 +683,11 @@ class LiveSearchWindow(QDialog):
         self._empty_feed_table = self._create_feed_table()
         self._empty_feed_table.hide()
         self.feed_table: QTableWidget = self._empty_feed_table
+
+        # GGG WebSocket sessiz düşme durumuna karşı güvenli yedek kontrol zamanlayıcısı
+        self._poll_timer = QTimer(self)
+        self._poll_timer.setInterval(_POLL_INTERVAL_MS)
+        self._poll_timer.timeout.connect(self._on_poll_timer_tick)
 
         self._build_ui()
         self.retranslate_ui()
@@ -715,6 +735,13 @@ class LiveSearchWindow(QDialog):
         self.sound_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.sound_btn.toggled.connect(self._on_sound_toggled)
         hdr_lay.addWidget(self.sound_btn)
+
+        self.poll_btn = QPushButton()
+        self.poll_btn.setCheckable(True)
+        self.poll_btn.setChecked(True)
+        self.poll_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poll_btn.toggled.connect(self._on_poll_toggled)
+        hdr_lay.addWidget(self.poll_btn)
 
         self.clear_btn = QPushButton()
         self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1393,6 +1420,133 @@ class LiveSearchWindow(QDialog):
             sess.hide_above_cap = self._hide_above_cap
         self._add_listings_to_watch(sess, listings)
 
+    def report_fetch_error(self, query_id: str, error_msg: str) -> None:
+        """WebSocket yeni ID yolladığında /fetch hatası oluşursa kullanıcıya açıkça gösterir."""
+        err = (error_msg or "").strip()
+        if not err:
+            return
+        qid = (query_id or "").strip()
+        target: LiveWatchSession | None = None
+        for sess in self._watches.values():
+            if qid and sess.query_id == qid:
+                target = sess
+                break
+        if target is None:
+            target = self._primary_watch()
+        if target is not None:
+            target.fetch_errors += 1
+            target.last_fetch_error = err
+            self._refresh_watch_header(target)
+        self.show_action_feedback(err, kind="error")
+
+    def trigger_watch_poll(self, watch_id: str, *, force_show: bool = True) -> None:
+        """Tek bir takip için güvenli HTTP en-yeni-ilan kontrolü başlatır."""
+        sess = self._watches.get(watch_id)
+        if sess is None or sess.poll_in_flight:
+            return
+        if not sess.league or not isinstance(sess.payload, dict):
+            if force_show:
+                self.show_action_feedback(
+                    _tr("live.poll.no_payload", "Bu takip için yeniden kontrol edilebilecek sorgu filtresi yok."),
+                    kind="warning",
+                )
+            return
+        sess.poll_in_flight = True
+        sess.poll_error = ""
+        self._refresh_watch_header(sess)
+        self.poll_watch_requested.emit(sess.league, sess.query_id, dict(sess.payload), bool(force_show))
+
+    def _on_poll_timer_tick(self) -> None:
+        if not self._poll_enabled or not self._poesessid:
+            return
+        for wid, sess in list(self._watches.items()):
+            if not self._is_watch_active(sess):
+                continue
+            if sess.poll_in_flight or not isinstance(sess.payload, dict):
+                continue
+            if sess.status_text in ("HTTP 401", "HTTP 403"):
+                continue
+            self.trigger_watch_poll(wid, force_show=False)
+
+    def _on_poll_toggled(self, checked: bool) -> None:
+        self._poll_enabled = bool(checked)
+        self._apply_toggle_button_styles()
+        self._sync_poll_timer()
+
+    def _sync_poll_timer(self) -> None:
+        should_run = self._poll_enabled and bool(self._poesessid) and self.active_watch_count() > 0
+        if should_run:
+            if not self._poll_timer.isActive():
+                self._poll_timer.start()
+        elif self._poll_timer.isActive():
+            self._poll_timer.stop()
+
+    def add_polled_listings(
+        self,
+        query_id: str,
+        listings: list[TradeListing],
+        *,
+        total: int = 0,
+        error: str = "",
+        force_show: bool = False,
+    ) -> int:
+        """Yedek HTTP kontrolünden dönen en yeni ilanları işler; ilk otomatik kontrolde gürültü yapmaz."""
+        qid = (query_id or "").strip()
+        target: LiveWatchSession | None = None
+        for sess in self._watches.values():
+            if qid and sess.query_id == qid:
+                target = sess
+                break
+        if target is None:
+            return 0
+
+        target.poll_in_flight = False
+        target.last_poll_time = datetime.now().strftime("%H:%M:%S")
+        if error:
+            target.poll_error = error.strip()
+            self._refresh_watch_header(target)
+            if force_show:
+                self.show_action_feedback(error.strip(), kind="error")
+            return 0
+
+        target.poll_error = ""
+        target.poll_total = int(total) if total is not None else target.poll_total
+
+        if not target.poll_initialized:
+            target.poll_initialized = True
+            for lst in listings:
+                lid = (lst.listing_id or "").strip()
+                if lid:
+                    target.poll_baseline_ids.add(lid)
+            if force_show and listings:
+                # Kullanıcı elle ↻ bastıysa en yeni 5 ilanı hemen göster (Hideout için)
+                self._add_listings_to_watch(target, listings[:5], mark_unread=False, beep=False)
+                self._refresh_watch_header(target)
+                return min(len(listings), 5)
+            self._refresh_watch_header(target)
+            return 0
+
+        new_items: list[TradeListing] = []
+        for lst in listings:
+            lid = (lst.listing_id or "").strip()
+            if lid and (lid in target.poll_baseline_ids or lid in target.listing_ids):
+                continue
+            if lid:
+                target.poll_baseline_ids.add(lid)
+            new_items.append(lst)
+
+        if new_items:
+            self._add_listings_to_watch(target, new_items, mark_unread=True, beep=True)
+            return len(new_items)
+
+        if force_show and not target.listings and listings:
+            self._add_listings_to_watch(target, listings[:5], mark_unread=False, beep=False)
+            self._refresh_watch_header(target)
+            return min(len(listings), 5)
+
+        self._refresh_watch_header(target)
+        return 0
+
     def mark_gone(self, gone_ids: list[str], *, watch_id: str | None = None) -> None:
         clean = [str(g).strip() for g in gone_ids if str(g).strip()]
         if not clean:
@@ -1559,6 +1713,30 @@ class LiveSearchWindow(QDialog):
                 "QPushButton:hover { border-color: #4A5670; color: #A6B0C6; }"
             )
 
+        # Fallback Poll button — Cyan active / Slate inactive
+        poll_on = self.poll_btn.isChecked()
+        poll_lbl = _tr("live.btn.poll", "Yedek Kontrol")
+        self.poll_btn.setText(f"{'●' if poll_on else '○'} {poll_lbl}")
+        self.poll_btn.setToolTip(
+            _tr(
+                "live.btn.poll_tip",
+                "WebSocket sessiz kalırsa her 45sn'de bir yeni ilan kontrolü yapar: {state}",
+                state=(on_txt if poll_on else off_txt),
+            )
+        )
+        if poll_on:
+            self.poll_btn.setStyleSheet(
+                "QPushButton { background: #122A33; border: 1.5px solid #6CE5FF; border-radius: 5px; "
+                "color: #BCEFFF; font-size: 11px; font-weight: 700; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #E0F9FF; background: #173642; }"
+            )
+        else:
+            self.poll_btn.setStyleSheet(
+                "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 5px; "
+                "color: #6E788E; font-size: 11px; font-weight: 500; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #4A5670; color: #A6B0C6; }"
+            )
+
     # --- Internal Filter Studio helpers ---
 
     def _current_catalog_entries(self) -> list[dict[str, Any]]:
@@ -1704,6 +1882,19 @@ class LiveSearchWindow(QDialog):
 
         hdr.addStretch(1)
 
+        check_btn = QPushButton("↻")
+        check_btn.setFixedSize(26, 23)
+        check_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        check_btn.setToolTip(_tr("live.watch.check_tip", "En yeni ilanları şimdi kontrol et (HTTP yedek kontrol)"))
+        check_btn.setStyleSheet(
+            "QPushButton { background: #14242E; border: 1px solid #2E6478; border-radius: 4px; "
+            "color: #88E3FF; font-size: 13px; font-weight: 700; padding: 0; }"
+            "QPushButton:hover { border-color: #6CE5FF; color: #FFFFFF; background: #1B3340; }"
+            "QPushButton:disabled { color: #5C657A; border-color: #343C4F; }"
+        )
+        check_btn.clicked.connect(lambda _c=False, wid=sess.watch_id: self.trigger_watch_poll(wid, force_show=True))
+        hdr.addWidget(check_btn)
+
         toggle_btn = QPushButton()
         toggle_btn.setFixedSize(28, 23)
         toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1751,15 +1942,19 @@ class LiveSearchWindow(QDialog):
 
         card_lay.addLayout(hdr)
 
-        # Collapsible body with waiting label + embedded feed table
+        # Collapsible body with diagnostic line + waiting label + embedded feed table
         body = QWidget()
         body.setStyleSheet("background: transparent;")
         body_lay = QVBoxLayout(body)
         body_lay.setContentsMargins(0, 2, 0, 0)
         body_lay.setSpacing(4)
 
+        diag_lbl = QLabel("")
+        diag_lbl.setStyleSheet("color:#7D88A1;font-size:10px;padding:0px 8px;background:transparent;")
+        body_lay.addWidget(diag_lbl)
+
         waiting_lbl = QLabel(_tr("live.watch.waiting", "Yeni ilan bekleniyor..."))
-        waiting_lbl.setStyleSheet("color:#6E788E;font-size:11px;font-style:italic;padding:4px 8px;background:transparent;")
+        waiting_lbl.setStyleSheet("color:#6E788E;font-size:11px;font-style:italic;padding:2px 8px 4px 8px;background:transparent;")
         body_lay.addWidget(waiting_lbl)
 
         table = self._create_feed_table()
@@ -1774,11 +1969,13 @@ class LiveSearchWindow(QDialog):
         sess.label_lbl = label_lbl
         sess.chips_lay = chips_lay
         sess.unread_btn = unread_btn
+        sess.check_btn = check_btn
         sess.toggle_btn = toggle_btn
         sess.trade_btn = trade_btn
         sess.edit_btn = edit_btn
         sess.remove_btn = rm_btn
         sess.body_frame = body
+        sess.diag_lbl = diag_lbl
         sess.waiting_lbl = waiting_lbl
         sess.table = table
 
@@ -1843,6 +2040,9 @@ class LiveSearchWindow(QDialog):
             else:
                 sess.unread_btn.hide()
 
+        if sess.check_btn is not None:
+            sess.check_btn.setEnabled(not sess.poll_in_flight and isinstance(sess.payload, dict))
+            sess.check_btn.setToolTip(_tr("live.watch.check_tip", "En yeni ilanları şimdi kontrol et (HTTP yedek kontrol)"))
         if sess.toggle_btn is not None:
             sess.toggle_btn.setText("⏸" if active else "▶")
             sess.toggle_btn.setToolTip(
@@ -1856,6 +2056,33 @@ class LiveSearchWindow(QDialog):
             sess.remove_btn.setToolTip(_tr("live.watch.remove_tip", "Bu takibi kaldır"))
         if sess.waiting_lbl is not None:
             sess.waiting_lbl.setText(_tr("live.watch.waiting", "Yeni ilan bekleniyor..."))
+        if sess.diag_lbl is not None:
+            parts: list[str] = []
+            if sess.auth_ok:
+                parts.append(_tr("live.diag.auth_ok", "WS: doğrulandı ✓"))
+            elif sess.connected:
+                parts.append(_tr("live.diag.auth_wait", "WS: doğrulama bekleniyor…"))
+            elif active:
+                parts.append(_tr("live.diag.connecting", "WS: bağlanıyor…"))
+            else:
+                parts.append(_tr("live.diag.offline", "WS: kapalı"))
+            parts.append(f"ID: {sess.ws_ids_received}")
+            if sess.last_ws_event:
+                parts.append(sess.last_ws_event)
+            if sess.poll_in_flight:
+                parts.append(_tr("live.diag.polling", "Kontrol ediliyor…"))
+            elif sess.last_poll_time:
+                tot_txt = f" · {sess.poll_total}" if sess.poll_total is not None else ""
+                parts.append(_tr("live.diag.last_poll", "Yedek: {ts}{tot}", ts=sess.last_poll_time, tot=tot_txt))
+            if sess.last_fetch_error:
+                parts.append(f"⚠ {sess.last_fetch_error}")
+                sess.diag_lbl.setStyleSheet("color:#F48B8B;font-size:10px;padding:0px 8px;background:transparent;")
+            elif sess.poll_error:
+                parts.append(f"⚠ {sess.poll_error}")
+                sess.diag_lbl.setStyleSheet("color:#F3CA63;font-size:10px;padding:0px 8px;background:transparent;")
+            else:
+                sess.diag_lbl.setStyleSheet("color:#7D88A1;font-size:10px;padding:0px 8px;background:transparent;")
+            sess.diag_lbl.setText("  ·  ".join(parts))
 
     def _cleanup_table_widgets(self, tbl: QTableWidget) -> None:
         for r in range(tbl.rowCount()):
@@ -1964,7 +2191,7 @@ class LiveSearchWindow(QDialog):
             tbl.setCellWidget(row_idx, _COL_ACT, act_w)
 
         vis_rows = min(len(rows), _MAX_VISIBLE_TABLE_ROWS)
-        tbl.setFixedHeight(_TABLE_HDR_HEIGHT_PX + vis_rows * _ROW_HEIGHT_PX + 4)
+        tbl.setFixedHeight(_TABLE_HDR_HEIGHT_PX + vis_rows * _ROW_HEIGHT_PX + 8)
         tbl.show()
 
     def _toggle_watch_expanded(self, watch_id: str) -> None:
@@ -2014,7 +2241,14 @@ class LiveSearchWindow(QDialog):
             self._sync_global_state()
         self.hideout_requested.emit(lst)
 
-    def _add_listings_to_watch(self, sess: LiveWatchSession, listings: list[TradeListing]) -> None:
+    def _add_listings_to_watch(
+        self,
+        sess: LiveWatchSession,
+        listings: list[TradeListing],
+        *,
+        mark_unread: bool = True,
+        beep: bool = True,
+    ) -> None:
         added = 0
         for lst in reversed(listings):
             lid = (lst.listing_id or "").strip()
@@ -2025,10 +2259,10 @@ class LiveSearchWindow(QDialog):
             sess.listings.insert(0, lst)
             if lid:
                 sess.listing_ids.add(lid)
-                if lid not in sess.sold_ids:
+                if mark_unread and lid not in sess.sold_ids:
                     sess.unread_ids.add(lid)
                     sess.unread_count += 1
-            else:
+            elif mark_unread:
                 sess.unread_count += 1
             while len(sess.listings) > _MAX_WATCH_ROWS:
                 dropped = sess.listings.pop()
@@ -2041,10 +2275,11 @@ class LiveSearchWindow(QDialog):
             added += 1
 
         if added > 0:
+            sess.last_fetch_error = ""
             self._render_watch_feed(sess)
             self._refresh_watch_header(sess)
             self._sync_global_state()
-            if self._sound_enabled:
+            if beep and self._sound_enabled:
                 try:
                     QApplication.beep()
                 except Exception:
@@ -2091,8 +2326,10 @@ class LiveSearchWindow(QDialog):
         if sess is None:
             return
         sess.connected = True
-        sess.status_text = t("live.status.live")
-        sess.status_color = "#6EE7A8"
+        sess.auth_ok = False
+        sess.status_text = _tr("live.status.authenticating", "DOĞRULANIYOR…")
+        sess.status_color = "#F3CA63"
+        sess.last_ws_event = datetime.now().strftime("%H:%M:%S")
         self._hide_banner()
         self._refresh_watch_header(sess)
         self._sync_global_state()
@@ -2156,6 +2393,8 @@ class LiveSearchWindow(QDialog):
             if self._query_id:
                 sess.query_id = self._query_id
 
+        sess.last_ws_event = datetime.now().strftime("%H:%M:%S")
+
         if data.get("auth") is True:
             sess.auth_ok = True
             sess.connected = True
@@ -2164,11 +2403,26 @@ class LiveSearchWindow(QDialog):
             self._hide_banner()
             self._refresh_watch_header(sess)
             self._sync_global_state()
+        elif data.get("auth") is False:
+            sess.auth_ok = False
+            sess.status_text = "HTTP 401"
+            sess.status_color = "#F48B8B"
+            self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+
+        if data.get("error"):
+            err_msg = str(data.get("error"))
+            sess.last_fetch_error = err_msg
+            self._show_banner(t("live.err.generic", err=err_msg), kind="error", show_settings=False)
+            self._refresh_watch_header(sess)
 
         new_ids = data.get("new")
         if isinstance(new_ids, list) and new_ids:
             clean = [str(x).strip() for x in new_ids if str(x).strip()][:10]
             if clean:
+                sess.ws_ids_received += len(clean)
+                self._refresh_watch_header(sess)
                 self.new_ids_received.emit(sess.league, sess.query_id, clean)
 
         gone_ids = data.get("gone")
@@ -2306,7 +2560,8 @@ class LiveSearchWindow(QDialog):
 
     def _sync_global_state(self) -> None:
         active_cnt = self.active_watch_count()
-        live_cnt = sum(1 for w in self._watches.values() if w.connected or w.auth_ok)
+        live_cnt = sum(1 for w in self._watches.values() if w.auth_ok)
+        auth_wait_cnt = sum(1 for w in self._watches.values() if w.connected and not w.auth_ok)
         connecting_cnt = sum(
             1
             for w in self._watches.values()
@@ -2314,12 +2569,14 @@ class LiveSearchWindow(QDialog):
             and w.ws is not None
             and w.ws.state() == QAbstractSocket.SocketState.ConnectingState
         )
-        self._connected = live_cnt > 0
-        self._auth_ok = any(w.auth_ok for w in self._watches.values())
+        self._connected = (live_cnt + auth_wait_cnt) > 0
+        self._auth_ok = live_cnt > 0
 
         if live_cnt > 0:
             st_txt = t("live.status.live") if live_cnt == 1 else f"{t('live.status.live')} ({live_cnt})"
             self._set_status(st_txt, "#6EE7A8")
+        elif auth_wait_cnt > 0:
+            self._set_status(_tr("live.status.authenticating", "DOĞRULANIYOR…"), "#F3CA63")
         elif connecting_cnt > 0:
             self._set_status(t("live.status.connecting"), "#F3CA63")
         else:
@@ -2346,6 +2603,7 @@ class LiveSearchWindow(QDialog):
         else:
             self.count_lbl.setText(t("live.count", count=total_listings))
 
+        self._sync_poll_timer()
         total_unread = self.total_unread_count()
         latest_lst, _latest_wid, latest_url = self._latest_unsold_listing()
         self._update_quick_snipe_bar(latest_lst, latest_url, total_unread)

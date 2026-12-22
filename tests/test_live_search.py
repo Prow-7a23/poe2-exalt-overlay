@@ -576,3 +576,173 @@ def test_v141_multi_watch_concurrent_routing_summary_and_dock_preview() -> None:
     dock.close()
 
 
+def test_v142_collapsed_dock_truthful_ws_and_fallback_poll() -> None:
+    from pathlib import Path
+    from poe2_exalt_overlay.ui.ingame_dock import IngameDockWidget
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    # 1. fetch_listings_by_ids_detailed & poll_newest_listings
+    seen_sorts: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.method == "GET" and req.url.path.startswith("/api/trade/fetch/"):
+            return httpx.Response(429, json={"error": {"message": "Rate limit"}})
+        if req.method == "POST" and req.url.path.startswith("/api/trade/search/poe2/"):
+            body = json.loads(req.content.decode())
+            seen_sorts.append(body.get("sort"))
+            return httpx.Response(200, json={"id": "POLL_Q", "total": 327, "result": []})
+        return httpx.Response(404)
+
+    rates = CurrencyRates(league="Standard", currency_to_exalted={"exalted": 1.0, "chaos": 10.0})
+    client = Trade2Client(poesessid="sess_tok", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+    items, ferr = client.fetch_listings_by_ids_detailed("Standard", "Q1", ["bad1"], rates)
+    assert items == []
+    assert "429" in ferr
+
+    poll_res = client.poll_newest_listings("Standard", {"query": {"name": "Painter's Servant"}, "sort": {"price": "asc"}}, rates)
+    assert poll_res.total == 327
+    assert seen_sorts == [{"indexed": "desc"}]
+
+    # 2. Truthful WS auth status + diagnostics + fallback poll baseline/new/manual
+    win = LiveSearchWindow()
+    win.set_rates(rates)
+    p1 = {
+        "query": {
+            "status": {"option": "available"},
+            "name": "Painter's Servant",
+            "type": "Runemastered Torn Gloves",
+            "filters": {"type_filters": {"filters": {"rarity": {"option": "unique"}}}},
+        }
+    }
+    wid = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "Q_PS",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors/Q_PS/live",
+        "sess_tok",
+        label="Painter's Servant",
+        query_payload=p1,
+        auto_open=False,
+    )
+    sess = win._watches[wid]
+
+    # Connected without auth:true must NOT show green CANLI
+    win._on_watch_connected(wid)
+    assert sess.auth_ok is False
+    assert "DOĞRULANIYOR" in win.status_pill.text()
+    assert "doğrulama bekleniyor" in sess.diag_lbl.text()
+
+    # auth:false surfaces 401 + banner
+    win._on_ws_message(json.dumps({"auth": False}), watch_id=wid)
+    assert sess.auth_ok is False
+    assert "401" in sess.status_lbl.text()
+    assert win.banner_frame.isHidden() is False
+
+    # auth:true verifies WS -> green CANLI
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid)
+    assert sess.auth_ok is True
+    assert "CANLI" in win.status_pill.text()
+    assert "doğrulandı" in sess.diag_lbl.text()
+
+    # poll_btn ON/OFF unmistakable styling
+    win.poll_btn.setChecked(True)
+    app.processEvents()
+    assert "#122A33" in win.poll_btn.styleSheet()
+    assert "●" in win.poll_btn.text()
+    win.poll_btn.setChecked(False)
+    app.processEvents()
+    assert "#141821" in win.poll_btn.styleSheet()
+    assert "○" in win.poll_btn.text()
+    win.poll_btn.setChecked(True)
+
+    # ws_ids_received + report_fetch_error visible on card diagnostic line
+    win._on_ws_message(json.dumps({"new": ["x1", "x2"]}), watch_id=wid)
+    assert sess.ws_ids_received == 2
+    assert "ID: 2" in sess.diag_lbl.text()
+    win.report_fetch_error("Q_PS", "HTTP 429 rate limit")
+    assert "HTTP 429" in sess.diag_lbl.text()
+
+    # First auto-poll baseline-seeds silently (0 unread alert)
+    old_lst = TradeListing(
+        listing_id="ps_old",
+        seller="Old#1",
+        indexed="2026-12-22T20:00:00Z",
+        age_text="12dk",
+        original_amount=2.0,
+        original_currency="chaos",
+        exalted_value=20.0,
+        divine_value=0.07,
+        item_name="Painter's Servant (Runemastered Torn Gloves)",
+        hideout_token="ht_old",
+    )
+    new_lst = TradeListing(
+        listing_id="ps_new",
+        seller="Fresh#9",
+        indexed="2026-12-22T20:59:00Z",
+        age_text="5sn",
+        original_amount=3.0,
+        original_currency="chaos",
+        exalted_value=30.0,
+        divine_value=0.10,
+        item_name="Painter's Servant (Runemastered Torn Gloves)",
+        hideout_token="ht_new",
+    )
+    assert win.add_polled_listings("Q_PS", [old_lst], total=327, force_show=False) == 0
+    assert win.total_unread_count() == 0
+    assert "327" in sess.diag_lbl.text()
+
+    # Second auto-poll detects ps_new as real NEW drop!
+    assert win.add_polled_listings("Q_PS", [new_lst, old_lst], total=328, force_show=False) == 1
+    assert win.total_unread_count() == 1
+    assert sess.table is not None and sess.table.rowCount() == 1
+    win.close()
+
+    # 3. Collapsed mini-dock ([PoE2 »]) shows ⚡ N! + 1-click Hideout right below it!
+    dock = IngameDockWidget()
+    dock.set_hud_enabled(True)
+    dock.set_collapsed(True)
+    app.processEvents()
+    assert dock.collapsed_live_wrap.isHidden() is False
+    assert dock.hud_wrap.isHidden() is True
+    assert dock.collapsed_live_btn.text() == "⚡"
+    assert dock.collapsed_ho_btn.isHidden() is True
+
+    # Active watching (0 unread)
+    dock.set_live_status(1, 0, None)
+    assert dock.collapsed_live_btn.text() == "⚡ 1"
+    assert dock.collapsed_ho_btn.isHidden() is True
+
+    # New listing arrived while collapsed!
+    ho_clicks: list[object] = []
+    open_clicks: list[bool] = []
+    dock.live_quick_hideout_requested.connect(ho_clicks.append)
+    dock.live_search_clicked.connect(lambda: open_clicks.append(True))
+
+    dock.set_live_status(1, 2, new_lst)
+    app.processEvents()
+    assert dock.collapsed_live_btn.text() == "⚡ 2!"
+    assert dock.collapsed_live_btn.objectName() == "DockLivePillUnread"
+    assert dock.collapsed_ho_btn.isHidden() is False
+    assert dock.collapsed_ho_btn.text() == "Hideout"
+    assert "Painter's Servant" in dock.collapsed_ho_btn.toolTip()
+
+    dock.collapsed_live_btn.click()
+    dock.collapsed_ho_btn.click()
+    assert open_clicks == [True]
+    assert ho_clicks == [new_lst]
+
+    out_dir = Path(
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+        "ca523889-718d-48fe-929e-f06a9b1f1e25"
+    )
+    dock.show()
+    app.processEvents()
+    col_png = out_dir / "ingame_dock_collapsed_live_preview.png"
+    dock.grab().save(str(col_png))
+    assert col_png.is_file()
+    dock.close()
+
+
+

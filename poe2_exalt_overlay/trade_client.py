@@ -602,6 +602,46 @@ class Trade2Client:
             get_icon_resolver().record_batch_done()
         return listings, self_filtered
 
+    def fetch_listings_by_ids_detailed(
+        self,
+        league: str,
+        query_id: str,
+        item_ids: list[str],
+        rates: CurrencyRates,
+        query_payload: dict[str, Any] | None = None,
+        exclude_account: str = "",
+    ) -> tuple[list[TradeListing], str]:
+        """WebSocket Anlık Arama'dan gelen yeni ilan ID'lerinin detaylarını ve varsa hata mesajını döndürür."""
+        clean_ids = [str(x).strip() for x in item_ids if str(x).strip()][:10]
+        if not clean_ids or not query_id:
+            return [], ""
+        try:
+            self.limiter.check("fetch")
+        except RateLimitWaitError as exc:
+            return [], str(exc)
+        fetch_url = (
+            f"https://pathofexile2.com/api/trade/fetch/{','.join(clean_ids)}"
+            f"?query={quote(query_id, safe='')}&realm=poe2"
+        )
+        try:
+            fresp = self.http.get(fetch_url, headers=self._request_headers())
+            self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+            if fresp.status_code != 200:
+                return [], t("trade.fetch_http", code=fresp.status_code)
+            fetch_data = _safe_json_dict(fresp)
+        except Exception as exc:
+            return [], t("trade.fetch_err", err=exc)
+        raw_entries = [e for e in (fetch_data.get("result") or []) if isinstance(e, dict)]
+        listings, _sf = self._parse_raw_entries(
+            raw_entries=raw_entries,
+            league=league,
+            query_payload=query_payload,
+            rates=rates,
+            exclude_account=exclude_account,
+            query_id=query_id,
+        )
+        return listings, ""
+
     def fetch_listings_by_ids(
         self,
         league: str,
@@ -612,35 +652,36 @@ class Trade2Client:
         exclude_account: str = "",
     ) -> list[TradeListing]:
         """WebSocket Anlık Arama'dan gelen yeni ilan ID'lerinin detaylarını çeker (max 10/istek)."""
-        clean_ids = [str(x).strip() for x in item_ids if str(x).strip()][:10]
-        if not clean_ids or not query_id:
-            return []
-        try:
-            self.limiter.check("fetch")
-        except RateLimitWaitError:
-            return []
-        fetch_url = (
-            f"https://pathofexile2.com/api/trade/fetch/{','.join(clean_ids)}"
-            f"?query={quote(query_id, safe='')}&realm=poe2"
-        )
-        try:
-            fresp = self.http.get(fetch_url, headers=self._request_headers())
-            self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
-            if fresp.status_code != 200:
-                return []
-            fetch_data = _safe_json_dict(fresp)
-        except Exception:
-            return []
-        raw_entries = [e for e in (fetch_data.get("result") or []) if isinstance(e, dict)]
-        listings, _sf = self._parse_raw_entries(
-            raw_entries=raw_entries,
+        listings, _err = self.fetch_listings_by_ids_detailed(
             league=league,
-            query_payload=query_payload,
-            rates=rates,
-            exclude_account=exclude_account,
             query_id=query_id,
+            item_ids=item_ids,
+            rates=rates,
+            query_payload=query_payload,
+            exclude_account=exclude_account,
         )
         return listings
+
+    def poll_newest_listings(
+        self,
+        league: str,
+        query_payload: dict[str, Any],
+        rates: CurrencyRates,
+        *,
+        max_listings: int = 10,
+        exclude_account: str = "",
+    ) -> TradeSearchResult:
+        """WebSocket sessiz düşme durumuna karşı en yeni (indexed desc) ilanları güvenli şekilde kontrol eder."""
+        poll_payload = dict(query_payload or {})
+        poll_payload["sort"] = {"indexed": "desc"}
+        return self.search_and_fetch(
+            league=league,
+            query_payload=poll_payload,
+            rates=rates,
+            max_listings=max_listings,
+            exclude_account=exclude_account,
+            sort_by_price=False,
+        )
 
     def travel_to_hideout(self, listing: TradeListing) -> TradeActionResult:
         """Satıcının Hideout'una git / whisper gönder isteğini yürütür (tek atış, auto-retry yok)."""
