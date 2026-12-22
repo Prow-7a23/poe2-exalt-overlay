@@ -1,13 +1,15 @@
-"""Uygulama içi gerçek zamanlı PoE 2 WebSocket Anlık Arama (Live Search) ve Filtre Stüdyosu penceresi.
+"""Uygulama içi gerçek zamanlı PoE 2 WebSocket Çoklu Anlık Arama (Multi-Watch Live Market Manager).
 
 Tamamen pasiftir: otomatik satın alma, fısıltı veya ışınlanma yapmaz.
-Yalnızca yeni gelen ilanları filtreleyerek listeler ve kullanıcının tek tıkla
-'Hideout' veya 'Trade ↗' butonuna basmasına olanak tanır.
+Birden fazla eşya/filtre sorgusunu eşzamanlı olarak ayrı WebSocket bağlantılarıyla
+izler, her takibin koşul özetini ve son düşen ilanlarını kendi kartında gösterir
+ve kullanıcının tek tıkla 'Hideout' veya 'Trade ↗' butonuna basmasına olanak tanır.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -31,6 +33,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -49,7 +53,10 @@ _COL_ITEM = 1
 _COL_PRICE = 2
 _COL_SELLER = 3
 _COL_ACT = 4
-_MAX_FEED_ROWS = 100
+_MAX_WATCH_ROWS = 25
+_MAX_VISIBLE_TABLE_ROWS = 8
+_ROW_HEIGHT_PX = 30
+_TABLE_HDR_HEIGHT_PX = 25
 
 _LIVE_CATEGORY_ITEMS: tuple[tuple[str, str], ...] = (
     ("", "ALL"),
@@ -92,6 +99,25 @@ _TRADE_CATEGORY_TO_CLASS: dict[str, str] = {
     v: k for k, v in CATEGORIES.items()
 }
 
+_RARITY_LABELS: dict[str, str] = {
+    "unique": "Unique",
+    "rare": "Rare",
+    "magic": "Magic",
+    "normal": "Normal",
+    "nonunique": "Non-Unique",
+}
+
+
+def _tr(key: str, fallback: str, **kwargs: Any) -> str:
+    """i18n anahtarı henüz eklenmemişse ham anahtar yerine güvenli yedek metin döndürür."""
+    val = t(key, **kwargs)
+    if val == key:
+        try:
+            return fallback.format(**kwargs) if kwargs else fallback
+        except Exception:
+            return fallback
+    return val
+
 
 @dataclass
 class LiveStatFilterSpec:
@@ -116,6 +142,49 @@ class LiveSearchFilterSpec:
     stats: list[LiveStatFilterSpec] = field(default_factory=list)
 
 
+@dataclass
+class LiveWatchSession:
+    """Tek bir eşzamanlı PoE 2 Live Search WebSocket oturumu ve kart UI referansları."""
+
+    watch_id: str
+    league: str
+    query_id: str
+    live_url: str
+    payload: dict[str, Any] | None = None
+    label: str = ""
+    conditions: list[str] = field(default_factory=list)
+    listings: list[TradeListing] = field(default_factory=list)
+    sold_ids: set[str] = field(default_factory=set)
+    unread_count: int = 0
+    cap_exalted: float = 0.0
+    hide_above_cap: bool = False
+    connected: bool = False
+    auth_ok: bool = False
+    expanded: bool = True
+    status_text: str = ""
+    status_color: str = "#8E97AD"
+    ws: QWebSocket | None = None
+
+    # İç takip kümeleri
+    listing_ids: set[str] = field(default_factory=set)
+    unread_ids: set[str] = field(default_factory=set)
+
+    # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
+    card_frame: QFrame | None = None
+    collapse_btn: QPushButton | None = None
+    status_lbl: QLabel | None = None
+    label_lbl: QLabel | None = None
+    chips_lay: QHBoxLayout | None = None
+    unread_btn: QPushButton | None = None
+    toggle_btn: QPushButton | None = None
+    trade_btn: QPushButton | None = None
+    edit_btn: QPushButton | None = None
+    remove_btn: QPushButton | None = None
+    body_frame: QWidget | None = None
+    waiting_lbl: QLabel | None = None
+    table: QTableWidget | None = None
+
+
 def build_live_ws_url(league: str, query_id: str) -> str:
     """PoE 2 1.0 resmi WebSocket Anlık Arama adresini üretir."""
     return f"wss://pathofexile2.com/api/trade/live/poe2/{quote(league.strip(), safe='')}/{quote(query_id.strip(), safe='')}"
@@ -135,6 +204,175 @@ def _convert_price_to_exalted(amount: float, currency: str, rates: CurrencyRates
     if mult <= 0 and cur == "chaos":
         mult = rates.exalted_per_chaos
     return amount * mult if mult > 0 else amount
+
+
+def _extract_price_cap(payload: dict[str, Any] | None, rates: CurrencyRates | None) -> float:
+    if not isinstance(payload, dict):
+        return 0.0
+    q_obj = payload.get("query") or {}
+    if not isinstance(q_obj, dict):
+        return 0.0
+    trf = (((q_obj.get("filters") or {}).get("trade_filters") or {}).get("filters")) or {}
+    price = trf.get("price")
+    if not isinstance(price, dict):
+        return 0.0
+    p_max = price.get("max")
+    if p_max is None:
+        return 0.0
+    try:
+        amt = float(p_max)
+    except (TypeError, ValueError):
+        return 0.0
+    cur = str(price.get("option") or "exalted")
+    return _convert_price_to_exalted(amt, cur, rates) if amt > 0 else 0.0
+
+
+def _fmt_num(val: Any) -> str:
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return str(val)
+    if f.is_integer():
+        return str(int(f))
+    return f"{f:g}"
+
+
+def _shorten_stat_label(stat_id: str, stat_labels: dict[str, str] | None = None) -> str:
+    sid = (stat_id or "").strip()
+    if stat_labels and sid in stat_labels:
+        raw = re.sub(r"^\[[A-Z]+\]\s*", "", stat_labels[sid].strip())
+        raw = re.sub(r"\s+", " ", raw).replace("#", "").strip()
+        raw = re.sub(r"^[+%]\s*", "", raw)
+        raw = re.sub(r"^(?:to|of)\s+", "", raw, flags=re.IGNORECASE)
+        raw = raw.strip(" :,-")
+        if len(raw) > 20:
+            raw = raw[:18].rstrip() + "…"
+        return raw
+    parts = sid.split(".")
+    tail = parts[-1] if parts else sid
+    if tail.startswith("stat_"):
+        return f"stat {tail[5:11]}"
+    return tail[:18]
+
+
+def format_payload_conditions(
+    payload: dict[str, Any] | None,
+    *,
+    stat_labels: dict[str, str] | None = None,
+    max_stat_chips: int = 3,
+) -> list[str]:
+    """Trade2 sorgu payload'ını kısa, okunabilir koşul etiketlerine (chip) çevirir."""
+    if not isinstance(payload, dict):
+        return []
+    q_obj = payload.get("query") or {}
+    if not isinstance(q_obj, dict):
+        return []
+
+    chips: list[str] = []
+    q_filters = q_obj.get("filters") or {}
+
+    # Rarity & category
+    tf = ((q_filters.get("type_filters") or {}).get("filters")) or {}
+    if isinstance(tf.get("rarity"), dict):
+        rar = str(tf["rarity"].get("option") or "").strip().lower()
+        if rar and rar != "any":
+            chips.append(_RARITY_LABELS.get(rar, rar.capitalize()))
+    if isinstance(tf.get("category"), dict):
+        cat_opt = str(tf["category"].get("option") or "").strip()
+        if cat_opt:
+            chips.append(_TRADE_CATEGORY_TO_CLASS.get(cat_opt, cat_opt.split(".")[-1].capitalize()))
+
+    # Price cap / range
+    trf = ((q_filters.get("trade_filters") or {}).get("filters")) or {}
+    if isinstance(trf.get("price"), dict):
+        p = trf["price"]
+        cur = str(p.get("option") or "exalted").strip().lower()
+        p_min, p_max = p.get("min"), p.get("max")
+        if p_min is not None and p_max is not None:
+            chips.append(f"{_fmt_num(p_min)}–{_fmt_num(p_max)} {cur}")
+        elif p_max is not None:
+            chips.append(f"≤ {_fmt_num(p_max)} {cur}")
+        elif p_min is not None:
+            chips.append(f"≥ {_fmt_num(p_min)} {cur}")
+
+    # iLvl / Req Lvl / DPS
+    mf = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
+    if isinstance(mf.get("ilvl"), dict):
+        ilvl = mf["ilvl"]
+        if ilvl.get("min") is not None:
+            chips.append(f"iLvl ≥ {_fmt_num(ilvl['min'])}")
+        elif ilvl.get("max") is not None:
+            chips.append(f"iLvl ≤ {_fmt_num(ilvl['max'])}")
+
+    rf = ((q_filters.get("req_filters") or {}).get("filters")) or {}
+    if isinstance(rf.get("lvl"), dict):
+        lvl = rf["lvl"]
+        if lvl.get("max") is not None:
+            chips.append(f"Lvl ≤ {_fmt_num(lvl['max'])}")
+        elif lvl.get("min") is not None:
+            chips.append(f"Lvl ≥ {_fmt_num(lvl['min'])}")
+
+    ef = ((q_filters.get("equipment_filters") or {}).get("filters")) or {}
+    if isinstance(ef.get("dps"), dict):
+        dps = ef["dps"]
+        if dps.get("min") is not None:
+            chips.append(f"DPS ≥ {_fmt_num(dps['min'])}")
+
+    # Instant buyout status
+    status_opt = str(((q_obj.get("status") or {}).get("option")) or "").strip().lower()
+    if status_opt == "securable":
+        chips.append(_tr("live.flt.instant_chip", "Instant"))
+
+    # Stats summary
+    stat_entries: list[str] = []
+    for grp in q_obj.get("stats") or []:
+        if not isinstance(grp, dict):
+            continue
+        for flt in grp.get("filters") or []:
+            if not isinstance(flt, dict) or not flt.get("id"):
+                continue
+            sid = str(flt["id"])
+            val = flt.get("value") if isinstance(flt.get("value"), dict) else {}
+            s_lbl = _shorten_stat_label(sid, stat_labels)
+            v_min, v_max = val.get("min"), val.get("max")
+            if v_min is not None and v_max is not None:
+                stat_entries.append(f"{s_lbl} {_fmt_num(v_min)}–{_fmt_num(v_max)}")
+            elif v_min is not None:
+                stat_entries.append(f"{s_lbl} ≥ {_fmt_num(v_min)}")
+            elif v_max is not None:
+                stat_entries.append(f"{s_lbl} ≤ {_fmt_num(v_max)}")
+            else:
+                stat_entries.append(s_lbl)
+
+    if stat_entries:
+        chips.extend(stat_entries[:max_stat_chips])
+        extra = len(stat_entries) - max_stat_chips
+        if extra > 0:
+            chips.append(f"+{extra} stat")
+
+    return chips
+
+
+def _derive_watch_label(payload: dict[str, Any] | None, *, fallback: str = "") -> str:
+    if isinstance(payload, dict):
+        q_obj = payload.get("query") or {}
+        if isinstance(q_obj, dict):
+            name = str(q_obj.get("name") or "").strip()
+            q_type = str(q_obj.get("type") or "").strip()
+            term = str(q_obj.get("term") or "").strip()
+            if name:
+                return name
+            if q_type:
+                return q_type
+            if term:
+                return term
+            tf = (((q_obj.get("filters") or {}).get("type_filters") or {}).get("filters")) or {}
+            if isinstance(tf.get("category"), dict):
+                cat_opt = str(tf["category"].get("option") or "").strip()
+                cls_name = _TRADE_CATEGORY_TO_CLASS.get(cat_opt)
+                if cls_name:
+                    return cls_name
+    return fallback.strip() or "Live Watch"
 
 
 def build_live_search_payload(
@@ -236,6 +474,27 @@ def _parse_optional_float(text: str) -> float | None:
         return None
 
 
+def _clear_layout_widgets(lay: QHBoxLayout | QVBoxLayout) -> None:
+    while lay.count():
+        item = lay.takeAt(0)
+        w = item.widget()
+        if w is not None:
+            w.hide()
+            w.setParent(None)
+            w.deleteLater()
+
+
+def _format_listing_price(lst: TradeListing) -> str:
+    price_txt = (
+        f"{lst.original_amount:g} {lst.original_currency}"
+        if lst.original_amount
+        else format_exalted(lst.exalted_value)
+    )
+    if lst.exalted_value > 0 and (lst.original_currency or "").lower() != "exalted":
+        price_txt = f"{price_txt} ({format_exalted(lst.exalted_value)})"
+    return price_txt
+
+
 class _LiveStatFilterRow(QWidget):
     """Tek bir aranabilir TR/EN/ZH stat + Min/Maks aralık satırı."""
 
@@ -254,7 +513,6 @@ class _LiveStatFilterRow(QWidget):
         self._entries = entries
         self._display_to_sid: dict[str, str] = {}
         self._sid_to_display: dict[str, str] = {}
-        self._search_texts: list[str] = []
 
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 1, 0, 1)
@@ -364,22 +622,24 @@ class _LiveStatFilterRow(QWidget):
 
 
 class LiveSearchWindow(QDialog):
-    """Non-modal, 'Üstte Tut' ve Filtre Stüdyosu destekli uygulama içi WebSocket Anlık Arama penceresi."""
+    """Non-modal, çoklu eşzamanlı WebSocket takipli ve Filtre Stüdyosu destekli Anlık Market penceresi."""
 
     new_ids_received = Signal(str, str, list)  # league, query_id, item_ids
     search_requested = Signal(object)  # Trade2 query payload dict
     hideout_requested = Signal(object)  # TradeListing
     open_url_requested = Signal(str)
     open_settings_requested = Signal()
+    watch_summary_changed = Signal(int, int, object)  # active_watch_count, total_unread_count, latest_unsold_listing
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("LiveSearchWindow")
         self.setStyleSheet(DARK_QSS)
         self.setModal(False)
-        self.setMinimumSize(760, 460)
-        self.resize(920, 580)
+        self.setMinimumSize(780, 480)
+        self.resize(960, 620)
 
+        # Geriye dönük uyumluluk alanları (birincil aktif takibi yansıtır)
         self._league: str = ""
         self._query_id: str = ""
         self._live_url: str = ""
@@ -387,24 +647,32 @@ class LiveSearchWindow(QDialog):
         self._poesessid: str = ""
         self._connected: bool = False
         self._auth_ok: bool = False
-        self._listings: list[TradeListing] = []
-        self._row_by_id: dict[str, int] = {}
-        self._sold_ids: set[str] = set()
         self._sound_enabled: bool = True
         self._matcher: Any = None
+        self._stat_label_map: dict[str, str] = {}
         self._rates: CurrencyRates | None = None
         self._stat_rows: list[_LiveStatFilterRow] = []
         self._cap_exalted: float = 0.0
         self._hide_above_cap: bool = False
 
+        # Çoklu takip durumu
+        self._watches: dict[str, LiveWatchSession] = {}
+        self._primary_watch_id: str = ""
+        self._editing_watch_id: str = ""
+        self._latest_snipe_listing: TradeListing | None = None
+        self._latest_snipe_url: str = ""
+        self._last_explicit_status: tuple[str, str] = ("", "#8E97AD")
+
+        # Eski tekli socket & boş tablo yedek referansları (hiç silinmez)
         self._ws = QWebSocket(parent=self)
-        self._ws.connected.connect(self._on_ws_connected)
-        self._ws.disconnected.connect(self._on_ws_disconnected)
-        self._ws.textMessageReceived.connect(self._on_ws_message)
-        self._ws.errorOccurred.connect(self._on_ws_error)
+        self._empty_feed_table = self._create_feed_table()
+        self._empty_feed_table.hide()
+        self.feed_table: QTableWidget = self._empty_feed_table
 
         self._build_ui()
         self.retranslate_ui()
+        self._apply_toggle_button_styles()
+        self._update_empty_state()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -415,8 +683,8 @@ class LiveSearchWindow(QDialog):
         hdr = QFrame()
         hdr.setObjectName("SurfaceCard")
         hdr_lay = QHBoxLayout(hdr)
-        hdr_lay.setContentsMargins(12, 8, 12, 8)
-        hdr_lay.setSpacing(8)
+        hdr_lay.setContentsMargins(10, 7, 10, 7)
+        hdr_lay.setSpacing(6)
 
         self.title_lbl = QLabel()
         self.title_lbl.setStyleSheet("color:#F0CF7F;font-size:13px;font-weight:700;background:transparent;")
@@ -450,18 +718,23 @@ class LiveSearchWindow(QDialog):
 
         self.clear_btn = QPushButton()
         self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.setStyleSheet("QPushButton { padding: 3px 9px; font-size: 11px; }")
         self.clear_btn.clicked.connect(self.clear_feed)
         hdr_lay.addWidget(self.clear_btn)
 
         self.browser_btn = QPushButton()
         self.browser_btn.setObjectName("GoldOutlineBtn")
         self.browser_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.browser_btn.setStyleSheet(
+            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; }"
+        )
         self.browser_btn.clicked.connect(self._on_open_browser)
         hdr_lay.addWidget(self.browser_btn)
 
         self.toggle_btn = QPushButton()
         self.toggle_btn.setObjectName("GoldButton")
         self.toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.toggle_btn.setStyleSheet("QPushButton#GoldButton { padding: 3px 11px; font-size: 11px; font-weight: 700; }")
         self.toggle_btn.clicked.connect(self._on_toggle_clicked)
         hdr_lay.addWidget(self.toggle_btn)
 
@@ -511,6 +784,7 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_spin.setDecimals(1)
         self.flt_max_price_spin.setSingleStep(5.0)
         self.flt_max_price_spin.setFixedSize(78, 26)
+        self.flt_max_price_spin.valueChanged.connect(lambda _v: self._sync_cap_exalted())
         row1.addWidget(self.flt_max_price_spin)
 
         self.flt_currency_combo = QComboBox()
@@ -518,6 +792,7 @@ class LiveSearchWindow(QDialog):
         self.flt_currency_combo.addItem("Exalted", "exalted")
         self.flt_currency_combo.addItem("Chaos", "chaos")
         self.flt_currency_combo.addItem("Divine", "divine")
+        self.flt_currency_combo.currentIndexChanged.connect(lambda _i: self._sync_cap_exalted())
         row1.addWidget(self.flt_currency_combo)
         fc_lay.addLayout(row1)
 
@@ -552,6 +827,7 @@ class LiveSearchWindow(QDialog):
         row2.addWidget(self.flt_instant_chk)
 
         self.flt_hide_over_chk = QCheckBox()
+        self.flt_hide_over_chk.toggled.connect(lambda _c: self._sync_cap_exalted())
         row2.addWidget(self.flt_hide_over_chk)
 
         row2.addStretch(1)
@@ -610,25 +886,80 @@ class LiveSearchWindow(QDialog):
         self.banner_frame.hide()
         root.addWidget(self.banner_frame)
 
-        # Feed table
-        self.feed_table = QTableWidget(0, 5)
-        self.feed_table.setAlternatingRowColors(True)
-        self.feed_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.feed_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.feed_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.feed_table.setShowGrid(True)
-        self.feed_table.verticalHeader().setVisible(False)
-        self.feed_table.verticalHeader().setDefaultSectionSize(32)
+        # Quick-Snipe Bar (newest unsold live drop for 1-click Hideout)
+        self.quick_snipe_bar = QFrame()
+        self.quick_snipe_bar.setObjectName("QuickSnipeBar")
+        self.quick_snipe_bar.setStyleSheet(
+            "QFrame#QuickSnipeBar { background: #13281E; border: 1.5px solid #48B982; border-radius: 7px; }"
+        )
+        qs_lay = QHBoxLayout(self.quick_snipe_bar)
+        qs_lay.setContentsMargins(10, 6, 10, 6)
+        qs_lay.setSpacing(8)
 
-        hh = self.feed_table.horizontalHeader()
-        hh.setMinimumSectionSize(52)
-        hh.setSectionResizeMode(_COL_TIME, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(_COL_ITEM, QHeaderView.ResizeMode.Stretch)
-        hh.setSectionResizeMode(_COL_PRICE, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(_COL_SELLER, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(_COL_ACT, QHeaderView.ResizeMode.Fixed)
-        self.feed_table.setColumnWidth(_COL_ACT, 152)
-        root.addWidget(self.feed_table, 1)
+        self.quick_snipe_lbl = QLabel("")
+        self.quick_snipe_lbl.setStyleSheet(
+            "color: #E7FFF2; font-size: 12px; font-weight: 700; background: transparent;"
+        )
+        self.quick_snipe_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        qs_lay.addWidget(self.quick_snipe_lbl, 1)
+
+        self.quick_snipe_ho_btn = QPushButton("Hideout")
+        self.quick_snipe_ho_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.quick_snipe_ho_btn.setFixedHeight(28)
+        self.quick_snipe_ho_btn.setStyleSheet(
+            "QPushButton { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #F3CA63, stop:1 #C99A32); "
+            "color: #14110A; border: 1.5px solid #FFE7A3; border-radius: 5px; "
+            "font-size: 12px; font-weight: 800; padding: 0 16px; }"
+            "QPushButton:hover { border-color: #FFFFFF; background: #F7D77A; }"
+        )
+        self.quick_snipe_ho_btn.clicked.connect(self._on_quick_snipe_hideout)
+        qs_lay.addWidget(self.quick_snipe_ho_btn)
+
+        self.quick_snipe_tr_btn = QPushButton("Trade ↗")
+        self.quick_snipe_tr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.quick_snipe_tr_btn.setFixedHeight(28)
+        self.quick_snipe_tr_btn.setStyleSheet(
+            "QPushButton { background: #1E2433; border: 1px solid #4A556E; border-radius: 5px; "
+            "color: #E5EAF4; font-size: 11px; font-weight: 600; padding: 0 10px; }"
+            "QPushButton:hover { border-color: #F3CA63; color: #F3CA63; }"
+        )
+        self.quick_snipe_tr_btn.clicked.connect(self._on_quick_snipe_trade)
+        qs_lay.addWidget(self.quick_snipe_tr_btn)
+
+        self.quick_snipe_bar.hide()
+        root.addWidget(self.quick_snipe_bar)
+
+        # Scrollable Watch Cards stack
+        self.watch_scroll = QScrollArea()
+        self.watch_scroll.setWidgetResizable(True)
+        self.watch_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.watch_scroll.setStyleSheet(
+            "QScrollArea { background: transparent; border: none; }"
+            "QScrollBar:vertical { width: 8px; background: #0E1118; border-radius: 4px; }"
+            "QScrollBar::handle:vertical { background: #343E54; border-radius: 4px; min-height: 24px; }"
+            "QScrollBar::handle:vertical:hover { background: #526180; }"
+        )
+
+        self.watch_container = QWidget()
+        self.watch_container.setStyleSheet("background: transparent;")
+        self.watch_list_lay = QVBoxLayout(self.watch_container)
+        self.watch_list_lay.setContentsMargins(0, 0, 2, 0)
+        self.watch_list_lay.setSpacing(8)
+
+        self.empty_state_card = QFrame()
+        self.empty_state_card.setObjectName("SurfaceCard")
+        es_lay = QVBoxLayout(self.empty_state_card)
+        es_lay.setContentsMargins(20, 28, 20, 28)
+        self.empty_state_lbl = QLabel()
+        self.empty_state_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_state_lbl.setWordWrap(True)
+        self.empty_state_lbl.setStyleSheet("color:#8E97AD;font-size:12px;background:transparent;")
+        es_lay.addWidget(self.empty_state_lbl)
+        self.watch_list_lay.addWidget(self.empty_state_card)
+        self.watch_list_lay.addStretch(1)
+
+        self.watch_scroll.setWidget(self.watch_container)
+        root.addWidget(self.watch_scroll, 1)
 
         # Footer feedback bar
         ftr = QHBoxLayout()
@@ -646,29 +977,66 @@ class LiveSearchWindow(QDialog):
 
     @property
     def active_query_id(self) -> str:
-        return self._query_id
+        sess = self._primary_watch()
+        return sess.query_id if sess is not None else self._query_id
 
     @property
     def active_league(self) -> str:
-        return self._league
+        sess = self._primary_watch()
+        return sess.league if sess is not None else self._league
 
     @property
     def active_query_payload(self) -> dict[str, Any] | None:
+        sess = self._primary_watch()
+        return sess.payload if sess is not None else self._query_payload
+
+    def active_watch_count(self) -> int:
+        return sum(1 for w in self._watches.values() if self._is_watch_active(w))
+
+    def total_unread_count(self) -> int:
+        return sum(w.unread_count for w in self._watches.values())
+
+    def watch_payload(self, query_id: str) -> dict[str, Any] | None:
+        qid = (query_id or "").strip()
+        for w in self._watches.values():
+            if w.query_id == qid:
+                return w.payload
         return self._query_payload
 
     def set_catalog_provider(self, matcher: Any) -> None:
         self._matcher = matcher
+        self._stat_label_map.clear()
+        if matcher is not None and hasattr(matcher, "catalog_entries_for_class"):
+            try:
+                for e in matcher.catalog_entries_for_class(""):
+                    sid = str(e.get("stat_id") or "").strip()
+                    disp = str(e.get("display") or e.get("ref") or "").strip()
+                    if sid and disp and sid not in self._stat_label_map:
+                        self._stat_label_map[sid] = disp
+            except Exception:
+                pass
         entries = self._current_catalog_entries()
         for row in self._stat_rows:
             row.set_entries(entries)
+        for sess in self._watches.values():
+            if sess.payload:
+                sess.conditions = format_payload_conditions(sess.payload, stat_labels=self._stat_label_map)
+                self._refresh_watch_header(sess)
 
     def set_rates(self, rates: CurrencyRates | None) -> None:
         self._rates = rates
         self._sync_cap_exalted()
+        for sess in self._watches.values():
+            if sess.payload:
+                new_cap = _extract_price_cap(sess.payload, self._rates)
+                if new_cap != sess.cap_exalted:
+                    sess.cap_exalted = new_cap
+                    self._render_watch_feed(sess)
 
     def set_filters_visible(self, visible: bool) -> None:
         self.filter_toggle_btn.setChecked(visible)
         self.filter_card.setVisible(visible)
+        self._apply_toggle_button_styles()
 
     def current_filter_spec(self) -> LiveSearchFilterSpec:
         stat_specs = []
@@ -708,6 +1076,7 @@ class LiveSearchWindow(QDialog):
             self._remove_stat_row(row)
         self._cap_exalted = 0.0
         self._hide_above_cap = False
+        self._editing_watch_id = ""
 
     def prefill_from_payload(self, payload: dict[str, Any] | None, *, label: str = "") -> None:
         """Mevcut Trade2 sorgusunu Filtre Stüdyosu alanlarına yükler."""
@@ -791,6 +1160,110 @@ class LiveSearchWindow(QDialog):
                 )
         self._sync_cap_exalted()
 
+    def add_or_update_watch(
+        self,
+        league: str,
+        query_id: str,
+        live_url: str,
+        poesessid: str,
+        *,
+        label: str = "",
+        query_payload: dict[str, Any] | None = None,
+        watch_id: str | None = None,
+        hide_above_cap: bool = False,
+        auto_open: bool = True,
+    ) -> str:
+        """Yeni bir eşzamanlı canlı takip ekler veya mevcut olanı günceller."""
+        lg = (league or "").strip()
+        qid = (query_id or "").strip()
+        url = (live_url or "").strip()
+        self._poesessid = (poesessid or "").strip()
+        self._sync_cap_exalted()
+
+        # Mevcut watch eşleştirmesi
+        target_id = (watch_id or "").strip()
+        if not target_id:
+            for existing_id, existing in self._watches.items():
+                if existing.league == lg and existing.query_id == qid and qid:
+                    target_id = existing_id
+                    break
+        if not target_id:
+            target_id = f"{lg}:{qid}" if (lg and qid) else f"watch:{len(self._watches) + 1}"
+
+        effective_label = (label or "").strip() or _derive_watch_label(query_payload, fallback=qid or lg)
+        conditions = format_payload_conditions(query_payload, stat_labels=self._stat_label_map)
+        cap_ex = _extract_price_cap(query_payload, self._rates) if query_payload else self._cap_exalted
+
+        sess = self._watches.get(target_id)
+        if sess is None:
+            ws = self._create_watch_socket(target_id)
+            sess = LiveWatchSession(
+                watch_id=target_id,
+                league=lg,
+                query_id=qid,
+                live_url=url,
+                payload=query_payload,
+                label=effective_label,
+                conditions=conditions,
+                cap_exalted=cap_ex,
+                hide_above_cap=bool(hide_above_cap),
+                status_text=t("live.status.stopped"),
+                status_color="#8E97AD",
+                ws=ws,
+            )
+            self._watches[target_id] = sess
+            self._build_watch_card(sess)
+        else:
+            needs_reconnect = (sess.league != lg) or (sess.query_id != qid)
+            sess.league = lg
+            sess.query_id = qid
+            sess.live_url = url
+            if query_payload is not None:
+                sess.payload = query_payload
+                sess.conditions = conditions
+                sess.cap_exalted = cap_ex
+            if label:
+                sess.label = effective_label
+            sess.hide_above_cap = bool(hide_above_cap)
+            if needs_reconnect:
+                self._stop_watch_socket(sess)
+                sess.listings.clear()
+                sess.listing_ids.clear()
+                sess.sold_ids.clear()
+                sess.unread_ids.clear()
+                sess.unread_count = 0
+                self._render_watch_feed(sess)
+
+        self._set_primary_watch(target_id)
+        self._update_empty_state()
+        self._update_window_title(effective_label if len(self._watches) == 1 else "")
+
+        if not self._poesessid:
+            sess.status_text = t("live.status.no_sess")
+            sess.status_color = "#F3CA63"
+            self._last_explicit_status = (sess.status_text, sess.status_color)
+            self._show_banner(t("live.err.no_sess"), kind="warning", show_settings=True)
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+            return target_id
+
+        if not qid or not lg:
+            sess.status_text = t("live.status.stopped")
+            sess.status_color = "#8E97AD"
+            self._last_explicit_status = (sess.status_text, sess.status_color)
+            self._show_banner(t("live.err.no_query"), kind="warning", show_settings=False)
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+            return target_id
+
+        self._hide_banner()
+        self._refresh_watch_header(sess)
+        if auto_open:
+            self._open_watch_socket(sess)
+        else:
+            self._sync_global_state()
+        return target_id
+
     def start_session(
         self,
         league: str,
@@ -801,88 +1274,170 @@ class LiveSearchWindow(QDialog):
         label: str = "",
         query_payload: dict[str, Any] | None = None,
     ) -> None:
-        """Verilen query_id için WebSocket Anlık Arama oturumunu başlatır."""
-        self.stop_session()
-        self._league = league.strip()
-        self._query_id = query_id.strip()
-        self._live_url = live_url.strip()
-        self._query_payload = query_payload
-        self._poesessid = (poesessid or "").strip()
-        self._auth_ok = False
+        """Geriye dönük uyumlu oturum başlatma: varsayılan takibi günceller/başlatır."""
         self._sync_cap_exalted()
-        self.clear_feed()
+        target_id = self._primary_watch_id if self._primary_watch_id in self._watches else "default"
+        existing = self._watches.get(target_id)
+        if existing is not None:
+            self._stop_watch_socket(existing)
+            existing.listings.clear()
+            existing.listing_ids.clear()
+            existing.sold_ids.clear()
+            existing.unread_ids.clear()
+            existing.unread_count = 0
+            self._render_watch_feed(existing)
         self.action_lbl.setText("")
+        self.add_or_update_watch(
+            league,
+            query_id,
+            live_url,
+            poesessid,
+            label=label,
+            query_payload=query_payload,
+            watch_id=target_id,
+            hide_above_cap=self.flt_hide_over_chk.isChecked(),
+            auto_open=True,
+        )
 
-        base_title = t("live.title")
-        if label:
-            self.setWindowTitle(f"{base_title} — {label}")
-            self.title_lbl.setText(f"{base_title} · {label}")
-        else:
-            self.setWindowTitle(f"{base_title} — {self._league}")
-            self.title_lbl.setText(base_title)
+    def stop_watch(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        self._stop_watch_socket(sess)
+        sess.status_text = t("live.status.stopped")
+        sess.status_color = "#8E97AD"
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
 
+    def start_watch(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
         if not self._poesessid:
-            self._set_status(t("live.status.no_sess"), "#F3CA63")
+            sess.status_text = t("live.status.no_sess")
+            sess.status_color = "#F3CA63"
+            self._last_explicit_status = (sess.status_text, sess.status_color)
             self._show_banner(t("live.err.no_sess"), kind="warning", show_settings=True)
-            self._sync_toggle_btn()
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
             return
-
-        if not self._query_id or not self._league:
-            self._set_status(t("live.status.stopped"), "#8E97AD")
-            self._show_banner(t("live.err.no_query"), kind="warning", show_settings=False)
-            self._sync_toggle_btn()
+        if not sess.query_id or not sess.league:
+            self._on_apply_filters_clicked()
             return
-
         self._hide_banner()
-        self._open_socket()
+        self._open_watch_socket(sess)
+
+    def toggle_watch(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        if self._is_watch_active(sess):
+            self.stop_watch(watch_id)
+        else:
+            self.start_watch(watch_id)
+
+    def remove_watch(self, watch_id: str) -> None:
+        sess = self._watches.pop(watch_id, None)
+        if sess is None:
+            return
+        self._stop_watch_socket(sess)
+        if sess.ws is not None:
+            sess.ws.deleteLater()
+            sess.ws = None
+        if sess.table is not None:
+            self._cleanup_table_widgets(sess.table)
+        if sess.card_frame is not None:
+            self.watch_list_lay.removeWidget(sess.card_frame)
+            sess.card_frame.hide()
+            sess.card_frame.setParent(None)
+            sess.card_frame.deleteLater()
+            sess.card_frame = None
+        if self._primary_watch_id == watch_id:
+            next_id = next(iter(self._watches.keys()), "")
+            self._set_primary_watch(next_id)
+        self._update_empty_state()
+        self._sync_global_state()
 
     def stop_session(self) -> None:
-        self._connected = False
-        self._auth_ok = False
-        try:
-            if self._ws.state() != QAbstractSocket.SocketState.UnconnectedState:
-                self._ws.close()
-        except Exception:
-            pass
-        self._set_status(t("live.status.stopped"), "#8E97AD")
-        self._sync_toggle_btn()
+        """Tüm aktif canlı takip WebSocket bağlantılarını durdurur."""
+        for sess in self._watches.values():
+            self._stop_watch_socket(sess)
+            sess.status_text = t("live.status.stopped")
+            sess.status_color = "#8E97AD"
+            self._refresh_watch_header(sess)
+        self._last_explicit_status = (t("live.status.stopped"), "#8E97AD")
+        self._sync_global_state()
+
+    def add_listings_for_query(self, query_id: str, listings: list[TradeListing]) -> None:
+        """Belirli bir query_id'ye ait yeni ilanları o takibin kartına ekler."""
+        qid = (query_id or "").strip()
+        target: LiveWatchSession | None = None
+        for sess in self._watches.values():
+            if qid and sess.query_id == qid:
+                target = sess
+                break
+        if target is None:
+            target = self._primary_watch()
+        if target is None:
+            target = self._ensure_default_watch()
+        self._add_listings_to_watch(target, listings)
 
     def add_listings(self, listings: list[TradeListing]) -> None:
-        """Arka plandan gelen yeni ilanları filtre/fiyat eşiği kontrolüyle tablonun en üstüne ekler."""
-        added = 0
-        for lst in reversed(listings):
-            lid = lst.listing_id
-            if lid and lid in self._row_by_id:
-                continue
-            if self._hide_above_cap and self._cap_exalted > 0 and lst.exalted_value > self._cap_exalted:
-                continue
-            self._listings.insert(0, lst)
-            if len(self._listings) > _MAX_FEED_ROWS:
-                self._listings.pop()
-            added += 1
-        if added > 0:
-            self._render_feed()
-            if self._sound_enabled:
-                try:
-                    QApplication.beep()
-                except Exception:
-                    pass
+        """Arka plandan gelen yeni ilanları birincil/varsayılan takibe ekler."""
+        sess = self._primary_watch() or self._ensure_default_watch()
+        # Filtre stüdyosu cap'i güncellendiyse payload'suz/default takibe yansıt
+        if sess.payload is None or sess.watch_id == "default":
+            self._sync_cap_exalted()
+            if self._cap_exalted > 0:
+                sess.cap_exalted = self._cap_exalted
+            sess.hide_above_cap = self._hide_above_cap
+        self._add_listings_to_watch(sess, listings)
 
-    def mark_gone(self, gone_ids: list[str]) -> None:
-        changed = False
-        for gid in gone_ids:
-            g = str(gid).strip()
-            if g and g not in self._sold_ids:
-                self._sold_ids.add(g)
-                changed = True
-        if changed:
-            self._render_feed()
+    def mark_gone(self, gone_ids: list[str], *, watch_id: str | None = None) -> None:
+        clean = [str(g).strip() for g in gone_ids if str(g).strip()]
+        if not clean:
+            return
+        targets = (
+            [self._watches[watch_id]]
+            if watch_id and watch_id in self._watches
+            else list(self._watches.values())
+        )
+        any_changed = False
+        for sess in targets:
+            changed = False
+            for g in clean:
+                if g not in sess.sold_ids and (watch_id is not None or g in sess.listing_ids):
+                    sess.sold_ids.add(g)
+                    if g in sess.unread_ids:
+                        sess.unread_ids.discard(g)
+                        sess.unread_count = max(0, sess.unread_count - 1)
+                    changed = True
+            if changed:
+                any_changed = True
+                self._render_watch_feed(sess)
+                self._refresh_watch_header(sess)
+        if any_changed:
+            self._sync_global_state()
+
+    def mark_all_read(self) -> None:
+        """Tüm takiplerdeki okunmamış sayaçlarını sıfırlar."""
+        for sess in self._watches.values():
+            if sess.unread_count > 0 or sess.unread_ids:
+                sess.unread_count = 0
+                sess.unread_ids.clear()
+                self._refresh_watch_header(sess)
+        self._sync_global_state()
 
     def clear_feed(self) -> None:
-        self._listings.clear()
-        self._row_by_id.clear()
-        self._sold_ids.clear()
-        self._render_feed()
+        for sess in self._watches.values():
+            sess.listings.clear()
+            sess.listing_ids.clear()
+            sess.sold_ids.clear()
+            sess.unread_ids.clear()
+            sess.unread_count = 0
+            self._render_watch_feed(sess)
+            self._refresh_watch_header(sess)
+        self._sync_global_state()
 
     def show_action_feedback(self, message: str, kind: str = "info") -> None:
         colors = {"success": "#6EE7A8", "warning": "#F3CA63", "error": "#F48B8B"}
@@ -894,14 +1449,17 @@ class LiveSearchWindow(QDialog):
         self._show_banner(message, kind="error", show_settings=show_settings)
 
     def retranslate_ui(self) -> None:
-        self.setWindowTitle(t("live.title"))
-        self.title_lbl.setText(t("live.title"))
-        self.filter_toggle_btn.setText(t("live.flt.toggle"))
-        self.pin_btn.setText(t("live.btn.pin"))
-        self.sound_btn.setText(t("live.btn.sound"))
+        self._update_window_title("")
         self.clear_btn.setText(t("live.btn.clear"))
         self.browser_btn.setText(t("live.btn.browser"))
         self.settings_btn.setText(t("live.btn.settings"))
+        self.empty_state_lbl.setText(
+            _tr(
+                "live.empty_watches",
+                "Henüz aktif canlı takip yok. Yukarıdan filtre girip '⚡ Canlı Aramayı Başlat' deyin.",
+            )
+        )
+        self.quick_snipe_ho_btn.setText(_tr("live.snipe.hideout", "Hideout"))
 
         self.flt_name_edit.setPlaceholderText(t("live.flt.name_ph"))
         if self.flt_cat_combo.count() > 0:
@@ -932,17 +1490,74 @@ class LiveSearchWindow(QDialog):
         for row in self._stat_rows:
             row.retranslate()
 
-        self.feed_table.setHorizontalHeaderLabels(
-            [
-                t("live.col.time"),
-                t("live.col.item"),
-                t("live.col.price"),
-                t("live.col.seller"),
-                t("live.col.act"),
-            ]
-        )
-        self._sync_toggle_btn()
-        self._update_count_lbl()
+        self._apply_table_headers(self._empty_feed_table)
+        for sess in self._watches.values():
+            if sess.table is not None:
+                self._apply_table_headers(sess.table)
+            if sess.payload:
+                sess.conditions = format_payload_conditions(sess.payload, stat_labels=self._stat_label_map)
+            self._refresh_watch_header(sess)
+            self._render_watch_feed(sess)
+
+        self._apply_toggle_button_styles()
+        self._sync_global_state()
+
+    # --- Internal Toggle Button Styling ---
+
+    def _apply_toggle_button_styles(self) -> None:
+        on_txt = _tr("live.toggle.on", "AÇIK")
+        off_txt = _tr("live.toggle.off", "KAPALI")
+
+        # Filter Studio button — Blue active / Slate inactive
+        flt_on = self.filter_toggle_btn.isChecked()
+        self.filter_toggle_btn.setText(f"{'●' if flt_on else '○'} {t('live.flt.toggle')}")
+        self.filter_toggle_btn.setToolTip(f"{t('live.flt.toggle')}: {on_txt if flt_on else off_txt}")
+        if flt_on:
+            self.filter_toggle_btn.setStyleSheet(
+                "QPushButton { background: #1C2A42; border: 1.5px solid #8AB4F8; border-radius: 5px; "
+                "color: #D2E3FC; font-size: 11px; font-weight: 700; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #AECBFA; background: #233554; }"
+            )
+        else:
+            self.filter_toggle_btn.setStyleSheet(
+                "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 5px; "
+                "color: #6E788E; font-size: 11px; font-weight: 500; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #4A5670; color: #A6B0C6; }"
+            )
+
+        # Pin button — Gold active / Slate inactive
+        pin_on = self.pin_btn.isChecked()
+        self.pin_btn.setText(f"{'●' if pin_on else '○'} {t('live.btn.pin')}")
+        self.pin_btn.setToolTip(f"{t('live.btn.pin')}: {on_txt if pin_on else off_txt}")
+        if pin_on:
+            self.pin_btn.setStyleSheet(
+                "QPushButton { background: #3D3014; border: 1.5px solid #F3CA63; border-radius: 5px; "
+                "color: #FFE394; font-size: 11px; font-weight: 700; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #FFF0BF; background: #4B3B18; }"
+            )
+        else:
+            self.pin_btn.setStyleSheet(
+                "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 5px; "
+                "color: #6E788E; font-size: 11px; font-weight: 500; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #4A5670; color: #A6B0C6; }"
+            )
+
+        # Sound button — Emerald active / Slate inactive
+        snd_on = self.sound_btn.isChecked()
+        self.sound_btn.setText(f"{'●' if snd_on else '○'} {t('live.btn.sound')}")
+        self.sound_btn.setToolTip(f"{t('live.btn.sound')}: {on_txt if snd_on else off_txt}")
+        if snd_on:
+            self.sound_btn.setStyleSheet(
+                "QPushButton { background: #123326; border: 1.5px solid #6EE7A8; border-radius: 5px; "
+                "color: #A7F3D0; font-size: 11px; font-weight: 700; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #BBF7D0; background: #184433; }"
+            )
+        else:
+            self.sound_btn.setStyleSheet(
+                "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 5px; "
+                "color: #6E788E; font-size: 11px; font-weight: 500; padding: 3px 9px; }"
+                "QPushButton:hover { border-color: #4A5670; color: #A6B0C6; }"
+            )
 
     # --- Internal Filter Studio helpers ---
 
@@ -992,105 +1607,297 @@ class LiveSearchWindow(QDialog):
 
     def _on_filter_toggle(self, checked: bool) -> None:
         self.filter_card.setVisible(checked)
+        self._apply_toggle_button_styles()
 
     def _on_apply_filters_clicked(self) -> None:
         self._sync_cap_exalted()
         payload = self.build_current_payload()
         self._query_payload = payload
+        self._editing_watch_id = ""
         self.search_requested.emit(payload)
 
-    # --- Internal WebSocket slots ---
+    # --- Internal Watch Card Construction & Rendering ---
 
-    def _open_socket(self) -> None:
-        url = build_live_ws_url(self._league, self._query_id)
-        req = QNetworkRequest(QUrl(url))
-        req.setRawHeader(b"Origin", b"https://pathofexile2.com")
-        req.setRawHeader(b"User-Agent", f"poe2-exalt-overlay/{__version__}".encode("ascii", "ignore"))
-        if self._poesessid:
-            req.setRawHeader(b"Cookie", f"POESESSID={self._poesessid}".encode("utf-8", "ignore"))
-        self._set_status(t("live.status.connecting"), "#F3CA63")
-        self._ws.open(req)
-        self._sync_toggle_btn()
+    def _create_feed_table(self) -> QTableWidget:
+        tbl = QTableWidget(0, 5)
+        tbl.setAlternatingRowColors(True)
+        tbl.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        tbl.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        tbl.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        tbl.setShowGrid(True)
+        tbl.verticalHeader().setVisible(False)
+        tbl.verticalHeader().setDefaultSectionSize(_ROW_HEIGHT_PX)
+        tbl.setStyleSheet(
+            "QTableWidget { background: #10141D; alternate-background-color: #141925; "
+            "border: 1px solid #262E40; border-radius: 5px; font-size: 11px; }"
+            "QHeaderView::section { background: #171C28; color: #9DA7BE; font-size: 10px; "
+            "font-weight: 700; padding: 3px 6px; border: none; border-bottom: 1px solid #2A3347; }"
+        )
+        hh = tbl.horizontalHeader()
+        hh.setMinimumSectionSize(52)
+        hh.setSectionResizeMode(_COL_TIME, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(_COL_ITEM, QHeaderView.ResizeMode.Stretch)
+        hh.setSectionResizeMode(_COL_PRICE, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(_COL_SELLER, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(_COL_ACT, QHeaderView.ResizeMode.Fixed)
+        tbl.setColumnWidth(_COL_ACT, 152)
+        self._apply_table_headers(tbl)
+        return tbl
 
-    def _on_ws_connected(self) -> None:
-        self._connected = True
-        self._set_status(t("live.status.live"), "#6EE7A8")
-        self._hide_banner()
-        self._sync_toggle_btn()
+    def _apply_table_headers(self, tbl: QTableWidget) -> None:
+        tbl.setHorizontalHeaderLabels(
+            [
+                t("live.col.time"),
+                t("live.col.item"),
+                t("live.col.price"),
+                t("live.col.seller"),
+                t("live.col.act"),
+            ]
+        )
 
-    def _on_ws_disconnected(self) -> None:
-        was_live = self._connected
-        self._connected = False
-        self._auth_ok = False
-        if was_live:
-            self._set_status(t("live.status.stopped"), "#8E97AD")
-        self._sync_toggle_btn()
+    def _build_watch_card(self, sess: LiveWatchSession) -> None:
+        card = QFrame()
+        card.setObjectName("WatchCard")
+        card_lay = QVBoxLayout(card)
+        card_lay.setContentsMargins(10, 7, 10, 7)
+        card_lay.setSpacing(6)
 
-    def _on_ws_error(self, _err: Any) -> None:
-        err_txt = str(self._ws.errorString() or "")
-        low = err_txt.lower()
-        self._connected = False
-        self._auth_ok = False
-        if "www-authenticate" in low or "401" in low or "unauthorized" in low:
-            self._set_status("HTTP 401", "#F48B8B")
-            self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
-        elif "403" in low or "forbidden" in low:
-            self._set_status("HTTP 403", "#F48B8B")
-            self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
-        else:
-            self._set_status(t("live.status.error"), "#F48B8B")
-            self._show_banner(t("live.err.generic", err=err_txt or "Connection closed"), kind="error", show_settings=False)
-        self._sync_toggle_btn()
+        # Header row
+        hdr = QHBoxLayout()
+        hdr.setContentsMargins(0, 0, 0, 0)
+        hdr.setSpacing(6)
 
-    def _on_ws_message(self, raw_msg: str) -> None:
-        try:
-            data = json.loads(raw_msg)
-        except Exception:
+        collapse_btn = QPushButton("▼" if sess.expanded else "▸")
+        collapse_btn.setFixedSize(22, 22)
+        collapse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        collapse_btn.setStyleSheet(
+            "QPushButton { background: #191F2E; border: 1px solid #30394E; border-radius: 4px; "
+            "color: #CFD6E6; font-size: 10px; font-weight: 700; padding: 0; }"
+            "QPushButton:hover { border-color: #F3CA63; color: #F3CA63; }"
+        )
+        collapse_btn.clicked.connect(lambda _c=False, wid=sess.watch_id: self._toggle_watch_expanded(wid))
+        hdr.addWidget(collapse_btn)
+
+        status_lbl = QLabel()
+        hdr.addWidget(status_lbl)
+
+        label_lbl = QLabel()
+        label_lbl.setStyleSheet("color:#F5E2B8;font-size:12px;font-weight:700;background:transparent;")
+        hdr.addWidget(label_lbl)
+
+        chips_lay = QHBoxLayout()
+        chips_lay.setContentsMargins(2, 0, 2, 0)
+        chips_lay.setSpacing(4)
+        hdr.addLayout(chips_lay)
+
+        unread_btn = QPushButton()
+        unread_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        unread_btn.setToolTip(_tr("live.watch.mark_read_tip", "Okundu olarak işaretle"))
+        unread_btn.setStyleSheet(
+            "QPushButton { background: #163A28; border: 1px solid #6EE7A8; border-radius: 9px; "
+            "color: #A7F3D0; font-size: 10px; font-weight: 800; padding: 1px 7px; }"
+            "QPushButton:hover { background: #1E4E36; }"
+        )
+        unread_btn.clicked.connect(lambda _c=False, wid=sess.watch_id: self._mark_watch_read(wid))
+        unread_btn.hide()
+        hdr.addWidget(unread_btn)
+
+        hdr.addStretch(1)
+
+        toggle_btn = QPushButton()
+        toggle_btn.setFixedSize(28, 23)
+        toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        toggle_btn.setStyleSheet(
+            "QPushButton { background: #1A2030; border: 1px solid #39445C; border-radius: 4px; "
+            "color: #E5EAF4; font-size: 12px; font-weight: 700; padding: 0 0 1px 0; }"
+            "QPushButton:hover { border-color: #6EE7A8; color: #6EE7A8; }"
+        )
+        toggle_btn.clicked.connect(lambda _c=False, wid=sess.watch_id: self.toggle_watch(wid))
+        hdr.addWidget(toggle_btn)
+
+        trade_btn = QPushButton("Trade ↗")
+        trade_btn.setFixedHeight(23)
+        trade_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        trade_btn.setStyleSheet(
+            "QPushButton { background: #1E2433; border: 1px solid #4A556E; border-radius: 4px; "
+            "color: #E5EAF4; font-size: 10px; font-weight: 600; padding: 0 7px; }"
+            "QPushButton:hover { border-color: #F3CA63; color: #F3CA63; }"
+        )
+        trade_btn.clicked.connect(lambda _c=False, wid=sess.watch_id: self._open_watch_url(wid))
+        hdr.addWidget(trade_btn)
+
+        edit_btn = QPushButton(_tr("live.watch.edit", "Düzenle"))
+        edit_btn.setFixedHeight(23)
+        edit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        edit_btn.setStyleSheet(
+            "QPushButton { background: #1C2435; border: 1px solid #3C4966; border-radius: 4px; "
+            "color: #B9C8E8; font-size: 10px; font-weight: 600; padding: 0 7px; }"
+            "QPushButton:hover { border-color: #8AB4F8; color: #E2ECFF; }"
+        )
+        edit_btn.clicked.connect(lambda _c=False, wid=sess.watch_id: self._edit_watch(wid))
+        hdr.addWidget(edit_btn)
+
+        rm_btn = QPushButton("×")
+        rm_btn.setFixedSize(24, 23)
+        rm_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        rm_btn.setToolTip(_tr("live.watch.remove_tip", "Bu takibi kaldır"))
+        rm_btn.setStyleSheet(
+            "QPushButton { background: #231920; border: 1px solid #59333A; border-radius: 4px; "
+            "color: #F48B8B; font-size: 13px; font-weight: 700; padding: 0; }"
+            "QPushButton:hover { border-color: #F46060; color: #FFD0D0; }"
+        )
+        rm_btn.clicked.connect(lambda _c=False, wid=sess.watch_id: self.remove_watch(wid))
+        hdr.addWidget(rm_btn)
+
+        card_lay.addLayout(hdr)
+
+        # Collapsible body with waiting label + embedded feed table
+        body = QWidget()
+        body.setStyleSheet("background: transparent;")
+        body_lay = QVBoxLayout(body)
+        body_lay.setContentsMargins(0, 2, 0, 0)
+        body_lay.setSpacing(4)
+
+        waiting_lbl = QLabel(_tr("live.watch.waiting", "Yeni ilan bekleniyor..."))
+        waiting_lbl.setStyleSheet("color:#6E788E;font-size:11px;font-style:italic;padding:4px 8px;background:transparent;")
+        body_lay.addWidget(waiting_lbl)
+
+        table = self._create_feed_table()
+        table.hide()
+        body_lay.addWidget(table)
+
+        card_lay.addWidget(body)
+
+        sess.card_frame = card
+        sess.collapse_btn = collapse_btn
+        sess.status_lbl = status_lbl
+        sess.label_lbl = label_lbl
+        sess.chips_lay = chips_lay
+        sess.unread_btn = unread_btn
+        sess.toggle_btn = toggle_btn
+        sess.trade_btn = trade_btn
+        sess.edit_btn = edit_btn
+        sess.remove_btn = rm_btn
+        sess.body_frame = body
+        sess.waiting_lbl = waiting_lbl
+        sess.table = table
+
+        # En yeni eklenen takip kartını en üste yerleştir (stretch'ten önce)
+        self.watch_list_lay.insertWidget(0, card)
+        self._refresh_watch_header(sess)
+        self._render_watch_feed(sess)
+
+    def _refresh_watch_header(self, sess: LiveWatchSession) -> None:
+        if sess.card_frame is None:
             return
-        if not isinstance(data, dict):
-            return
-        if data.get("auth") is True:
-            self._auth_ok = True
-            self._set_status(t("live.status.live"), "#6EE7A8")
-            self._hide_banner()
-        new_ids = data.get("new")
-        if isinstance(new_ids, list) and new_ids:
-            clean = [str(x).strip() for x in new_ids if str(x).strip()][:10]
-            if clean:
-                self.new_ids_received.emit(self._league, self._query_id, clean)
-        gone_ids = data.get("gone")
-        if isinstance(gone_ids, list) and gone_ids:
-            self.mark_gone([str(x) for x in gone_ids])
+        active = self._is_watch_active(sess)
+        has_unread = sess.unread_count > 0
+        border_col = "#6EE7A8" if has_unread else ("#2D6E52" if active else "#2C3448")
+        bg_col = "#131A24" if has_unread else "#141822"
+        sess.card_frame.setStyleSheet(
+            f"QFrame#WatchCard {{ background: {bg_col}; border: 1px solid {border_col}; border-radius: 7px; }}"
+        )
 
-    # --- UI helpers ---
+        if sess.collapse_btn is not None:
+            sess.collapse_btn.setText("▼" if sess.expanded else "▸")
+        if sess.body_frame is not None:
+            sess.body_frame.setVisible(sess.expanded)
 
-    def _render_feed(self) -> None:
-        self._row_by_id.clear()
-        for r in range(self.feed_table.rowCount()):
-            old_w = self.feed_table.cellWidget(r, _COL_ACT)
+        st_txt = sess.status_text or t("live.status.stopped")
+        st_col = sess.status_color or "#8E97AD"
+        if sess.status_lbl is not None:
+            sess.status_lbl.setText(st_txt)
+            sess.status_lbl.setStyleSheet(
+                f"background:#10141D;border:1px solid {st_col};border-radius:9px;"
+                f"color:{st_col};font-size:9px;font-weight:800;padding:2px 7px;"
+            )
+
+        if sess.label_lbl is not None:
+            sess.label_lbl.setText(sess.label or sess.query_id or sess.league or "Live Watch")
+            sess.label_lbl.setToolTip(f"{sess.league} · {sess.query_id}\n{sess.live_url}".strip())
+
+        if sess.chips_lay is not None:
+            _clear_layout_widgets(sess.chips_lay)
+            visible_chips = sess.conditions[:6]
+            overflow = sess.conditions[6:]
+            for ch_txt in visible_chips:
+                chip = QLabel(ch_txt)
+                chip.setStyleSheet(
+                    "background:#1C2232;border:1px solid #30394E;border-radius:8px;"
+                    "color:#BAC4D8;font-size:9px;font-weight:600;padding:1px 6px;"
+                )
+                sess.chips_lay.addWidget(chip)
+            if overflow:
+                more = QLabel(f"+{len(overflow)}")
+                more.setToolTip(" · ".join(overflow))
+                more.setStyleSheet(
+                    "background:#1C2232;border:1px solid #3F4B66;border-radius:8px;"
+                    "color:#9DA7BE;font-size:9px;font-weight:700;padding:1px 5px;"
+                )
+                sess.chips_lay.addWidget(more)
+
+        if sess.unread_btn is not None:
+            if has_unread:
+                sess.unread_btn.setText(_tr("live.watch.unread", "+{count} Yeni", count=sess.unread_count))
+                sess.unread_btn.show()
+            else:
+                sess.unread_btn.hide()
+
+        if sess.toggle_btn is not None:
+            sess.toggle_btn.setText("⏸" if active else "▶")
+            sess.toggle_btn.setToolTip(
+                _tr("live.watch.pause_tip", "Bu takibi duraklat")
+                if active
+                else _tr("live.watch.resume_tip", "Bu takibi sürdür")
+            )
+        if sess.edit_btn is not None:
+            sess.edit_btn.setText(_tr("live.watch.edit", "Düzenle"))
+        if sess.remove_btn is not None:
+            sess.remove_btn.setToolTip(_tr("live.watch.remove_tip", "Bu takibi kaldır"))
+        if sess.waiting_lbl is not None:
+            sess.waiting_lbl.setText(_tr("live.watch.waiting", "Yeni ilan bekleniyor..."))
+
+    def _cleanup_table_widgets(self, tbl: QTableWidget) -> None:
+        for r in range(tbl.rowCount()):
+            old_w = tbl.cellWidget(r, _COL_ACT)
             if old_w is not None:
-                self.feed_table.removeCellWidget(r, _COL_ACT)
+                tbl.removeCellWidget(r, _COL_ACT)
                 old_w.hide()
                 old_w.setParent(None)
                 old_w.deleteLater()
-        self.feed_table.setRowCount(0)
-        self.feed_table.setRowCount(len(self._listings))
+
+    def _render_watch_feed(self, sess: LiveWatchSession) -> None:
+        tbl = sess.table
+        if tbl is None:
+            return
+        self._cleanup_table_widgets(tbl)
+        tbl.setRowCount(0)
+
+        rows = sess.listings[:_MAX_WATCH_ROWS]
+        if not rows:
+            tbl.hide()
+            if sess.waiting_lbl is not None:
+                sess.waiting_lbl.show()
+            return
+
+        if sess.waiting_lbl is not None:
+            sess.waiting_lbl.hide()
+        tbl.setRowCount(len(rows))
         now_fallback = datetime.now().strftime("%H:%M:%S")
-        for row_idx, lst in enumerate(self._listings):
-            is_sold = bool(lst.listing_id and lst.listing_id in self._sold_ids)
+
+        for row_idx, lst in enumerate(rows):
+            is_sold = bool(lst.listing_id and lst.listing_id in sess.sold_ids)
             is_deal = (
                 (not is_sold)
-                and self._cap_exalted > 0
-                and 0 < lst.exalted_value <= self._cap_exalted
+                and sess.cap_exalted > 0
+                and 0 < lst.exalted_value <= sess.cap_exalted
             )
-            if lst.listing_id:
-                self._row_by_id[lst.listing_id] = row_idx
 
             ts_txt = lst.age_text or now_fallback
             ts_item = QTableWidgetItem(ts_txt)
             ts_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             ts_item.setForeground(QBrush(QColor("#6E778B" if is_sold else "#A6B0C6")))
-            self.feed_table.setItem(row_idx, _COL_TIME, ts_item)
+            tbl.setItem(row_idx, _COL_TIME, ts_item)
 
             title = lst.item_name or (lst.parsed_item.display_title if lst.parsed_item else "—")
             if is_sold:
@@ -1098,7 +1905,9 @@ class LiveSearchWindow(QDialog):
             elif is_deal:
                 title = f"★ [{t('live.flt.deal_tag')}] {title}"
             item_cell = QTableWidgetItem(title)
-            item_cell.setForeground(QBrush(QColor("#6E778B" if is_sold else ("#6EE7A8" if is_deal else "#F0CF7F"))))
+            item_cell.setForeground(
+                QBrush(QColor("#6E778B" if is_sold else ("#6EE7A8" if is_deal else "#F0CF7F")))
+            )
             if lst.parsed_item is not None and lst.parsed_item.mods:
                 tip_lines = [title]
                 if lst.item_level:
@@ -1107,22 +1916,19 @@ class LiveSearchWindow(QDialog):
                     tip_lines.append(f"Fee: {lst.gold_fee} Gold")
                 tip_lines.extend(m.clean_text for m in lst.parsed_item.mods[:12] if m.clean_text)
                 item_cell.setToolTip("\n".join(tip_lines))
-            self.feed_table.setItem(row_idx, _COL_ITEM, item_cell)
+            tbl.setItem(row_idx, _COL_ITEM, item_cell)
 
-            price_txt = f"{lst.original_amount:g} {lst.original_currency}" if lst.original_amount else format_exalted(lst.exalted_value)
-            if lst.exalted_value > 0 and lst.original_currency != "exalted":
-                price_txt = f"{price_txt} ({format_exalted(lst.exalted_value)})"
-            price_item = QTableWidgetItem(price_txt)
+            price_item = QTableWidgetItem(_format_listing_price(lst))
             price_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             price_item.setForeground(QBrush(QColor("#6E778B" if is_sold else "#6EE7A8")))
-            self.feed_table.setItem(row_idx, _COL_PRICE, price_item)
+            tbl.setItem(row_idx, _COL_PRICE, price_item)
 
             seller_item = QTableWidgetItem(lst.seller or "—")
             seller_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             seller_item.setForeground(QBrush(QColor("#6E778B" if is_sold else "#CFD6E6")))
-            self.feed_table.setItem(row_idx, _COL_SELLER, seller_item)
+            tbl.setItem(row_idx, _COL_SELLER, seller_item)
 
-            act_w = QWidget(self.feed_table.viewport())
+            act_w = QWidget(tbl.viewport())
             act_lay = QHBoxLayout(act_w)
             act_lay.setContentsMargins(4, 2, 4, 2)
             act_lay.setSpacing(4)
@@ -1134,10 +1940,12 @@ class LiveSearchWindow(QDialog):
             ho_btn.setStyleSheet(
                 "QPushButton { background: #2B2414; border: 1px solid #8A6D2D; border-radius: 4px; "
                 "color: #F3CA63; font-size: 10px; font-weight: 700; padding: 0 8px; }"
-                "QPushButton:hover { border-color: #F3CA63; }"
+                "QPushButton:hover { border-color: #F3CA63; background: #3A2F19; }"
                 "QPushButton:disabled { color: #5C657A; border-color: #343C4F; }"
             )
-            ho_btn.clicked.connect(lambda _c=False, _lst=lst: self.hideout_requested.emit(_lst))
+            ho_btn.clicked.connect(
+                lambda _c=False, _lst=lst, _wid=sess.watch_id: self._emit_hideout(_wid, _lst)
+            )
             act_lay.addWidget(ho_btn)
 
             tr_btn = QPushButton("Trade ↗")
@@ -1149,15 +1957,399 @@ class LiveSearchWindow(QDialog):
                 "QPushButton:hover { border-color: #C8A24A; color: #F3CA63; }"
             )
             tr_btn.clicked.connect(
-                lambda _c=False, _u=(lst.seller_url or self._live_url): self.open_url_requested.emit(_u)
+                lambda _c=False, _u=(lst.seller_url or sess.live_url): self.open_url_requested.emit(_u)
             )
             act_lay.addWidget(tr_btn)
 
-            self.feed_table.setCellWidget(row_idx, _COL_ACT, act_w)
-        self._update_count_lbl()
+            tbl.setCellWidget(row_idx, _COL_ACT, act_w)
 
-    def _update_count_lbl(self) -> None:
-        self.count_lbl.setText(t("live.count", count=len(self._listings)))
+        vis_rows = min(len(rows), _MAX_VISIBLE_TABLE_ROWS)
+        tbl.setFixedHeight(_TABLE_HDR_HEIGHT_PX + vis_rows * _ROW_HEIGHT_PX + 4)
+        tbl.show()
+
+    def _toggle_watch_expanded(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        sess.expanded = not sess.expanded
+        self._refresh_watch_header(sess)
+
+    def _mark_watch_read(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        sess.unread_count = 0
+        sess.unread_ids.clear()
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+
+    def _edit_watch(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        self._set_primary_watch(watch_id)
+        if sess.payload:
+            self.prefill_from_payload(sess.payload, label=sess.label)
+        else:
+            self.flt_name_edit.setText(sess.label)
+        self._editing_watch_id = watch_id
+        self.set_filters_visible(True)
+        self.flt_name_edit.setFocus()
+        self.show_action_feedback(
+            _tr("live.watch.editing", "Düzenleniyor: {label}", label=sess.label or sess.query_id),
+            kind="info",
+        )
+
+    def _open_watch_url(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess and sess.live_url:
+            self.open_url_requested.emit(sess.live_url)
+
+    def _emit_hideout(self, watch_id: str, lst: TradeListing) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is not None and lst.listing_id and lst.listing_id in sess.unread_ids:
+            sess.unread_ids.discard(lst.listing_id)
+            sess.unread_count = max(0, sess.unread_count - 1)
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+        self.hideout_requested.emit(lst)
+
+    def _add_listings_to_watch(self, sess: LiveWatchSession, listings: list[TradeListing]) -> None:
+        added = 0
+        for lst in reversed(listings):
+            lid = (lst.listing_id or "").strip()
+            if lid and lid in sess.listing_ids:
+                continue
+            if sess.hide_above_cap and sess.cap_exalted > 0 and lst.exalted_value > sess.cap_exalted:
+                continue
+            sess.listings.insert(0, lst)
+            if lid:
+                sess.listing_ids.add(lid)
+                if lid not in sess.sold_ids:
+                    sess.unread_ids.add(lid)
+                    sess.unread_count += 1
+            else:
+                sess.unread_count += 1
+            while len(sess.listings) > _MAX_WATCH_ROWS:
+                dropped = sess.listings.pop()
+                did = (dropped.listing_id or "").strip()
+                if did:
+                    sess.listing_ids.discard(did)
+                    if did in sess.unread_ids:
+                        sess.unread_ids.discard(did)
+                        sess.unread_count = max(0, sess.unread_count - 1)
+            added += 1
+
+        if added > 0:
+            self._render_watch_feed(sess)
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+            if self._sound_enabled:
+                try:
+                    QApplication.beep()
+                except Exception:
+                    pass
+
+    # --- Internal WebSocket slots ---
+
+    def _create_watch_socket(self, watch_id: str) -> QWebSocket:
+        ws = QWebSocket(parent=self)
+        ws.connected.connect(lambda wid=watch_id: self._on_watch_connected(wid))
+        ws.disconnected.connect(lambda wid=watch_id: self._on_watch_disconnected(wid))
+        ws.textMessageReceived.connect(lambda msg, wid=watch_id: self._on_ws_message(msg, watch_id=wid))
+        ws.errorOccurred.connect(lambda err, wid=watch_id: self._on_watch_error(wid, err))
+        return ws
+
+    def _open_watch_socket(self, sess: LiveWatchSession) -> None:
+        if sess.ws is None:
+            sess.ws = self._create_watch_socket(sess.watch_id)
+        url = build_live_ws_url(sess.league, sess.query_id)
+        req = QNetworkRequest(QUrl(url))
+        req.setRawHeader(b"Origin", b"https://pathofexile2.com")
+        req.setRawHeader(b"User-Agent", f"poe2-exalt-overlay/{__version__}".encode("ascii", "ignore"))
+        if self._poesessid:
+            req.setRawHeader(b"Cookie", f"POESESSID={self._poesessid}".encode("utf-8", "ignore"))
+        sess.status_text = t("live.status.connecting")
+        sess.status_color = "#F3CA63"
+        self._last_explicit_status = (sess.status_text, sess.status_color)
+        self._refresh_watch_header(sess)
+        sess.ws.open(req)
+        self._sync_global_state()
+
+    def _stop_watch_socket(self, sess: LiveWatchSession) -> None:
+        sess.connected = False
+        sess.auth_ok = False
+        if sess.ws is not None:
+            try:
+                if sess.ws.state() != QAbstractSocket.SocketState.UnconnectedState:
+                    sess.ws.close()
+            except Exception:
+                pass
+
+    def _on_watch_connected(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        sess.connected = True
+        sess.status_text = t("live.status.live")
+        sess.status_color = "#6EE7A8"
+        self._hide_banner()
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+
+    def _on_watch_disconnected(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        was_live = sess.connected
+        sess.connected = False
+        sess.auth_ok = False
+        if was_live:
+            sess.status_text = t("live.status.stopped")
+            sess.status_color = "#8E97AD"
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+
+    def _on_watch_error(self, watch_id: str, _err: Any) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        err_txt = str(sess.ws.errorString() if sess.ws is not None else "")
+        low = err_txt.lower()
+        sess.connected = False
+        sess.auth_ok = False
+        if "www-authenticate" in low or "401" in low or "unauthorized" in low:
+            sess.status_text = "HTTP 401"
+            sess.status_color = "#F48B8B"
+            self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
+        elif "403" in low or "forbidden" in low:
+            sess.status_text = "HTTP 403"
+            sess.status_color = "#F48B8B"
+            self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
+        else:
+            sess.status_text = t("live.status.error")
+            sess.status_color = "#F48B8B"
+            self._show_banner(
+                t("live.err.generic", err=err_txt or "Connection closed"),
+                kind="error",
+                show_settings=False,
+            )
+        self._last_explicit_status = (sess.status_text, sess.status_color)
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+
+    def _on_ws_message(self, raw_msg: str, *, watch_id: str | None = None) -> None:
+        try:
+            data = json.loads(raw_msg)
+        except Exception:
+            return
+        if not isinstance(data, dict):
+            return
+
+        if watch_id is not None and watch_id in self._watches:
+            sess = self._watches[watch_id]
+        else:
+            sess = self._primary_watch() or self._ensure_default_watch()
+            # Eski test/çağrı kalıbı uyumluluğu: doğrudan win._league / win._query_id atandıysa senkronize et
+            if self._league:
+                sess.league = self._league
+            if self._query_id:
+                sess.query_id = self._query_id
+
+        if data.get("auth") is True:
+            sess.auth_ok = True
+            sess.connected = True
+            sess.status_text = t("live.status.live")
+            sess.status_color = "#6EE7A8"
+            self._hide_banner()
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+
+        new_ids = data.get("new")
+        if isinstance(new_ids, list) and new_ids:
+            clean = [str(x).strip() for x in new_ids if str(x).strip()][:10]
+            if clean:
+                self.new_ids_received.emit(sess.league, sess.query_id, clean)
+
+        gone_ids = data.get("gone")
+        if isinstance(gone_ids, list) and gone_ids:
+            self.mark_gone([str(x) for x in gone_ids], watch_id=sess.watch_id if watch_id else None)
+
+    # --- Internal Helpers & Global Sync ---
+
+    def _primary_watch(self) -> LiveWatchSession | None:
+        if self._primary_watch_id and self._primary_watch_id in self._watches:
+            return self._watches[self._primary_watch_id]
+        if self._watches:
+            first_id = next(iter(self._watches.keys()))
+            self._primary_watch_id = first_id
+            return self._watches[first_id]
+        return None
+
+    def _ensure_default_watch(self) -> LiveWatchSession:
+        wid = self._primary_watch_id if self._primary_watch_id in self._watches else "default"
+        sess = self._watches.get(wid)
+        if sess is not None:
+            return sess
+        ws = self._create_watch_socket(wid)
+        self._sync_cap_exalted()
+        sess = LiveWatchSession(
+            watch_id=wid,
+            league=self._league,
+            query_id=self._query_id,
+            live_url=self._live_url,
+            payload=self._query_payload,
+            label=_derive_watch_label(self._query_payload, fallback=self._query_id or self._league or "Live Watch"),
+            conditions=format_payload_conditions(self._query_payload, stat_labels=self._stat_label_map),
+            cap_exalted=self._cap_exalted,
+            hide_above_cap=self._hide_above_cap,
+            status_text=t("live.status.stopped"),
+            status_color="#8E97AD",
+            ws=ws,
+        )
+        self._watches[wid] = sess
+        self._build_watch_card(sess)
+        self._set_primary_watch(wid)
+        self._update_empty_state()
+        return sess
+
+    def _set_primary_watch(self, watch_id: str) -> None:
+        self._primary_watch_id = watch_id
+        sess = self._watches.get(watch_id)
+        if sess is not None:
+            self._league = sess.league
+            self._query_id = sess.query_id
+            self._live_url = sess.live_url
+            self._query_payload = sess.payload
+            if sess.ws is not None:
+                self._ws = sess.ws
+            if sess.table is not None:
+                self.feed_table = sess.table
+        else:
+            self.feed_table = self._empty_feed_table
+
+    def _is_watch_active(self, sess: LiveWatchSession) -> bool:
+        ws_connecting = (
+            sess.ws is not None and sess.ws.state() == QAbstractSocket.SocketState.ConnectingState
+        )
+        return sess.connected or sess.auth_ok or ws_connecting
+
+    def _latest_unsold_listing(self) -> tuple[TradeListing | None, str, str]:
+        """En yeni satılmamış ilanı (tercihen okunmamış) döndürür -> (listing, watch_id, url)."""
+        best_unread: tuple[TradeListing, str, str] | None = None
+        best_any: tuple[TradeListing, str, str] | None = None
+        for sess in reversed(list(self._watches.values())):
+            for lst in sess.listings:
+                if lst.listing_id and lst.listing_id in sess.sold_ids:
+                    continue
+                url = lst.seller_url or sess.live_url
+                if best_any is None:
+                    best_any = (lst, sess.watch_id, url)
+                if lst.listing_id and lst.listing_id in sess.unread_ids:
+                    best_unread = (lst, sess.watch_id, url)
+                    break
+            if best_unread is not None:
+                break
+        if best_unread is not None:
+            return best_unread
+        if best_any is not None:
+            return best_any
+        return None, "", ""
+
+    def _update_quick_snipe_bar(self, latest: TradeListing | None, url: str, total_unread: int) -> None:
+        self._latest_snipe_listing = latest
+        self._latest_snipe_url = url
+        if latest is None:
+            self.quick_snipe_bar.hide()
+            return
+        title = latest.item_name or (latest.parsed_item.display_title if latest.parsed_item else "—")
+        price_txt = _format_listing_price(latest)
+        seller = latest.seller or "—"
+        prefix = _tr("live.snipe.prefix", "⚡ Yeni:")
+        self.quick_snipe_lbl.setText(f"{prefix} {title}  ·  {price_txt}  ·  {seller}")
+        if total_unread > 0:
+            self.quick_snipe_bar.setStyleSheet(
+                "QFrame#QuickSnipeBar { background: #132F21; border: 1.5px solid #6EE7A8; border-radius: 7px; }"
+            )
+        else:
+            self.quick_snipe_bar.setStyleSheet(
+                "QFrame#QuickSnipeBar { background: #181E2B; border: 1px solid #4A556E; border-radius: 7px; }"
+            )
+        self.quick_snipe_bar.show()
+
+    def _on_quick_snipe_hideout(self) -> None:
+        if self._latest_snipe_listing is None:
+            return
+        lst = self._latest_snipe_listing
+        wid = ""
+        for sess in self._watches.values():
+            if lst.listing_id and lst.listing_id in sess.listing_ids:
+                wid = sess.watch_id
+                break
+        self._emit_hideout(wid, lst)
+
+    def _on_quick_snipe_trade(self) -> None:
+        if self._latest_snipe_url:
+            self.open_url_requested.emit(self._latest_snipe_url)
+
+    def _update_empty_state(self) -> None:
+        self.empty_state_card.setVisible(len(self._watches) == 0)
+
+    def _update_window_title(self, label: str) -> None:
+        base_title = t("live.title")
+        if label:
+            self.setWindowTitle(f"{base_title} — {label}")
+            self.title_lbl.setText(f"{base_title} · {label}")
+        else:
+            self.setWindowTitle(base_title)
+            self.title_lbl.setText(base_title)
+
+    def _sync_global_state(self) -> None:
+        active_cnt = self.active_watch_count()
+        live_cnt = sum(1 for w in self._watches.values() if w.connected or w.auth_ok)
+        connecting_cnt = sum(
+            1
+            for w in self._watches.values()
+            if (not w.connected and not w.auth_ok)
+            and w.ws is not None
+            and w.ws.state() == QAbstractSocket.SocketState.ConnectingState
+        )
+        self._connected = live_cnt > 0
+        self._auth_ok = any(w.auth_ok for w in self._watches.values())
+
+        if live_cnt > 0:
+            st_txt = t("live.status.live") if live_cnt == 1 else f"{t('live.status.live')} ({live_cnt})"
+            self._set_status(st_txt, "#6EE7A8")
+        elif connecting_cnt > 0:
+            self._set_status(t("live.status.connecting"), "#F3CA63")
+        else:
+            prim = self._primary_watch()
+            if prim is not None and prim.status_text:
+                self._set_status(prim.status_text, prim.status_color or "#8E97AD")
+            elif self._last_explicit_status[0]:
+                self._set_status(self._last_explicit_status[0], self._last_explicit_status[1])
+            else:
+                self._set_status(t("live.status.stopped"), "#8E97AD")
+
+        self.toggle_btn.setText(t("live.btn.stop") if active_cnt > 0 else t("live.btn.start"))
+
+        total_listings = sum(len(w.listings) for w in self._watches.values())
+        if len(self._watches) > 1:
+            self.count_lbl.setText(
+                _tr(
+                    "live.watch.summary",
+                    "{watches} takip · {count} ilan yakalandı",
+                    watches=len(self._watches),
+                    count=total_listings,
+                )
+            )
+        else:
+            self.count_lbl.setText(t("live.count", count=total_listings))
+
+        total_unread = self.total_unread_count()
+        latest_lst, _latest_wid, latest_url = self._latest_unsold_listing()
+        self._update_quick_snipe_bar(latest_lst, latest_url, total_unread)
+        self.watch_summary_changed.emit(active_cnt, total_unread, latest_lst)
 
     def _set_status(self, text: str, color: str) -> None:
         self.status_pill.setText(text)
@@ -1181,26 +2373,27 @@ class LiveSearchWindow(QDialog):
     def _hide_banner(self) -> None:
         self.banner_frame.hide()
 
-    def _sync_toggle_btn(self) -> None:
-        active = self._connected or self._ws.state() == QAbstractSocket.SocketState.ConnectingState
-        self.toggle_btn.setText(t("live.btn.stop") if active else t("live.btn.start"))
-
     def _on_toggle_clicked(self) -> None:
-        active = self._connected or self._ws.state() == QAbstractSocket.SocketState.ConnectingState
-        if active:
+        if self.active_watch_count() > 0:
             self.stop_session()
             return
         if not self._poesessid:
+            self._last_explicit_status = (t("live.status.no_sess"), "#F3CA63")
             self._set_status(t("live.status.no_sess"), "#F3CA63")
             self._show_banner(t("live.err.no_sess"), kind="warning", show_settings=True)
             return
-        if self._query_id and self._league:
+        restarted = False
+        for sess in self._watches.values():
+            if sess.query_id and sess.league:
+                self._open_watch_socket(sess)
+                restarted = True
+        if restarted:
             self._hide_banner()
-            self._open_socket()
         else:
             self._on_apply_filters_clicked()
 
     def _on_pin_toggled(self, checked: bool) -> None:
+        self._apply_toggle_button_styles()
         was_visible = self.isVisible()
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, checked)
         if was_visible:
@@ -1208,10 +2401,13 @@ class LiveSearchWindow(QDialog):
 
     def _on_sound_toggled(self, checked: bool) -> None:
         self._sound_enabled = bool(checked)
+        self._apply_toggle_button_styles()
 
     def _on_open_browser(self) -> None:
-        if self._live_url:
-            self.open_url_requested.emit(self._live_url)
+        sess = self._primary_watch()
+        url = (sess.live_url if sess is not None else "") or self._live_url
+        if url:
+            self.open_url_requested.emit(url)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.stop_session()

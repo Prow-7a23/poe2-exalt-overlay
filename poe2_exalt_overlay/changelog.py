@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.41.0",
+        date="2026-12-22",
+        title={
+            "tr": "Eşzamanlı Çoklu Canlı Takip, Oyun İçi Dock Rozeti ve Tek Tık Hideout",
+            "en": "Multi-Watch Concurrent Live Market, In-Game Dock Pill & 1-Click Hideout",
+            "zh": "多物品并发实时监控、游戏内停靠栏徽章与一键藏身处",
+        },
+        features={
+            "tr": [
+                "Çoklu Eşzamanlı Canlı Takip (live_search_window.py): Her arama artık kendi WebSocket oturumunu korur. Katlanabilir takip kartlarında eşya adı, okunabilir koşul etiketleri (nadirlik, kategori, maks fiyat, iLvl, stat aralıkları), '+N Yeni' sayacı ve o eşyaya ait son ilanlar doğrudan başlığın altında listelenir.",
+                "Hızlı Yakalama (Quick-Snipe) Çubuğu: Pencerenin üst kısmında en yeni satılmamış ilan tek tıkla büyük 'Hideout' ve 'Trade ↗' butonlarıyla görünür.",
+                "Net AÇIK/KAPALI Anahtar Tasarımı: 'Üstte Tut' (altın), 'Ses' (zümrüt) ve 'Filtreler' (mavi) butonları aktif/pasif durumlarını 0.1 saniyede ayırt edilebilecek yüksek kontrastlı stillerle gösterir.",
+                "Oyun İçi Dock Canlı Rozeti & Tek Tık Hideout (ingame_dock.py): Hızlı Çubuk 2. satıra eklenen '⚡ Canlı / ⚡ N Yeni!' rozeti aktif takip ve yeni düşen ilan sayısını gösterir; yeni ilan geldiğinde yanında tek tıkla satıcının sığınağına ışınlayan 'Hideout' mikro butonu belirir.",
+            ],
+            "en": [
+                "Multi-Watch Concurrent Live Market (live_search_window.py): Each search now keeps its own live WebSocket session. Collapsible watch cards display the item label, readable condition chips (rarity, category, max price, iLvl, stat ranges), '+N New' unread badge, and that item's latest listings directly beneath its header.",
+                "Quick-Snipe Bar: Highlights the newest unsold live drop at the top with a large high-contrast 1-click 'Hideout' button and 'Trade ↗'.",
+                "Unmistakable ON/OFF Toggle Styling: 'Pin on Top' (gold), 'Sound' (emerald), and 'Filters' (blue) toggles use distinct filled/muted styles so active state is readable at a glance.",
+                "In-Game Dock Live Pill & 1-Click Hideout (ingame_dock.py): Added a compact '⚡ Live / ⚡ N New!' pill on row 2 of the In-Game Dock Bar showing active watch and unread counts, paired with a quick 'Hideout' micro-button whenever a new drop arrives.",
+            ],
+            "zh": [
+                "多物品并发实时监控（live_search_window.py）：每个搜索现独立保持自己的 WebSocket 会话。可折叠监控卡片直接展示物品名、可读条件标签（稀有度、分类、最高价、物等、词缀范围）、“+N 新增”徽章，并在标题正下方列出该物品的最新挂单。",
+                "顶部快捷抢购栏（Quick-Snipe）：在窗口顶部高亮显示最新未售挂单，提供醒目的一键“前往藏身处”和“Trade ↗”按钮。",
+                "清晰的开关状态样式：“置顶”（金色）、“提示音”（翠绿）与“筛选”（蓝色）按钮采用高对比度开/关样式，一眼即可分辨当前状态。",
+                "游戏内停靠栏实时徽章与一键藏身处（ingame_dock.py）：停靠栏第 2 行新增“⚡ 实时 / ⚡ N 新!”紧凑徽章，显示活动监控与未读数量；有新挂单时自动在旁显示一键“藏身处”微按钮。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.40.0",
         date="2026-12-22",
         title={

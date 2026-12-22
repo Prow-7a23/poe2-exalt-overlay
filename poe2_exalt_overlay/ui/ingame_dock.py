@@ -15,6 +15,8 @@ class IngameDockWidget(QWidget):
 
     tab_requested = Signal(int)  # 0=Piyasa, 1=Dükkanım, 2=Yükseltme Bul, 3=Craft Önerisi, 4=RegEx, 5=Oturum, 6=Build
     watcher_requested = Signal()
+    live_search_clicked = Signal()
+    live_quick_hideout_requested = Signal(object)
     cheatsheet_requested = Signal()
     toggle_dashboard_requested = Signal()
     quick_reply_requested = Signal(str)
@@ -43,6 +45,9 @@ class IngameDockWidget(QWidget):
         self._hud_last_sale: str = ""
         self._hud_build_ok: bool | None = None
         self._hud_watcher_hits: int = 0
+        self._live_active_count: int = 0
+        self._live_unread_count: int = 0
+        self._live_latest_listing: object | None = None
         self._drag_offset: QPoint | None = None
         self._moved_during_drag = False
 
@@ -130,7 +135,11 @@ class IngameDockWidget(QWidget):
             "QFrame#DockRoot QPushButton#DockHudChipSale,"
             "QFrame#DockRoot QPushButton#DockHudChipOk,"
             "QFrame#DockRoot QPushButton#DockHudChipAlert,"
-            "QFrame#DockRoot QPushButton#DockHudChipWatcher {"
+            "QFrame#DockRoot QPushButton#DockHudChipWatcher,"
+            "QFrame#DockRoot QPushButton#DockLivePillIdle,"
+            "QFrame#DockRoot QPushButton#DockLivePillActive,"
+            "QFrame#DockRoot QPushButton#DockLivePillUnread,"
+            "QFrame#DockRoot QPushButton#DockLiveQuickHoBtn {"
             "  border-radius: 4px;"
             "  font-size: 10px;"
             "  padding: 0px 6px;"
@@ -178,6 +187,31 @@ class IngameDockWidget(QWidget):
             "  color: #6CE5FF;"
             "  font-weight: 700;"
             "}"
+            "QFrame#DockRoot QPushButton#DockLivePillIdle {"
+            "  background-color: #141925;"
+            "  border: 1px solid #3A4256;"
+            "  color: #9DA7BE;"
+            "  font-weight: 600;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockLivePillActive {"
+            "  background-color: #10241B;"
+            "  border: 1px solid #2D6E52;"
+            "  color: #6EE7A8;"
+            "  font-weight: 600;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockLivePillUnread {"
+            "  background-color: #163A28;"
+            "  border: 1px solid #F3CA63;"
+            "  color: #6EE7A8;"
+            "  font-weight: 700;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockLiveQuickHoBtn {"
+            "  background-color: #2B2414;"
+            "  border: 1px solid #F3CA63;"
+            "  color: #F3CA63;"
+            "  font-weight: 700;"
+            "  padding: 0px 7px;"
+            "}"
             "QFrame#DockRoot QPushButton#DockHudChip:hover,"
             "QFrame#DockRoot QPushButton#DockHudChipMuted:hover,"
             "QFrame#DockRoot QPushButton#DockHudChipDiv:hover,"
@@ -185,8 +219,20 @@ class IngameDockWidget(QWidget):
             "QFrame#DockRoot QPushButton#DockHudChipSale:hover,"
             "QFrame#DockRoot QPushButton#DockHudChipOk:hover,"
             "QFrame#DockRoot QPushButton#DockHudChipAlert:hover,"
-            "QFrame#DockRoot QPushButton#DockHudChipWatcher:hover {"
+            "QFrame#DockRoot QPushButton#DockHudChipWatcher:hover,"
+            "QFrame#DockRoot QPushButton#DockLivePillIdle:hover,"
+            "QFrame#DockRoot QPushButton#DockLivePillActive:hover {"
             "  border-color: #E6B84C;"
+            "  color: #FFF2C9;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockLivePillUnread:hover {"
+            "  background-color: #1E4D35;"
+            "  border-color: #FFE082;"
+            "  color: #A7F3D0;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockLiveQuickHoBtn:hover {"
+            "  background-color: #3D321A;"
+            "  border-color: #FFE082;"
             "  color: #FFF2C9;"
             "}"
             "QFrame#DockRoot QPushButton#QuickReplyChip {"
@@ -345,6 +391,14 @@ class IngameDockWidget(QWidget):
         self.hud_build_lbl = self._make_hud_chip("DockHudChipOk", lambda: self.tab_requested.emit(6))
         hud_lay.addWidget(self.hud_build_lbl)
 
+        self.live_pill_btn = self._make_hud_chip("DockLivePillIdle", self.live_search_clicked.emit)
+        hud_lay.addWidget(self.live_pill_btn)
+
+        self.live_quick_ho_btn = self._make_hud_chip(
+            "DockLiveQuickHoBtn", self._emit_live_quick_hideout
+        )
+        hud_lay.addWidget(self.live_quick_ho_btn)
+
         self.hud_watcher_lbl = self._make_hud_chip("DockHudChipWatcher", self.watcher_requested.emit)
         hud_lay.addWidget(self.hud_watcher_lbl)
 
@@ -499,7 +553,11 @@ class IngameDockWidget(QWidget):
         else:
             self.hud_build_lbl.setVisible(False)
 
-        # 8. Watcher Bildirim Rozeti (click → Watcher)
+        # 8. Canlı Piyasa Takibi Pill + 1-tık Hızlı Hideout (click → Live Search / Hideout)
+        self._refresh_live_controls()
+        any_chip = True
+
+        # 9. Watcher Bildirim Rozeti (click → Watcher)
         if self._hud_watcher_hits > 0:
             self.hud_watcher_lbl.setText(t("dock.hud.watcher_hits", val=self._hud_watcher_hits))
             self.hud_watcher_lbl.setToolTip(t("dash.shop.sub.watcher"))
@@ -509,6 +567,119 @@ class IngameDockWidget(QWidget):
             self.hud_watcher_lbl.setVisible(False)
 
         self.hud_wrap.setVisible(self._hud_enabled and not self._collapsed and any_chip)
+
+    @staticmethod
+    def _tr_fallback(key: str, fallback: str, **kwargs: object) -> str:
+        val = t(key, **kwargs)
+        if val == key:
+            try:
+                return fallback.format(**kwargs) if kwargs else fallback
+            except Exception:
+                return fallback
+        return val
+
+    @classmethod
+    def _format_live_listing_summary(cls, listing: object | None) -> str:
+        if listing is None:
+            return ""
+        item_name = str(getattr(listing, "item_name", "") or "").strip()
+        if not item_name:
+            parsed = getattr(listing, "parsed_item", None)
+            item_name = str(
+                getattr(parsed, "name", "") or getattr(parsed, "base_type", "") or ""
+            ).strip()
+        if not item_name:
+            item_name = str(getattr(listing, "title", "") or "").strip()
+        if not item_name:
+            item_name = "?"
+
+        orig_amt = getattr(listing, "original_amount", None)
+        orig_cur = str(getattr(listing, "original_currency", "") or "").strip()
+        ex_val = getattr(listing, "exalted_value", None)
+        if orig_amt is not None and orig_cur:
+            price_txt = f"{float(orig_amt):g} {orig_cur}"
+        elif ex_val is not None:
+            price_txt = f"{float(ex_val):g} exalted"
+        else:
+            price_txt = "?"
+
+        seller = str(getattr(listing, "seller", "") or "").strip() or "?"
+        return cls._tr_fallback(
+            "dock.live.tip_latest_detail",
+            "Son: {item} · {price} · {seller}",
+            item=item_name,
+            price=price_txt,
+            seller=seller,
+        )
+
+    def _emit_live_quick_hideout(self) -> None:
+        if self._live_latest_listing is not None:
+            self.live_quick_hideout_requested.emit(self._live_latest_listing)
+
+    def _refresh_live_controls(self) -> None:
+        active = self._live_active_count
+        unread = self._live_unread_count
+        latest = self._live_latest_listing
+        detail = self._format_live_listing_summary(latest) if (unread > 0 and latest is not None) else ""
+
+        if unread > 0:
+            self.live_pill_btn.setText(
+                self._tr_fallback("dock.live.unread", "⚡ {count} Yeni!", count=unread)
+            )
+            self._set_chip_variant(self.live_pill_btn, "DockLivePillUnread")
+            tip = self._tr_fallback(
+                "dock.live.tip_unread",
+                "{count} yeni canlı eşya bulundu! Açmak için tıkla.",
+                count=unread,
+            )
+            if detail:
+                tip = f"{tip}\n{detail}"
+            self.live_pill_btn.setToolTip(tip)
+        elif active > 0:
+            self.live_pill_btn.setText(
+                self._tr_fallback("dock.live.active", "⚡ {count} Canlı", count=active)
+            )
+            self._set_chip_variant(self.live_pill_btn, "DockLivePillActive")
+            self.live_pill_btn.setToolTip(
+                self._tr_fallback(
+                    "dock.live.tip_active",
+                    "{count} canlı piyasa takibi aktif — yönetmek için tıkla",
+                    count=active,
+                )
+            )
+        else:
+            self.live_pill_btn.setText(self._tr_fallback("dock.live.idle", "⚡ Canlı"))
+            self._set_chip_variant(self.live_pill_btn, "DockLivePillIdle")
+            self.live_pill_btn.setToolTip(
+                self._tr_fallback(
+                    "dock.live.tip_idle",
+                    "Canlı Piyasa Takibini aç (şu an aktif takip yok)",
+                )
+            )
+        self.live_pill_btn.setVisible(True)
+
+        show_ho = latest is not None and unread > 0
+        self.live_quick_ho_btn.setText(self._tr_fallback("dock.live.quick_hideout", "Hideout"))
+        ho_tip = self._tr_fallback(
+            "dock.live.tip_quick_hideout",
+            "En son bulunan eşyanın satıcısına tek tıkla Hideout'a ışınlan",
+        )
+        if detail:
+            ho_tip = f"{ho_tip}\n{detail}"
+        self.live_quick_ho_btn.setToolTip(ho_tip)
+        self.live_quick_ho_btn.setVisible(show_ho)
+
+    def set_live_status(
+        self,
+        active_count: int,
+        unread_count: int,
+        latest_listing: object | None = None,
+    ) -> None:
+        self._live_active_count = max(0, int(active_count or 0))
+        self._live_unread_count = max(0, int(unread_count or 0))
+        self._live_latest_listing = latest_listing
+        self._refresh_hud_visibility()
+        self._fit_size()
 
     def set_hud_enabled(self, enabled: bool) -> None:
         self._hud_enabled = bool(enabled)

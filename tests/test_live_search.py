@@ -255,3 +255,324 @@ def test_live_search_filter_studio_payload_prefill_deals_and_preview() -> None:
     assert out.is_file()
     win.close()
 
+
+def test_v141_toggle_styles_and_format_payload_conditions() -> None:
+    from poe2_exalt_overlay.ui.live_search_window import format_payload_conditions
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    win = LiveSearchWindow()
+
+    # Verify ON vs OFF visual distinction for all 3 toggle buttons
+    for btn, expected_on_hex in (
+        (win.pin_btn, "#3D3014"),
+        (win.sound_btn, "#123326"),
+        (win.filter_toggle_btn, "#1C2A42"),
+    ):
+        btn.setChecked(True)
+        app.processEvents()
+        on_ss = btn.styleSheet()
+        on_txt = btn.text()
+        on_tip = btn.toolTip()
+
+        btn.setChecked(False)
+        app.processEvents()
+        off_ss = btn.styleSheet()
+        off_txt = btn.text()
+        off_tip = btn.toolTip()
+
+        assert on_ss != off_ss
+        assert expected_on_hex in on_ss
+        assert "#141821" in off_ss
+        assert "●" in on_txt
+        assert "○" in off_txt
+        assert "AÇIK" in on_tip
+        assert "KAPALI" in off_tip
+
+    # format_payload_conditions produces concise readable chips
+    payload = {
+        "query": {
+            "name": "Painter's Servant",
+            "status": {"option": "securable"},
+            "filters": {
+                "type_filters": {
+                    "filters": {
+                        "rarity": {"option": "unique"},
+                        "category": {"option": "armour.gloves"},
+                    }
+                },
+                "trade_filters": {"filters": {"price": {"max": 5.0, "option": "chaos"}}},
+                "misc_filters": {"filters": {"ilvl": {"min": 60}}},
+                "req_filters": {"filters": {"lvl": {"max": 70}}},
+                "equipment_filters": {"filters": {"dps": {"min": 150}}},
+            },
+            "stats": [
+                {
+                    "type": "and",
+                    "filters": [
+                        {"id": "explicit.stat_1", "value": {"min": 30, "max": 45}},
+                        {"id": "explicit.stat_2", "value": {"min": 20}},
+                        {"id": "explicit.stat_3", "value": {"max": 10}},
+                        {"id": "explicit.stat_4"},
+                    ],
+                }
+            ],
+        }
+    }
+    chips = format_payload_conditions(
+        payload,
+        stat_labels={
+            "explicit.stat_1": "Fire Resistance",
+            "explicit.stat_2": "Cold Resistance",
+            "explicit.stat_3": "Req Str",
+            "explicit.stat_4": "Life",
+        },
+        max_stat_chips=3,
+    )
+    assert "Unique" in chips
+    assert "Gloves" in chips
+    assert "≤ 5 chaos" in chips
+    assert "iLvl ≥ 60" in chips
+    assert "Lvl ≤ 70" in chips
+    assert "DPS ≥ 150" in chips
+    assert "Instant" in chips
+    assert "Fire Resistance 30–45" in chips
+    assert "Cold Resistance ≥ 20" in chips
+    assert "Req Str ≤ 10" in chips
+    assert "+1 stat" in chips
+    win.close()
+
+
+def test_v141_multi_watch_concurrent_routing_summary_and_dock_preview() -> None:
+    from pathlib import Path
+    from poe2_exalt_overlay.ui.ingame_dock import IngameDockWidget
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_divine=304.7,
+        exalted_per_chaos=10.7,
+        currency_to_exalted={"exalted": 1.0, "chaos": 10.7, "divine": 304.7},
+    )
+    win = LiveSearchWindow()
+    win.set_rates(rates)
+    win.pin_btn.setChecked(True)
+    win.sound_btn.setChecked(True)
+    win.filter_toggle_btn.setChecked(False)
+    win.set_filters_visible(False)
+
+    summaries: list[tuple[int, int, object]] = []
+    win.watch_summary_changed.connect(lambda a, u, l: summaries.append((a, u, l)))
+    received_ids: list[tuple[str, str, list[str]]] = []
+    win.new_ids_received.connect(lambda lg, qid, ids: received_ids.append((lg, qid, ids)))
+
+    p1 = {
+        "query": {
+            "name": "Painter's Servant",
+            "status": {"option": "securable"},
+            "filters": {
+                "type_filters": {
+                    "filters": {
+                        "rarity": {"option": "unique"},
+                        "category": {"option": "armour.gloves"},
+                    }
+                },
+                "trade_filters": {"filters": {"price": {"max": 5.0, "option": "chaos"}}},
+                "misc_filters": {"filters": {"ilvl": {"min": 60}}},
+            },
+            "stats": [
+                {"type": "and", "filters": [{"id": "explicit.stat_fire", "value": {"min": 30, "max": 45}}]}
+            ],
+        }
+    }
+    p2 = {
+        "query": {
+            "name": "Astramentis",
+            "status": {"option": "securable"},
+            "filters": {
+                "type_filters": {
+                    "filters": {
+                        "rarity": {"option": "unique"},
+                        "category": {"option": "accessory.amulet"},
+                    }
+                },
+                "trade_filters": {"filters": {"price": {"max": 2.0, "option": "divine"}}},
+            },
+        }
+    }
+    win._stat_label_map["explicit.stat_fire"] = "Fire Resistance"
+
+    wid1 = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "Q_GLOVES",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors/Q_GLOVES/live",
+        "sess_tok",
+        label="Painter's Servant",
+        query_payload=p1,
+        hide_above_cap=False,
+        auto_open=False,
+    )
+    wid2 = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "Q_AMULET",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors/Q_AMULET/live",
+        "sess_tok",
+        label="Astramentis",
+        query_payload=p2,
+        hide_above_cap=False,
+        auto_open=False,
+    )
+    assert wid1 != wid2
+    assert len(win._watches) == 2
+
+    # Concurrent auth & independent new messages
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid1)
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid2)
+    assert win.active_watch_count() == 2
+
+    win._on_ws_message(json.dumps({"new": ["g1", "g2"]}), watch_id=wid1)
+    win._on_ws_message(json.dumps({"new": ["a1"]}), watch_id=wid2)
+    assert ("Conquerors of Wraeclast", "Q_GLOVES", ["g1", "g2"]) in received_ids
+    assert ("Conquerors of Wraeclast", "Q_AMULET", ["a1"]) in received_ids
+
+    g1 = TradeListing(
+        listing_id="g1",
+        seller="FastHands#10",
+        indexed="2026-12-22T20:40:00Z",
+        age_text="3sn",
+        original_amount=3.0,
+        original_currency="chaos",
+        exalted_value=32.1,
+        divine_value=0.11,
+        item_name="Painter's Servant (Torn Gloves)",
+        item_level=68,
+        hideout_token="ht_g1",
+    )
+    g2 = TradeListing(
+        listing_id="g2",
+        seller="OldSeller#99",
+        indexed="2026-12-22T20:39:40Z",
+        age_text="22sn",
+        original_amount=5.0,
+        original_currency="chaos",
+        exalted_value=53.5,
+        divine_value=0.18,
+        item_name="Painter's Servant (Torn Gloves)",
+        item_level=62,
+        hideout_token="ht_g2",
+    )
+    a1 = TradeListing(
+        listing_id="a1",
+        seller="GemSnipe#7",
+        indexed="2026-12-22T20:40:05Z",
+        age_text="1sn",
+        original_amount=1.5,
+        original_currency="divine",
+        exalted_value=457.0,
+        divine_value=1.5,
+        item_name="Astramentis (Stellar Amulet)",
+        item_level=78,
+        hideout_token="ht_a1",
+    )
+
+    win.add_listings_for_query("Q_GLOVES", [g1, g2])
+    win.add_listings_for_query("Q_AMULET", [a1])
+
+    s1 = win._watches[wid1]
+    s2 = win._watches[wid2]
+    assert s1.table is not None and s1.table.rowCount() == 2
+    assert s2.table is not None and s2.table.rowCount() == 1
+    assert win.total_unread_count() == 3
+    assert win.quick_snipe_bar.isHidden() is False
+    assert "Astramentis" in win.quick_snipe_lbl.text()
+
+    # Check summary emission
+    last_active, last_unread, last_lst = summaries[-1]
+    assert last_active == 2
+    assert last_unread == 3
+    assert last_lst is a1
+
+    # Marking g2 gone affects only watch 1 and decrements unread count
+    win._on_ws_message(json.dumps({"gone": ["g2"]}), watch_id=wid1)
+    assert s1.unread_count == 1
+    assert s2.unread_count == 1
+    assert win.total_unread_count() == 2
+    assert "SATILDI" in s1.table.item(1, 1).text()
+    assert "SATILDI" not in s2.table.item(0, 1).text()
+
+    # Render multi-watch dark-theme preview PNG
+    out_dir = Path(
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+        "ca523889-718d-48fe-929e-f06a9b1f1e25"
+    )
+    win.resize(1020, 620)
+    win.show()
+    app.processEvents()
+    multi_png = out_dir / "live_multi_watch_preview.png"
+    win.grab().save(str(multi_png))
+    assert multi_png.is_file()
+
+    # mark_all_read clears unread counts and emits 0
+    win.mark_all_read()
+    assert win.total_unread_count() == 0
+    assert summaries[-1][1] == 0
+    win.close()
+
+    # --- IngameDockWidget live pill & 1-click Hideout micro-button ---
+    dock = IngameDockWidget()
+    dock.set_hud_enabled(True)
+    dock.update_hud_telemetry(
+        div_rate=304.7,
+        chaos_rate=10.7,
+        map_timer_text="02:14",
+        zone_state="map",
+        maps_per_hr=14.0,
+        deaths=0,
+        build_ok=False,
+    )
+
+    ho_emitted: list[object] = []
+    click_emitted: list[bool] = []
+    dock.live_quick_hideout_requested.connect(ho_emitted.append)
+    dock.live_search_clicked.connect(lambda: click_emitted.append(True))
+
+    # Idle
+    dock.set_live_status(0, 0, None)
+    assert dock.live_pill_btn.objectName() == "DockLivePillIdle"
+    assert dock.live_pill_btn.text() == "⚡ Canlı"
+    assert dock.live_quick_ho_btn.isHidden() is True
+
+    # Active watching (0 unread)
+    dock.set_live_status(2, 0, None)
+    assert dock.live_pill_btn.objectName() == "DockLivePillActive"
+    assert dock.live_pill_btn.text() == "⚡ 2 Canlı"
+    assert dock.live_quick_ho_btn.isHidden() is True
+
+    # Unread drop waiting
+    dock.set_live_status(2, 1, a1)
+    assert dock.live_pill_btn.objectName() == "DockLivePillUnread"
+    assert dock.live_pill_btn.text() == "⚡ 1 Yeni!"
+    assert dock.live_quick_ho_btn.isHidden() is False
+    assert "Astramentis" in dock.live_pill_btn.toolTip()
+    assert "GemSnipe#7" in dock.live_quick_ho_btn.toolTip()
+
+    # Click signals
+    dock.live_pill_btn.click()
+    dock.live_quick_ho_btn.click()
+    assert click_emitted == [True]
+    assert ho_emitted == [a1]
+
+    # Render dock bar dark-theme preview PNG
+    dock.show()
+    app.processEvents()
+    dock_png = out_dir / "ingame_dock_live_preview.png"
+    dock.grab().save(str(dock_png))
+    assert dock_png.is_file()
+    dock.close()
+
+

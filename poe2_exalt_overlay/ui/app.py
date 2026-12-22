@@ -408,6 +408,10 @@ class PoE2OverlayController(QObject):
         self.dock.toggle_dashboard_requested.connect(self.toggle_dashboard_overlay)
         self.dock.quick_reply_requested.connect(self._on_quick_reply_requested)
         self.dock.position_changed.connect(self._save_dock_position)
+        self.dock.live_search_clicked.connect(self._open_live_search_from_dock)
+        self.dock.live_quick_hideout_requested.connect(self._quick_hideout_from_dock)
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "watch_summary_changed"):
+            self.live_search_win.watch_summary_changed.connect(self.dock.set_live_status)
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
         self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)
@@ -1558,6 +1562,22 @@ class PoE2OverlayController(QObject):
         self.live_search_win.raise_()
         self.live_search_win.activateWindow()
 
+    def _open_live_search_from_dock(self) -> None:
+        """Oyun içi Dock canlı takip rozetinden pencereyi açar ve okunmamışları sıfırlar."""
+        if not hasattr(self, "live_search_win"):
+            return
+        self._open_live_market_studio()
+        if hasattr(self.live_search_win, "mark_all_read"):
+            self.live_search_win.mark_all_read()
+
+    def _quick_hideout_from_dock(self, listing: TradeListing) -> None:
+        """Oyun içi Dock hızlı Hideout butonundan tek tıkla satıcıya gider."""
+        if listing is None:
+            return
+        self._travel_to_hideout(listing, source="live_search")
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "mark_all_read"):
+            self.live_search_win.mark_all_read()
+
     def _start_filtered_live_search(self, payload: dict[str, Any]) -> None:
         """LiveSearchWindow filtre panelinden oluşturulan sorguyu WebSocket'e bağlar."""
         active = self.economy.resolve_league(self.config.league)
@@ -1597,14 +1617,30 @@ class PoE2OverlayController(QObject):
                 self.live_search_win.set_rates(self._shop_rates)
                 if prefill:
                     self.live_search_win.prefill_from_payload(payload, label=label)
-                self.live_search_win.start_session(
-                    league=league,
-                    query_id=qid,
-                    live_url=live_url,
-                    poesessid=self.config.poesessid,
-                    label=label,
-                    query_payload=payload,
-                )
+                if hasattr(self.live_search_win, "add_or_update_watch"):
+                    hide_over = bool(
+                        not prefill
+                        and hasattr(self.live_search_win, "flt_hide_over_chk")
+                        and self.live_search_win.flt_hide_over_chk.isChecked()
+                    )
+                    self.live_search_win.add_or_update_watch(
+                        league=league,
+                        query_id=qid,
+                        live_url=live_url,
+                        poesessid=self.config.poesessid,
+                        label=label,
+                        query_payload=payload,
+                        hide_above_cap=hide_over,
+                    )
+                else:
+                    self.live_search_win.start_session(
+                        league=league,
+                        query_id=qid,
+                        live_url=live_url,
+                        poesessid=self.config.poesessid,
+                        label=label,
+                        query_payload=payload,
+                    )
                 if err and not qid:
                     self.live_search_win.show_error_banner(err, show_settings=(not self.config.poesessid))
                 self.live_search_win.show()
@@ -1631,13 +1667,22 @@ class PoE2OverlayController(QObject):
             league = unquote(m.group(1))
             query_id = unquote(m.group(2))
             if query_id.lower() != "live":
-                self.live_search_win.start_session(
-                    league=league,
-                    query_id=query_id,
-                    live_url=live_url,
-                    poesessid=self.config.poesessid,
-                    label=league,
-                )
+                if hasattr(self.live_search_win, "add_or_update_watch"):
+                    self.live_search_win.add_or_update_watch(
+                        league=league,
+                        query_id=query_id,
+                        live_url=live_url,
+                        poesessid=self.config.poesessid,
+                        label=league,
+                    )
+                else:
+                    self.live_search_win.start_session(
+                        league=league,
+                        query_id=query_id,
+                        live_url=live_url,
+                        poesessid=self.config.poesessid,
+                        label=league,
+                    )
                 self.live_search_win.show()
                 self.live_search_win.raise_()
                 self.live_search_win.activateWindow()
@@ -1648,7 +1693,12 @@ class PoE2OverlayController(QObject):
         if not item_ids or not hasattr(self.trade, "fetch_listings_by_ids"):
             return
         cached_rates = self._shop_rates
-        payload = self.live_search_win.active_query_payload if hasattr(self, "live_search_win") else None
+        payload = None
+        if hasattr(self, "live_search_win"):
+            if hasattr(self.live_search_win, "watch_payload"):
+                payload = self.live_search_win.watch_payload(query_id)
+            if payload is None:
+                payload = self.live_search_win.active_query_payload
 
         def _task() -> list[TradeListing]:
             rates = cached_rates or self.economy.get_rates(league)
@@ -1663,7 +1713,10 @@ class PoE2OverlayController(QObject):
 
         def _done(listings: list[TradeListing]) -> None:
             if listings and hasattr(self, "live_search_win"):
-                self.live_search_win.add_listings(listings)
+                if hasattr(self.live_search_win, "add_listings_for_query"):
+                    self.live_search_win.add_listings_for_query(query_id, listings)
+                else:
+                    self.live_search_win.add_listings(listings)
 
         def _err(_msg: str) -> None:
             pass
