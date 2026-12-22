@@ -422,3 +422,208 @@ def test_item_preview_popup_avoids_action_buttons() -> None:
     finally:
         set_language(prev_lang)
 
+
+def test_unique_roll_filter_bar_and_extraction(tmp_path: Path) -> None:
+    """Unique eşyaların gerçek Trade2 modları + gözlemlenen aralıkları çıkarılmalı ve Taban/Tavan filtresi çalışmalı."""
+    from PySide6.QtWidgets import QApplication
+
+    from poe2_exalt_overlay.config import AppConfig
+    from poe2_exalt_overlay.i18n import get_language, set_language
+    from poe2_exalt_overlay.models import EconomyQuote, ItemMod, ModOrigin, ParsedItem, TradeListing, TradeSearchResult
+    from poe2_exalt_overlay.smart_search_presets import (
+        apply_extra_filters_to_payload,
+        extract_unique_stat_options,
+        get_smart_presets,
+    )
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+    from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
+    from poe2_exalt_overlay.ui.theme import DARK_QSS
+
+    matcher = StatMatcher()
+    cache_file = tmp_path / "unique_mod_cache.json"
+
+    # 1. Canlı Trade2 ilanlarından Agnar'ın değişken modları çıkarılır (rune/enchant dışarıda kalır)
+    l1 = TradeListing(
+        listing_id="ag1",
+        seller="S1#1",
+        indexed="2026-12-22T20:00:00Z",
+        age_text="5dk",
+        original_amount=10,
+        original_currency="chaos",
+        exalted_value=108.1,
+        divine_value=0.35,
+        sale_type="whisper",
+        item_name="Agnar Runemastered Vampiric Longsword",
+        item_level=80,
+        parsed_item=ParsedItem(
+            raw_text="",
+            item_class="Two Hand Swords",
+            rarity="Unique",
+            name="Agnar",
+            base_type="Runemastered Vampiric Longsword",
+            mods=[
+                ItemMod("Adds 15 to 25 Chaos damage", "Adds 15 to 25 Chaos damage", [15.0, 25.0], ModOrigin.RUNE),
+                ItemMod("Leeches 9.58% of Physical Damage as Life", "Leeches 9.58% of Physical Damage as Life", [9.58], ModOrigin.IMPLICIT),
+                ItemMod("+6.5% to Critical Hit Chance", "+6.5% to Critical Hit Chance", [6.5], ModOrigin.EXPLICIT),
+                ItemMod("+14% to Critical Damage Bonus", "+14% to Critical Damage Bonus", [14.0], ModOrigin.EXPLICIT),
+                ItemMod("Hits with this Weapon have 4 to 7 Added Cold Damage per Player Level", "Hits with this Weapon have 4 to 7 Added Cold Damage per Player Level", [4.0, 7.0], ModOrigin.EXPLICIT),
+            ],
+        ),
+    )
+    l2 = TradeListing(
+        listing_id="ag2",
+        seller="S2#2",
+        indexed="2026-12-22T20:05:00Z",
+        age_text="2dk",
+        original_amount=1,
+        original_currency="divine",
+        exalted_value=306.4,
+        divine_value=1.0,
+        sale_type="securable",
+        item_name="Agnar Runemastered Vampiric Longsword",
+        item_level=79,
+        parsed_item=ParsedItem(
+            raw_text="",
+            item_class="Two Hand Swords",
+            rarity="Unique",
+            name="Agnar",
+            base_type="Runemastered Vampiric Longsword",
+            mods=[
+                ItemMod("Leeches 8.90% of Physical Damage as Life", "Leeches 8.90% of Physical Damage as Life", [8.9], ModOrigin.IMPLICIT),
+                ItemMod("+6.24% to Critical Hit Chance", "+6.24% to Critical Hit Chance", [6.24], ModOrigin.EXPLICIT),
+                ItemMod("+12% to Critical Damage Bonus", "+12% to Critical Damage Bonus", [12.0], ModOrigin.EXPLICIT),
+            ],
+        ),
+    )
+
+    opts = extract_unique_stat_options("Agnar", [l1, l2], matcher, cache_path=cache_file, persist=True)
+    by_id = {o.stat_id: o for o in opts}
+    assert "explicit.stat_518292764" in by_id
+    assert by_id["explicit.stat_518292764"].obs_min == 6.24
+    assert by_id["explicit.stat_518292764"].obs_max == 6.5
+    assert by_id["explicit.stat_518292764"].variable is True
+    assert by_id["explicit.stat_2694482655"].obs_min == 12.0
+    assert by_id["explicit.stat_2694482655"].obs_max == 14.0
+    assert by_id["implicit.stat_55876295"].obs_min == 8.9
+    assert by_id["implicit.stat_55876295"].obs_max == 9.58
+    # Rune mod hariç tutulmalı
+    assert all("rune." not in sid for sid in by_id)
+    assert cache_file.exists()
+
+    # 2. Akıllı çip ön ayarları Agnar için gerçek flat crit/leech ID'lerini kullanmalı
+    agnar_chips = get_smart_presets(item_class="Two Hand Swords", rarity="unique", unique_name="Agnar")
+    chip_ids = {c.stat_id for c in agnar_chips if c.stat_id}
+    assert "explicit.stat_518292764" in chip_ids
+    assert "explicit.stat_2694482655" in chip_ids
+    assert "implicit.stat_55876295" in chip_ids
+
+    # 3. apply_extra_filters_to_payload Trade2 sorgusuna min/max, corrupted ve soket filtrelerini ekler
+    q_rm = EconomyQuote(
+        name="Agnar",
+        base_type="Runemastered Vampiric Longsword",
+        category="UniqueWeapons",
+        exalted_value=325.8,
+        divine_value=1.09,
+        chaos_value=30.0,
+    )
+    base_payload = matcher.build_market_trade_query("agnar", q_rm)
+    filtered_payload = apply_extra_filters_to_payload(
+        base_payload,
+        [{"stat_id": "explicit.stat_518292764", "min": 6.4, "max": 7.0}],
+        corrupt_state="true",
+        min_sockets=3,
+    )
+    assert filtered_payload["query"]["name"] == "Agnar"
+    assert filtered_payload["query"]["type"] == "Runemastered Vampiric Longsword"
+    assert filtered_payload["query"]["stats"][0]["filters"] == [
+        {"id": "explicit.stat_518292764", "value": {"min": 6.4, "max": 7.0}}
+    ]
+    assert filtered_payload["query"]["filters"]["misc_filters"]["filters"]["corrupted"] == {"option": "true"}
+    assert filtered_payload["query"]["filters"]["equipment_filters"]["filters"]["rune_sockets"] == {"min": 3}
+
+    # 4. DashboardWindow satır içi çubuk, varyant rozeti, Türkçe virgül desteği ve öğe değişiminde sıfırlama
+    app = QApplication.instance() or QApplication([])
+    prev_lang = get_language()
+    set_language("tr")
+    try:
+        win = DashboardWindow(AppConfig())
+        win.setStyleSheet(DARK_QSS)
+        win.resize(1280, 820)
+        win.set_rates_header(
+            CurrencyRates(
+                league="Conquerors of Wraeclast",
+                exalted_per_divine=306.4,
+                exalted_per_chaos=10.8,
+                currency_to_exalted={"exalted": 1.0, "divine": 306.4, "chaos": 10.8},
+            )
+        )
+        win.set_market_rows([
+            EconomyQuote(
+                name="Agnar",
+                base_type="Runemastered Vampiric Longsword",
+                category="UniqueWeapons",
+                exalted_value=325.8,
+                divine_value=1.09,
+                chaos_value=30.0,
+                change_7d=-63.8,
+                sparkline=[0.0, -20.0, -35.0, -10.0, -45.0, -60.0, -63.8],
+                listing_count=603,
+            )
+        ])
+        res = TradeSearchResult(
+            query_id="Q_AGN",
+            total=1358,
+            trade_url="https://pathofexile2.com/trade/search/poe2/Standard/Q_AGN",
+            listings=[l1, l2],
+            min_exalted=108.1,
+            median_exalted=306.4,
+            max_exalted=313.5,
+        )
+        win.set_market_live_result(res, matched_quote=q_rm, query_text="agnar")
+        win.set_market_unique_stat_options(opts, unique_key="agnar")
+        win.show()
+        app.processEvents()
+
+        assert win.market_live_query_badge.isVisible()
+        assert "Runemastered Vampiric Longsword" in win.market_live_query_badge.text()
+        assert win.market_roll_bar.isVisible()
+
+        # Paneli aç, Türkçe virgüllü taban (6,4) ve tavan (6,8) gir
+        win.market_roll_toggle_btn.setChecked(True)
+        lo_edit, hi_edit = win._market_roll_inputs["explicit.stat_518292764"]
+        lo_edit.setText("6,4")
+        hi_edit.setText("6.8")
+        app.processEvents()
+
+        extra = win.get_market_extra_filters()
+        assert extra["stat_filters"] == [
+            {"stat_id": "explicit.stat_518292764", "min": 6.4, "max": 6.8}
+        ]
+        assert "1 aktif" in win.market_roll_active_lbl.text()
+
+        # Görsel önizleme kaydet
+        out = Path(
+            "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+            "ca523889-718d-48fe-929e-f06a9b1f1e25/market_unique_roll_preview.png"
+        )
+        if out.parent.exists():
+            win.grab().save(str(out))
+
+        # Başka bir eşyaya geçince eski Agnar filtreleri temizlenmeli
+        other = EconomyQuote(
+            name="Widowhail",
+            base_type="Crude Bow",
+            category="UniqueWeapons",
+            exalted_value=84.0,
+            divine_value=0.28,
+            chaos_value=7.8,
+        )
+        win._show_market_quote_detail(other)
+        assert win.get_market_extra_filters()["stat_filters"] == []
+
+        win.close()
+        win.deleteLater()
+    finally:
+        set_language(prev_lang)
+
+

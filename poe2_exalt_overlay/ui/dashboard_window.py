@@ -90,11 +90,13 @@ from ..models import (
 from ..icon_resolver import get_icon_resolver
 from ..samples import SAMPLES
 from ..shop_tracker import build_reprice_ladder
+from ..smart_search_presets import UniqueStatOption, get_known_unique_mods
 from ..stat_matcher import ARMOUR_CLASSES, WEAPON_CLASSES
 from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, UpgradeFinder, summarize_equipped_item
 from ..win_hook import IS_WINDOWS, set_window_topmost
 from .item_preview_popup import ItemPreviewPopup, _get_icon_fetcher
 from .paperdoll_widget import EquipmentPaperdollWidget
+from .search_studio import SharedCorruptToggle
 from .sparkline import PriceHistoryChartWidget
 from .tabs.ascendancy_tab import AscendancyTabWidget, DEFAULT_RESULTS_COL_WIDTHS
 from .tabs.build_tab import BuildTabWidget
@@ -388,6 +390,9 @@ class DashboardWindow(QMainWindow):
         self._market_preview_row: int = -1
         self._market_last_result: TradeSearchResult | None = None
         self._market_last_query: str = ""
+        self._market_roll_key: str = ""
+        self._market_roll_options: list[UniqueStatOption] = []
+        self._market_roll_inputs: dict[str, tuple[QLineEdit, QLineEdit]] = {}
         self._market_icon_url: str = ""
         self._market_icon_fetcher = _get_icon_fetcher()
         self._market_icon_fetcher.icon_ready.connect(self._on_market_icon_ready)
@@ -721,6 +726,15 @@ class DashboardWindow(QMainWindow):
         self.market_live_title_lbl.setStyleSheet("color:#F0CF7F;font-size:12px;font-weight:700;background:transparent;")
         lc_hdr.addWidget(self.market_live_title_lbl)
 
+        self.market_live_query_badge = QLabel("")
+        self.market_live_query_badge.setToolTip(t("dash.mkt.roll.query_badge_tip"))
+        self.market_live_query_badge.setStyleSheet(
+            "color:#E8D39B;background:#221D12;border:1px solid #6E5828;"
+            "border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;"
+        )
+        self.market_live_query_badge.hide()
+        lc_hdr.addWidget(self.market_live_query_badge)
+
         self.market_live_status_lbl = QLabel(t("dash.mkt.live_idle"))
         self.market_live_status_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
         lc_hdr.addWidget(self.market_live_status_lbl, 1)
@@ -747,6 +761,83 @@ class DashboardWindow(QMainWindow):
         )
         lc_hdr.addWidget(self.market_live_open_btn)
         lc_lay.addLayout(lc_hdr)
+
+        # Unique / İlan Özellikleri (Stat/Roll Taban-Tavan) Filtre Çubuğu
+        self.market_roll_bar = QFrame()
+        self.market_roll_bar.setObjectName("MarketRollBar")
+        self.market_roll_bar.setStyleSheet(
+            "#MarketRollBar { background:#0F131C; border:1px solid #2A3142; border-radius:5px; }"
+        )
+        rb_lay = QVBoxLayout(self.market_roll_bar)
+        rb_lay.setContentsMargins(6, 4, 6, 4)
+        rb_lay.setSpacing(4)
+
+        rb_top = QHBoxLayout()
+        rb_top.setSpacing(6)
+        self.market_roll_toggle_btn = QPushButton(f"▸ {t('dash.mkt.roll.toggle')}")
+        self.market_roll_toggle_btn.setCheckable(True)
+        self.market_roll_toggle_btn.setChecked(False)
+        self.market_roll_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.market_roll_toggle_btn.setFixedHeight(22)
+        self.market_roll_toggle_btn.setStyleSheet(
+            "QPushButton { background:#181F2E; color:#E8D39B; border:1px solid #3A4358; border-radius:4px;"
+            "padding:1px 8px; font-size:10px; font-weight:700; }"
+            "QPushButton:checked { background:#272216; border-color:#C9A44D; color:#F5D98A; }"
+        )
+        self.market_roll_toggle_btn.toggled.connect(self._toggle_market_roll_panel)
+        rb_top.addWidget(self.market_roll_toggle_btn)
+
+        self.market_roll_corrupt_toggle = SharedCorruptToggle()
+        self.market_roll_corrupt_toggle.state_changed.connect(lambda _s: self._update_market_roll_badge())
+        rb_top.addWidget(self.market_roll_corrupt_toggle)
+
+        self.market_roll_sockets_combo = QComboBox()
+        self.market_roll_sockets_combo.setFixedHeight(22)
+        self.market_roll_sockets_combo.setStyleSheet("font-size:10px;")
+        self.market_roll_sockets_combo.addItem(t("dash.mkt.roll.sockets_any"), 0)
+        for _sk in (2, 3, 4):
+            self.market_roll_sockets_combo.addItem(t("dash.mkt.roll.sockets_min", n=_sk), _sk)
+        self.market_roll_sockets_combo.currentIndexChanged.connect(lambda _i: self._update_market_roll_badge())
+        rb_top.addWidget(self.market_roll_sockets_combo)
+
+        self.market_roll_active_lbl = QLabel("")
+        self.market_roll_active_lbl.setStyleSheet("color:#6EE7A8;font-size:10px;font-weight:700;background:transparent;")
+        rb_top.addWidget(self.market_roll_active_lbl)
+        rb_top.addStretch(1)
+
+        self.market_roll_clear_btn = QPushButton(t("dash.mkt.roll.clear"))
+        self.market_roll_clear_btn.setFixedHeight(22)
+        self.market_roll_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.market_roll_clear_btn.setStyleSheet("font-size:10px;padding:1px 7px;")
+        self.market_roll_clear_btn.clicked.connect(self._clear_market_roll_filters)
+        rb_top.addWidget(self.market_roll_clear_btn)
+
+        self.market_roll_apply_btn = QPushButton(t("dash.mkt.roll.apply"))
+        self.market_roll_apply_btn.setObjectName("GoldBtn")
+        self.market_roll_apply_btn.setToolTip(t("dash.mkt.roll.apply_tip"))
+        self.market_roll_apply_btn.setFixedHeight(22)
+        self.market_roll_apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.market_roll_apply_btn.setStyleSheet("font-size:10px;padding:1px 9px;font-weight:700;")
+        self.market_roll_apply_btn.clicked.connect(self._on_market_live_search_clicked)
+        rb_top.addWidget(self.market_roll_apply_btn)
+        rb_lay.addLayout(rb_top)
+
+        self.market_roll_scroll = QScrollArea()
+        self.market_roll_scroll.setWidgetResizable(True)
+        self.market_roll_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.market_roll_scroll.setMaximumHeight(114)
+        self.market_roll_scroll.setStyleSheet("QScrollArea { background:transparent; }")
+        self.market_roll_rows_host = QWidget()
+        self.market_roll_rows_host.setStyleSheet("background:transparent;")
+        self.market_roll_rows_lay = QVBoxLayout(self.market_roll_rows_host)
+        self.market_roll_rows_lay.setContentsMargins(2, 2, 2, 2)
+        self.market_roll_rows_lay.setSpacing(3)
+        self.market_roll_scroll.setWidget(self.market_roll_rows_host)
+        self.market_roll_scroll.hide()
+        rb_lay.addWidget(self.market_roll_scroll)
+
+        self.market_roll_bar.hide()
+        lc_lay.addWidget(self.market_roll_bar)
 
         self.market_live_table = QTableWidget(0, 5)
         self.market_live_table.setHorizontalHeaderLabels([
@@ -2387,6 +2478,23 @@ class DashboardWindow(QMainWindow):
             self.market_live_watch_btn.setToolTip(t("dash.mkt.live_watch_tip"))
             self.market_live_open_btn.setText(t("dash.mkt.live_open_btn"))
             self.market_live_open_btn.setToolTip(t("dash.mkt.live_open_tip"))
+            if hasattr(self, "market_live_query_badge"):
+                self.market_live_query_badge.setToolTip(t("dash.mkt.roll.query_badge_tip"))
+            if hasattr(self, "market_roll_clear_btn"):
+                self.market_roll_clear_btn.setText(t("dash.mkt.roll.clear"))
+                self.market_roll_apply_btn.setText(t("dash.mkt.roll.apply"))
+                self.market_roll_apply_btn.setToolTip(t("dash.mkt.roll.apply_tip"))
+                cur_sk = int(self.market_roll_sockets_combo.currentData() or 0)
+                self.market_roll_sockets_combo.setItemText(0, t("dash.mkt.roll.sockets_any"))
+                for idx_sk, val_sk in enumerate((2, 3, 4), start=1):
+                    if idx_sk < self.market_roll_sockets_combo.count():
+                        self.market_roll_sockets_combo.setItemText(idx_sk, t("dash.mkt.roll.sockets_min", n=val_sk))
+                pos_sk = self.market_roll_sockets_combo.findData(cur_sk)
+                if pos_sk >= 0:
+                    self.market_roll_sockets_combo.setCurrentIndex(pos_sk)
+                self.market_roll_corrupt_toggle.retranslate_ui()
+                self._update_market_roll_badge()
+                self._refresh_market_roll_rows(preserve_values=True)
             self.market_live_table.setHorizontalHeaderLabels([
                 t("dash.mkt.live_col.price"),
                 t("dash.mkt.live_col.seller"),
@@ -5362,6 +5470,225 @@ class DashboardWindow(QMainWindow):
             self.market_chart_src_lbl.setText(t("dash.mkt.chart_src_live", n=live_count))
         else:
             self.market_chart_src_lbl.setText("")
+
+        if hasattr(self, "market_live_query_badge"):
+            if quote_obj.base_type and quote_obj.base_type.lower() != quote_obj.name.lower():
+                badge_txt = f"{quote_obj.name} · {quote_obj.base_type}"
+            else:
+                badge_txt = quote_obj.name
+            self.market_live_query_badge.setText(badge_txt)
+            self.market_live_query_badge.setVisible(bool(badge_txt))
+        self._sync_market_roll_context(quote_obj)
+
+    def _sync_market_roll_context(self, quote_obj: EconomyQuote | None) -> None:
+        if not hasattr(self, "market_roll_bar"):
+            return
+        if quote_obj is None:
+            self.market_roll_bar.hide()
+            return
+        is_unique = (quote_obj.category or "").startswith("Unique")
+        key = (quote_obj.name or "").strip().lower()
+        if not is_unique:
+            if self._market_roll_key != key:
+                self._market_roll_key = key
+                self._market_roll_options = []
+                self._clear_market_roll_filters(emit_badge=False)
+                self._refresh_market_roll_rows(preserve_values=False)
+            self.market_roll_bar.hide()
+            return
+
+        if key != self._market_roll_key:
+            self._market_roll_key = key
+            self._market_roll_options = get_known_unique_mods(quote_obj.name)
+            self._clear_market_roll_filters(emit_badge=False)
+            self._refresh_market_roll_rows(preserve_values=False)
+        self.market_roll_bar.show()
+        self._update_market_roll_badge()
+
+    def set_market_unique_stat_options(
+        self,
+        options: list[UniqueStatOption],
+        *,
+        unique_key: str = "",
+    ) -> None:
+        """Trade2 ilanlarından çıkarılan doğrulamalı Unique stat listesini ve gözlemlenen aralıkları günceller."""
+        if not hasattr(self, "market_roll_bar"):
+            return
+        k_norm = (unique_key or "").strip().lower()
+        if k_norm and self._market_roll_key and k_norm != self._market_roll_key:
+            return
+        if k_norm:
+            self._market_roll_key = k_norm
+        self._market_roll_options = list(options or [])
+        if self._market_roll_options:
+            self.market_roll_bar.show()
+        self._refresh_market_roll_rows(preserve_values=True)
+        self._update_market_roll_badge()
+
+    def _toggle_market_roll_panel(self, expanded: bool) -> None:
+        if hasattr(self, "market_roll_scroll"):
+            self.market_roll_scroll.setVisible(bool(expanded))
+        self._update_market_roll_badge()
+
+    @staticmethod
+    def _parse_optional_roll_float(text: str) -> float | None:
+        raw = (text or "").strip().replace(",", ".")
+        if not raw:
+            return None
+        try:
+            return float(raw)
+        except ValueError:
+            return None
+
+    def _clear_market_roll_filters(self, *, emit_badge: bool = True) -> None:
+        for lo_edit, hi_edit in self._market_roll_inputs.values():
+            lo_edit.clear()
+            hi_edit.clear()
+        if hasattr(self, "market_roll_corrupt_toggle"):
+            self.market_roll_corrupt_toggle.set_corrupt_state("")
+        if hasattr(self, "market_roll_sockets_combo"):
+            self.market_roll_sockets_combo.setCurrentIndex(0)
+        if emit_badge:
+            self._update_market_roll_badge()
+
+    def get_market_extra_filters(self) -> dict[str, Any]:
+        """Piyasa Gezgini satır içi Unique stat/roll, Corrupted ve soket filtrelerini döner."""
+        stat_filters: list[dict[str, Any]] = []
+        if hasattr(self, "market_roll_bar") and self.market_roll_bar.isVisible():
+            for sid, (lo_edit, hi_edit) in self._market_roll_inputs.items():
+                lo_val = self._parse_optional_roll_float(lo_edit.text())
+                hi_val = self._parse_optional_roll_float(hi_edit.text())
+                if lo_val is not None or hi_val is not None:
+                    stat_filters.append({"stat_id": sid, "min": lo_val, "max": hi_val})
+        corr_state = (
+            self.market_roll_corrupt_toggle.corrupt_state()
+            if hasattr(self, "market_roll_corrupt_toggle") and self.market_roll_bar.isVisible()
+            else ""
+        )
+        min_sockets = (
+            int(self.market_roll_sockets_combo.currentData() or 0)
+            if hasattr(self, "market_roll_sockets_combo") and self.market_roll_bar.isVisible()
+            else 0
+        )
+        return {
+            "stat_filters": stat_filters,
+            "corrupt_state": corr_state,
+            "min_sockets": min_sockets,
+        }
+
+    def _update_market_roll_badge(self) -> None:
+        if not hasattr(self, "market_roll_toggle_btn"):
+            return
+        arrow = "▾" if self.market_roll_toggle_btn.isChecked() else "▸"
+        n_opts = len(self._market_roll_options)
+        txt = (
+            t("dash.mkt.roll.toggle_count", n=n_opts)
+            if n_opts > 0
+            else t("dash.mkt.roll.toggle")
+        )
+        self.market_roll_toggle_btn.setText(f"{arrow} {txt}")
+
+        extra = self.get_market_extra_filters()
+        active_n = (
+            len(extra["stat_filters"])
+            + (1 if extra["corrupt_state"] else 0)
+            + (1 if extra["min_sockets"] > 0 else 0)
+        )
+        if active_n > 0:
+            self.market_roll_active_lbl.setText(t("dash.mkt.roll.active_count", n=active_n))
+        else:
+            self.market_roll_active_lbl.setText("")
+
+    @staticmethod
+    def _fmt_roll_num(val: float) -> str:
+        return f"{int(val)}" if float(val).is_integer() else f"{val:g}"
+
+    def _refresh_market_roll_rows(self, *, preserve_values: bool = True) -> None:
+        if not hasattr(self, "market_roll_rows_lay"):
+            return
+        prev_vals: dict[str, tuple[str, str]] = {}
+        if preserve_values:
+            for sid, (lo_edit, hi_edit) in self._market_roll_inputs.items():
+                if lo_edit.text().strip() or hi_edit.text().strip():
+                    prev_vals[sid] = (lo_edit.text(), hi_edit.text())
+
+        self._market_roll_inputs.clear()
+        while self.market_roll_rows_lay.count():
+            item = self.market_roll_rows_lay.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+        if not self._market_roll_options:
+            hint = QLabel(t("dash.mkt.roll.empty_hint"))
+            hint.setStyleSheet("color:#8E98AE;font-size:10px;background:transparent;padding:2px;")
+            self.market_roll_rows_lay.addWidget(hint)
+            return
+
+        validator = QDoubleValidator(-99999.0, 99999.0, 2, self.market_roll_rows_host)
+        for opt in self._market_roll_options:
+            row_w = QWidget()
+            row_w.setStyleSheet("background:transparent;")
+            rl = QHBoxLayout(row_w)
+            rl.setContentsMargins(2, 0, 2, 0)
+            rl.setSpacing(6)
+
+            tag_col = "#8BB8FF" if opt.origin == "implicit" else "#D9C386"
+            lbl = QLabel(opt.label)
+            lbl.setToolTip(f"{opt.label} ({opt.stat_id})")
+            lbl.setStyleSheet(f"color:{tag_col};font-size:10px;background:transparent;")
+            lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            lbl.setMinimumWidth(140)
+            rl.addWidget(lbl, 1)
+
+            if opt.obs_min is not None and opt.obs_max is not None:
+                lo_s = self._fmt_roll_num(opt.obs_min)
+                hi_s = self._fmt_roll_num(opt.obs_max)
+                rng_txt = lo_s if lo_s == hi_s else f"{lo_s}–{hi_s}"
+                rng_lbl = QLabel(rng_txt)
+                rng_lbl.setToolTip(t("dash.mkt.roll.range_tip", lo=lo_s, hi=hi_s))
+                rng_lbl.setStyleSheet(
+                    "color:#9DA7BE;background:#161C28;border:1px solid #2A3244;"
+                    "border-radius:3px;padding:0px 5px;font-size:9px;"
+                )
+                rng_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                rng_lbl.setMinimumWidth(54)
+                rl.addWidget(rng_lbl)
+
+            lo_edit = QLineEdit()
+            lo_edit.setPlaceholderText(t("dash.mkt.roll.min_ph"))
+            lo_edit.setFixedWidth(56)
+            lo_edit.setFixedHeight(21)
+            lo_edit.setValidator(validator)
+            lo_edit.setStyleSheet(
+                "QLineEdit { background:#121722; color:#F5D98A; border:1px solid #353E52;"
+                "border-radius:3px; padding:0px 4px; font-size:10px; }"
+                "QLineEdit:focus { border-color:#C9A44D; }"
+            )
+            hi_edit = QLineEdit()
+            hi_edit.setPlaceholderText(t("dash.mkt.roll.max_ph"))
+            hi_edit.setFixedWidth(56)
+            hi_edit.setFixedHeight(21)
+            hi_edit.setValidator(validator)
+            hi_edit.setStyleSheet(lo_edit.styleSheet())
+
+            if opt.stat_id in prev_vals:
+                lo_edit.setText(prev_vals[opt.stat_id][0])
+                hi_edit.setText(prev_vals[opt.stat_id][1])
+
+            lo_edit.textChanged.connect(lambda _t: self._update_market_roll_badge())
+            hi_edit.textChanged.connect(lambda _t: self._update_market_roll_badge())
+            lo_edit.returnPressed.connect(self._on_market_live_search_clicked)
+            hi_edit.returnPressed.connect(self._on_market_live_search_clicked)
+
+            rl.addWidget(lo_edit)
+            dash_lbl = QLabel("–")
+            dash_lbl.setStyleSheet("color:#6F7A92;font-size:10px;background:transparent;")
+            rl.addWidget(dash_lbl)
+            rl.addWidget(hi_edit)
+
+            self._market_roll_inputs[opt.stat_id] = (lo_edit, hi_edit)
+            self.market_roll_rows_lay.addWidget(row_w)
 
     def set_market_live_busy(self, query_text: str = "") -> None:
         self._market_last_query = query_text

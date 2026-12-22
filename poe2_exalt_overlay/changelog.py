@@ -21,6 +21,46 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.46.0",
+        date="2026-12-22",
+        title={
+            "tr": "Unique Eşya Stat/Roll Taban–Tavan Filtreleri & Varyant Rozeti",
+            "en": "Unique Item Stat/Roll Range Filters & Variant Badge",
+            "zh": "暗金物品词缀数值上下限筛选与变体徽章",
+        },
+        features={
+            "tr": [
+                "Piyasa Gezgini canlı satış listesine satır içi 'Stat / Roll Filtreleri' çubuğu eklendi: Unique eşyaların Trade2 doğrulamalı temel/değişken modları ve ilanlarda gözlemlenen aralıkları otomatik listelenir.",
+                "Her Unique mod için Taban (Min) / Tavan (Max) aralığı (Türkçe virgül desteği dahil), 3 durumlu Corrupted seçici ve Minimum Soket filtresi girilip tek tıkla yeniden aranabilir.",
+                "Girilen tüm stat aralıkları, Corrupted ve soket filtreleri '⚡ Anlık' butonuyla doğrudan Canlı Takip (Live Search) penceresine aktarılır.",
+                "Canlı Satış Listesi başlığına aranan tam eşya/taban varyant rozeti (örn. Agnar · Runemastered Vampiric Longsword) eklendi.",
+            ],
+            "en": [
+                "Added an inline 'Stat / Roll Filters' bar in Market Explorer live listings that automatically extracts verified Trade2 mods and observed min–max ranges for any Unique item.",
+                "Filter Unique listings directly by Min/Max roll bounds, 3-state Corrupted toggle, and Minimum Sockets, then re-query Trade2 in one click.",
+                "All active stat ranges, Corrupted state, and socket filters carry over automatically when clicking '⚡ Live' to open Live Search.",
+                "Added an exact item/base variant badge (e.g. Agnar · Runemastered Vampiric Longsword) to the Live Listings header.",
+            ],
+            "zh": [
+                "市场浏览器实时挂单新增内联“词缀 / 数值筛选”栏，自动提取任意暗金物品已验证的 Trade2 词缀及当前挂单观测范围。",
+                "支持直接为暗金词缀设置下限/上限数值、三态 Corrupted 腐化筛选与最少插槽数，一键重新查询 Trade2。",
+                "点击“⚡ 实时”时，所有已填词缀范围、腐化状态和插槽筛选会自动带入实时盯盘窗口。",
+                "实时挂单标题新增精确物品/底材变体徽章（如 Agnar · Runemastered Vampiric Longsword）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Agnar akıllı çipleri artık yanlış rare '#% increased' ID'leri yerine gerçek Unique '+#% to Critical Hit Chance', '+#% to Critical Damage Bonus' ve 'Leeches #% of Physical Damage as Life' Trade2 ID'lerini kullanıyor.",
+            ],
+            "en": [
+                "Fixed Agnar smart preset chips to use the real Unique Trade2 stat IDs ('+#% to Critical Hit Chance', '+#% to Critical Damage Bonus', 'Leeches #% of Physical Damage as Life') instead of generic rare weapon IDs.",
+            ],
+            "zh": [
+                "修复 Agnar 智能预设标签使用通用稀有武器 ID 的问题，现已改用真实的暗金 Trade2 词缀 ID（基础暴击率、暴击伤害加成、物理偷取生命）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.45.0",
         date="2026-12-22",
         title={

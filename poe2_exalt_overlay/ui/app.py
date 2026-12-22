@@ -61,6 +61,7 @@ from ..pricer import PriceChecker
 from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
 from ..shop_tracker import ShopTracker, compute_profit_ledger
+from ..smart_search_presets import apply_extra_filters_to_payload, extract_unique_stat_options
 from ..stat_matcher import StatMatcher, build_trade_site_url, to_live_trade_url
 from ..trade_client import Trade2Client, build_account_shop_query, localize_trade_api_error
 from ..tr_item_normalizer import is_poe2_item_text
@@ -1200,22 +1201,47 @@ class PoE2OverlayController(QObject):
         instant_only: bool,
     ) -> None:
         q_clean = (raw_query or "").strip()
+        extra = (
+            self.dashboard.get_market_extra_filters()
+            if hasattr(self.dashboard, "get_market_extra_filters")
+            else {"stat_filters": [], "corrupt_state": "", "min_sockets": 0}
+        )
 
         def _task():
             active, quote_obj, payload = self._resolve_market_quote_and_payload(
                 q_clean, selected_quote, instant_only
             )
+            if extra.get("stat_filters") or extra.get("corrupt_state") or extra.get("min_sockets"):
+                payload = apply_extra_filters_to_payload(
+                    payload,
+                    extra.get("stat_filters"),
+                    corrupt_state=str(extra.get("corrupt_state") or ""),
+                    min_sockets=int(extra.get("min_sockets") or 0),
+                )
             rates = self.economy.get_rates(active)
             res = self.trade.search_and_fetch(active, payload, rates, max_listings=12)
-            return res, quote_obj
+            extracted_opts = []
+            u_name = ""
+            if quote_obj is not None and (quote_obj.category or "").startswith("Unique"):
+                u_name = quote_obj.name
+            elif payload.get("query", {}).get("name"):
+                u_name = str(payload["query"]["name"])
+            if u_name and res.listings:
+                extracted_opts = extract_unique_stat_options(u_name, res.listings, self.matcher)
+            return res, quote_obj, u_name, extracted_opts
 
         def _done(out: tuple) -> None:
-            res, quote_obj = out
+            res, quote_obj, u_name, extracted_opts = out
             self.dashboard.set_market_live_result(
                 res,
                 matched_quote=quote_obj,
                 query_text=q_clean,
             )
+            if u_name and extracted_opts and hasattr(self.dashboard, "set_market_unique_stat_options"):
+                self.dashboard.set_market_unique_stat_options(
+                    extracted_opts,
+                    unique_key=u_name.strip().lower(),
+                )
 
         def _err(msg: str) -> None:
             err_res = TradeSearchResult(
@@ -1235,11 +1261,24 @@ class PoE2OverlayController(QObject):
         instant_only: bool,
     ) -> None:
         q_clean = (raw_query or "").strip()
+        extra = (
+            self.dashboard.get_market_extra_filters()
+            if hasattr(self.dashboard, "get_market_extra_filters")
+            else {"stat_filters": [], "corrupt_state": "", "min_sockets": 0}
+        )
 
         def _task():
-            return self._resolve_market_quote_and_payload(
+            active, quote_obj, payload = self._resolve_market_quote_and_payload(
                 q_clean, selected_quote, instant_only
             )
+            if extra.get("stat_filters") or extra.get("corrupt_state") or extra.get("min_sockets"):
+                payload = apply_extra_filters_to_payload(
+                    payload,
+                    extra.get("stat_filters"),
+                    corrupt_state=str(extra.get("corrupt_state") or ""),
+                    min_sockets=int(extra.get("min_sockets") or 0),
+                )
+            return active, quote_obj, payload
 
         def _done(out: tuple) -> None:
             active, quote_obj, payload = out

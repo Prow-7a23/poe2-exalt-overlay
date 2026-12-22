@@ -619,6 +619,39 @@ _VERIFIED_CHIPS: dict[str, SmartPresetChip] = {
         stat_id="explicit.stat_554899692",
         min_val=2.0,
     ),
+    "flat_crit": SmartPresetChip(
+        key="flat_crit",
+        label_key="studio.chip.flat_crit",
+        fallback_label="+Krit Şans",
+        tip_key="studio.chip.flat_crit_tip",
+        fallback_tip="Unique/yerel +#% to Critical Hit Chance",
+        group_tag="UNIQUE",
+        kind="stat",
+        stat_id="explicit.stat_518292764",
+        min_val=6.0,
+    ),
+    "flat_crit_dmg": SmartPresetChip(
+        key="flat_crit_dmg",
+        label_key="studio.chip.flat_crit_dmg",
+        fallback_label="+Krit Hasar",
+        tip_key="studio.chip.flat_crit_dmg_tip",
+        fallback_tip="Unique/yerel +#% to Critical Damage Bonus",
+        group_tag="UNIQUE",
+        kind="stat",
+        stat_id="explicit.stat_2694482655",
+        min_val=13.0,
+    ),
+    "life_leech": SmartPresetChip(
+        key="life_leech",
+        label_key="studio.chip.life_leech",
+        fallback_label="Can Çalma %",
+        tip_key="studio.chip.life_leech_tip",
+        fallback_tip="Leeches #% of Physical Damage as Life",
+        group_tag="UNIQUE",
+        kind="stat",
+        stat_id="implicit.stat_55876295",
+        min_val=8.0,
+    ),
     "ele_dmg_atk": SmartPresetChip(
         key="ele_dmg_atk",
         label_key="studio.chip.ele_dmg_atk",
@@ -630,9 +663,85 @@ _VERIFIED_CHIPS: dict[str, SmartPresetChip] = {
     ),
 }
 
+
+@dataclass(frozen=True)
+class UniqueStatOption:
+    """Bir Unique eşyanın Trade2 doğrulamalı temel/değişken özelliği ve gözlemlenen roll aralığı."""
+
+    stat_id: str
+    label: str
+    origin: str = "explicit"  # "implicit" | "explicit"
+    obs_min: float | None = None
+    obs_max: float | None = None
+    variable: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "stat_id": self.stat_id,
+            "label": self.label,
+            "origin": self.origin,
+            "obs_min": self.obs_min,
+            "obs_max": self.obs_max,
+            "variable": self.variable,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "UniqueStatOption | None":
+        sid = str(data.get("stat_id") or "").strip()
+        lbl = str(data.get("label") or "").strip()
+        if not sid or not lbl:
+            return None
+        obs_min = data.get("obs_min")
+        obs_max = data.get("obs_max")
+        return cls(
+            stat_id=sid,
+            label=lbl,
+            origin=str(data.get("origin") or "explicit"),
+            obs_min=float(obs_min) if isinstance(obs_min, (int, float)) else None,
+            obs_max=float(obs_max) if isinstance(obs_max, (int, float)) else None,
+            variable=bool(data.get("variable", False)),
+        )
+
+
+# core_stats.json ile birebir doğrulanmış popüler Unique imza modları (ilk yüklemede anında gösterilir)
+_KNOWN_UNIQUE_MODS: dict[str, tuple[UniqueStatOption, ...]] = {
+    "agnar": (
+        UniqueStatOption(
+            stat_id="explicit.stat_518292764",
+            label="+#% to Critical Hit Chance",
+            origin="explicit",
+            variable=True,
+        ),
+        UniqueStatOption(
+            stat_id="explicit.stat_2694482655",
+            label="+#% to Critical Damage Bonus",
+            origin="explicit",
+            variable=True,
+        ),
+        UniqueStatOption(
+            stat_id="implicit.stat_55876295",
+            label="Leeches #% of Physical Damage as Life",
+            origin="implicit",
+            variable=True,
+        ),
+        UniqueStatOption(
+            stat_id="explicit.stat_1893592604",
+            label="Hits with this Weapon have # to # Added Cold Damage per Player Level",
+            origin="explicit",
+            variable=True,
+        ),
+        UniqueStatOption(
+            stat_id="explicit.stat_4154621190",
+            label="Hits with this Weapon Penetrate #% Cold Resistance against Frozen Enemies",
+            origin="explicit",
+            variable=False,
+        ),
+    ),
+}
+
 # Popüler yüksek varyanslı Unique eşyalar için doğrudan roll kısayolları
 _UNIQUE_ROLL_KEYS: dict[str, tuple[str, ...]] = {
-    "agnar": ("phys_pct", "aps", "crit_chance", "sockets_2", "corrupt_yes"),
+    "agnar": ("flat_crit", "flat_crit_dmg", "life_leech", "sockets_2", "corrupt_yes"),
     "painter's servant": ("ele_res", "sockets_2", "enchant_hit", "corrupt_yes"),
     "headhunter": ("life", "strength", "dexterity", "corrupt_yes"),
     "astramentis": ("all_attr", "enchant_hit", "corrupt_yes"),
@@ -765,3 +874,237 @@ def format_human_query_summary(
             parts.append(c_txt)
 
     return "  ·  ".join(parts)
+
+
+def _normalize_unique_key(unique_name: str) -> str:
+    return " ".join((unique_name or "").strip().lower().replace("’", "'").split())
+
+
+def _default_unique_cache_path() -> Path:
+    from .config import get_cache_dir
+    return get_cache_dir() / "unique_mod_cache.json"
+
+
+def load_unique_mod_cache(path: Path | None = None) -> dict[str, list[UniqueStatOption]]:
+    target = path or _default_unique_cache_path()
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, list[UniqueStatOption]] = {}
+    for k, items in raw.items():
+        if not isinstance(items, list):
+            continue
+        parsed = [opt for it in items if isinstance(it, dict) and (opt := UniqueStatOption.from_dict(it)) is not None]
+        if parsed:
+            out[_normalize_unique_key(k)] = parsed
+    return out
+
+
+def save_unique_mod_cache(cache: dict[str, list[UniqueStatOption]], path: Path | None = None) -> None:
+    target = path or _default_unique_cache_path()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        payload = {k: [opt.to_dict() for opt in opts] for k, opts in cache.items() if opts}
+        target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def get_known_unique_mods(unique_name: str, *, cache_path: Path | None = None) -> list[UniqueStatOption]:
+    """Yerleşik doğrulanmış mod listesi + yerel önbellekten bir Unique'in mod şablonunu döner."""
+    key = _normalize_unique_key(unique_name)
+    if not key:
+        return []
+    merged: dict[str, UniqueStatOption] = {}
+    for known_k, opts in _KNOWN_UNIQUE_MODS.items():
+        if key == known_k or key.startswith(known_k + " ") or key.startswith(known_k + "("):
+            for opt in opts:
+                merged[opt.stat_id] = opt
+            break
+    cache = load_unique_mod_cache(cache_path)
+    cached_opts = cache.get(key)
+    if not cached_opts:
+        for ck, opts in cache.items():
+            if key.startswith(ck + " ") or key.startswith(ck + "("):
+                cached_opts = opts
+                break
+    for opt in cached_opts or ():
+        prev = merged.get(opt.stat_id)
+        if prev is None:
+            merged[opt.stat_id] = opt
+        else:
+            merged[opt.stat_id] = UniqueStatOption(
+                stat_id=prev.stat_id,
+                label=prev.label or opt.label,
+                origin=prev.origin or opt.origin,
+                obs_min=opt.obs_min if opt.obs_min is not None else prev.obs_min,
+                obs_max=opt.obs_max if opt.obs_max is not None else prev.obs_max,
+                variable=bool(prev.variable or opt.variable),
+            )
+    return sorted(
+        merged.values(),
+        key=lambda o: (not o.variable, o.origin != "explicit", o.label.lower()),
+    )
+
+
+def _mod_template_label(text: str) -> str:
+    import re
+    clean = " ".join((text or "").strip().split())
+    if not clean:
+        return ""
+    return re.sub(r"\d+(?:\.\d+)?", "#", clean)
+
+
+def _mod_numeric_value(values: list[float] | tuple[float, ...]) -> float | None:
+    if not values:
+        return None
+    if len(values) == 1:
+        return float(values[0])
+    if len(values) == 2:
+        return round((float(values[0]) + float(values[1])) / 2.0, 2)
+    return float(values[0])
+
+
+def extract_unique_stat_options(
+    unique_name: str,
+    listings: list[Any],
+    matcher: Any,
+    *,
+    cache_path: Path | None = None,
+    persist: bool = True,
+) -> list[UniqueStatOption]:
+    """Canlı Trade2 ilanlarından herhangi bir Unique eşyanın temel/değişken modlarını ve roll aralığını çıkarır."""
+    from .models import ModOrigin
+
+    key = _normalize_unique_key(unique_name)
+    if not key:
+        return []
+
+    known = {opt.stat_id: opt for opt in get_known_unique_mods(key, cache_path=cache_path)}
+    obs_values: dict[str, list[float]] = {}
+    meta: dict[str, tuple[str, str]] = {
+        sid: (opt.label, opt.origin) for sid, opt in known.items()
+    }
+
+    for lst in listings or ():
+        parsed = getattr(lst, "parsed_item", None)
+        if parsed is None:
+            continue
+        item_cls = str(getattr(parsed, "item_class", "") or "")
+        for mod in getattr(parsed, "mods", None) or ():
+            origin = getattr(mod, "origin", ModOrigin.EXPLICIT)
+            if origin not in (ModOrigin.IMPLICIT, ModOrigin.EXPLICIT):
+                continue
+            vals = list(getattr(mod, "values", None) or ())
+            num = _mod_numeric_value(vals)
+            if num is None:
+                continue
+            try:
+                stat_id, is_inv, _ = matcher.match_mod(mod, item_cls)
+            except Exception:
+                continue
+            if not stat_id or is_inv or stat_id.startswith("skill."):
+                continue
+            obs_values.setdefault(stat_id, []).append(num)
+            if stat_id not in meta:
+                lbl = _mod_template_label(getattr(mod, "clean_text", "") or getattr(mod, "raw_text", ""))
+                meta[stat_id] = (lbl or stat_id, origin.value)
+
+    results: list[UniqueStatOption] = []
+    all_ids = list(dict.fromkeys(list(obs_values.keys()) + list(known.keys())))
+    for sid in all_ids:
+        lbl, orig = meta.get(sid, (sid, "explicit"))
+        vals = obs_values.get(sid) or []
+        prev = known.get(sid)
+        if vals:
+            cur_min = round(min(vals), 2)
+            cur_max = round(max(vals), 2)
+            if prev and prev.obs_min is not None:
+                cur_min = min(cur_min, prev.obs_min)
+            if prev and prev.obs_max is not None:
+                cur_max = max(cur_max, prev.obs_max)
+            is_var = bool(cur_min != cur_max or (prev and prev.variable))
+        elif prev is not None:
+            cur_min, cur_max, is_var = prev.obs_min, prev.obs_max, prev.variable
+        else:
+            continue
+        results.append(
+            UniqueStatOption(
+                stat_id=sid,
+                label=lbl,
+                origin=orig,
+                obs_min=cur_min,
+                obs_max=cur_max,
+                variable=is_var,
+            )
+        )
+
+    results.sort(key=lambda o: (not o.variable, o.origin != "explicit", o.label.lower()))
+    if persist and results:
+        cache = load_unique_mod_cache(cache_path)
+        cache[key] = results
+        save_unique_mod_cache(cache, cache_path)
+    return results
+
+
+def apply_extra_filters_to_payload(
+    payload: dict[str, Any],
+    stat_filters: list[dict[str, Any]] | None = None,
+    *,
+    corrupt_state: str = "",
+    min_sockets: int = 0,
+) -> dict[str, Any]:
+    """Trade2 sorgusuna ek stat min/maks aralıkları, Corrupted durumu ve minimum soket filtresini işler."""
+    import copy
+
+    out = copy.deepcopy(payload)
+    q_obj = out.setdefault("query", {})
+    if not isinstance(q_obj, dict):
+        return out
+
+    stat_groups = q_obj.setdefault("stats", [{"type": "and", "filters": []}])
+    if not stat_groups or not isinstance(stat_groups[0], dict):
+        stat_groups = [{"type": "and", "filters": []}]
+        q_obj["stats"] = stat_groups
+    grp_filters: list[dict[str, Any]] = stat_groups[0].setdefault("filters", [])
+    existing_ids = {str(f.get("id") or "") for f in grp_filters if isinstance(f, dict)}
+
+    for flt in stat_filters or ():
+        sid = str(flt.get("stat_id") or flt.get("id") or "").strip()
+        if not sid:
+            continue
+        min_v = flt.get("min")
+        max_v = flt.get("max")
+        val_obj: dict[str, float] = {}
+        if min_v is not None:
+            val_obj["min"] = float(min_v)
+        if max_v is not None:
+            val_obj["max"] = float(max_v)
+        if not val_obj:
+            continue
+        entry = {"id": sid, "value": val_obj}
+        if sid in existing_ids:
+            for idx, cur in enumerate(grp_filters):
+                if isinstance(cur, dict) and str(cur.get("id") or "") == sid:
+                    grp_filters[idx] = entry
+                    break
+        else:
+            grp_filters.append(entry)
+            existing_ids.add(sid)
+
+    c_state = (corrupt_state or "").strip().lower()
+    if c_state in ("true", "false"):
+        filters = q_obj.setdefault("filters", {})
+        misc = filters.setdefault("misc_filters", {}).setdefault("filters", {})
+        misc["corrupted"] = {"option": c_state}
+
+    if min_sockets and int(min_sockets) > 0:
+        filters = q_obj.setdefault("filters", {})
+        equip = filters.setdefault("equipment_filters", {}).setdefault("filters", {})
+        equip["rune_sockets"] = {"min": int(min_sockets)}
+
+    return out
+
