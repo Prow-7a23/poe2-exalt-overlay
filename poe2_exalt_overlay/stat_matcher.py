@@ -559,6 +559,67 @@ class StatMatcher:
             return "base", fb
         return "term", q
 
+    def find_unique_in_text(self, raw_query: str) -> str:
+        """'Painter's Servant Runemastered Torn Gloves' gibi tam isim içinden bilinen Unique adını çıkarır."""
+        q_clean = " ".join(raw_query.strip().lower().replace("’", "'").split())
+        if not q_clean:
+            return ""
+        if q_clean in self._unique_lower:
+            return self._unique_lower[q_clean]
+        # En uzun eşleşen Unique adını seç (yanlış kısa alt-string eşleşmesini önler)
+        best = ""
+        for u_low, u_name in self._unique_lower.items():
+            if len(u_low) < 4:
+                continue
+            pat = r"(?<![a-z0-9'])" + re.escape(u_low) + r"(?![a-z0-9'])"
+            if re.search(pat, q_clean):
+                if len(u_low) > len(best):
+                    best = u_low
+        return self._unique_lower[best] if best else ""
+
+    def build_market_trade_query(
+        self,
+        raw_query: str,
+        quote: Any | None = None,
+        *,
+        instant_only: bool = False,
+    ) -> dict[str, Any]:
+        """Piyasa Gezgini'ndeki herhangi bir eşya için Trade2 canlı satış sorgusu üretir."""
+        status_opt = "securable" if instant_only else "available"
+        q_obj: dict[str, Any] = {
+            "status": {"option": status_opt},
+            "stats": [{"type": "and", "filters": []}],
+        }
+        q_clean = (raw_query or "").strip()
+
+        if quote is not None:
+            q_name = str(getattr(quote, "name", "") or "").strip()
+            q_cat = str(getattr(quote, "category", "") or "").strip()
+            if q_cat.startswith("Unique") and q_name:
+                q_obj["name"] = q_name
+                q_obj["filters"] = {"type_filters": {"filters": {"rarity": {"option": "unique"}}}}
+            elif q_name:
+                q_obj["type"] = q_name
+        elif q_clean:
+            kind, canonical = self.resolve_item_name_query(q_clean)
+            if kind == "unique":
+                q_obj["name"] = canonical
+                q_obj["filters"] = {"type_filters": {"filters": {"rarity": {"option": "unique"}}}}
+            elif kind == "base":
+                q_obj["type"] = canonical
+            else:
+                embedded = self.find_unique_in_text(q_clean)
+                if embedded:
+                    q_obj["name"] = embedded
+                    q_obj["filters"] = {"type_filters": {"filters": {"rarity": {"option": "unique"}}}}
+                else:
+                    q_obj["term"] = q_clean
+
+        return {
+            "query": q_obj,
+            "sort": {"price": "asc"},
+        }
+
     def suggest_base_names_for_item(self, item: ParsedItem) -> list[str]:
         suggestions: list[str] = []
         seen: set[str] = set()

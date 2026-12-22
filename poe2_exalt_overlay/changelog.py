@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.38.0",
+        date="2026-12-22",
+        title={
+            "tr": "Piyasa Gezgini: Akıllı Eşya Arama, 7 Günlük Değer Grafiği ve Canlı Satış Listesi",
+            "en": "Market Explorer: Smart Item Search, 7-Day Price Chart & Live Trade2 Listings",
+            "zh": "市集浏览器：智能物品搜索、7 日价格曲线与 Trade2 实时挂单",
+        },
+        features={
+            "tr": [
+                "Akıllı Eşya Eşleştirme (economy_client.py, stat_matcher.py): 'Painter's Servant Runemastered Torn Gloves' gibi uzun/ekli tam eşya adları artık doğrudan ilgili Unique / taban eşyayla eşleşir; hem poe.ninja fiyatı hem de Trade2 sorgusu doğru kurulur.",
+                "Etkileşimli Son 7 Gün Değer Grafiği (sparkline.py): Piyasa Gezgini'nde seçilen veya aranan eşyanın Exalted/Divine fiyat eğrisi, Min/Ort/Maks kılavuz çizgileri ve fare ile üzerine gelince günlük fiyat/değişim (%) ipucu gösterilir. 7 günlük eğri yoksa canlı ilan min/medyan/maks aralığı çizilir.",
+                "Canlı Satış Listesi (Trade2): '🔎 Canlı Ara' butonu veya Enter ile tüm eşyalar için canlı satış ilanları getirilir; her satırda önizleme kartı, 'Trade ↗' (resmi site), 'Hideout' / 'Fısıltı' ve üst barda gerçek zamanlı WebSocket '⚡ Anlık' butonu bulunur.",
+            ],
+            "en": [
+                "Smart Item Matching (economy_client.py, stat_matcher.py): Full/prefixed item names such as 'Painter's Servant Runemastered Torn Gloves' now match the underlying Unique or base item automatically for both poe.ninja prices and Trade2 queries.",
+                "Interactive 7-Day Price History Chart (sparkline.py): Displays Exalted/Divine 7-day trend curves with Min/Avg/Max gridlines and hover crosshair tooltips in Market Explorer; falls back to a live Min/Median/Max range bar when no 7-day sparkline is available.",
+                "Live Listings Panel (Trade2): Click '🔎 Live Search' or press Enter for any item to inspect live listings with hover preview popups, per-row 'Trade ↗' and 'Hideout' / 'Whisper' actions, plus the real-time WebSocket '⚡ Live' button.",
+            ],
+            "zh": [
+                "智能物品匹配（economy_client.py、stat_matcher.py）：输入“Painter's Servant Runemastered Torn Gloves”等完整/带词缀名称也能自动识别对应的暗金或底材，并精准构建 poe.ninja 与 Trade2 查询。",
+                "交互式 7 日价格曲线（sparkline.py）：在市集浏览器中展示崇高石/神圣石 7 日走势、最低/均价/最高参考线与悬停十字准星提示；无 7 日曲线时自动显示实时挂单最低/中位/最高区间条。",
+                "Trade2 实时挂单列表：点击“🔎 实时查询”或按回车即可查看任意物品的在售挂单，支持悬停预览卡片、每行“Trade ↗”与“藏身处 / 私聊”按钮以及“⚡ 实时”WebSocket 盯盘。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.37.0",
         date="2026-12-21",
         title={

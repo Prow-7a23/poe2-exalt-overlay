@@ -383,6 +383,11 @@ class PoE2OverlayController(QObject):
         self.dashboard.open_quote_requested.connect(self._open_quote_in_overlay)
         self.dashboard.open_trade_url_requested.connect(self._open_url)
         self.dashboard.market_filter_changed.connect(self._update_dashboard_market)
+        self.dashboard.market_live_search_requested.connect(self._run_market_live_search)
+        self.dashboard.market_live_watch_requested.connect(self._run_market_live_watch)
+        self.dashboard.market_hideout_requested.connect(
+            lambda lst: self._travel_to_hideout(lst, source="market")
+        )
         self.dashboard.settings_saved.connect(self._apply_settings)
         self.dashboard.layout_changed.connect(self._save_ui_layout)
         self.dashboard.overlay_mode_toggled.connect(self._on_dashboard_overlay_mode_toggled)
@@ -1131,6 +1136,81 @@ class PoE2OverlayController(QObject):
         rates = self.economy.get_rates(active)
         self.overlay.set_economy_quote_preview(quote_obj, rates)
         self.overlay.show_near_cursor(None)
+
+    def _resolve_market_quote_and_payload(
+        self,
+        raw_query: str,
+        selected_quote: EconomyQuote | None,
+        instant_only: bool,
+    ) -> tuple[str, EconomyQuote | None, dict[str, Any]]:
+        active = self.economy.resolve_league(self.config.league)
+        quote_obj = selected_quote
+        q_clean = (raw_query or "").strip()
+        if quote_obj is None and q_clean:
+            hits = self.economy.search_market(active, q_clean, "ALL", include_all=False)
+            if not hits:
+                hits = self.economy.search_market(active, q_clean, "ALL", include_all=True)
+            if hits:
+                quote_obj = hits[0]
+        payload = self.matcher.build_market_trade_query(
+            q_clean,
+            quote_obj,
+            instant_only=instant_only,
+        )
+        return active, quote_obj, payload
+
+    def _run_market_live_search(
+        self,
+        raw_query: str,
+        selected_quote: EconomyQuote | None,
+        instant_only: bool,
+    ) -> None:
+        q_clean = (raw_query or "").strip()
+
+        def _task():
+            active, quote_obj, payload = self._resolve_market_quote_and_payload(
+                q_clean, selected_quote, instant_only
+            )
+            rates = self.economy.get_rates(active)
+            res = self.trade.search_and_fetch(active, payload, rates, max_listings=12)
+            return res, quote_obj
+
+        def _done(out: tuple) -> None:
+            res, quote_obj = out
+            self.dashboard.set_market_live_result(
+                res,
+                matched_quote=quote_obj,
+                query_text=q_clean,
+            )
+
+        def _err(msg: str) -> None:
+            err_res = TradeSearchResult(
+                query_id="",
+                total=0,
+                trade_url="",
+                error=msg,
+            )
+            self.dashboard.set_market_live_result(err_res, query_text=q_clean)
+
+        self._spawn(_task, _done, _err)
+
+    def _run_market_live_watch(
+        self,
+        raw_query: str,
+        selected_quote: EconomyQuote | None,
+        instant_only: bool,
+    ) -> None:
+        q_clean = (raw_query or "").strip()
+        active, quote_obj, payload = self._resolve_market_quote_and_payload(
+            q_clean, selected_quote, instant_only
+        )
+        label = (quote_obj.name if quote_obj is not None else q_clean) or active
+        self._open_live_query_url(
+            active,
+            payload,
+            notify_fn=lambda msg, kind: self.dashboard.set_market_action_feedback(msg, kind=kind),
+            label=label,
+        )
 
     def _scan_shop(self, account_name: str) -> None:
         cleaned = account_name.strip()
@@ -2065,6 +2145,8 @@ class PoE2OverlayController(QObject):
             elif source == "ascendancy":
                 asc_kind = "ok" if kind == "success" else kind
                 self.dashboard.set_ascendancy_status(msg, kind=asc_kind)
+            elif source == "market":
+                self.dashboard.set_market_action_feedback(msg, kind=kind, listing=listing)
             elif source == "watcher":
                 self.dashboard.set_upgrade_action_feedback(msg, kind=kind, listing=listing)
             elif source == "dashboard":

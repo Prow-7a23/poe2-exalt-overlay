@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QDoubleValidator,
     QGuiApplication,
     QKeyEvent,
+    QPixmap,
     QResizeEvent,
 )
 from PySide6.QtWidgets import (
@@ -76,17 +77,20 @@ from ..models import (
     SoldShopEvent,
     TradeFilterRow,
     TradeListing,
+    TradeSearchResult,
     UpgradeCandidate,
     UpgradeSearchOptions,
     UpgradeSearchResult,
 )
+from ..icon_resolver import get_icon_resolver
 from ..samples import SAMPLES
 from ..shop_tracker import build_reprice_ladder
 from ..stat_matcher import ARMOUR_CLASSES, WEAPON_CLASSES
 from ..upgrade_finder import SLOT_ITEM_CLASSES, SLOT_ORDER, UpgradeFinder, summarize_equipped_item
 from ..win_hook import IS_WINDOWS, set_window_topmost
-from .item_preview_popup import ItemPreviewPopup
+from .item_preview_popup import ItemPreviewPopup, _get_icon_fetcher
 from .paperdoll_widget import EquipmentPaperdollWidget
+from .sparkline import PriceHistoryChartWidget
 from .tabs.ascendancy_tab import AscendancyTabWidget, DEFAULT_RESULTS_COL_WIDTHS
 from .tabs.build_tab import BuildTabWidget
 from .tabs.exchange_tab import ExchangeTabWidget
@@ -294,6 +298,7 @@ class DashboardWindow(QMainWindow):
     }
     _DEFAULT_TABLE_WIDTHS: dict[str, list[int]] = {
         "market": [310, 140, 105, 95, 95, 78, 140],
+        "market_live": [142, 110, 48, 280, 156],
         "shop": [68, 290, 102, 102, 76, 128, 60, 118],
         "sold": [240, 78, 106, 66, 480],
         "gear_list": [76, 124],
@@ -308,6 +313,9 @@ class DashboardWindow(QMainWindow):
     open_quote_requested = Signal(object)
     open_trade_url_requested = Signal(str)
     market_filter_changed = Signal(str, str, bool)  # query, category, include_all
+    market_live_search_requested = Signal(str, object, bool)  # raw_query, selected_quote_or_None, instant_only
+    market_live_watch_requested = Signal(str, object, bool)  # raw_query, selected_quote_or_None, instant_only
+    market_hideout_requested = Signal(object)  # TradeListing
     settings_saved = Signal(dict)
     layout_changed = Signal(dict)
 
@@ -367,6 +375,16 @@ class DashboardWindow(QMainWindow):
         set_language(config.language)
         self._overlay_mode: bool = bool(config.dashboard_overlay_mode)
         self._market_rows: list[EconomyQuote] = []
+        self._market_selected_quote: EconomyQuote | None = None
+        self._market_live_listings: list[TradeListing] = []
+        self._market_live_url: str = ""
+        self._market_live_row_buttons: list[tuple[TradeListing, QPushButton]] = []
+        self._market_preview_row: int = -1
+        self._market_last_result: TradeSearchResult | None = None
+        self._market_last_query: str = ""
+        self._market_icon_url: str = ""
+        self._market_icon_fetcher = _get_icon_fetcher()
+        self._market_icon_fetcher.icon_ready.connect(self._on_market_icon_ready)
         self._history_entries: list[dict] = []
         self._shop_scan_result: ShopScanResult | None = None
         self._filtered_shop_items: list[ShopItemAudit] = []
@@ -574,6 +592,7 @@ class DashboardWindow(QMainWindow):
         self.market_search = QLineEdit()
         self.market_search.setPlaceholderText(t("dash.mkt.ph"))
         self.market_search.textChanged.connect(self._emit_market_filter)
+        self.market_search.returnPressed.connect(self._on_market_live_search_clicked)
         ctrl_row.addWidget(self.market_search, 1)
 
         self.all_cats_chk = QCheckBox(t("dash.mkt.all_cats"))
@@ -581,11 +600,21 @@ class DashboardWindow(QMainWindow):
         self.all_cats_chk.toggled.connect(self._emit_market_filter)
         ctrl_row.addWidget(self.all_cats_chk)
 
+        self.market_live_btn = QPushButton(t("dash.mkt.live_btn"))
+        self.market_live_btn.setObjectName("GoldButton")
+        self.market_live_btn.setToolTip(t("dash.mkt.live_tip"))
+        self.market_live_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.market_live_btn.clicked.connect(self._on_market_live_search_clicked)
+        ctrl_row.addWidget(self.market_live_btn)
+
         self.show_overlay_btn = QPushButton(t("dash.mkt.show_overlay"))
         self.show_overlay_btn.clicked.connect(self._open_selected_market_row)
         ctrl_row.addWidget(self.show_overlay_btn)
 
         m_lay.addLayout(ctrl_row)
+
+        self.market_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.market_splitter.setChildrenCollapsible(False)
 
         self.market_table = QTableWidget(0, 7)
         self.market_table.setHorizontalHeaderLabels([
@@ -601,9 +630,143 @@ class DashboardWindow(QMainWindow):
         self.market_table.verticalHeader().setVisible(False)
         self.market_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.market_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.market_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._configure_resizable_table("market", self.market_table)
-        self.market_table.cellDoubleClicked.connect(lambda r, _c: self._open_market_row(r))
-        m_lay.addWidget(self.market_table, 1)
+        self.market_table.itemSelectionChanged.connect(self._on_market_selection_changed)
+        self.market_table.cellDoubleClicked.connect(lambda r, _c: self._on_market_row_double_clicked(r))
+        self.market_splitter.addWidget(self.market_table)
+
+        # Alt panel: Sol = 7 Günlük Değer Grafiği, Sağ = Canlı Satış Listesi (Trade2)
+        self.market_detail_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.market_detail_splitter.setChildrenCollapsible(False)
+
+        chart_card = QFrame()
+        chart_card.setObjectName("SurfaceCard")
+        chart_card.setMinimumWidth(260)
+        cc_lay = QVBoxLayout(chart_card)
+        cc_lay.setContentsMargins(10, 8, 10, 8)
+        cc_lay.setSpacing(6)
+
+        cc_hdr = QHBoxLayout()
+        cc_hdr.setSpacing(8)
+        self.market_detail_icon = QLabel("")
+        self.market_detail_icon.setFixedSize(36, 36)
+        self.market_detail_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.market_detail_icon.setStyleSheet("background:#0E1118;border:1px solid #2F3647;border-radius:5px;")
+        self.market_detail_icon.hide()
+        cc_hdr.addWidget(self.market_detail_icon)
+
+        cc_title_col = QVBoxLayout()
+        cc_title_col.setSpacing(1)
+        self.market_detail_title = QLabel(t("dash.mkt.chart_title"))
+        self.market_detail_title.setStyleSheet("color:#F0CF7F;font-size:12px;font-weight:700;background:transparent;")
+        self.market_detail_title.setWordWrap(False)
+        cc_title_col.addWidget(self.market_detail_title)
+        self.market_detail_meta = QLabel("")
+        self.market_detail_meta.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
+        cc_title_col.addWidget(self.market_detail_meta)
+        cc_hdr.addLayout(cc_title_col, 1)
+
+        self.market_detail_chg_pill = QLabel("")
+        self.market_detail_chg_pill.setStyleSheet("color:#9DA7BE;font-size:11px;font-weight:700;background:transparent;")
+        cc_hdr.addWidget(self.market_detail_chg_pill)
+        cc_lay.addLayout(cc_hdr)
+
+        self.market_price_row = QHBoxLayout()
+        self.market_price_row.setSpacing(10)
+        self.market_price_ex_lbl = QLabel("—")
+        self.market_price_ex_lbl.setStyleSheet("color:#F3CA63;font-size:14px;font-weight:700;background:transparent;")
+        self.market_price_row.addWidget(self.market_price_ex_lbl)
+        self.market_price_div_lbl = QLabel("")
+        self.market_price_div_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;background:transparent;")
+        self.market_price_row.addWidget(self.market_price_div_lbl)
+        self.market_price_chaos_lbl = QLabel("")
+        self.market_price_chaos_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
+        self.market_price_row.addWidget(self.market_price_chaos_lbl)
+        self.market_price_row.addStretch(1)
+        cc_lay.addLayout(self.market_price_row)
+
+        self.market_history_chart = PriceHistoryChartWidget()
+        self.market_history_chart.setMinimumHeight(104)
+        cc_lay.addWidget(self.market_history_chart, 1)
+
+        self.market_chart_src_lbl = QLabel("")
+        self.market_chart_src_lbl.setStyleSheet("color:#7D87A0;font-size:10px;background:transparent;")
+        cc_lay.addWidget(self.market_chart_src_lbl)
+
+        self.market_detail_splitter.addWidget(chart_card)
+
+        live_card = QFrame()
+        live_card.setObjectName("SurfaceCard")
+        lc_lay = QVBoxLayout(live_card)
+        lc_lay.setContentsMargins(10, 8, 10, 8)
+        lc_lay.setSpacing(6)
+
+        lc_hdr = QHBoxLayout()
+        lc_hdr.setSpacing(6)
+        self.market_live_title_lbl = QLabel(t("dash.mkt.live_title"))
+        self.market_live_title_lbl.setStyleSheet("color:#F0CF7F;font-size:12px;font-weight:700;background:transparent;")
+        lc_hdr.addWidget(self.market_live_title_lbl)
+
+        self.market_live_status_lbl = QLabel(t("dash.mkt.live_idle"))
+        self.market_live_status_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
+        lc_hdr.addWidget(self.market_live_status_lbl, 1)
+
+        self.market_live_instant_chk = QCheckBox(t("dash.mkt.live_instant"))
+        self.market_live_instant_chk.setChecked(False)
+        lc_hdr.addWidget(self.market_live_instant_chk)
+
+        self.market_live_watch_btn = QPushButton(t("dash.mkt.live_watch_btn"))
+        self.market_live_watch_btn.setToolTip(t("dash.mkt.live_watch_tip"))
+        self.market_live_watch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.market_live_watch_btn.setFixedHeight(24)
+        self.market_live_watch_btn.clicked.connect(self._on_market_live_watch_clicked)
+        lc_hdr.addWidget(self.market_live_watch_btn)
+
+        self.market_live_open_btn = QPushButton(t("dash.mkt.live_open_btn"))
+        self.market_live_open_btn.setObjectName("GoldOutlineBtn")
+        self.market_live_open_btn.setToolTip(t("dash.mkt.live_open_tip"))
+        self.market_live_open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.market_live_open_btn.setFixedHeight(24)
+        self.market_live_open_btn.setEnabled(False)
+        self.market_live_open_btn.clicked.connect(
+            lambda: self.open_trade_url_requested.emit(self._market_live_url) if self._market_live_url else None
+        )
+        lc_hdr.addWidget(self.market_live_open_btn)
+        lc_lay.addLayout(lc_hdr)
+
+        self.market_live_table = QTableWidget(0, 5)
+        self.market_live_table.setHorizontalHeaderLabels([
+            t("dash.mkt.live_col.price"),
+            t("dash.mkt.live_col.seller"),
+            t("dash.mkt.live_col.age"),
+            t("dash.mkt.live_col.summary"),
+            t("dash.mkt.live_col.actions"),
+        ])
+        self.market_live_table.setAlternatingRowColors(True)
+        self.market_live_table.setWordWrap(False)
+        self.market_live_table.verticalHeader().setVisible(False)
+        self.market_live_table.verticalHeader().setDefaultSectionSize(34)
+        self.market_live_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.market_live_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.market_live_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.market_live_table.setMouseTracking(True)
+        self.market_live_table.viewport().setMouseTracking(True)
+        self.market_live_table.viewport().installEventFilter(self)
+        self._configure_resizable_table("market_live", self.market_live_table)
+        lc_lay.addWidget(self.market_live_table, 1)
+
+        self.market_detail_splitter.addWidget(live_card)
+        self.market_detail_splitter.setSizes([340, 760])
+        self.market_detail_splitter.setStretchFactor(0, 3)
+        self.market_detail_splitter.setStretchFactor(1, 7)
+
+        self.market_splitter.addWidget(self.market_detail_splitter)
+        self.market_splitter.setSizes([250, 260])
+        self.market_splitter.setStretchFactor(0, 5)
+        self.market_splitter.setStretchFactor(1, 5)
+
+        m_lay.addWidget(self.market_splitter, 1)
 
         self.exchange_tab = ExchangeTabWidget()
         self.market_sub_stack.addWidget(market_prices_page)
@@ -2188,6 +2351,9 @@ class DashboardWindow(QMainWindow):
         self.market_search.setPlaceholderText(t("dash.mkt.ph"))
         self.all_cats_chk.setText(t("dash.mkt.all_cats"))
         self.all_cats_chk.setToolTip(t("dash.mkt.all_cats_tip"))
+        if hasattr(self, "market_live_btn"):
+            self.market_live_btn.setText(t("dash.mkt.live_btn"))
+            self.market_live_btn.setToolTip(t("dash.mkt.live_tip"))
         self.show_overlay_btn.setText(t("dash.mkt.show_overlay"))
         self.market_table.setHorizontalHeaderLabels([
             t("dash.mkt.col.item"),
@@ -2198,6 +2364,25 @@ class DashboardWindow(QMainWindow):
             t("dash.mkt.col.chg"),
             t("dash.mkt.col.vol"),
         ])
+        if hasattr(self, "market_live_title_lbl"):
+            self.market_live_title_lbl.setText(t("dash.mkt.live_title"))
+            self.market_live_instant_chk.setText(t("dash.mkt.live_instant"))
+            self.market_live_watch_btn.setText(t("dash.mkt.live_watch_btn"))
+            self.market_live_watch_btn.setToolTip(t("dash.mkt.live_watch_tip"))
+            self.market_live_open_btn.setText(t("dash.mkt.live_open_btn"))
+            self.market_live_open_btn.setToolTip(t("dash.mkt.live_open_tip"))
+            self.market_live_table.setHorizontalHeaderLabels([
+                t("dash.mkt.live_col.price"),
+                t("dash.mkt.live_col.seller"),
+                t("dash.mkt.live_col.age"),
+                t("dash.mkt.live_col.summary"),
+                t("dash.mkt.live_col.actions"),
+            ])
+            if self._market_selected_quote is not None:
+                self._show_market_quote_detail(self._market_selected_quote)
+            else:
+                self.market_detail_title.setText(t("dash.mkt.chart_title"))
+                self.market_history_chart.update()
         if self._market_rows:
             self.set_market_rows(self._market_rows)
 
@@ -2756,6 +2941,14 @@ class DashboardWindow(QMainWindow):
             else:
                 vol_txt = "—"
             self.market_table.setItem(r, 6, QTableWidgetItem(vol_txt))
+
+        if quotes and hasattr(self, "market_history_chart"):
+            if self.market_search.text().strip() or self._market_selected_quote is None:
+                self._show_market_quote_detail(quotes[0])
+                if self.market_table.currentRow() < 0:
+                    self.market_table.blockSignals(True)
+                    self.market_table.selectRow(0)
+                    self.market_table.blockSignals(False)
 
     def set_history(self, entries: list[dict]) -> None:
         self._history_entries = list(entries)
@@ -4313,6 +4506,26 @@ class DashboardWindow(QMainWindow):
                 vp = self.upg_results_table.viewport()
                 if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
                     self._hide_upgrade_preview()
+        elif hasattr(self, "market_live_table") and watched is self.market_live_table.viewport():
+            if etype == QEvent.Type.MouseMove:
+                idx = self.market_live_table.indexAt(event.position().toPoint())
+                if idx.isValid():
+                    self._show_market_live_preview(idx.row())
+                else:
+                    self._hide_market_live_preview()
+            elif etype in (QEvent.Type.Leave, QEvent.Type.HoverLeave):
+                vp = self.market_live_table.viewport()
+                if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
+                    self._hide_market_live_preview()
+        elif watched is not None and watched.property("market_live_row") is not None:
+            if etype in (QEvent.Type.Enter, QEvent.Type.MouseMove):
+                row_val = watched.property("market_live_row")
+                if isinstance(row_val, int):
+                    self._show_market_live_preview(row_val)
+            elif etype == QEvent.Type.Leave:
+                vp = self.market_live_table.viewport()
+                if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
+                    self._hide_market_live_preview()
         return super().eventFilter(watched, event)
 
     def _on_gear_table_clicked(self, row: int, _col: int) -> None:
@@ -4880,6 +5093,396 @@ class DashboardWindow(QMainWindow):
         if row < 0 and self._market_rows:
             row = 0
         self._open_market_row(row)
+
+    def _selected_market_quote_or_none(self) -> EconomyQuote | None:
+        row = self.market_table.currentRow()
+        if 0 <= row < len(self._market_rows):
+            return self._market_rows[row]
+        return self._market_selected_quote
+
+    def _on_market_selection_changed(self) -> None:
+        row = self.market_table.currentRow()
+        if 0 <= row < len(self._market_rows):
+            q = self._market_rows[row]
+            self._show_market_quote_detail(q)
+
+    def _on_market_row_double_clicked(self, row: int) -> None:
+        if 0 <= row < len(self._market_rows):
+            q = self._market_rows[row]
+            self._show_market_quote_detail(q)
+            self.market_live_search_requested.emit(
+                q.name,
+                q,
+                self.market_live_instant_chk.isChecked(),
+            )
+
+    def _on_market_live_search_clicked(self) -> None:
+        typed = self.market_search.text().strip()
+        row = self.market_table.currentRow()
+        sel_quote: EconomyQuote | None = None
+        if 0 <= row < len(self._market_rows):
+            sel_quote = self._market_rows[row]
+            if not typed:
+                typed = sel_quote.name
+        if not typed and sel_quote is None:
+            self.market_live_status_lbl.setText(t("dash.mkt.live_need_query"))
+            self.market_live_status_lbl.setStyleSheet("color:#F3CA63;font-size:10px;background:transparent;")
+            return
+        self.set_market_live_busy(typed or (sel_quote.name if sel_quote else ""))
+        self.market_live_search_requested.emit(
+            typed,
+            sel_quote,
+            self.market_live_instant_chk.isChecked(),
+        )
+
+    def _on_market_live_watch_clicked(self) -> None:
+        typed = self.market_search.text().strip()
+        sel_quote = self._selected_market_quote_or_none()
+        if not typed and sel_quote is None:
+            self.market_live_status_lbl.setText(t("dash.mkt.live_need_query"))
+            self.market_live_status_lbl.setStyleSheet("color:#F3CA63;font-size:10px;background:transparent;")
+            return
+        self.market_live_watch_requested.emit(
+            typed or (sel_quote.name if sel_quote else ""),
+            sel_quote,
+            self.market_live_instant_chk.isChecked(),
+        )
+
+    def _on_market_icon_ready(self, url: str, raw: bytes) -> None:
+        if not hasattr(self, "market_detail_icon") or url != self._market_icon_url or not raw:
+            return
+        pm = QPixmap()
+        if pm.loadFromData(raw):
+            self.market_detail_icon.setPixmap(
+                pm.scaled(32, 32, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            )
+            self.market_detail_icon.show()
+
+    def _show_market_quote_detail(
+        self,
+        quote_obj: EconomyQuote | None,
+        *,
+        query_fallback: str = "",
+        live_summary: tuple[float, float, float] | None = None,
+        live_count: int = 0,
+    ) -> None:
+        if not hasattr(self, "market_history_chart"):
+            return
+        self._market_selected_quote = quote_obj
+        ex_per_div = self._last_rates.exalted_per_divine if self._last_rates else 0.0
+
+        if quote_obj is None:
+            title = query_fallback.strip() or t("dash.mkt.chart_title")
+            self.market_detail_title.setText(title)
+            self.market_detail_meta.setText("")
+            self.market_detail_chg_pill.setText("")
+            self.market_detail_icon.clear()
+            self.market_detail_icon.hide()
+            self._market_icon_url = ""
+            if live_summary is not None:
+                lo, med, hi = live_summary
+                self.market_price_ex_lbl.setText(format_exalted(med))
+                self.market_price_div_lbl.setText(
+                    format_divine(med / ex_per_div) if ex_per_div > 0 else ""
+                )
+                self.market_price_chaos_lbl.setText("")
+                self.market_chart_src_lbl.setText(t("dash.mkt.chart_src_live", n=live_count))
+            else:
+                self.market_price_ex_lbl.setText("—")
+                self.market_price_div_lbl.setText("")
+                self.market_price_chaos_lbl.setText("")
+                self.market_chart_src_lbl.setText("")
+            self.market_history_chart.set_history(
+                [],
+                live_summary[1] if live_summary else 0.0,
+                None,
+                ex_per_div=ex_per_div,
+                live_summary=live_summary,
+            )
+            return
+
+        title = f"{quote_obj.name} ({quote_obj.base_type})" if quote_obj.base_type and quote_obj.base_type != quote_obj.name else quote_obj.name
+        self.market_detail_title.setText(title)
+        meta_parts = [category_label(quote_obj.category)]
+        if quote_obj.listing_count is not None:
+            meta_parts.append(t("dash.mkt.listings", n=quote_obj.listing_count))
+        elif quote_obj.volume_exalted is not None:
+            meta_parts.append(t("dash.mkt.volume", vol=f"{quote_obj.volume_exalted:,.0f}"))
+        self.market_detail_meta.setText(" · ".join(meta_parts))
+
+        if quote_obj.change_7d is not None:
+            sign = "+" if quote_obj.change_7d > 0 else ""
+            col = "#3DDC84" if quote_obj.change_7d >= 0 else "#F46060"
+            self.market_detail_chg_pill.setText(f"{sign}{quote_obj.change_7d:.1f}%")
+            self.market_detail_chg_pill.setStyleSheet(f"color:{col};font-size:12px;font-weight:700;background:transparent;")
+        else:
+            self.market_detail_chg_pill.setText("")
+
+        self.market_price_ex_lbl.setText(format_exalted(quote_obj.exalted_value))
+        self.market_price_div_lbl.setText(format_divine(quote_obj.divine_value) if quote_obj.divine_value > 0 else "")
+        self.market_price_chaos_lbl.setText(f"{quote_obj.chaos_value:.1f} C" if quote_obj.chaos_value > 0 else "")
+
+        icon_url = quote_obj.icon_url or ""
+        if not icon_url:
+            fake = ParsedItem(
+                raw_text="",
+                item_class=quote_obj.category,
+                rarity="Unique" if quote_obj.category.startswith("Unique") else "Currency",
+                name=quote_obj.name,
+                base_type=quote_obj.base_type,
+            )
+            icon_url = get_icon_resolver().resolve(fake)
+        if icon_url != self._market_icon_url:
+            self.market_detail_icon.clear()
+            self.market_detail_icon.hide()
+        self._market_icon_url = icon_url
+        if icon_url:
+            cached = self._market_icon_fetcher.get_cached(icon_url) if hasattr(self._market_icon_fetcher, "get_cached") else None
+            if cached:
+                pm = QPixmap()
+                if pm.loadFromData(cached):
+                    self.market_detail_icon.setPixmap(
+                        pm.scaled(32, 32, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                    )
+                    self.market_detail_icon.show()
+            else:
+                self._market_icon_fetcher.fetch_async(icon_url)
+        else:
+            self.market_detail_icon.clear()
+            self.market_detail_icon.hide()
+
+        has_spark = len([v for v in (quote_obj.sparkline or []) if v is not None]) >= 2
+        self.market_history_chart.set_history(
+            quote_obj.sparkline,
+            quote_obj.exalted_value,
+            quote_obj.change_7d,
+            ex_per_div=ex_per_div,
+            live_summary=live_summary if not has_spark else None,
+        )
+        if has_spark:
+            self.market_chart_src_lbl.setText(t("dash.mkt.chart_src_ninja", src=quote_obj.source or "poe.ninja"))
+        elif live_summary is not None:
+            self.market_chart_src_lbl.setText(t("dash.mkt.chart_src_live", n=live_count))
+        else:
+            self.market_chart_src_lbl.setText("")
+
+    def set_market_live_busy(self, query_text: str = "") -> None:
+        self._market_last_query = query_text
+        if hasattr(self, "market_live_btn"):
+            self.market_live_btn.setEnabled(False)
+        if hasattr(self, "market_live_status_lbl"):
+            self.market_live_status_lbl.setText(t("dash.mkt.live_searching"))
+            self.market_live_status_lbl.setStyleSheet("color:#F3CA63;font-size:10px;background:transparent;")
+
+    def _clear_market_live_widgets(self) -> None:
+        self._market_live_row_buttons.clear()
+        for r in range(self.market_live_table.rowCount()):
+            old_w = self.market_live_table.cellWidget(r, 4)
+            if old_w is not None:
+                self.market_live_table.removeCellWidget(r, 4)
+                old_w.hide()
+                old_w.setParent(None)
+                old_w.deleteLater()
+
+    def set_market_live_result(
+        self,
+        res: TradeSearchResult,
+        *,
+        matched_quote: EconomyQuote | None = None,
+        query_text: str = "",
+    ) -> None:
+        self._market_last_result = res
+        self._market_live_url = res.trade_url or ""
+        if hasattr(self, "market_live_btn"):
+            self.market_live_btn.setEnabled(True)
+        if hasattr(self, "market_live_open_btn"):
+            self.market_live_open_btn.setEnabled(bool(self._market_live_url))
+
+        live_summary: tuple[float, float, float] | None = None
+        if res.min_exalted is not None and res.median_exalted is not None and res.max_exalted is not None:
+            live_summary = (res.min_exalted, res.median_exalted, res.max_exalted)
+
+        if matched_quote is not None or self._market_selected_quote is None or query_text:
+            q_to_show = matched_quote if matched_quote is not None else self._market_selected_quote
+            if matched_quote is None and query_text:
+                q_to_show = None
+            self._show_market_quote_detail(
+                q_to_show,
+                query_fallback=query_text or self._market_last_query,
+                live_summary=live_summary,
+                live_count=res.total,
+            )
+
+        self._hide_market_live_preview()
+        self._clear_market_live_widgets()
+        if res.error:
+            self._market_live_listings = []
+            self.market_live_table.setRowCount(0)
+            self.market_live_status_lbl.setText(t("dash.mkt.live_error", err=res.error))
+            self.market_live_status_lbl.setStyleSheet("color:#F46060;font-size:10px;background:transparent;")
+            return
+
+        listings = list(res.listings or [])
+        self._market_live_listings = listings
+        self.market_live_table.setRowCount(len(listings))
+
+        if not listings:
+            self.market_live_status_lbl.setText(t("dash.mkt.live_empty"))
+            self.market_live_status_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
+            return
+
+        if live_summary is not None:
+            lo, med, hi = live_summary
+            self.market_live_status_lbl.setText(
+                t(
+                    "dash.mkt.live_summary",
+                    total=res.total,
+                    min=format_exalted(lo),
+                    med=format_exalted(med),
+                    max=format_exalted(hi),
+                )
+            )
+        else:
+            self.market_live_status_lbl.setText(t("dash.mkt.listings", n=res.total))
+        self.market_live_status_lbl.setStyleSheet("color:#6EE7A8;font-size:10px;background:transparent;")
+
+        _short_cur = {
+            "divine": "Div",
+            "div": "Div",
+            "chaos": "C",
+            "orb-of-alchemy": "Alch",
+            "vaal-orb": "Vaal",
+            "regal-orb": "Regal",
+            "orb-of-annulment": "Annul",
+            "orb-of-chance": "Chance",
+        }
+        for r, lst in enumerate(listings):
+            price_txt = format_exalted(lst.exalted_value)
+            cur_low = (lst.original_currency or "").lower()
+            if cur_low and cur_low not in ("exalted", "exalt", "exa"):
+                amt = f"{lst.original_amount:g}"
+                cur_lbl = _short_cur.get(cur_low, lst.original_currency)
+                price_txt = f"{amt} {cur_lbl} ({price_txt})"
+            p_item = QTableWidgetItem(price_txt)
+            p_item.setForeground(QColor("#F3CA63"))
+            self.market_live_table.setItem(r, 0, p_item)
+
+            self.market_live_table.setItem(r, 1, QTableWidgetItem(lst.seller or "—"))
+            self.market_live_table.setItem(r, 2, QTableWidgetItem(lst.age_text or "—"))
+            self.market_live_table.setItem(r, 3, QTableWidgetItem(self._summarize_market_listing(lst)))
+            self.market_live_table.setCellWidget(r, 4, self._build_market_live_row_actions(r, lst))
+
+    @staticmethod
+    def _summarize_market_listing(lst: TradeListing) -> str:
+        parts: list[str] = []
+        if lst.item_name:
+            parts.append(lst.item_name)
+        item = lst.parsed_item
+        if item is not None:
+            if item.corrupted or lst.corrupted:
+                parts.append("[Corrupted]")
+            if item.rune_sockets:
+                parts.append(f"{item.rune_sockets}S")
+            if item.item_level:
+                parts.append(f"iLvl {item.item_level}")
+            elif lst.item_level:
+                parts.append(f"iLvl {lst.item_level}")
+        elif lst.corrupted:
+            parts.append("[Corrupted]")
+        return " · ".join(parts) if parts else "—"
+
+    def _build_market_live_row_actions(self, row: int, lst: TradeListing) -> QWidget:
+        wrap = QWidget()
+        wrap.setStyleSheet("background:transparent;")
+        wrap.setProperty("market_live_row", row)
+        wrap.setMouseTracking(True)
+        wrap.installEventFilter(self)
+        lay = QHBoxLayout(wrap)
+        lay.setContentsMargins(2, 1, 2, 1)
+        lay.setSpacing(4)
+
+        trade_btn = QPushButton(t("overlay.btn.row_trade"))
+        trade_btn.setObjectName("RowTradeBtn")
+        trade_btn.setFixedHeight(23)
+        trade_btn.setToolTip(t("overlay.tip.row_trade"))
+        trade_btn.setProperty("market_live_row", row)
+        trade_btn.setMouseTracking(True)
+        trade_btn.installEventFilter(self)
+        trade_btn.clicked.connect(
+            lambda _=False, url=lst.seller_url: self.open_trade_url_requested.emit(url) if url else None
+        )
+        lay.addWidget(trade_btn)
+
+        is_securable = lst.sale_type == "securable" or bool(lst.hideout_token)
+        if lst.continue_token:
+            ho_txt = t("overlay.btn.row_confirm")
+            ho_tip = t("overlay.tip.row_hideout")
+            ho_obj = "RowHideoutBtn"
+        elif is_securable:
+            ho_txt = t("overlay.btn.row_hideout")
+            ho_tip = t("overlay.tip.row_hideout")
+            ho_obj = "RowHideoutBtn"
+        else:
+            ho_txt = t("overlay.btn.row_whisper")
+            ho_tip = t("overlay.tip.row_whisper")
+            ho_obj = "RowWhisperBtn"
+
+        ho_btn = QPushButton(ho_txt)
+        ho_btn.setObjectName(ho_obj)
+        ho_btn.setFixedHeight(23)
+        ho_btn.setToolTip(ho_tip)
+        ho_btn.setProperty("market_live_row", row)
+        ho_btn.setMouseTracking(True)
+        ho_btn.installEventFilter(self)
+        ho_btn.clicked.connect(lambda _=False, target=lst: self._on_market_hideout_clicked(target))
+        lay.addWidget(ho_btn)
+
+        self._market_live_row_buttons.append((lst, ho_btn))
+        return wrap
+
+    def _on_market_hideout_clicked(self, listing: TradeListing) -> None:
+        self.market_live_status_lbl.setText(t("trade.action.sending", seller=listing.seller))
+        self.market_live_status_lbl.setStyleSheet("color:#F3CA63;font-size:10px;background:transparent;")
+        self.market_hideout_requested.emit(listing)
+
+    def set_market_action_feedback(
+        self,
+        message: str,
+        kind: str = "warning",
+        listing: TradeListing | None = None,
+    ) -> None:
+        col = "#6EE7A8" if kind == "success" else ("#F46060" if kind == "error" else "#F3CA63")
+        if hasattr(self, "market_live_status_lbl"):
+            self.market_live_status_lbl.setText(message)
+            self.market_live_status_lbl.setStyleSheet(f"color:{col};font-size:10px;font-weight:600;background:transparent;")
+        if listing is not None:
+            for item_lst, btn in self._market_live_row_buttons:
+                if item_lst is listing or (listing.listing_id and item_lst.listing_id == listing.listing_id):
+                    if item_lst.continue_token:
+                        btn.setText(t("overlay.btn.row_confirm"))
+                    else:
+                        is_sec = item_lst.sale_type == "securable" or bool(item_lst.hideout_token)
+                        btn.setText(t("overlay.btn.row_hideout") if is_sec else t("overlay.btn.row_whisper"))
+
+    def _show_market_live_preview(self, row: int) -> None:
+        if not (0 <= row < len(self._market_live_listings)):
+            self._hide_market_live_preview()
+            return
+        if self._market_preview_row == row and self._upg_preview_popup.isVisible():
+            return
+        self._market_preview_row = row
+        lst = self._market_live_listings[row]
+        vp = self.market_live_table.viewport()
+        y_pos = self.market_live_table.rowViewportPosition(row)
+        row_h = self.market_live_table.rowHeight(row) or 30
+        g_tl = vp.mapToGlobal(QPoint(0, y_pos))
+        anchor_rect = QRect(g_tl.x(), g_tl.y(), min(vp.width(), 360), row_h)
+        self._upg_preview_popup.show_for_listing(lst, anchor_rect)
+
+    def _hide_market_live_preview(self) -> None:
+        self._market_preview_row = -1
+        if hasattr(self, "_upg_preview_popup"):
+            self._upg_preview_popup.hide_preview()
 
     def _load_sample(self, text: str) -> None:
         self.item_text_edit.setPlainText(text)

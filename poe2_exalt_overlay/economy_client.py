@@ -1071,19 +1071,76 @@ class EconomyClient:
         category: str | None = None,
         include_all: bool = False,
     ) -> list[EconomyQuote]:
-        """Piyasa gezgini ve hızlı arama için isim/kategori filtreler."""
+        """Piyasa gezgini ve hızlı arama için akıllı isim/kategori filtreler."""
         resolved = self.resolve_league(league)
         self.ensure_loaded(resolved, include_all_categories=include_all)
         with self._lock:
             quotes = list(self._league_quotes.get(resolved, []))
         q_norm = _norm_key(query)
-        results: list[EconomyQuote] = []
+        q_tokens = _query_tokens(q_norm)
+
+        scored: list[tuple[int, int, float, EconomyQuote]] = []
         for q in quotes:
             if category and category != "ALL" and q.category != category:
                 continue
-            if q_norm:
-                if q_norm not in _norm_key(q.name) and q_norm not in _norm_key(q.base_type):
-                    continue
-            results.append(q)
-        results.sort(key=lambda x: x.exalted_value, reverse=True)
-        return results
+            if not q_norm:
+                scored.append((0, 0, q.exalted_value, q))
+                continue
+            score = _score_quote_match(q_norm, q_tokens, q)
+            if score is not None:
+                tier, sub_rank = score
+                scored.append((tier, sub_rank, q.exalted_value, q))
+
+        # Önce en iyi eşleşme kademesi (küçük = daha iyi), sonra yüksek değer
+        scored.sort(key=lambda item: (item[0], item[1], -item[2]))
+        return [item[3] for item in scored]
+
+
+def _query_tokens(norm_text: str) -> list[str]:
+    return [tok for tok in re.split(r"[^a-z0-9']+", norm_text) if tok]
+
+
+def _score_quote_match(q_norm: str, q_tokens: list[str], quote: EconomyQuote) -> tuple[int, int] | None:
+    """Eşya adını sorguyla 4 kademede eşleştirir; eşleşmezse ``None`` döner.
+
+    Kademe 0: Tam ad/taban eşleşmesi
+    Kademe 1: Alt dize eşleşmesi (ad, taban veya "ad taban")
+    Kademe 2: Sorgudaki tüm kelimelerin ad+taban içinde geçmesi (farklı sıra dahil)
+    Kademe 3: Bilinen eşya adının tüm kelimelerinin uzun sorgu içinde geçmesi
+              (örn. "Painter's Servant Runemastered Torn Gloves" -> "Painter's Servant")
+    """
+    name_norm = _norm_key(quote.name)
+    base_norm = _norm_key(quote.base_type)
+    combined = f"{name_norm} {base_norm}".strip() if base_norm and base_norm != name_norm else name_norm
+
+    if q_norm == name_norm or q_norm == base_norm or q_norm == combined:
+        return (0, 0 if q_norm == name_norm else 1)
+
+    if q_norm in name_norm:
+        return (1, 0)
+    if q_norm in base_norm or q_norm in combined:
+        return (1, 1)
+
+    if not q_tokens:
+        return None
+
+    comb_tokens = set(_query_tokens(combined))
+    if all(tok in comb_tokens for tok in q_tokens):
+        return (2, len(comb_tokens) - len(q_tokens))
+
+    # Uzun oyun içi tam adlardan bilinen Unique/eşya adını yakala
+    name_tokens = _query_tokens(name_norm)
+    q_token_set = set(q_tokens)
+    if len(name_tokens) >= 2 and all(tok in q_token_set for tok in name_tokens):
+        extra = len(q_token_set) - len(name_tokens)
+        return (3, extra)
+    if (
+        len(name_tokens) == 1
+        and len(name_tokens[0]) >= 5
+        and len(q_tokens) >= 2
+        and name_tokens[0] in q_token_set
+        and quote.category.startswith("Unique")
+    ):
+        return (3, len(q_token_set))
+
+    return None
