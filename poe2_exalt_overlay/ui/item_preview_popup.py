@@ -147,6 +147,7 @@ class ItemPreviewPopup(QFrame):
             Qt.WindowType.ToolTip
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowTransparentForInput
         )
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -758,32 +759,61 @@ class ItemPreviewPopup(QFrame):
         self.seller_lbl.setText(f"{t('preview.seller', seller=listing.seller)} · {sale_tag}")
         self.adjustSize()
 
-    def show_for_listing(self, listing: TradeListing, anchor_global_rect: QRect) -> None:
-        self.set_listing(listing)
+    def _position_near(self, anchor_global_rect: QRect, *, prefer_left: bool = False) -> None:
         self.adjustSize()
-
         screen = QGuiApplication.screenAt(anchor_global_rect.center()) or QGuiApplication.primaryScreen()
         avail = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
-        w = self.width()
-        h = self.height()
+        w = max(self.width(), self.sizeHint().width())
+        h = max(self.height(), self.sizeHint().height())
 
-        right_x = anchor_global_rect.right() + 10
-        left_x = anchor_global_rect.left() - w - 10
-        if right_x + w <= avail.right() - 8:
-            x = right_x
-        elif left_x >= avail.left() + 8:
-            x = left_x
+        margin = 12
+        edge_pad = 8
+        right_x = anchor_global_rect.right() + margin
+        left_x = anchor_global_rect.left() - w - margin
+        fits_right = right_x + w <= avail.right() - edge_pad
+        fits_left = left_x >= avail.left() + edge_pad
+
+        if prefer_left:
+            if fits_left:
+                x = left_x
+            elif fits_right:
+                x = right_x
+            else:
+                x = avail.left() + edge_pad
         else:
-            x = max(avail.left() + 8, min(right_x, avail.right() - w - 8))
+            if fits_right:
+                x = right_x
+            elif fits_left:
+                x = left_x
+            else:
+                x = max(avail.left() + edge_pad, min(right_x, avail.right() - w - edge_pad))
 
         y = anchor_global_rect.top() - 24
-        y = max(avail.top() + 8, min(y, avail.bottom() - h - 8))
+        max_y = max(avail.top() + edge_pad, avail.bottom() - h - edge_pad)
+        y = max(avail.top() + edge_pad, min(y, max_y))
 
         self.move(x, y)
         if not self.isVisible():
             self.show()
 
-    def show_for_item(self, item: ParsedItem, slot_title: str, anchor_global_rect: QRect) -> None:
+    def show_for_listing(
+        self,
+        listing: TradeListing,
+        anchor_global_rect: QRect,
+        *,
+        prefer_left: bool = False,
+    ) -> None:
+        self.set_listing(listing)
+        self._position_near(anchor_global_rect, prefer_left=prefer_left)
+
+    def show_for_item(
+        self,
+        item: ParsedItem,
+        slot_title: str,
+        anchor_global_rect: QRect,
+        *,
+        prefer_left: bool = False,
+    ) -> None:
         """Paperdoll üzerinde giyili eşyanın tam PoE 2 önizleme kartını gösterir."""
         pseudo_listing = TradeListing(
             listing_id="equipped",
@@ -809,28 +839,7 @@ class ItemPreviewPopup(QFrame):
         self.seller_lbl.setText(
             html.escape(t("preview.equipped_slot", slot=slot_title))
         )
-        self.adjustSize()
-
-        screen = QGuiApplication.screenAt(anchor_global_rect.center()) or QGuiApplication.primaryScreen()
-        avail = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
-        w = self.width()
-        h = self.height()
-
-        right_x = anchor_global_rect.right() + 10
-        left_x = anchor_global_rect.left() - w - 10
-        if right_x + w <= avail.right() - 8:
-            x = right_x
-        elif left_x >= avail.left() + 8:
-            x = left_x
-        else:
-            x = max(avail.left() + 8, min(right_x, avail.right() - w - 8))
-
-        y = anchor_global_rect.top() - 24
-        y = max(avail.top() + 8, min(y, avail.bottom() - h - 8))
-
-        self.move(x, y)
-        if not self.isVisible():
-            self.show()
+        self._position_near(anchor_global_rect, prefer_left=prefer_left)
 
     def hide_preview(self) -> None:
         if self.isVisible():

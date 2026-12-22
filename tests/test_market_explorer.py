@@ -312,3 +312,113 @@ def test_market_explorer_chart_and_live_listings_ui_preview() -> None:
         win.deleteLater()
     finally:
         set_language(prev_lang)
+
+
+def test_item_preview_popup_avoids_action_buttons() -> None:
+    """Önizleme penceresi OS click-through olmalı ve İşlem (Trade/Hideout/Fısıltı) butonlarını kapatmamalı."""
+    from PySide6.QtCore import QEvent, QPoint, QRect, Qt
+    from PySide6.QtWidgets import QApplication
+
+    from poe2_exalt_overlay.i18n import get_language, set_language
+    from poe2_exalt_overlay.models import TradeListing, TradeSearchResult
+    from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
+    from poe2_exalt_overlay.ui.item_preview_popup import ItemPreviewPopup
+
+    app = QApplication.instance() or QApplication([])
+    prev_lang = get_language()
+    set_language("tr")
+    try:
+        # 1. OS düzeyinde tıklama geçirgenliği (WindowTransparentForInput)
+        popup = ItemPreviewPopup()
+        try:
+            assert bool(popup.windowFlags() & Qt.WindowType.WindowTransparentForInput)
+            assert popup.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents) is True
+
+            lst = TradeListing(
+                listing_id="p1",
+                seller="barrynek22#1974",
+                indexed="2026-12-22T20:00:00Z",
+                age_text="11dk",
+                original_amount=1.0,
+                original_currency="divine",
+                exalted_value=306.4,
+                divine_value=1.0,
+                sale_type="securable",
+                item_name="Agnar (Vampiric Longsword)",
+                item_level=79,
+                hideout_token="tok_p1",
+                seller_url="https://pathofexile2.com/trade/search/poe2/Standard/Q1",
+            )
+            # Sağ taraftaki tablo için prefer_left=True popup'ı sol tarafa konumlandırır
+            anchor = QRect(900, 400, 620, 34)
+            popup.show_for_listing(lst, anchor, prefer_left=True)
+            app.processEvents()
+            assert popup.geometry().right() < anchor.left()
+        finally:
+            popup.close()
+            popup.deleteLater()
+
+        # 2. Piyasa Gezgini Canlı Satış Listesi: popup İşlem sütunu ile çakışmaz ve buton üzerinde gizlenir
+        from poe2_exalt_overlay.config import AppConfig
+        from poe2_exalt_overlay.ui.theme import DARK_QSS
+
+        cfg = AppConfig()
+        win = DashboardWindow(cfg)
+        win.setStyleSheet(DARK_QSS)
+        win.resize(1400, 860)
+        win.tabs.setCurrentIndex(0)
+        lst_live = TradeListing(
+            listing_id="p2",
+            seller="TestSeller#1",
+            indexed="2026-12-22T20:00:00Z",
+            age_text="2dk",
+            original_amount=27.0,
+            original_currency="chaos",
+            exalted_value=291.9,
+            divine_value=0.95,
+            sale_type="securable",
+            item_name="Agnar (Vampiric Longsword)",
+            item_level=79,
+            hideout_token="tok_p2",
+            seller_url="https://pathofexile2.com/trade/search/poe2/Standard/Q2",
+        )
+        res = TradeSearchResult(
+            query_id="Q2",
+            total=1,
+            trade_url="https://pathofexile2.com/trade/search/poe2/Standard/Q2",
+            listings=[lst_live],
+            min_exalted=291.9,
+            median_exalted=291.9,
+            max_exalted=291.9,
+        )
+        win.set_market_live_result(res, query_text="Agnar")
+        win.show()
+        app.processEvents()
+
+        win._show_market_live_preview(0)
+        app.processEvents()
+        assert win._upg_preview_popup.isVisible()
+
+        action_widget = win.market_live_table.cellWidget(0, 4)
+        assert action_widget is not None
+        action_global = QRect(
+            action_widget.mapToGlobal(QPoint(0, 0)),
+            action_widget.size(),
+        )
+        assert not win._upg_preview_popup.geometry().intersects(action_global)
+
+        # Butonun / İşlem hücresinin üzerine gelindiğinde önizleme gizlenir
+        win.eventFilter(action_widget, QEvent(QEvent.Type.Enter))
+        assert not win._upg_preview_popup.isVisible()
+
+        # Yükseltme tablosu İşlem sütununda (col == 7) önizleme gizlenir
+        win._show_market_live_preview(0)
+        win._upg_preview_popup.show()
+        win._on_upgrade_cell_entered(0, 7)
+        assert not win._upg_preview_popup.isVisible()
+
+        win.close()
+        win.deleteLater()
+    finally:
+        set_language(prev_lang)
+

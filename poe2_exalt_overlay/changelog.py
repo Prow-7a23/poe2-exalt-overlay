@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.45.0",
+        date="2026-12-22",
+        title={
+            "tr": "Önizleme Kartı Konumlandırma & Tıklama Geçirgenliği",
+            "en": "Item Preview Popup Placement & Click-Through",
+            "zh": "物品预览弹窗定位与鼠标穿透修复",
+        },
+        fixes={
+            "tr": [
+                "Piyasa Gezgini canlı satış listesinde eşya önizleme kartının Trade / Hideout / Fısıltı butonlarının üzerine binmesi düzeltildi; kart artık tablonun solunda açılıyor.",
+                "İşlem sütunu ve satır aksiyon butonları üzerine gelindiğinde önizleme kartı otomatik gizleniyor (Piyasa Gezgini ve Yükseltme Bul).",
+                "ItemPreviewPopup penceresine Windows OS düzeyinde tıklama geçirgenliği (WindowTransparentForInput) eklendi.",
+                "Uzun eşya önizleme kartlarının ekran alt kenarından taşmaması için konum sınırlaması iyileştirildi.",
+            ],
+            "en": [
+                "Fixed the Market Explorer live listings item preview popup covering the Trade / Hideout / Whisper buttons; it now anchors cleanly to the left of the table.",
+                "Automatically hides item preview popups when hovering the action column or row buttons in Market Explorer and Upgrade Finder.",
+                "Added OS-level click-through (WindowTransparentForInput) to ItemPreviewPopup on Windows.",
+                "Improved vertical clamping so tall item preview popups no longer clip past the bottom of the screen.",
+            ],
+            "zh": [
+                "修复市场浏览器实时列表中物品预览弹窗遮挡 Trade / Hideout / 密语 按钮的问题，现改为在表格左侧显示。",
+                "悬停在市场浏览器与升级查找的操作列或行按钮上时，自动隐藏物品预览弹窗。",
+                "为 Windows 上的 ItemPreviewPopup 添加系统级鼠标穿透 (WindowTransparentForInput)。",
+                "优化垂直边界裁剪，避免较高的物品预览弹窗超出屏幕底部。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.44.2",
         date="2026-12-22",
         title={

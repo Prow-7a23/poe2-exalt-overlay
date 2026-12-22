@@ -4541,7 +4541,10 @@ class DashboardWindow(QMainWindow):
             else:
                 self.upg_hideout_btn.setText(t("overlay.btn.row_whisper"))
 
-    def _on_upgrade_cell_entered(self, row: int, _col: int) -> None:
+    def _on_upgrade_cell_entered(self, row: int, col: int) -> None:
+        if col == 7:
+            self._hide_upgrade_preview()
+            return
         self._show_upgrade_preview(row)
 
     def _show_upgrade_preview(self, row: int) -> None:
@@ -4561,13 +4564,11 @@ class DashboardWindow(QMainWindow):
         win_rect = self.frameGeometry()
         if win_rect.right() + 490 <= avail.right() or win_rect.left() - 490 >= avail.left():
             anchor_rect = QRect(win_rect.left(), g_tl.y(), win_rect.width(), row_h)
+            prefer_left = False
         else:
-            cand_w = sum(
-                self.upg_results_table.columnWidth(c)
-                for c in range(min(3, self.upg_results_table.columnCount()))
-            )
-            anchor_rect = QRect(g_tl.x(), g_tl.y(), min(vp.width(), max(280, cand_w)), row_h)
-        self._upg_preview_popup.show_for_listing(lst, anchor_rect)
+            anchor_rect = QRect(g_tl.x(), g_tl.y(), vp.width(), row_h)
+            prefer_left = True
+        self._upg_preview_popup.show_for_listing(lst, anchor_rect, prefer_left=prefer_left)
 
     def _hide_upgrade_preview(self) -> None:
         self._upg_preview_row = -1
@@ -4579,7 +4580,7 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "upg_results_table") and watched is self.upg_results_table.viewport():
             if etype == QEvent.Type.MouseMove:
                 idx = self.upg_results_table.indexAt(event.position().toPoint())
-                if idx.isValid():
+                if idx.isValid() and idx.column() != 7:
                     self._show_upgrade_preview(idx.row())
                 else:
                     self._hide_upgrade_preview()
@@ -4589,9 +4590,7 @@ class DashboardWindow(QMainWindow):
                     self._hide_upgrade_preview()
         elif watched is not None and watched.property("upg_row") is not None:
             if etype in (QEvent.Type.Enter, QEvent.Type.MouseMove):
-                row_val = watched.property("upg_row")
-                if isinstance(row_val, int):
-                    self._show_upgrade_preview(row_val)
+                self._hide_upgrade_preview()
             elif etype == QEvent.Type.Leave:
                 vp = self.upg_results_table.viewport()
                 if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
@@ -4599,7 +4598,7 @@ class DashboardWindow(QMainWindow):
         elif hasattr(self, "market_live_table") and watched is self.market_live_table.viewport():
             if etype == QEvent.Type.MouseMove:
                 idx = self.market_live_table.indexAt(event.position().toPoint())
-                if idx.isValid():
+                if idx.isValid() and idx.column() != 4:
                     self._show_market_live_preview(idx.row())
                 else:
                     self._hide_market_live_preview()
@@ -4609,9 +4608,7 @@ class DashboardWindow(QMainWindow):
                     self._hide_market_live_preview()
         elif watched is not None and watched.property("market_live_row") is not None:
             if etype in (QEvent.Type.Enter, QEvent.Type.MouseMove):
-                row_val = watched.property("market_live_row")
-                if isinstance(row_val, int):
-                    self._show_market_live_preview(row_val)
+                self._hide_market_live_preview()
             elif etype == QEvent.Type.Leave:
                 vp = self.market_live_table.viewport()
                 if not vp.rect().contains(vp.mapFromGlobal(QCursor.pos())):
@@ -5584,8 +5581,8 @@ class DashboardWindow(QMainWindow):
         y_pos = self.market_live_table.rowViewportPosition(row)
         row_h = self.market_live_table.rowHeight(row) or 30
         g_tl = vp.mapToGlobal(QPoint(0, y_pos))
-        anchor_rect = QRect(g_tl.x(), g_tl.y(), min(vp.width(), 360), row_h)
-        self._upg_preview_popup.show_for_listing(lst, anchor_rect)
+        anchor_rect = QRect(g_tl.x(), g_tl.y(), vp.width(), row_h)
+        self._upg_preview_popup.show_for_listing(lst, anchor_rect, prefer_left=True)
 
     def _hide_market_live_preview(self) -> None:
         self._market_preview_row = -1
