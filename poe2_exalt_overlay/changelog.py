@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.44.1",
+        date="2026-12-22",
+        title={
+            "tr": "Ortak Akıllı Arama Stüdyosu — Hata Düzeltmesi (DashboardWindow)",
+            "en": "Unified Smart Search Studio — DashboardWindow Hotfix",
+            "zh": "统一智能搜索工作台 — DashboardWindow 修复",
+        },
+        fixes={
+            "tr": [
+                "DashboardWindow dosya sonundaki sözdizimi hatası ve Yükseltme Bul hızlı çip nadirlik/isim değişken tanımı düzeltildi.",
+                "Windows CI üzerinde test_smart_search_v144.py önizleme dizini için güvenli tmp_path yedeği eklendi.",
+            ],
+            "en": [
+                "Fixed trailing syntax error in DashboardWindow and undefined rarity/unique_name lookup in Upgrade Finder quick chips.",
+                "Added safe tmp_path fallback for Windows CI in test_smart_search_v144.py.",
+            ],
+            "zh": [
+                "修复 DashboardWindow 末尾语法错误及升级查找快捷标签中缺失的 rarity/unique_name 变量定义。",
+                "为 Windows CI 上的 test_smart_search_v144.py 增加安全的 tmp_path 回退。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.44.0",
         date="2026-12-22",
         title={

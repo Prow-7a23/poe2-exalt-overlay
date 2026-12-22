@@ -3874,6 +3874,8 @@ class DashboardWindow(QMainWindow):
                 w.deleteLater()
 
         cls = self._selected_custom_class()
+        rar = str(self.upg_rarity_combo.currentData() or "any").lower() if hasattr(self, "upg_rarity_combo") else "any"
+        u_name = self.upg_name_combo.currentText().strip() if hasattr(self, "upg_name_combo") else ""
         is_weapon = self._is_weapon_class(cls)
         is_armour = (cls in ARMOUR_CLASSES) or (cls in ("All Armour", "Shields", "Bucklers", "Targes", "Foci"))
 
@@ -5847,13 +5849,6 @@ class DashboardWindow(QMainWindow):
         super().closeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key.Key_Escape and self._overlay_mode:
-            event.accept()
-            self.hide_to_game()
-            return
-        super().keyPressEvent(event)
-
-:
         if event.key() == Qt.Key.Key_Escape and self._overlay_mode:
             event.accept()
             self.hide_to_game()

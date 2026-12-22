@@ -69,7 +69,7 @@ def test_smart_presets_by_rarity_and_class() -> None:
     assert "corrupt_yes" in r_keys
 
 
-def test_shared_studio_widgets_dark_spinboxes_and_typo_banner_previews() -> None:
+def test_shared_studio_widgets_dark_spinboxes_and_typo_banner_previews(tmp_path: Path) -> None:
     app = QApplication.instance() or QApplication([])
     assert app is not None
     set_language("tr")
@@ -118,6 +118,8 @@ def test_shared_studio_widgets_dark_spinboxes_and_typo_banner_previews() -> None
         "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
         "ca523889-718d-48fe-929e-f06a9b1f1e25"
     )
+    if not out_dir.is_dir():
+        out_dir = tmp_path
 
     # 1. Typo protection on "agnor" -> blocks silent search & offers 1-click Agnar fix!
     emitted: list[dict] = []
