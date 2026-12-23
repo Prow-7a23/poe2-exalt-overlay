@@ -16,7 +16,7 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: 1420,
     strictPort: true,
     fs: {
       allow: [path.resolve(__dirname, '..')],
@@ -26,6 +26,23 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: 'es2022',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('shared/locales/tr.json')) return 'locale-tr';
+          if (id.includes('shared/locales/en.json')) return 'locale-en';
+          if (id.includes('shared/locales/zh.json')) return 'locale-zh';
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/zustand/')) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/@tanstack/') || id.includes('node_modules/react-resizable-panels/')) {
+            return 'vendor-ui';
+          }
+          if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
+          return undefined;
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',
