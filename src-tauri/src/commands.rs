@@ -39,7 +39,9 @@ use poe2_telemetry::{
     detect_client_log_paths, get_current_zone_status, SessionSnapshot, ZoneStatus,
 };
 use poe2_trade::{LiveWatchSpec, LiveWatchState, WatchHit, WatchRule};
-use poe2_updater::{HotDataStatus, UpdateCheckResult};
+use poe2_updater::{
+    AssetKind, CheckStatus, HotDataStatus, InstallMode, UpdateCheckResult, UpdaterError,
+};
 use poe2_win::geometry::{cell_to_pixel_rect, Rect, StashGridConfig};
 use poe2_win::{
     get_foreground_window_info, play_alert_sound, sanitize_chat_message, send_hideout_or_return,
@@ -49,7 +51,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -1581,32 +1585,291 @@ pub struct PortableSwapResponse {
     pub updated_from: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateInstallResponse {
+    pub mode: String,
+    pub launched: bool,
+    pub installer_path: String,
+    pub backup_path: String,
+    pub updated_from: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateProgressEvent {
+    pub stage: String,
+    pub downloaded: u64,
+    pub total: u64,
+    pub pct: Option<u8>,
+    pub message: String,
+}
+
+struct UpdateBusyGuard<'a>(&'a AppState);
+
+impl Drop for UpdateBusyGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.0.update_cancel_flag.lock() {
+            *guard = None;
+        }
+        self.0.update_install_busy.store(false, Ordering::SeqCst);
+    }
+}
+
+fn emit_update_progress(
+    app: &AppHandle,
+    stage: &str,
+    downloaded: u64,
+    total: u64,
+    pct: Option<u8>,
+    message: &str,
+) {
+    let _ = app.emit(
+        "update-progress",
+        UpdateProgressEvent {
+            stage: stage.to_string(),
+            downloaded,
+            total,
+            pct,
+            message: message.to_string(),
+        },
+    );
+}
+
+#[cfg(windows)]
+async fn prepare_clean_exit_for_update(app: &AppHandle, state: &AppState) {
+    for label in ALL_WINDOW_LABELS {
+        if label != "stash-highlight" && label != "item-preview" {
+            let _ = windows::persist_window_geometry(app, label).await;
+        }
+    }
+    state.shutdown().await;
+}
+
+#[tauri::command]
+pub fn updater_cancel_install(state: State<'_, AppState>) -> Result<bool, String> {
+    let flag = state
+        .update_cancel_flag
+        .lock()
+        .map_err(|_| "update_cancel_flag poisoned".to_string())?
+        .clone();
+    if let Some(active) = flag {
+        active.store(true, Ordering::Release);
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[tauri::command]
+pub async fn updater_install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<UpdateInstallResponse, String> {
+    if state
+        .update_install_busy
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("An update installation is already in progress.".to_string());
+    }
+    let _busy_guard = UpdateBusyGuard(&state);
+
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    if let Ok(mut guard) = state.update_cancel_flag.lock() {
+        *guard = Some(Arc::clone(&cancel_flag));
+    }
+
+    let mut cached_info = state.latest_update_info.read().await.clone();
+    if !cached_info.as_ref().is_some_and(|i| i.is_update_available) {
+        let checked = state.check_updates_and_emit(&app, true).await;
+        if checked.status == CheckStatus::Error {
+            emit_update_progress(&app, "error", 0, 0, None, &checked.error);
+            return Err(checked.error);
+        }
+        cached_info = checked.info;
+    }
+
+    let info = cached_info.ok_or_else(|| {
+        let msg = "No update info available.".to_string();
+        emit_update_progress(&app, "error", 0, 0, None, &msg);
+        msg
+    })?;
+    if !info.is_update_available || info.download_url.trim().is_empty() {
+        let msg = "No downloadable update is currently available.".to_string();
+        emit_update_progress(&app, "error", 0, 0, None, &msg);
+        return Err(msg);
+    }
+
+    emit_update_progress(&app, "downloading", 0, info.asset_size, Some(0), "");
+
+    let app_for_cb = app.clone();
+    let last_emit = Arc::new(std::sync::Mutex::new(
+        Instant::now()
+            .checked_sub(Duration::from_secs(1))
+            .unwrap_or_else(Instant::now),
+    ));
+    let progress_cb: poe2_updater::ProgressCallback = Arc::new(move |done, total| {
+        let is_final = total > 0 && done >= total;
+        let should_emit = if is_final {
+            true
+        } else if let Ok(mut prev) = last_emit.lock() {
+            if prev.elapsed() >= Duration::from_millis(80) {
+                *prev = Instant::now();
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if should_emit {
+            let pct = done
+                .saturating_mul(100)
+                .checked_div(total)
+                .map(|p| p.min(100) as u8);
+            emit_update_progress(&app_for_cb, "downloading", done, total, pct, "");
+        }
+    });
+
+    let downloaded = match state
+        .app_updater
+        .download_update(
+            &info,
+            Some(progress_cb),
+            Some(Arc::clone(&cancel_flag)),
+            true,
+        )
+        .await
+    {
+        Ok(path) => path,
+        Err(UpdaterError::Cancelled) => {
+            emit_update_progress(&app, "cancelled", 0, info.asset_size, None, "");
+            return Err("Download cancelled".to_string());
+        }
+        Err(err) => {
+            let msg = err.to_string();
+            emit_update_progress(&app, "error", 0, info.asset_size, None, &msg);
+            return Err(msg);
+        }
+    };
+
+    let final_size = std::fs::metadata(&downloaded)
+        .map(|m| m.len())
+        .unwrap_or(info.asset_size);
+    emit_update_progress(&app, "verifying", final_size, final_size, Some(100), "");
+    state.app_updater.cleanup_old_downloads(&info.asset_name);
+
+    let is_setup_install = info.asset_kind == AssetKind::Setup
+        || state.app_updater.install_mode() == InstallMode::Installed;
+
+    if is_setup_install {
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut cmd =
+            poe2_updater::build_installer_command(&downloaded, &info, poe2_core::APP_VERSION)
+                .map_err(|e| {
+                    let msg = e.to_string();
+                    emit_update_progress(&app, "error", final_size, final_size, None, &msg);
+                    msg
+                })?;
+
+        emit_update_progress(&app, "launching", final_size, final_size, Some(100), "");
+
+        #[cfg(windows)]
+        {
+            prepare_clean_exit_for_update(&app, &state).await;
+            cmd.spawn().map_err(|e| {
+                let msg = format!("Failed to launch installer: {e}");
+                emit_update_progress(&app, "error", final_size, final_size, None, &msg);
+                msg
+            })?;
+            let app_exit = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                app_exit.exit(0);
+            });
+            return Ok(UpdateInstallResponse {
+                mode: "installed".to_string(),
+                launched: true,
+                installer_path: downloaded.to_string_lossy().into_owned(),
+                backup_path: String::new(),
+                updated_from: poe2_core::APP_VERSION.to_string(),
+            });
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = cmd;
+            return Ok(UpdateInstallResponse {
+                mode: "installed".to_string(),
+                launched: false,
+                installer_path: downloaded.to_string_lossy().into_owned(),
+                backup_path: String::new(),
+                updated_from: poe2_core::APP_VERSION.to_string(),
+            });
+        }
+    }
+
+    let current_exe = std::env::current_exe().map_err(|e| {
+        let msg = e.to_string();
+        emit_update_progress(&app, "error", final_size, final_size, None, &msg);
+        msg
+    })?;
+    let swap = state
+        .app_updater
+        .apply_portable_update(&downloaded, &info, &current_exe, poe2_core::APP_VERSION)
+        .map_err(|e| {
+            let msg = e.to_string();
+            emit_update_progress(&app, "error", final_size, final_size, None, &msg);
+            msg
+        })?;
+
+    let legacy_resp = PortableSwapResponse {
+        exe_path: swap.exe_path.to_string_lossy().into_owned(),
+        backup_path: swap.backup_path.to_string_lossy().into_owned(),
+        updated_from: swap.updated_from.clone(),
+    };
+    emit_update_progress(&app, "launching", final_size, final_size, Some(100), "");
+    let _ = app.emit("update-ready-relaunch", &legacy_resp);
+
+    #[cfg(windows)]
+    {
+        prepare_clean_exit_for_update(&app, &state).await;
+        poe2_updater::spawn_relaunch(&swap.exe_path, &swap.updated_from).map_err(|e| {
+            let msg = format!("Failed to relaunch updated executable: {e}");
+            emit_update_progress(&app, "error", final_size, final_size, None, &msg);
+            msg
+        })?;
+        let app_exit = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            app_exit.exit(0);
+        });
+        Ok(UpdateInstallResponse {
+            mode: "portable".to_string(),
+            launched: true,
+            installer_path: swap.exe_path.to_string_lossy().into_owned(),
+            backup_path: swap.backup_path.to_string_lossy().into_owned(),
+            updated_from: swap.updated_from,
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(UpdateInstallResponse {
+            mode: "portable".to_string(),
+            launched: false,
+            installer_path: swap.exe_path.to_string_lossy().into_owned(),
+            backup_path: swap.backup_path.to_string_lossy().into_owned(),
+            updated_from: swap.updated_from,
+        })
+    }
+}
+
 #[tauri::command]
 pub async fn updater_install_portable(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<PortableSwapResponse, String> {
-    let info = state
-        .latest_update_info
-        .read()
-        .await
-        .clone()
-        .ok_or_else(|| "No update info cached. Run updater_check first.".to_string())?;
-    let downloaded = state
-        .app_updater
-        .download_update(&info, None, None, true)
-        .await
-        .map_err(|e| e.to_string())?;
-    let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let swap = state
-        .app_updater
-        .apply_portable_update(&downloaded, &info, &current_exe, poe2_core::APP_VERSION)
-        .map_err(|e| e.to_string())?;
-    let resp = PortableSwapResponse {
-        exe_path: swap.exe_path.to_string_lossy().into_owned(),
-        backup_path: swap.backup_path.to_string_lossy().into_owned(),
-        updated_from: swap.updated_from,
-    };
-    let _ = app.emit("update-ready-relaunch", &resp);
-    Ok(resp)
+    let res = updater_install_update(app, state).await?;
+    Ok(PortableSwapResponse {
+        exe_path: res.installer_path,
+        backup_path: res.backup_path,
+        updated_from: res.updated_from,
+    })
 }

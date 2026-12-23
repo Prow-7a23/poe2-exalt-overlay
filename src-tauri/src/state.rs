@@ -30,7 +30,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
@@ -420,6 +420,8 @@ pub struct AppState {
     pub app_updater: Arc<AppUpdater>,
     pub latest_update_info: RwLock<Option<UpdateInfo>>,
     pub latest_data_update: RwLock<Option<DataUpdateInfo>>,
+    pub update_install_busy: AtomicBool,
+    pub update_cancel_flag: std::sync::Mutex<Option<Arc<AtomicBool>>>,
     pub shutdown_tx: watch::Sender<bool>,
 }
 
@@ -593,6 +595,8 @@ impl AppState {
             app_updater,
             latest_update_info: RwLock::new(None),
             latest_data_update: RwLock::new(None),
+            update_install_busy: AtomicBool::new(false),
+            update_cancel_flag: std::sync::Mutex::new(None),
             shutdown_tx,
         })
     }

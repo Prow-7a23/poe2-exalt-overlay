@@ -1,11 +1,18 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ItemIcon, ResizableTable } from '@/components/ui';
 import { setLanguage } from '@/i18n';
 import * as commands from '@/ipc/commands';
-import { MOCK_CONFIG, MOCK_RARE_BOW } from '@/ipc/mocks';
-import type { EconomyQuote, PriceCheckResponse, TradeSearchResult } from '@/ipc/types';
+import { emitEvent } from '@/ipc/events';
+import { MOCK_APP_INFO, MOCK_CONFIG, MOCK_RARE_BOW } from '@/ipc/mocks';
+import type {
+  EconomyQuote,
+  PriceCheckResponse,
+  TradeSearchResult,
+  UpdateInfo,
+  UpdateInstallResponse,
+} from '@/ipc/types';
 import { useAppStore } from '@/store/appStore';
 import { MarketTab } from '@/tabs/core';
 import { resetHoverPreviewDedup } from '@/tabs/core/shared';
@@ -17,6 +24,7 @@ import {
   LiveSearchWindow,
   PriceOverlayWindow,
 } from '@/windows';
+import { UpdateDialogModal } from '@/windows/modals';
 
 function assertNoInteractiveInsideDragRegion(container: HTMLElement): void {
   const interactives = container.querySelectorAll('button, input, select, a, textarea');
@@ -456,5 +464,148 @@ describe('DashboardWindow, PriceOverlayWindow & ItemPreviewWindow hydration flow
       expect(screen.queryByText('SellerAgnar#1111')).toBeNull();
     });
     expect(hidePreviewSpy).toHaveBeenCalled();
+  });
+});
+
+describe('In-app auto-updater flows', () => {
+  const makeUpdateInfo = (overrides: Partial<UpdateInfo> = {}): UpdateInfo => ({
+    current_version: '2.3.0',
+    latest_version: '2.4.0',
+    tag_name: 'v2.4.0',
+    title: 'PoE2 Exalt Overlay v2.4.0',
+    release_notes: 'In-app auto-updater restored.',
+    published_at: '2026-12-23T12:00:00Z',
+    release_url: 'https://github.com/akinba/poe2-exalt-overlay/releases/tag/v2.4.0',
+    asset_name: 'PoE2-Exalt-Overlay_2.4.0_x64-setup.exe',
+    download_url: 'https://github.com/akinba/poe2-exalt-overlay/releases/download/v2.4.0/PoE2-Exalt-Overlay_2.4.0_x64-setup.exe',
+    asset_size: 10_000_000,
+    asset_kind: 'setup',
+    sha256: 'a'.repeat(64),
+    is_update_available: true,
+    install_mode: 'installed',
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    useAppStore.setState({
+      appInfo: { ...MOCK_APP_INFO, updated_from: null },
+      updateInfo: null,
+      activeModal: null,
+    });
+  });
+
+  it('shows primary in-app install button for setup and portable, updates progress, and supports cancel', async () => {
+    // 1) Setup mode: shows install button, invokes updaterInstallUpdate, updates live progress bar, cancels.
+    let resolveInstall: ((value: UpdateInstallResponse) => void) | null = null;
+    const installSpy = vi.spyOn(commands, 'updaterInstallUpdate').mockImplementation(
+      () =>
+        new Promise<UpdateInstallResponse>((resolve) => {
+          resolveInstall = resolve;
+        }),
+    );
+    const cancelSpy = vi.spyOn(commands, 'updaterCancelInstall').mockResolvedValue(true);
+
+    const setupInfo = makeUpdateInfo({ asset_kind: 'setup', install_mode: 'installed' });
+    const { rerender } = render(<UpdateDialogModal open info={setupInfo} onClose={() => {}} />);
+
+    const installBtn = screen.getByRole('button', { name: /Şimdi Güncelle ve Yeniden Başlat/i });
+    expect(installBtn).toBeTruthy();
+
+    fireEvent.click(installBtn);
+    await waitFor(() => expect(installSpy).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await emitEvent('update-progress', {
+        stage: 'downloading',
+        downloaded: 4_500_000,
+        total: 10_000_000,
+        pct: 45,
+        message: '',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/%45/)).toBeTruthy();
+      const bar = document.querySelector('.bg-gold-bright') as HTMLElement | null;
+      expect(bar?.style.width).toBe('45%');
+    });
+
+    const cancelBtn = screen.getByRole('button', { name: /İptal/i });
+    fireEvent.click(cancelBtn);
+    await waitFor(() => expect(cancelSpy).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      resolveInstall?.({
+        mode: 'installed',
+        launched: false,
+        installer_path: '/tmp/setup.exe',
+        backup_path: '',
+        updated_from: '2.3.0',
+      });
+    });
+
+    // 2) Portable mode: primary button is also rendered and enabled.
+    const portableInfo = makeUpdateInfo({
+      asset_kind: 'portable_zip',
+      install_mode: 'portable',
+      asset_name: 'PoE2-Exalt-Overlay_2.4.0_x64-portable.zip',
+    });
+    rerender(<UpdateDialogModal open info={portableInfo} onClose={() => {}} />);
+    await waitFor(() => {
+      const btn = screen.getByRole('button', { name: /Şimdi Güncelle ve Yeniden Başlat/i });
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+  });
+
+  it('auto-opens UpdateDialogModal once, renders header pill, and does not reopen WhatsNewModal infinitely', async () => {
+    vi.spyOn(commands, 'consumePendingUiActions').mockResolvedValue({ tab: null, modal: null });
+    vi.spyOn(commands, 'hideItemPreview').mockResolvedValue(undefined);
+    vi.spyOn(commands, 'fetchEconomyQuotes').mockResolvedValue([]);
+    vi.spyOn(commands, 'searchEconomyItems').mockResolvedValue([]);
+    vi.spyOn(commands, 'getChangelog').mockResolvedValue([]);
+
+    // Startup with update available -> pill visible and update modal opens once.
+    const updateInfo = makeUpdateInfo();
+    useAppStore.setState({
+      appInfo: { ...MOCK_APP_INFO, updated_from: null },
+      config: { ...MOCK_CONFIG, auto_check_updates: true, show_whats_new: true },
+      updateInfo,
+      activeModal: null,
+    });
+
+    const { unmount } = render(<DashboardWindow />);
+    await waitFor(() => {
+      expect(document.getElementById('dash-btn-update-available')).toBeTruthy();
+      expect(useAppStore.getState().activeModal).toBe('update');
+    });
+
+    // Closing the update modal must not immediately re-open it.
+    act(() => {
+      useAppStore.getState().setActiveModal(null);
+    });
+    await waitFor(() => {
+      expect(useAppStore.getState().activeModal).toBeNull();
+    });
+    unmount();
+
+    // Post-upgrade startup with updated_from set -> WhatsNewModal opens once and stays closed.
+    useAppStore.setState({
+      appInfo: { ...MOCK_APP_INFO, updated_from: '2.3.0' },
+      config: { ...MOCK_CONFIG, auto_check_updates: true, show_whats_new: true },
+      updateInfo: null,
+      activeModal: null,
+    });
+
+    render(<DashboardWindow />);
+    await waitFor(() => {
+      expect(useAppStore.getState().activeModal).toBe('whats-new');
+    });
+
+    act(() => {
+      useAppStore.getState().setActiveModal(null);
+    });
+    await waitFor(() => {
+      expect(useAppStore.getState().activeModal).toBeNull();
+    });
   });
 });

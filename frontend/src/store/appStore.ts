@@ -220,7 +220,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setUpdateStatus: (status) =>
     set({
       updateStatus: status,
-      updateInfo: status?.info ?? get().updateInfo,
+      updateInfo:
+        status?.status === 'update_available'
+          ? status.info
+          : status?.status === 'up_to_date'
+            ? null
+            : get().updateInfo,
     }),
 
   setItemPreview: (preview) => set({ itemPreview: preview }),

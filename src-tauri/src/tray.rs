@@ -287,7 +287,10 @@ fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
             let app_h = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Some(state) = app_h.try_state::<AppState>() {
-                    let _ = state.check_updates_and_emit(&app_h, true).await;
+                    let res = state.check_updates_and_emit(&app_h, true).await;
+                    if res.status == poe2_updater::CheckStatus::UpdateAvailable {
+                        let _ = crate::windows::open_dashboard_modal(&app_h, "update");
+                    }
                 }
             });
         }

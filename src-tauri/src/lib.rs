@@ -32,17 +32,32 @@ pub fn run() {
         info!("Relaunched after update from v{prev}");
     }
 
-    let legacy_guard = match poe2_win::LegacyInstanceGuard::try_acquire() {
-        Ok(Some(g)) => Some(g),
-        Ok(None) => {
-            warn!("Another instance of PoE2 Exalt Overlay is already running; exiting.");
-            return;
+    let mut legacy_guard = None;
+    let max_attempts = if updated_from.is_some() { 35 } else { 1 };
+    for attempt in 0..max_attempts {
+        match poe2_win::LegacyInstanceGuard::try_acquire() {
+            Ok(Some(g)) => {
+                legacy_guard = Some(g);
+                break;
+            }
+            Ok(None) => {
+                if attempt + 1 < max_attempts {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    continue;
+                }
+                warn!("Another instance of PoE2 Exalt Overlay is already running; exiting.");
+                return;
+            }
+            Err(err) => {
+                warn!("Legacy instance guard check failed (continuing): {err}");
+                break;
+            }
         }
-        Err(err) => {
-            warn!("Legacy instance guard check failed (continuing): {err}");
-            None
-        }
-    };
+    }
+    if updated_from.is_some() {
+        // Give the exiting previous process a brief window to tear down its single-instance IPC handle.
+        std::thread::sleep(std::time::Duration::from_millis(350));
+    }
 
     // Clean up any leftover `.old` portable binary from a prior atomic self-update.
     if let Ok(exe) = std::env::current_exe() {
@@ -277,6 +292,8 @@ pub fn run() {
             commands::hot_data_install,
             commands::hot_data_rollback,
             commands::updater_check,
+            commands::updater_install_update,
+            commands::updater_cancel_install,
             commands::updater_install_portable,
         ])
         .build(tauri::generate_context!())

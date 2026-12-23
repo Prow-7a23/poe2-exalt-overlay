@@ -1107,8 +1107,24 @@ export interface PortableSwapResponse {
   updated_from: string;
 }
 
+export interface UpdateInstallResponse {
+  mode: 'installed' | 'portable' | string;
+  launched: boolean;
+  installer_path: string;
+  backup_path: string;
+  updated_from: string;
+}
+
+export interface UpdateProgressEvent {
+  stage: 'downloading' | 'verifying' | 'launching' | 'cancelled' | 'error' | string;
+  downloaded: number;
+  total: number;
+  pct: number | null;
+  message: string;
+}
+
 // ---------------------------------------------------------------------------
-// Events (17 Tauri & browser CustomEvent channels)
+// Events (18 Tauri & browser CustomEvent channels)
 // ---------------------------------------------------------------------------
 
 export interface LiveStatusEvent {
@@ -1202,6 +1218,7 @@ export const APP_EVENTS = [
   'market-refreshed',
   'update-available',
   'update-status',
+  'update-progress',
   'update-ready-relaunch',
   'hotkey-triggered',
   'navigate-tab',
@@ -1224,6 +1241,7 @@ export interface EventPayloadMap {
   'market-refreshed': MarketRefreshedEvent;
   'update-available': UpdateInfo;
   'update-status': UpdateCheckResult;
+  'update-progress': UpdateProgressEvent;
   'update-ready-relaunch': PortableSwapResponse;
   'hotkey-triggered': HotkeyTriggeredEvent;
   'navigate-tab': NavigateTabEvent;

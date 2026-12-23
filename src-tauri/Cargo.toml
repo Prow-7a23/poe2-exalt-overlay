@@ -1,6 +1,6 @@
 [package]
 name = "poe2-exalt-overlay"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 license = "MIT"
 description = "PoE2 Exalt Overlay v2.0 — native Tauri 2 desktop shell"

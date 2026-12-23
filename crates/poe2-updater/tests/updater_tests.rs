@@ -1,7 +1,7 @@
 use poe2_updater::{
     atomic_swap_directory_with_ops, atomic_swap_executable, build_installer_args,
-    build_relaunch_command, cleanup_old_executable, detect_install_mode, is_newer_version,
-    parse_sha256sums, parse_version, resolve_hot_data_file, select_best_asset,
+    build_installer_command, build_relaunch_command, cleanup_old_executable, detect_install_mode,
+    is_newer_version, parse_sha256sums, parse_version, resolve_hot_data_file, select_best_asset,
     validate_data_entry_path, AppUpdater, AssetKind, CheckStatus, DataUpdateInfo, ExtractionLimits,
     HotDataFileEntry, HotDataStatus, HotDataUpdater, InstallMode, UpdaterError, DATA_BUNDLE_ASSET,
     DATA_MANIFEST_ASSET, MANIFEST_FILENAME,
@@ -1114,7 +1114,7 @@ fn portable_atomic_exe_swap_and_zip_update_without_spawning() {
     assert_eq!(detect_install_mode(&nsis_exe), InstallMode::Installed);
     assert_eq!(
         build_installer_args("2.0.0"),
-        vec!["/S", "/RELAUNCH=1", "/PREVVER=2.0.0"]
+        vec!["/S", "/UPDATE", "/RELAUNCH=1", "/PREVVER=2.0.0"]
     );
 
     // 1. Direct atomic swap `.exe` -> `.exe.old`.
@@ -1197,4 +1197,54 @@ fn portable_atomic_exe_swap_and_zip_update_without_spawning() {
     assert!(!updates_dir.join("old.ps1").exists());
     assert!(!updates_dir.join("old.cmd").exists());
     assert!(zip_path.exists());
+}
+
+#[test]
+fn build_installer_command_verifies_sha256_and_rejects_tampering() {
+    let tmp = tempfile::tempdir().unwrap();
+    let installer = tmp.path().join("PoE2-Exalt-Overlay-Setup.exe");
+    let bytes = b"nsis-installer-payload";
+    fs::write(&installer, bytes).unwrap();
+    let good_sha = sha256_hex(bytes);
+
+    let info = poe2_updater::UpdateInfo {
+        current_version: "2.3.0".to_string(),
+        latest_version: "2.4.0".to_string(),
+        tag_name: "v2.4.0".to_string(),
+        title: "v2.4.0".to_string(),
+        release_notes: "notes".to_string(),
+        published_at: "2026-12-23".to_string(),
+        release_url: "https://example.com".to_string(),
+        asset_name: "PoE2-Exalt-Overlay-Setup.exe".to_string(),
+        download_url: "https://example.com/setup.exe".to_string(),
+        asset_size: bytes.len() as u64,
+        asset_kind: AssetKind::Setup,
+        sha256: good_sha,
+        is_update_available: true,
+        install_mode: InstallMode::Installed,
+    };
+
+    let cmd = build_installer_command(&installer, &info, "2.3.0").unwrap();
+    assert_eq!(cmd.get_program(), installer.as_os_str());
+    let args: Vec<_> = cmd.get_args().collect();
+    assert_eq!(args, vec!["/S", "/UPDATE", "/RELAUNCH=1", "/PREVVER=2.3.0"]);
+
+    let mut bad_sha = info.clone();
+    bad_sha.sha256 = "f".repeat(64);
+    assert!(matches!(
+        build_installer_command(&installer, &bad_sha, "2.3.0").unwrap_err(),
+        UpdaterError::ChecksumMismatch { .. }
+    ));
+
+    let mut missing_sha = info.clone();
+    missing_sha.sha256.clear();
+    assert!(matches!(
+        build_installer_command(&installer, &missing_sha, "2.3.0").unwrap_err(),
+        UpdaterError::MissingChecksum(_)
+    ));
+
+    assert!(matches!(
+        build_installer_command(&installer, &info, "2.3.0\n/EVIL").unwrap_err(),
+        UpdaterError::InvalidArgument(_)
+    ));
 }

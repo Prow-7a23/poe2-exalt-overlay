@@ -1,9 +1,10 @@
-import { Component, Suspense, lazy, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import {
   Activity,
   ArrowUpCircle,
   BookOpen,
   ClipboardCheck,
+  Download,
   Hammer,
   History,
   PanelBottom,
@@ -184,12 +185,41 @@ export function DashboardWindow() {
     return () => window.removeEventListener('blur', onBlur);
   }, []);
 
-  // Open What's New automatically after upgrading when enabled.
+  const whatsNewAutoOpenedRef = useRef(false);
+  const updateAutoOpenedRef = useRef(false);
+
+  // Open What's New automatically once after upgrading when enabled.
   useEffect(() => {
-    if (appInfo?.updated_from && config?.show_whats_new && activeModal === null) {
+    if (
+      !whatsNewAutoOpenedRef.current &&
+      appInfo?.updated_from &&
+      config?.show_whats_new &&
+      activeModal === null
+    ) {
+      whatsNewAutoOpenedRef.current = true;
       setActiveModal('whats-new');
     }
   }, [appInfo?.updated_from, config?.show_whats_new, activeModal, setActiveModal]);
+
+  // Prompt once on startup when an update is available (and not showing What's New after relaunch).
+  useEffect(() => {
+    if (
+      !updateAutoOpenedRef.current &&
+      !appInfo?.updated_from &&
+      config?.auto_check_updates !== false &&
+      updateInfo?.is_update_available &&
+      activeModal === null
+    ) {
+      updateAutoOpenedRef.current = true;
+      setActiveModal('update');
+    }
+  }, [
+    appInfo?.updated_from,
+    config?.auto_check_updates,
+    updateInfo?.is_update_available,
+    activeModal,
+    setActiveModal,
+  ]);
 
   const activeDescriptor = DASHBOARD_TABS[activeTab] ?? DASHBOARD_TABS[0]!;
   const ActiveTabComponent = activeDescriptor.component;
@@ -220,7 +250,7 @@ export function DashboardWindow() {
                 {t('dash.brand', undefined, language)}
               </h1>
               <span className="px-1.5 py-0.5 rounded bg-gold-bg border border-border-gold-pill text-[10px] font-mono text-gold-light tabular-nums">
-                v{appInfo?.version ?? '2.3.0'}
+                v{appInfo?.version ?? '2.4.0'}
               </span>
             </div>
             <div className="flex items-center gap-2 text-[10px] text-text-muted tabular-nums">
@@ -306,6 +336,19 @@ export function DashboardWindow() {
             <BookOpen size={13} />
           </button>
 
+          {updateInfo?.is_update_available ? (
+            <button
+              type="button"
+              id="dash-btn-update-available"
+              onClick={() => setActiveModal('update')}
+              className="inline-flex items-center gap-1 h-7 px-2 rounded border border-status-success-border bg-status-success-bg hover:brightness-110 text-[10px] font-bold text-status-success-bright cursor-pointer transition-all tabular-nums"
+              title={t('upd.dlg.title', { ver: updateInfo.latest_version }, language)}
+            >
+              <Download size={12} />
+              <span>v{updateInfo.latest_version}</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             id="dash-btn-whats-new"
@@ -314,7 +357,7 @@ export function DashboardWindow() {
             title={t('app.tray.whats_new', undefined, language)}
           >
             <Sparkles size={13} />
-            {updateInfo ? (
+            {updateInfo?.is_update_available ? (
               <span
                 className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-status-success"
                 aria-label="Update available"

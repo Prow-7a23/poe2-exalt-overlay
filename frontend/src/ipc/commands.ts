@@ -51,6 +51,7 @@ import type {
   TriageDumpResponse,
   UniqueStatOption,
   UpdateCheckResult,
+  UpdateInstallResponse,
   UpgradeSearchOptions,
   UpgradeSearchResult,
   WatcherStateResponse,
@@ -992,6 +993,16 @@ export function updaterCheck(manual?: boolean | null): Promise<UpdateCheckResult
   return callCommand<UpdateCheckResult>('updater_check', { manual: manual ?? null });
 }
 
+/** Rust: `updater_install_update() -> Result<UpdateInstallResponse, String>` */
+export function updaterInstallUpdate(): Promise<UpdateInstallResponse> {
+  return callCommand<UpdateInstallResponse>('updater_install_update');
+}
+
+/** Rust: `updater_cancel_install() -> Result<bool, String>` */
+export function updaterCancelInstall(): Promise<boolean> {
+  return callCommand<boolean>('updater_cancel_install');
+}
+
 /** Rust: `updater_install_portable() -> Result<PortableSwapResponse, String>` */
 export function updaterInstallPortable(): Promise<PortableSwapResponse> {
   return callCommand<PortableSwapResponse>('updater_install_portable');
@@ -1117,5 +1128,7 @@ export const ipc = {
   hotDataInstall,
   hotDataRollback,
   updaterCheck,
+  updaterInstallUpdate,
+  updaterCancelInstall,
   updaterInstallPortable,
 } as const;

@@ -1,10 +1,16 @@
-import { useState } from 'react';
-import { Download, ExternalLink, RefreshCw, ShieldCheck, SkipForward } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, ExternalLink, RefreshCw, ShieldCheck, SkipForward, X } from 'lucide-react';
 import { Modal } from '@/components/ui';
 import { t } from '@/i18n';
 import { RichText } from '@/i18n/RichText';
-import { openExternalUrl, saveConfig, updaterInstallPortable } from '@/ipc/commands';
-import type { AssetKind, UpdateInfo } from '@/ipc/types';
+import {
+  openExternalUrl,
+  saveConfig,
+  updaterCancelInstall,
+  updaterInstallUpdate,
+} from '@/ipc/commands';
+import { listenEvent } from '@/ipc/events';
+import type { AssetKind, UpdateInfo, UpdateProgressEvent } from '@/ipc/types';
 import { useAppStore } from '@/store/appStore';
 import { formatFileSize } from '../windowHelpers';
 
@@ -38,12 +44,62 @@ export function UpdateDialogModal({ open, info: infoProp, onClose }: UpdateDialo
   const info = infoProp ?? storeInfo;
   const isOpen = (open ?? activeModal === 'update') && Boolean(info);
   const [installing, setInstalling] = useState(false);
+  const [progress, setProgress] = useState<UpdateProgressEvent | null>(null);
   const [progressNote, setProgressNote] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+
+    void listenEvent('update-progress', (evt) => {
+      if (!active) return;
+      setProgress(evt);
+      if (evt.stage === 'downloading') {
+        if (evt.pct !== null && evt.total > 0) {
+          setProgressNote(
+            t('upd.dlg.downloading_pct', {
+              done: formatFileSize(evt.downloaded),
+              total: formatFileSize(evt.total),
+              pct: evt.pct,
+            }),
+          );
+        } else {
+          setProgressNote(
+            t('upd.dlg.downloading_unknown', {
+              done: formatFileSize(evt.downloaded),
+            }),
+          );
+        }
+      } else if (evt.stage === 'verifying') {
+        setProgressNote(t('upd.dlg.verifying'));
+      } else if (evt.stage === 'launching') {
+        setProgressNote(t('upd.dlg.launching'));
+      } else if (evt.stage === 'cancelled') {
+        setProgressNote(t('upd.dlg.cancelled'));
+      } else if (evt.stage === 'error' && evt.message) {
+        setErrorMsg(t('upd.dlg.download_err', { err: evt.message }));
+        setProgressNote('');
+      }
+    }).then((fn) => {
+      if (active) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [isOpen]);
 
   if (!info) return null;
 
   const handleClose = () => {
+    if (installing) return;
     if (onClose) {
       onClose();
     } else {
@@ -62,29 +118,54 @@ export function UpdateDialogModal({ open, info: infoProp, onClose }: UpdateDialo
     handleClose();
   };
 
-  const handleInstallPortable = async () => {
+  const handleInstallUpdate = async () => {
     setInstalling(true);
     setErrorMsg('');
+    setProgress({ stage: 'downloading', downloaded: 0, total: info.asset_size, pct: 0, message: '' });
     setProgressNote(t('upd.dlg.downloading_start'));
     try {
-      const res = await updaterInstallPortable();
+      const res = await updaterInstallUpdate();
+      setProgress({
+        stage: 'launching',
+        downloaded: info.asset_size,
+        total: info.asset_size,
+        pct: 100,
+        message: '',
+      });
       setProgressNote(t('upd.dlg.launching'));
-      if (!res.exe_path && info.release_url) {
-        showToast(t('upd.dlg.non_win_downloaded', { path: res.backup_path || info.asset_name }), 'info');
+      if (!res.launched) {
+        const pathLabel = res.installer_path || res.backup_path || info.asset_name;
+        const msg = t('upd.dlg.non_win_downloaded', { path: pathLabel });
+        setProgressNote(msg);
+        showToast(msg, 'info');
       } else {
         showToast(t('upd.dlg.launching'), 'success');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setErrorMsg(t('upd.dlg.download_err', { err: msg }));
-      setProgressNote('');
+      if (msg.toLowerCase().includes('cancel')) {
+        setProgressNote(t('upd.dlg.cancelled'));
+        setErrorMsg('');
+      } else {
+        setErrorMsg(t('upd.dlg.download_err', { err: msg }));
+        setProgressNote('');
+      }
+      setProgress(null);
     } finally {
       setInstalling(false);
     }
   };
 
-  const canInstallPortable =
-    info.install_mode === 'portable' && info.asset_kind === 'portable_zip' && Boolean(info.download_url);
+  const handleCancelInstall = () => {
+    void updaterCancelInstall().catch(() => undefined);
+    setProgressNote(t('upd.dlg.cancelled'));
+  };
+
+  const canAutoInstall =
+    Boolean(info.download_url) &&
+    (info.asset_kind === 'setup' ||
+      info.asset_kind === 'portable_zip' ||
+      info.asset_kind === 'legacy_exe');
 
   const noteLines = info.release_notes
     ? info.release_notes.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
@@ -109,20 +190,31 @@ export function UpdateDialogModal({ open, info: infoProp, onClose }: UpdateDialo
             type="button"
             disabled={installing}
             onClick={() => void handleSkipVersion()}
-            className="h-7 px-2.5 rounded border border-border-default bg-bg-chip text-[11px] font-semibold text-text-muted hover:text-text-primary cursor-pointer inline-flex items-center gap-1"
+            className="h-7 px-2.5 rounded border border-border-default bg-bg-chip text-[11px] font-semibold text-text-muted hover:text-text-primary cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
           >
             <SkipForward size={12} />
             <span>{t('upd.dlg.skip_btn')}</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="h-7 px-3 rounded border border-border-default bg-bg-chip text-[11px] font-semibold text-text-secondary hover:text-text-primary cursor-pointer"
-            >
-              {t('upd.dlg.later_btn')}
-            </button>
+            {installing ? (
+              <button
+                type="button"
+                onClick={handleCancelInstall}
+                className="h-7 px-3 rounded border border-status-error-border bg-status-error-bg text-[11px] font-semibold text-status-error-text hover:brightness-110 cursor-pointer inline-flex items-center gap-1"
+              >
+                <X size={12} />
+                <span>{t('upd.dlg.cancel_btn')}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleClose}
+                className="h-7 px-3 rounded border border-border-default bg-bg-chip text-[11px] font-semibold text-text-secondary hover:text-text-primary cursor-pointer"
+              >
+                {t('upd.dlg.later_btn')}
+              </button>
+            )}
 
             {info.release_url ? (
               <button
@@ -135,11 +227,11 @@ export function UpdateDialogModal({ open, info: infoProp, onClose }: UpdateDialo
               </button>
             ) : null}
 
-            {canInstallPortable ? (
+            {canAutoInstall ? (
               <button
                 type="button"
                 disabled={installing}
-                onClick={() => void handleInstallPortable()}
+                onClick={() => void handleInstallUpdate()}
                 className="h-7 px-3.5 rounded border border-border-gold-focus bg-gold-button text-text-inverse text-[11px] font-bold hover:bg-gold-mid cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
                 {installing ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />}
@@ -187,8 +279,21 @@ export function UpdateDialogModal({ open, info: infoProp, onClose }: UpdateDialo
           )}
         </div>
 
+        {installing ? (
+          <div className="w-full h-2 rounded-full bg-bg-mode border border-border-default overflow-hidden">
+            {progress && progress.pct !== null ? (
+              <div
+                className="h-full bg-gold-bright transition-all duration-150"
+                style={{ width: `${Math.max(0, Math.min(100, progress.pct))}%` }}
+              />
+            ) : (
+              <div className="h-full w-1/3 bg-gold-bright animate-pulse rounded-full" />
+            )}
+          </div>
+        ) : null}
+
         {progressNote ? (
-          <div className="px-3 py-2 rounded border border-status-info bg-status-info-bg text-[11px] font-semibold text-status-info-text">
+          <div className="px-3 py-2 rounded border border-status-info bg-status-info-bg text-[11px] font-semibold text-status-info-text tabular-nums">
             {progressNote}
           </div>
         ) : null}

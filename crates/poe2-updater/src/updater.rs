@@ -387,10 +387,11 @@ pub fn select_best_asset(assets: &[Value], mode: InstallMode) -> (Option<&Value>
     (None, AssetKind::None)
 }
 
-/// Builds NSIS silent relaunch arguments matching `src-tauri/nsis/hooks.nsh`.
+/// Builds NSIS silent relaunch arguments matching Tauri 2 `installer.nsi` (`/UPDATE`) and `src-tauri/nsis/hooks.nsh`.
 pub fn build_installer_args(current_version: &str) -> Vec<String> {
     vec![
         "/S".to_string(),
+        "/UPDATE".to_string(),
         "/RELAUNCH=1".to_string(),
         format!("/PREVVER={current_version}"),
     ]
@@ -695,6 +696,55 @@ pub fn build_relaunch_command(
 /// Spawns the newly swapped executable directly with `--updated-from=<previous_version>`.
 pub fn spawn_relaunch(exe_path: &Path, previous_version: &str) -> Result<Child, UpdaterError> {
     let mut cmd = build_relaunch_command(exe_path, previous_version)?;
+    Ok(cmd.spawn()?)
+}
+
+/// Builds a direct `std::process::Command` to launch a SHA-256 verified NSIS installer
+/// silently with `/S /UPDATE /RELAUNCH=1 /PREVVER=<current_version>` (zero PowerShell/cmd/bat).
+pub fn build_installer_command(
+    installer_path: &Path,
+    info: &UpdateInfo,
+    current_version: &str,
+) -> Result<Command, UpdaterError> {
+    if !installer_path.is_file() {
+        return Err(UpdaterError::NotFound(installer_path.display().to_string()));
+    }
+    let prev = current_version.trim();
+    if prev.is_empty() || prev.contains('\0') || prev.chars().any(|c| c.is_control()) {
+        return Err(UpdaterError::InvalidArgument(format!(
+            "Invalid previous version string: {current_version:?}"
+        )));
+    }
+    if info.sha256.trim().is_empty() {
+        return Err(UpdaterError::MissingChecksum(info.asset_name.clone()));
+    }
+    // Re-verify SHA-256 on disk immediately before launching the installer executable.
+    verify_file_sha256(installer_path, &info.sha256, &info.asset_name)?;
+
+    let mut cmd = Command::new(installer_path);
+    cmd.args(build_installer_args(prev));
+    if let Some(parent) = installer_path.parent() {
+        cmd.current_dir(parent);
+    }
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+
+    Ok(cmd)
+}
+
+/// Spawns a verified NSIS installer detached from the current process.
+pub fn spawn_installer(
+    installer_path: &Path,
+    info: &UpdateInfo,
+    current_version: &str,
+) -> Result<Child, UpdaterError> {
+    let mut cmd = build_installer_command(installer_path, info, current_version)?;
     Ok(cmd.spawn()?)
 }
 

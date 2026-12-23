@@ -113,13 +113,13 @@ pub use data_updater::{
     MAX_ENTRIES, MAX_UNCOMPRESSED_BYTES, MAX_ZIP_BYTES,
 };
 pub use updater::{
-    atomic_swap_executable, build_installer_args, build_relaunch_command, cleanup_old_executable,
-    detect_install_mode, extract_portable_zip_safe, is_newer_version, parse_sha256sums,
-    parse_version, parse_version_key, select_best_asset, spawn_relaunch, AppUpdater, AssetKind,
-    CheckStatus, InstallMode, InstalledUpdateMetadata, PortableSwapResult, PreToken,
-    UpdateCheckResult, UpdateInfo, VersionKey, GITHUB_REPO, LATEST_RELEASE_API,
-    MAX_APP_DOWNLOAD_BYTES, MAX_PORTABLE_ENTRIES, MAX_PORTABLE_UNCOMPRESSED_BYTES,
-    MAX_PORTABLE_ZIP_BYTES, RELEASES_PAGE_URL,
+    atomic_swap_executable, build_installer_args, build_installer_command, build_relaunch_command,
+    cleanup_old_executable, detect_install_mode, extract_portable_zip_safe, is_newer_version,
+    parse_sha256sums, parse_version, parse_version_key, select_best_asset, spawn_installer,
+    spawn_relaunch, AppUpdater, AssetKind, CheckStatus, InstallMode, InstalledUpdateMetadata,
+    PortableSwapResult, PreToken, UpdateCheckResult, UpdateInfo, VersionKey, GITHUB_REPO,
+    LATEST_RELEASE_API, MAX_APP_DOWNLOAD_BYTES, MAX_PORTABLE_ENTRIES,
+    MAX_PORTABLE_UNCOMPRESSED_BYTES, MAX_PORTABLE_ZIP_BYTES, RELEASES_PAGE_URL,
 };
 
 /// Returns `true` only for `https://` or `http://` URLs with no embedded control chars.

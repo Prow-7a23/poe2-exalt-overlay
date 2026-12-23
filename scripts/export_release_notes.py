@@ -71,7 +71,7 @@ def render_markdown_release_notes(version: str) -> str:
 
 
 def main() -> int:
-    ver = sys.argv[1] if len(sys.argv) > 1 else "2.3.0"
+    ver = sys.argv[1] if len(sys.argv) > 1 else "2.4.0"
     out_path = Path(sys.argv[2]) if len(sys.argv) > 2 else None
     notes = render_markdown_release_notes(ver)
     if out_path is not None:

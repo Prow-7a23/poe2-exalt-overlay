@@ -3049,7 +3049,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-analysis"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3074,7 +3074,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-core"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "base64 0.22.1",
  "once_cell",
@@ -3086,7 +3086,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-economy"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "html-escape",
  "once_cell",
@@ -3103,7 +3103,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-exalt-overlay"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "chrono",
  "hex",
@@ -3137,7 +3137,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-matcher"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "once_cell",
  "percent-encoding",
@@ -3150,7 +3150,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-parser"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "once_cell",
  "poe2-core",
@@ -3162,7 +3162,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-telemetry"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "chrono",
  "notify",
@@ -3179,7 +3179,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-trade"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -3201,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-updater"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "hex",
  "poe2-core",
@@ -3220,7 +3220,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-win"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "poe2-core",
  "serde",

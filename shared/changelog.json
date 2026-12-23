@@ -1,5 +1,59 @@
 [
   {
+    "version": "2.4.0",
+    "date": "2026-12-23",
+    "title": {
+      "tr": "v2.4.0 — Uygulama İçi Otomatik İndirme, SHA-256 Doğrulama & Kurulum",
+      "en": "v2.4.0 — In-App Auto-Download, SHA-256 Verification & Silent Install",
+      "zh": "v2.4.0 — 应用内自动下载、SHA-256 校验与静默安装"
+    },
+    "features": {
+      "tr": [
+        "Güncelleme penceresi artık tarayıcıya yönlendirmeden hem Kurulum (Setup) hem Taşınabilir (Portable) sürümler için doğrudan uygulama içinden indirir, canlı ilerleme çubuğu gösterir, iptal etmeyi destekler ve otomatik olarak kurup yeniden başlatır.",
+        "Kurulum (NSIS) sürümünde /S /UPDATE /RELAUNCH=1 /PREVVER=... parametreleriyle kısayollar, otomatik başlatma kaydı ve kullanıcı ayarları korunarak sessiz güncelleme yapılır; taşınabilir sürümde atomik .exe değişimi uygulanır.",
+        "Dashboard üst çubuğuna yeni sürüm çıktığında görünen tıklanabilir vX.Y.Z güncelleme düğmesi eklendi; başlangıçta yeni sürüm bulunduğunda güncelleme penceresi otomatik açılır ve sistem tepsisinden 'Güncellemeleri Kontrol Et' tıklandığında doğrudan pencereye yönlendirir."
+      ],
+      "en": [
+        "Update dialog now downloads both Setup (NSIS) and Portable releases directly inside the app with a live progress bar, cancellation support, SHA-256 verification, and automatic install + relaunch instead of sending users to GitHub.",
+        "Installed (NSIS) builds run silently with /S /UPDATE /RELAUNCH=1 /PREVVER=... to preserve shortcuts, autostart registry entries, and user data; portable builds perform an atomic .exe swap and relaunch.",
+        "Added a clickable vX.Y.Z update pill to the Dashboard header when a newer release is available, auto-opens the update dialog once at startup, and routes tray 'Check for Updates' directly to the modal."
+      ],
+      "zh": [
+        "更新弹窗现已支持安装版（Setup/NSIS）与便携版（Portable）在应用内直接下载，提供实时进度条、取消下载、SHA-256 校验及自动安装并重启，不再强制跳转 GitHub。",
+        "安装版通过 /S /UPDATE /RELAUNCH=1 /PREVVER=... 静默升级以保留快捷方式、开机自启项与用户数据；便携版采用原子替换 .exe 并自动重启。",
+        "在 Dashboard 顶部栏新增可用新版本 vX.Y.Z 快捷按钮，启动检测到新版本时自动弹出一次更新窗口，并让托盘“检查更新”直接打开弹窗。"
+      ]
+    },
+    "fixes": {
+      "tr": [
+        "Güncelleme sonrası yeniden başlatmada tekil örnek (single-instance) kilidinin çakışmaması için LegacyInstanceGuard açılış beklemesi (35 × 150ms) ve geçiş gecikmesi eklendi.",
+        "WhatsNewModal otomatik açılışı tek seferlik (useRef) hale getirildi; kapatıldığında tekrar tekrar açılma sorunu ve setUpdateStatus içinde eski güncelleme bilgisinin temizlenmemesi giderildi.",
+        "Dashboard başlığındaki yeşil nokta artık yalnızca gerçek bir yeni sürüm varken (is_update_available) gösteriliyor."
+      ],
+      "en": [
+        "Added LegacyInstanceGuard retry (35 × 150ms) and handoff delay when relaunching with --updated-from so single-instance startup never conflicts with the exiting process.",
+        "Guarded WhatsNewModal auto-open with a one-shot ref so closing it never reopens repeatedly, and cleared stale updateInfo in setUpdateStatus when status is up_to_date.",
+        "Gated the green dot on the Dashboard What's New button on updateInfo.is_update_available."
+      ],
+      "zh": [
+        "在携带 --updated-from 重启时增加 LegacyInstanceGuard 重试（35 × 150ms）与交接延迟，避免单实例锁与旧进程退出产生冲突。",
+        "为 WhatsNewModal 自动弹出添加一次性 ref 保护防止关闭后无限重开，并在 status 为 up_to_date 时清理过期的 updateInfo。",
+        "Dashboard 更新日志按钮上的绿点现仅在 updateInfo.is_update_available 为真时显示。"
+      ]
+    },
+    "security": {
+      "tr": [
+        "İndirilen kurulum veya taşınabilir paket disk üzerinde SHA-256 ile yeniden doğrulanmadan asla çalıştırılmaz; PowerShell, cmd veya .bat betiği kullanılmadan doğrudan güvenli süreç başlatımı yapılır."
+      ],
+      "en": [
+        "Downloaded setup and portable artifacts are re-verified with SHA-256 on disk before execution; installers and portable relaunches spawn directly with zero PowerShell, cmd, or batch scripts."
+      ],
+      "zh": [
+        "下载的安装包或便携包在执行前均会在磁盘上重新校验 SHA-256；直接启动进程，不使用任何 PowerShell、cmd 或批处理脚本。"
+      ]
+    }
+  },
+  {
     "version": "2.3.0",
     "date": "2026-12-23",
     "title": {
