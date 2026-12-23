@@ -154,8 +154,8 @@
 
 ### Option 3: Build from Source
 - **Requirements**: [Rust stable](https://rustup.rs/), [Node.js 22+](https://nodejs.org/), and `pnpm` 10+ (plus WebView2 on Windows or `libwebkit2gtk-4.1-dev` on Linux).
-- **Dev mode**: `pnpm --dir frontend install --frozen-lockfile && pnpm --dir frontend exec tauri dev`
-- **Production NSIS bundle**: `pnpm --dir frontend build && pnpm --dir frontend exec tauri build --bundles nsis`
+- **Dev mode**: `pnpm --dir frontend install --frozen-lockfile && ./frontend/node_modules/.bin/tauri dev`
+- **Production NSIS bundle**: `pnpm --dir frontend build && ./frontend/node_modules/.bin/tauri build --bundles nsis`
 
 ---
 

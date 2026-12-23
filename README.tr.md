@@ -156,8 +156,8 @@
 
 ### Seçenek 3: Kaynak Koddan Derleme
 - **Gereksinimler**: [Rust stable](https://rustup.rs/), [Node.js 22+](https://nodejs.org/) ve `pnpm` 10+ (Windows'ta WebView2, Linux'ta `libwebkit2gtk-4.1-dev`).
-- **Geliştirici modu**: `pnpm --dir frontend install --frozen-lockfile && pnpm --dir frontend exec tauri dev`
-- **NSIS kurulum paketi**: `pnpm --dir frontend build && pnpm --dir frontend exec tauri build --bundles nsis`
+- **Geliştirici modu**: `pnpm --dir frontend install --frozen-lockfile && ./frontend/node_modules/.bin/tauri dev`
+- **NSIS kurulum paketi**: `pnpm --dir frontend build && ./frontend/node_modules/.bin/tauri build --bundles nsis`
 
 ---
 

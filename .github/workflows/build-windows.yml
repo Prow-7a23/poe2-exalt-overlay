@@ -106,7 +106,7 @@ jobs:
       - name: Build Tauri 2 NSIS bundle
         shell: pwsh
         run: |
-          pnpm --dir frontend exec tauri build --bundles nsis
+          & "frontend\node_modules\.bin\tauri.cmd" build --bundles nsis
 
       - name: Stage NSIS installer and Portable ZIP
         shell: pwsh

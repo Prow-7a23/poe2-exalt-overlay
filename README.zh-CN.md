@@ -154,8 +154,8 @@
 
 ### 方案 3：从源码构建
 - **环境要求**：[Rust stable](https://rustup.rs/)、[Node.js 22+](https://nodejs.org/) 与 `pnpm` 10+（Windows 需 WebView2，Linux 需 `libwebkit2gtk-4.1-dev`）。
-- **开发模式**：`pnpm --dir frontend install --frozen-lockfile && pnpm --dir frontend exec tauri dev`
-- **构建 NSIS 安装包**：`pnpm --dir frontend build && pnpm --dir frontend exec tauri build --bundles nsis`
+- **开发模式**：`pnpm --dir frontend install --frozen-lockfile && ./frontend/node_modules/.bin/tauri dev`
+- **构建 NSIS 安装包**：`pnpm --dir frontend build && ./frontend/node_modules/.bin/tauri build --bundles nsis`
 
 ---
 
