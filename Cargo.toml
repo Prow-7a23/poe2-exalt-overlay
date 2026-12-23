@@ -10,6 +10,7 @@ members = [
     "crates/poe2-telemetry",
     "crates/poe2-updater",
     "crates/poe2-win",
+    "src-tauri",
 ]
 
 [workspace.package]
@@ -35,10 +36,22 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "gzi
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "handshake", "rustls-tls-native-roots"] }
 futures-util = "0.3"
 wiremock = "0.6"
+sha2 = "0.10"
+hex = "0.4"
+flate2 = "1.0"
+quick-xml = "0.37"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+notify = "8.0"
 
 poe2-core = { path = "crates/poe2-core" }
 poe2-parser = { path = "crates/poe2-parser" }
 poe2-matcher = { path = "crates/poe2-matcher" }
+poe2-economy = { path = "crates/poe2-economy" }
+poe2-trade = { path = "crates/poe2-trade" }
+poe2-analysis = { path = "crates/poe2-analysis" }
+poe2-telemetry = { path = "crates/poe2-telemetry" }
+poe2-updater = { path = "crates/poe2-updater" }
+poe2-win = { path = "crates/poe2-win" }
 
 [profile.release]
 opt-level = "s"

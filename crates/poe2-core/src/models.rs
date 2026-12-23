@@ -673,6 +673,136 @@ pub struct UpgradeSearchResult {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CraftItemAnalysis {
+    pub item: ParsedItem,
+    pub item_category: String,
+    pub can_modify_affixes: bool,
+    pub can_quality_socket: bool,
+    pub is_locked: bool,
+    #[serde(default)]
+    pub lock_reason: String,
+    #[serde(default)]
+    pub max_affixes: i32,
+    #[serde(default)]
+    pub occupied_affixes: i32,
+    #[serde(default)]
+    pub open_affixes: i32,
+    #[serde(default)]
+    pub prefix_count: i32,
+    #[serde(default)]
+    pub suffix_count: i32,
+    #[serde(default)]
+    pub unknown_side_count: i32,
+    #[serde(default)]
+    pub affix_counts_exact: bool,
+    #[serde(default)]
+    pub max_quality: i32,
+    #[serde(default)]
+    pub current_quality: i32,
+    #[serde(default)]
+    pub missing_quality: i32,
+    #[serde(default)]
+    pub max_sockets: i32,
+    #[serde(default)]
+    pub current_sockets: i32,
+    #[serde(default)]
+    pub missing_sockets: i32,
+    #[serde(default)]
+    pub filled_rune_mods: i32,
+    #[serde(default)]
+    pub has_desecrated: bool,
+    #[serde(default)]
+    pub unrevealed_desecrated: bool,
+    #[serde(default)]
+    pub has_fractured: bool,
+    #[serde(default)]
+    pub has_crafted: bool,
+    #[serde(default = "default_mid")]
+    pub item_tier_hint: String,
+    #[serde(default = "default_unknown")]
+    pub damage_profile: String,
+    #[serde(default)]
+    pub highlights: Vec<String>,
+}
+
+fn default_mid() -> String {
+    "mid".to_string()
+}
+
+fn default_unknown() -> String {
+    "unknown".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CraftRecommendation {
+    pub step_order: i32,
+    pub phase: String,
+    pub phase_label: String,
+    pub currency_name: String,
+    #[serde(default = "default_one_i32")]
+    pub quantity: i32,
+    #[serde(default)]
+    pub unit_price_ex: Option<f64>,
+    #[serde(default)]
+    pub total_cost_ex: Option<f64>,
+    #[serde(default = "default_safe")]
+    pub risk: String,
+    #[serde(default = "default_risk_label")]
+    pub risk_label: String,
+    #[serde(default = "default_budget")]
+    pub budget_tier: String,
+    #[serde(default = "default_budget_label")]
+    pub budget_label: String,
+    #[serde(default)]
+    pub category_tag: String,
+    #[serde(default)]
+    pub action_title: String,
+    #[serde(default)]
+    pub why: String,
+    #[serde(default)]
+    pub warning: String,
+    #[serde(default)]
+    pub synergy_with: String,
+}
+
+fn default_safe() -> String {
+    "safe".to_string()
+}
+
+fn default_risk_label() -> String {
+    "Güvenli".to_string()
+}
+
+fn default_budget() -> String {
+    "budget".to_string()
+}
+
+fn default_budget_label() -> String {
+    "Ekonomik".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CraftPlanResult {
+    pub analysis: CraftItemAnalysis,
+    #[serde(default = "default_auto")]
+    pub budget_mode: String,
+    #[serde(default = "default_auto")]
+    pub goal: String,
+    #[serde(default)]
+    pub league: String,
+    #[serde(default)]
+    pub rates: CurrencyRates,
+    #[serde(default)]
+    pub verdict_headline: String,
+    #[serde(default)]
+    pub safe_total_ex: f64,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+    #[serde(default)]
+    pub recommendations: Vec<CraftRecommendation>,
+}
+
 /// Format an Exalted Orb value matching v1.47 UI style (`format_exalted`).
 pub fn format_exalted(value: f64) -> String {
     if !value.is_finite() {
