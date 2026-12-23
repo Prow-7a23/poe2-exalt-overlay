@@ -9,9 +9,8 @@
 [![Release](https://img.shields.io/github/v/release/akinba/poe2-exalt-overlay?color=E6B84C&label=Release)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/akinba/poe2-exalt-overlay/total?color=3DDC84&label=Downloads)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
-![Rust](https://img.shields.io/badge/Rust-Tauri%202-DEA584)
-![Frontend](https://img.shields.io/badge/UI-React%2019%20%2B%20TS-61DAFB)
-![Provenance](https://img.shields.io/badge/SLSA-Build%20Provenance-3DDC84)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
+![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
 
 ### ⬇️ [下载 Windows 安装程序 (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [便携版 ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [全部版本](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
@@ -20,7 +19,7 @@
 ---
 
 > [!NOTE]
-> **`v2.0.0` 原生 Rust 重写：** 基于 **Rust + Tauri 2 + React 19 / TypeScript** 全面重构：7 个原生窗口共享单一 `WebView2` 目录显著降低内存占用，彻底消除 PyInstaller/UPX/`WH_KEYBOARD_LL`/PowerShell 更新脚本带来的杀软误报与办公环境限制（内置 `rustls-tls-native-roots` 系统证书、GitHub SLSA 构建来源证明与 `SHA256SUMS.txt`）。完整保留 **100% 功能对等**：11 个主控面板标签页、7 个原生窗口、11 种 PoE 2 客户端语言（`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`）、中/英/土三语界面（1,558 键）、统一 `SearchStudio`、暗金词缀区间筛选、`Client.txt` Mini-HUD、PoB2 配置导入、升华试炼、Craft 建议、RegEx 与 `.filter` 修补器，并自动迁移 v1.47.0 配置保留 `%APPDATA%\PoE2ExaltOverlay\`。
+> **`v1.18.0` 功能总览：** 实时三语界面（**简体中文**、**English**、**Türkçe**）+ **11 种 PoE 2 官方客户端剪贴板语言**（`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`）、**`S/A/B/C` 评分与 `▲/▼` D4 对比差值**、**`< | = | >` 比较切换按钮**、**游戏内仓库高亮 / 热力图与改价阶梯 (Reprice Ladder)**、**250 字符 RegEx 构建器**、**高价值掉落提醒与可选快捷回复**、**`Client.txt` 刷图会话追踪与 Mini-HUD**、**Build 配置（支持 PoB2 / `.build` 导入）**、**交易利润账本 (Profit Ledger)**、**Craft EV 与引路石/碑牌评级**、**`F5` 回藏身处快捷键**、**`poe2db.tw` 备用数据源** 以及 **SHA-256 自动更新器**。
 
 ---
 
@@ -145,17 +144,17 @@
 
 ### 方案 1：Windows 安装向导（`Setup.exe`，推荐）
 1. 前往 [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) 下载最新 **`PoE2-Exalt-Overlay-Setup.exe`**。
-2. 无需管理员权限，按当前用户安装（原生 Rust + Tauri 2 二进制，无 PyInstaller/UPX）。旧版 `v1.47.0` Inno Setup 安装会自动替换为 NSIS v2.0 并保留 `%APPDATA%\PoE2ExaltOverlay\`。
+2. 无需管理员权限，默认安装到 `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay`（纯净无 UPX `--onedir` + Inno Setup 打包）。
 3. 悬停物品按 **`Ctrl + D`** 查价，按 **`F9`** 开关主控面板，按 **`F5`** 返回藏身处。
-4. **自动更新与更新日志**：启动时（或 **设置 → 检查更新**）通过 `SHA256SUMS.txt` 与 SLSA 构建来源证明校验并自动更新重启，同时弹出 **更新日志 / 新功能** 提示。
+4. **自动更新与更新日志**：启动时（或 **设置 → 检查更新**）通过 `SHA256SUMS.txt` 校验并自动更新重启，同时弹出 **更新日志 / 新功能** 提示。
 
-### 方案 2：便携 ZIP 版
-- 下载 **`PoE2-Exalt-Overlay-Portable-Windows.zip`**，解压后运行 `PoE2-Exalt-Overlay.exe`（请保留同级 `data/` 目录）。
+### 方案 2：便携 ZIP 版（`--onedir`）
+- 下载 **`PoE2-Exalt-Overlay-Portable-Windows.zip`**，解压后运行 `PoE2-Exalt-Overlay.exe`。
 
-### 方案 3：从源码构建
-- **环境要求**：[Rust stable](https://rustup.rs/)、[Node.js 22+](https://nodejs.org/) 与 `pnpm` 10+（Windows 需 WebView2，Linux 需 `libwebkit2gtk-4.1-dev`）。
-- **开发模式**：`pnpm --dir frontend install --frozen-lockfile && ./frontend/node_modules/.bin/tauri dev`
-- **构建 NSIS 安装包**：`pnpm --dir frontend build && ./frontend/node_modules/.bin/tauri build --bundles nsis`
+### 方案 3：从源码运行或本地打包
+- **环境要求**：Windows 10/11 与 [Python 3.11 或 3.12+](https://www.python.org/downloads/)（勾选 *"Add Python to PATH"*）。
+- **一键启动**：双击 `setup_and_run.bat`。
+- **本地打包**：双击 `build_exe.bat` 生成 `dist\PoE2-Exalt-Overlay\`（安装 Inno Setup 6 后同步生成 `Setup.exe`）。
 
 ---
 
@@ -181,8 +180,7 @@
 ## 🧪 开发者测试
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-pnpm --dir frontend typecheck && pnpm --dir frontend test && pnpm --dir frontend build
+pytest -v
 ```
+
+*（Linux 或无图形环境请使用 `QT_QPA_PLATFORM=offscreen pytest -v`。）*

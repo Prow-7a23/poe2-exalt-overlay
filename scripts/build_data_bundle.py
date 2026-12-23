@@ -1,8 +1,8 @@
-"""Build deterministic hot-data bundle and SHA-256 manifest from shared/data JSON files.
+"""``poe2_exalt_overlay/data`` altındaki JSON dosyalarından sıcak veri paketi üretir.
 
-Outputs:
-- ``dist/poe2-data-bundle.zip`` (``data/...`` relative entries, deterministic ZIP metadata)
-- ``dist/data-manifest.json`` (version, ``min_app_version``, size, bundle & per-file SHA-256 digests)
+Çıktılar:
+- ``dist/poe2-data-bundle.zip`` (``data/...`` göreli yollarıyla deterministik ZIP)
+- ``dist/data-manifest.json`` (sürüm, ``min_app_version``, boyut, paket ve dosya SHA-256 özetleri)
 """
 
 from __future__ import annotations
@@ -10,18 +10,26 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DATA_DIR = ROOT / "shared" / "data"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from poe2_exalt_overlay import __version__  # noqa: E402
+from poe2_exalt_overlay.data_updater import (  # noqa: E402
+    DATA_BUNDLE_ASSET,
+    DATA_MANIFEST_ASSET,
+    MAX_BUNDLE_SIZE_BYTES,
+)
+from poe2_exalt_overlay.updater import compute_file_sha256  # noqa: E402
+
+DEFAULT_DATA_DIR = ROOT / "poe2_exalt_overlay" / "data"
 DEFAULT_OUTPUT_DIR = ROOT / "dist"
-DEFAULT_APP_VERSION = "2.5.0"
-DATA_BUNDLE_ASSET = "poe2-data-bundle.zip"
-DATA_MANIFEST_ASSET = "data-manifest.json"
-MAX_BUNDLE_SIZE_BYTES = 50 * 1024 * 1024
 _DETERMINISTIC_ZIP_DT = (2026, 1, 1, 0, 0, 0)
 
 
@@ -29,16 +37,8 @@ def _default_data_version() -> str:
     return datetime.now(timezone.utc).strftime("%Y.%m.%d")
 
 
-def compute_file_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest().lower()
-
-
 def collect_data_json_files(data_dir: Path) -> list[tuple[str, Path]]:
-    """Collect all valid JSON files under ``data_dir`` in deterministic sorted order."""
+    """``data_dir`` altındaki tüm geçerli JSON dosyalarını deterministik sırada listeler."""
     if not data_dir.is_dir():
         raise FileNotFoundError(f"Data directory not found: {data_dir}")
 
@@ -61,11 +61,11 @@ def build_data_bundle(
     data_dir: Path = DEFAULT_DATA_DIR,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     version: str | None = None,
-    min_app_version: str = DEFAULT_APP_VERSION,
+    min_app_version: str = __version__,
     bundle_name: str = DATA_BUNDLE_ASSET,
     manifest_name: str = DATA_MANIFEST_ASSET,
 ) -> tuple[Path, Path, dict[str, Any]]:
-    """Create the deterministic hot-data ZIP bundle and manifest JSON."""
+    """Sıcak veri ZIP paketini ve manifest JSON dosyasını oluşturur."""
     data_version = (version or _default_data_version()).strip()
     if not data_version:
         raise ValueError("data_version must not be empty.")
@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         "--data-dir",
         type=Path,
         default=DEFAULT_DATA_DIR,
-        help="Source data directory containing JSON files (default: shared/data).",
+        help="Source data directory containing JSON files.",
     )
     parser.add_argument(
         "--output-dir",
@@ -137,12 +137,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--version",
         default=None,
-        help="Data version string (e.g. 2.0.0 or 2026.12.23). Defaults to UTC YYYY.MM.DD.",
+        help="Data version string (e.g. 2026.12.20 or 2026.12.20.1). Defaults to UTC YYYY.MM.DD.",
     )
     parser.add_argument(
         "--min-app-version",
-        default=DEFAULT_APP_VERSION,
-        help=f"Minimum compatible app version (default: {DEFAULT_APP_VERSION}).",
+        default=__version__,
+        help=f"Minimum compatible app version (default: {__version__}).",
     )
     parser.add_argument(
         "--bundle-name",

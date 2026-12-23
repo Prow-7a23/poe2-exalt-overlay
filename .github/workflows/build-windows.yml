@@ -1,148 +1,50 @@
-name: Build Windows Release (Rust + Tauri 2)
+name: Build Windows Installer
 
 permissions:
   contents: write
-  id-token: write
-  attestations: write
 
 on:
   push:
-    branches: [ main, master, v2-rust ]
+    branches: [ main, master ]
     tags: [ "v*" ]
   pull_request:
   workflow_dispatch:
 
 jobs:
-  test-and-lint:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install Linux Tauri build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-
-      - name: Frontend install, typecheck, test, and build
-        run: |
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir frontend typecheck
-          pnpm --dir frontend test
-          pnpm --dir frontend build
-
-      - name: Rust format, clippy, and test
-        run: |
-          cargo fmt --all -- --check
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo test --workspace
-
   build-windows:
-    needs: test-and-lint
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Set up Python 3.12 (release helper scripts)
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
 
-      - name: Frontend install, typecheck, test, and build
-        shell: pwsh
+      - name: Install dependencies
         run: |
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir frontend typecheck
-          pnpm --dir frontend test
-          pnpm --dir frontend build
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt "pytest>=8.0" "pyinstaller>=6.10"
 
-      - name: Rust Windows clippy and test
-        shell: pwsh
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo test --workspace
+          pytest -v -k "not live_api"
 
-      - name: Build Tauri 2 NSIS bundle
-        shell: pwsh
+      - name: Generate Windows icon and version metadata
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          & "frontend\node_modules\.bin\tauri.cmd" build --bundles nsis
+          python scripts/build_windows_resources.py
 
-      - name: Stage NSIS installer and Portable ZIP
-        shell: pwsh
+      - name: Build clean onedir Windows bundle
         run: |
-          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          pyinstaller --noconfirm --clean packaging/PoE2-Exalt-Overlay.spec
 
-          $nsisCandidates = @()
-          foreach ($dir in @("target\release\bundle\nsis", "src-tauri\target\release\bundle\nsis")) {
-            if (Test-Path $dir) {
-              $nsisCandidates += Get-ChildItem -Path $dir -Filter "*-setup.exe" -File
-            }
-          }
-          if ($nsisCandidates.Count -eq 0) {
-            throw "NSIS setup installer not found in target/release/bundle/nsis or src-tauri/target/release/bundle/nsis"
-          }
-          $setupSrc = ($nsisCandidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
-          Copy-Item -Path $setupSrc -Destination "dist\PoE2-Exalt-Overlay-Setup.exe" -Force
-
-          $exeCandidates = @(
-            "target\release\PoE2-Exalt-Overlay.exe",
-            "target\release\poe2-exalt-overlay.exe",
-            "src-tauri\target\release\PoE2-Exalt-Overlay.exe",
-            "src-tauri\target\release\poe2-exalt-overlay.exe"
-          ) | Where-Object { Test-Path $_ }
-          if (-not $exeCandidates) {
-            throw "Built Windows executable not found in target/release or src-tauri/target/release"
-          }
-          $exeSrc = ($exeCandidates | Select-Object -First 1)
-
-          $portableDir = "dist\portable\PoE2-Exalt-Overlay"
-          if (Test-Path "dist\portable") { Remove-Item "dist\portable" -Recurse -Force }
-          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
-          Copy-Item -Path $exeSrc -Destination "$portableDir\PoE2-Exalt-Overlay.exe" -Force
-          Copy-Item -Path "shared\data" -Destination "$portableDir\data" -Recurse -Force
-
-      - name: Optional Authenticode sign portable executable
+      - name: Optional Authenticode sign app executable
         if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
         shell: pwsh
         env:
@@ -153,15 +55,33 @@ jobs:
           [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
           $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           if (-not $signtool) { throw "signtool.exe not found" }
-          & $signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\portable\PoE2-Exalt-Overlay\PoE2-Exalt-Overlay.exe"
+          & $signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\PoE2-Exalt-Overlay\PoE2-Exalt-Overlay.exe"
           Remove-Item $pfxPath -Force
 
-      - name: Compress portable ZIP
+      - name: Build portable ZIP (onedir)
         shell: pwsh
         run: |
-          Compress-Archive -Path "dist\portable\PoE2-Exalt-Overlay" -DestinationPath "dist\PoE2-Exalt-Overlay-Portable-Windows.zip" -Force
+          Compress-Archive -Path "dist\PoE2-Exalt-Overlay" -DestinationPath "dist\PoE2-Exalt-Overlay-Portable-Windows.zip" -Force
 
-      - name: Optional Authenticode sign NSIS installer
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $ver = python -c "from poe2_exalt_overlay import __version__; print(__version__)"
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DMyAppVersion=$ver" "packaging\installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Optional Authenticode sign installer
         if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
         shell: pwsh
         env:
@@ -171,15 +91,14 @@ jobs:
           $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
           [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
           $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse | Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $signtool) { throw "signtool.exe not found" }
           & $signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\PoE2-Exalt-Overlay-Setup.exe"
           Remove-Item $pfxPath -Force
 
-      - name: Build hot-data bundle
+      - name: Build hot-data bundle (reinstall-free updates)
         shell: pwsh
         run: |
-          $ver = (Get-Content "src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version
-          python scripts/build_data_bundle.py --data-dir shared/data --output-dir dist --version "$ver" --min-app-version "2.0.0"
+          $ver = python -c "from poe2_exalt_overlay import __version__; print(__version__)"
+          python scripts/build_data_bundle.py --output-dir dist --version "$ver" --min-app-version "1.25.0"
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
@@ -192,16 +111,6 @@ jobs:
           }
           $lines | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
           Get-Content "dist\SHA256SUMS.txt"
-
-      - name: Attest build provenance (SLSA)
-        if: github.event_name == 'push'
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: |
-            dist/PoE2-Exalt-Overlay-Setup.exe
-            dist/PoE2-Exalt-Overlay-Portable-Windows.zip
-            dist/poe2-data-bundle.zip
-            dist/data-manifest.json
 
       - name: Upload Windows Setup Installer
         uses: actions/upload-artifact@v4
