@@ -13,11 +13,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .. import __version__
-from ..alerts import classify_value_tier, play_value_chime
+from ..alerts import classify_value_tier, play_value_chime, stop_live_drop_alert
 from ..ascendancy import (
     AscendancyFinder,
     AscendancySearchOptions,
@@ -57,6 +57,12 @@ from ..models import (
     UpgradeSearchOptions,
     UpgradeSearchResult,
 )
+from ..news_client import (
+    NewsClient,
+    NewsFeedSnapshot,
+    ServerNotice,
+    detect_api_maintenance_notice,
+)
 from ..pricer import PriceChecker
 from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
@@ -73,6 +79,7 @@ from ..win_hook import (
     Win32HotkeyFilter,
     bring_window_to_front,
     find_poe2_hwnd,
+    flash_window_taskbar,
     get_foreground_window_info,
     is_poe2_title,
     parse_hotkey,
@@ -362,6 +369,20 @@ class PoE2OverlayController(QObject):
         if self.config.watcher_enabled:
             self._watcher_timer.start()
 
+        self.news_client = NewsClient()
+        self._news_in_flight = False
+        self._news_init_timer: QTimer | None = None
+        self._news_timer = QTimer(self)
+        self._news_timer.setInterval(300_000)
+        self._news_timer.timeout.connect(lambda: self.refresh_news(force=False))
+        self._active_live_notice: ServerNotice | None = None
+        self._last_news_snapshot: NewsFeedSnapshot | None = None
+        self._dismissed_notice_ids: set[str] = set()
+        self._dash_taskbar_flashing: bool = False
+        self._last_live_tray_toast_ts: float = 0.0
+        self.dashboard.news_ticker.set_ticker_enabled(bool(self.config.show_news_ticker))
+        self.dashboard.news_ticker.set_alerts_enabled(bool(self.config.maintenance_alerts_enabled))
+
         self._wire_signals()
         self._setup_tray()
         self._load_equipped_gear_into_ui()
@@ -405,6 +426,9 @@ class PoE2OverlayController(QObject):
         self.dashboard.check_data_update_requested.connect(self.check_and_install_data_pack)
         self.dashboard.reset_data_pack_requested.connect(self.reset_hot_data_pack)
         self.dashboard.cheatsheet_requested.connect(self._open_cheatsheet)
+        self.dashboard.news_refresh_requested.connect(lambda: self.refresh_news(force=True))
+        self.dashboard.news_url_requested.connect(self._open_url)
+        self.dashboard.maintenance_notice_dismissed.connect(self._on_maintenance_notice_dismissed)
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
         self.dock.watcher_requested.connect(self._open_watcher_overlay)
@@ -414,8 +438,11 @@ class PoE2OverlayController(QObject):
         self.dock.position_changed.connect(self._save_dock_position)
         self.dock.live_search_clicked.connect(self._open_live_search_from_dock)
         self.dock.live_quick_hideout_requested.connect(self._quick_hideout_from_dock)
+        self.dock.maintenance_clicked.connect(self._on_dock_maintenance_clicked)
         if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "watch_summary_changed"):
-            self.live_search_win.watch_summary_changed.connect(self.dock.set_live_status)
+            self.live_search_win.watch_summary_changed.connect(self._on_live_watch_summary_changed)
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "drop_alert_triggered"):
+            self.live_search_win.drop_alert_triggered.connect(self._on_live_drop_alert_triggered)
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
         self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)
@@ -555,6 +582,8 @@ class PoE2OverlayController(QObject):
         if hasattr(self, "live_search_win"):
             self.live_search_win.retranslate_ui()
         self._retranslate_tray()
+        if hasattr(self, "news_client") and self.config.show_news_ticker and normalized.startswith("zh"):
+            self.refresh_news(force=False)
         if self._current_craft_item is not None:
             budget, goal = self.dashboard.current_craft_options()
             self._recompute_craft_plan(self._current_craft_item, budget, goal, force_refresh=False)
@@ -651,9 +680,16 @@ class PoE2OverlayController(QObject):
         try:
             events = self._client_log_tailer.poll()
             if events:
+                for ev in events:
+                    if getattr(ev, "kind", "") == "server_notice":
+                        self._handle_client_log_server_notice(ev)
                 self._session_tracker.ingest_events(events)
         except Exception as exc:
             logger.debug("Session log poll failed: %s", exc)
+        if self._active_live_notice is not None and self._active_live_notice.expires_at > 0:
+            if time.time() >= self._active_live_notice.expires_at:
+                self._active_live_notice = None
+                self._sync_maintenance_ui()
         self._push_session_ui()
 
     def _on_session_toggle_running(self, run: bool) -> None:
@@ -964,6 +1000,18 @@ class PoE2OverlayController(QObject):
             self.show_dashboard()
         self._sync_dock_visibility()
         self.refresh_economy(force=False, include_all=False)
+        if hasattr(self, "news_client") and (
+            self.config.show_news_ticker or self.config.maintenance_alerts_enabled
+        ):
+            if self._news_init_timer is not None:
+                self._news_init_timer.stop()
+            ntimer = QTimer(self)
+            ntimer.setSingleShot(True)
+            ntimer.timeout.connect(lambda: self.refresh_news(force=False))
+            self._news_init_timer = ntimer
+            ntimer.start(1200)
+            if hasattr(self, "_news_timer") and not self._news_timer.isActive():
+                self._news_timer.start()
         if demo_text:
             self.check_clipboard_text(demo_text, None)
             return
@@ -1128,6 +1176,173 @@ class PoE2OverlayController(QObject):
 
         self._spawn(_task, _done, lambda msg: logger.warning("refresh_economy failed: %s", msg))
 
+    def refresh_news(self, force: bool = False) -> None:
+        if self._shutting_down or self._news_in_flight or not hasattr(self, "news_client"):
+            return
+        if not force and not (self.config.show_news_ticker or self.config.maintenance_alerts_enabled):
+            return
+        self._news_in_flight = True
+        lang = self.config.language or "tr"
+
+        def _task() -> NewsFeedSnapshot:
+            return self.news_client.fetch_feed(lang=lang, force=force)
+
+        def _done(snap: NewsFeedSnapshot) -> None:
+            self._news_in_flight = False
+            if self._shutting_down:
+                return
+            self._last_news_snapshot = snap
+            if hasattr(self.dashboard, "set_news_snapshot"):
+                self.dashboard.set_news_snapshot(snap)
+            self._sync_maintenance_ui()
+
+        def _err(msg: str) -> None:
+            self._news_in_flight = False
+            logger.debug("refresh_news failed: %s", msg)
+            if self._last_news_snapshot is None and hasattr(self.dashboard, "set_news_snapshot"):
+                self.dashboard.set_news_snapshot(None)
+
+        self._spawn(_task, _done, _err)
+
+    def _active_effective_notice(self) -> ServerNotice | None:
+        if not self.config.maintenance_alerts_enabled:
+            return None
+        now = time.time()
+        candidates: list[ServerNotice] = []
+        if self._active_live_notice is not None:
+            if self._active_live_notice.expires_at <= 0 or now < self._active_live_notice.expires_at:
+                candidates.append(self._active_live_notice)
+            else:
+                self._active_live_notice = None
+        if self._last_news_snapshot is not None and self._last_news_snapshot.active_notice is not None:
+            n = self._last_news_snapshot.active_notice
+            if n.expires_at <= 0 or now < n.expires_at:
+                candidates.append(n)
+        for notice in candidates:
+            if notice.id and notice.id in self._dismissed_notice_ids:
+                continue
+            return notice
+        return None
+
+    def _sync_maintenance_ui(self) -> None:
+        notice = self._active_effective_notice()
+        if hasattr(self.dashboard, "set_server_notice"):
+            self.dashboard.set_server_notice(notice)
+        if hasattr(self.dock, "set_maintenance_notice"):
+            if notice is not None:
+                msg = notice.message.strip() or (
+                    t("news.maint.api_503") if notice.source == "api_503" else ""
+                )
+                self.dock.set_maintenance_notice(
+                    True,
+                    msg,
+                    minutes=notice.countdown_minutes,
+                    url=notice.url,
+                )
+            else:
+                self.dock.set_maintenance_notice(False)
+
+    def _handle_client_log_server_notice(self, ev: Any) -> None:
+        txt = str(getattr(ev, "notice_text", "") or "").strip()
+        if not txt:
+            return
+        mins = getattr(ev, "notice_minutes", None)
+        now = time.time()
+        low = txt.lower()
+        if any(tok in low for tok in ("back online", "back up", "maintenance complete", "completed", "tamamlandı")):
+            self._active_live_notice = None
+            self._sync_maintenance_ui()
+            return
+        ttl = (int(mins) * 60 + 900) if mins is not None else 3600
+        nid = f"client_log:{int(now // 60)}:{txt[:48].lower()}"
+        self._active_live_notice = ServerNotice(
+            id=nid,
+            message=txt,
+            severity="urgent",
+            source="client_log",
+            url="",
+            detected_at=now,
+            expires_at=now + ttl,
+            countdown_minutes=int(mins) if mins is not None else None,
+        )
+        self._sync_maintenance_ui()
+
+    def _on_maintenance_notice_dismissed(self, notice_id: str) -> None:
+        if notice_id:
+            self._dismissed_notice_ids.add(notice_id)
+        if self._active_live_notice is not None and self._active_live_notice.id == notice_id:
+            self._active_live_notice = None
+        self._sync_maintenance_ui()
+
+    def _on_dock_maintenance_clicked(self) -> None:
+        notice = self._active_effective_notice()
+        if notice is not None and notice.url:
+            self._open_url(notice.url)
+        else:
+            self.show_dashboard(tab_index=0)
+
+    def _maybe_flag_api_maintenance(self, err_msg: str, http_status: int = 0) -> None:
+        notice = detect_api_maintenance_notice(err_msg, http_status=http_status, now=time.time())
+        if notice is None:
+            return
+        self._active_live_notice = notice
+        self._sync_maintenance_ui()
+
+    def _clear_api_503_notice(self) -> None:
+        if self._active_live_notice is not None and self._active_live_notice.source == "api_503":
+            self._active_live_notice = None
+            self._sync_maintenance_ui()
+
+    def _on_live_watch_summary_changed(
+        self,
+        active_count: int,
+        unread_count: int,
+        latest_listing: object | None,
+    ) -> None:
+        self.dock.set_live_status(active_count, unread_count, latest_listing)
+        if hasattr(self.dashboard, "set_live_alert_status"):
+            self.dashboard.set_live_alert_status(active_count, unread_count, latest_listing)
+        if unread_count <= 0 and self._dash_taskbar_flashing:
+            if self.dashboard.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+                flash_window_taskbar(int(self.dashboard.winId()), start=False)
+            self._dash_taskbar_flashing = False
+
+    def _on_live_drop_alert_triggered(self, latest_listing: object | None, unread_count: int) -> None:
+        live_visible_active = (
+            hasattr(self, "live_search_win")
+            and self.live_search_win.isVisible()
+            and self.live_search_win.isActiveWindow()
+        )
+        if not live_visible_active:
+            if self.dashboard.isVisible() and self.dashboard.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+                flash_window_taskbar(int(self.dashboard.winId()), start=True, count=0, until_focus=True)
+                self._dash_taskbar_flashing = True
+            now = time.monotonic()
+            if (
+                hasattr(self, "tray")
+                and QSystemTrayIcon.isSystemTrayAvailable()
+                and (now - self._last_live_tray_toast_ts) >= 8.0
+            ):
+                self._last_live_tray_toast_ts = now
+                title_txt = str(getattr(latest_listing, "item_name", "") or "").strip() if latest_listing else ""
+                if not title_txt and latest_listing is not None:
+                    parsed = getattr(latest_listing, "parsed_item", None)
+                    title_txt = str(getattr(parsed, "display_title", "") or "").strip()
+                msg = (
+                    f"{title_txt} ({unread_count})"
+                    if title_txt
+                    else t("dock.live.tip_unread", count=max(1, int(unread_count)))
+                )
+                try:
+                    self.tray.showMessage(
+                        "PoE2 Exalt Overlay — Live",
+                        msg,
+                        QSystemTrayIcon.MessageIcon.Information,
+                        4500,
+                    )
+                except Exception:
+                    pass
+
     def _update_dashboard_market(self, query: str, category: str, include_all: bool) -> None:
         self._market_filter_seq += 1
         seq = self._market_filter_seq
@@ -1233,6 +1448,10 @@ class PoE2OverlayController(QObject):
 
         def _done(out: tuple) -> None:
             res, quote_obj, u_name, extracted_opts = out
+            if res.error:
+                self._maybe_flag_api_maintenance(res.error)
+            else:
+                self._clear_api_503_notice()
             self.dashboard.set_market_live_result(
                 res,
                 matched_quote=quote_obj,
@@ -1245,6 +1464,7 @@ class PoE2OverlayController(QObject):
                 )
 
         def _err(msg: str) -> None:
+            self._maybe_flag_api_maintenance(msg)
             err_res = TradeSearchResult(
                 query_id="",
                 total=0,
@@ -1549,9 +1769,14 @@ class PoE2OverlayController(QObject):
         def _done(res: UpgradeSearchResult) -> None:
             if res.league:
                 self._shop_league = res.league
+            if res.error:
+                self._maybe_flag_api_maintenance(res.error)
+            else:
+                self._clear_api_503_notice()
             self.dashboard.set_upgrade_result(res)
 
         def _err(msg: str) -> None:
+            self._maybe_flag_api_maintenance(msg)
             self.dashboard.set_upgrade_busy(False)
             self.dashboard.set_upgrade_status(t("app.upg.search_err", err=msg), kind="error")
 
@@ -1586,9 +1811,14 @@ class PoE2OverlayController(QObject):
         def _done(res: UpgradeSearchResult) -> None:
             if res.league:
                 self._shop_league = res.league
+            if res.error:
+                self._maybe_flag_api_maintenance(res.error)
+            else:
+                self._clear_api_503_notice()
             self.dashboard.set_upgrade_result(res)
 
         def _err(msg: str) -> None:
+            self._maybe_flag_api_maintenance(msg)
             self.dashboard.set_upgrade_busy(False)
             self.dashboard.set_upgrade_status(t("app.upg.search_err", err=msg), kind="error")
 
@@ -1617,26 +1847,40 @@ class PoE2OverlayController(QObject):
         def _done(res: AscendancySearchResult) -> None:
             if res.league:
                 self._shop_league = res.league
+            if res.error:
+                self._maybe_flag_api_maintenance(res.error)
+            else:
+                self._clear_api_503_notice()
             self.dashboard.set_ascendancy_result(res)
 
         def _err(msg: str) -> None:
+            self._maybe_flag_api_maintenance(msg)
             self.dashboard.set_ascendancy_busy(False)
             self.dashboard.set_ascendancy_status(t("app.asc.search_err", err=msg), kind="error")
 
         self._spawn(_task, _done, _err)
 
     def _open_live_market_studio(self) -> None:
-        """Piyasa Gezgini'nden filtreli Canlı Market Arama penceresini açar."""
+        """Piyasa Gezgini'nden veya uyarı butonundan Canlı Market Arama penceresini açar."""
         if not hasattr(self, "live_search_win"):
             return
         active = self.economy.resolve_league(self.config.league)
         self.live_search_win.set_rates(self._shop_rates)
-        self.live_search_win.set_filters_visible(True)
+        has_unread = (
+            hasattr(self.live_search_win, "total_unread_count")
+            and self.live_search_win.total_unread_count() > 0
+        )
+        if not has_unread:
+            self.live_search_win.set_filters_visible(True)
         if not self.live_search_win.active_league:
             self.live_search_win._league = active
         self.live_search_win.show()
         self.live_search_win.raise_()
         self.live_search_win.activateWindow()
+        if IS_WINDOWS and self.live_search_win.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+            bring_window_to_front(int(self.live_search_win.winId()))
+        if has_unread and hasattr(self.live_search_win, "mark_all_read"):
+            self.live_search_win.mark_all_read()
 
     def _open_live_search_from_dock(self) -> None:
         """Oyun içi Dock canlı takip rozetinden pencereyi açar ve okunmamışları sıfırlar."""
@@ -1842,6 +2086,10 @@ class PoE2OverlayController(QObject):
             )
 
         def _done(res: TradeSearchResult) -> None:
+            if res.error:
+                self._maybe_flag_api_maintenance(res.error)
+            else:
+                self._clear_api_503_notice()
             if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "add_polled_listings"):
                 self.live_search_win.add_polled_listings(
                     query_id,
@@ -1854,6 +2102,7 @@ class PoE2OverlayController(QObject):
                 )
 
         def _err(msg: str) -> None:
+            self._maybe_flag_api_maintenance(msg)
             if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "add_polled_listings"):
                 self.live_search_win.add_polled_listings(
                     query_id,
@@ -2224,6 +2473,12 @@ class PoE2OverlayController(QObject):
             )
 
         def _done(res: TradeSearchResult) -> None:
+            if res.error:
+                if hasattr(self, "_maybe_flag_api_maintenance"):
+                    self._maybe_flag_api_maintenance(res.error)
+            else:
+                if hasattr(self, "_clear_api_503_notice"):
+                    self._clear_api_503_notice()
             self.overlay.set_trade_result(res)
             if res.median_exalted is not None and self.config.history:
                 target_entry = self._find_history_entry_for_context(ctx)
@@ -2233,6 +2488,8 @@ class PoE2OverlayController(QObject):
                     self.dashboard.set_history(self.config.history)
 
         def _err(msg: str) -> None:
+            if hasattr(self, "_maybe_flag_api_maintenance"):
+                self._maybe_flag_api_maintenance(msg)
             self.overlay.set_trade_result(
                 TradeSearchResult(query_id="", total=0, trade_url=ctx.trade_url, error=msg)
             )
@@ -2290,6 +2547,12 @@ class PoE2OverlayController(QObject):
         self.config.account_name = str(payload.get("account_name", ""))
         self.config.poesessid = str(payload.get("poesessid", ""))
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
+        prev_ticker = bool(self.config.show_news_ticker)
+        prev_maint = bool(self.config.maintenance_alerts_enabled)
+        if "show_news_ticker" in payload:
+            self.config.show_news_ticker = bool(payload.get("show_news_ticker", True))
+        if "maintenance_alerts_enabled" in payload:
+            self.config.maintenance_alerts_enabled = bool(payload.get("maintenance_alerts_enabled", True))
         self.config.auto_check_updates = bool(payload.get("auto_check_updates", self.config.auto_check_updates))
         self.config.show_whats_new = bool(payload.get("show_whats_new", self.config.show_whats_new))
         self.config.stash_heatmap_enabled = bool(
@@ -2313,6 +2576,21 @@ class PoE2OverlayController(QObject):
                 if str(r).strip()
             ][:24]
         self.config.save()
+
+        if hasattr(self.dashboard, "news_ticker"):
+            self.dashboard.news_ticker.set_ticker_enabled(bool(self.config.show_news_ticker))
+            self.dashboard.news_ticker.set_alerts_enabled(bool(self.config.maintenance_alerts_enabled))
+        if hasattr(self, "_news_timer"):
+            if self.config.show_news_ticker or self.config.maintenance_alerts_enabled:
+                if not self._news_timer.isActive():
+                    self._news_timer.start()
+                if (not prev_ticker and self.config.show_news_ticker) or (
+                    not prev_maint and self.config.maintenance_alerts_enabled
+                ):
+                    self.refresh_news(force=False)
+            else:
+                self._news_timer.stop()
+        self._sync_maintenance_ui()
 
         self.dashboard.upg_max_lvl_spin.setValue(self.config.character_level)
         self.dashboard.shop_account_edit.setText(self.config.account_name)
@@ -2442,9 +2720,11 @@ class PoE2OverlayController(QObject):
         def _done(res: TradeActionResult) -> None:
             status = res.status
             if status == "success":
+                self._clear_api_503_notice()
                 _notify(t("trade.action.hideout_ok", seller=listing.seller), "success")
                 return
             if status == "in_demand":
+                self._clear_api_503_notice()
                 _notify(t("trade.action.in_demand", seller=listing.seller), "warning")
                 return
             if status == "copied_whisper":
@@ -2474,6 +2754,7 @@ class PoE2OverlayController(QObject):
                 if target_url:
                     self._open_url(target_url)
                 return
+            self._maybe_flag_api_maintenance(res.message or "", http_status=int(res.http_status or 0))
             friendly = localize_trade_api_error(res.message or "", res.http_status)
             if friendly:
                 _notify(friendly, "error")
@@ -2481,6 +2762,7 @@ class PoE2OverlayController(QObject):
                 _notify(t("trade.action.failed", err=res.message or "Unknown"), "error")
 
         def _err(err_msg: str) -> None:
+            self._maybe_flag_api_maintenance(err_msg)
             friendly = localize_trade_api_error(err_msg)
             if friendly:
                 _notify(friendly, "error")
@@ -2778,11 +3060,26 @@ class PoE2OverlayController(QObject):
             self._whats_new_timer.stop()
         if self._update_check_timer is not None:
             self._update_check_timer.stop()
+        news_init = getattr(self, "_news_init_timer", None)
+        if news_init is not None:
+            news_init.stop()
+        news_timer = getattr(self, "_news_timer", None)
+        if news_timer is not None:
+            news_timer.stop()
+        stop_live_drop_alert()
+        if hasattr(self.dock, "stop_live_alert_flash"):
+            self.dock.stop_live_alert_flash()
+        if hasattr(self.dashboard, "news_ticker"):
+            self.dashboard.news_ticker.stop()
+        if hasattr(self.dashboard, "stop_live_alert_flash"):
+            self.dashboard.stop_live_alert_flash()
         self.dock.hide()
         self.stash_highlight.hide()
         if hasattr(self, "cheatsheet"):
             self.cheatsheet.hide()
         if hasattr(self, "live_search_win"):
+            if hasattr(self.live_search_win, "stop_drop_alert_feedback"):
+                self.live_search_win.stop_drop_alert_feedback()
             self.live_search_win.stop_session()
             self.live_search_win.hide()
         self.dashboard.flush_ui_layout()
@@ -2797,6 +3094,7 @@ class PoE2OverlayController(QObject):
             ("trade", self.trade),
             ("updater", self.updater),
             ("data_updater", getattr(self, "data_updater", None)),
+            ("news_client", getattr(self, "news_client", None)),
         ):
             if client is None:
                 continue

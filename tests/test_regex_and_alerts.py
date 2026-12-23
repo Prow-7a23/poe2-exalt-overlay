@@ -229,6 +229,50 @@ def test_classify_value_tier_and_play_chime_offscreen() -> None:
     alerts.play_value_chime(2, enabled=True, volume=0.0)
 
 
+def test_live_drop_alert_wav_and_mocked_winsound() -> None:
+    import io
+    import struct
+    import sys
+    import types
+    import wave
+
+    wav_bytes = alerts.build_live_drop_wav(duration_s=3.0, volume=0.85)
+    assert wav_bytes[:4] == b"RIFF"
+    assert wav_bytes[8:12] == b"WAVE"
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+        assert wf.getnchannels() == 1
+        assert wf.getsampwidth() == 2
+        assert wf.getframerate() == 22050
+        dur = wf.getnframes() / float(wf.getframerate())
+        assert 2.95 <= dur <= 3.05
+        frames = wf.readframes(wf.getnframes())
+    samples = struct.unpack(f"<{len(frames) // 2}h", frames)
+    assert max(abs(s) for s in samples) > 10000
+
+    # Zero-volume returns valid silent WAV of same length
+    silent = alerts.build_live_drop_wav(duration_s=3.0, volume=0.0)
+    assert len(silent) == len(wav_bytes)
+
+    # Mocked Windows winsound playback & stop
+    calls: list[tuple[object, int]] = []
+    fake_winsound = types.SimpleNamespace(
+        SND_MEMORY=0x0004,
+        SND_ASYNC=0x0001,
+        SND_NODEFAULT=0x0002,
+        PlaySound=lambda data, flags: calls.append((data, flags)),
+        Beep=lambda freq, dur: None,
+    )
+    with patch.object(sys, "platform", "win32"), patch.dict(sys.modules, {"winsound": fake_winsound}):
+        assert alerts.play_live_drop_alert(enabled=True, duration_s=3.0) is True
+        assert len(calls) == 1
+        assert isinstance(calls[0][0], (bytes, bytearray)) and calls[0][0][:4] == b"RIFF"
+        assert calls[0][1] == (0x0004 | 0x0001 | 0x0002)
+        alerts.stop_live_drop_alert()
+        assert calls[-1] == (None, 0)
+        assert alerts.play_live_drop_alert(enabled=False, duration_s=3.0) is False
+
+
+
 def test_send_quick_reply_preset_guards_and_delegates() -> None:
     calls: list[str] = []
 

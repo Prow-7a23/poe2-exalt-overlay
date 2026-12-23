@@ -893,4 +893,40 @@ QPushButton#QuickReplyChip:hover {
     border-color: #E6B84C;
     color: #FBE18D;
 }
+
+QPushButton#DashLiveAlertBtn[alertState="active"] {
+    background-color: #10241B;
+    border: 1px solid #2D6E52;
+    border-radius: 5px;
+    color: #6EE7A8;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 9px;
+}
+
+QPushButton#DashLiveAlertBtn[alertState="unread"],
+QPushButton#GoldOutlineBtn[alertState="unread"] {
+    background-color: #7A2E0E;
+    border: 1px solid #FF9F1C;
+    border-radius: 5px;
+    color: #FFE9A8;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 10px;
+}
+
+QPushButton#DashLiveAlertBtn[alertState="unread"][alertPulse="on"],
+QPushButton#GoldOutlineBtn[alertState="unread"][alertPulse="on"] {
+    background-color: #FF8C1A;
+    border: 1px solid #FFF5C0;
+    color: #140A02;
+    font-weight: 800;
+}
+
+QPushButton#DashLiveAlertBtn[alertState="unread"]:hover,
+QPushButton#GoldOutlineBtn[alertState="unread"]:hover {
+    background-color: #C75214;
+    border-color: #FFFFFF;
+    color: #FFFFFF;
+}
 """

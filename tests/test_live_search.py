@@ -1029,5 +1029,228 @@ def test_v148_listing_expiry_check_passive_display_and_removal() -> None:
     win.close()
 
 
+def test_v149_live_drop_3s_audio_flashing_and_ack() -> None:
+    from pathlib import Path
+    from unittest.mock import patch
+
+    from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
+
+    from poe2_exalt_overlay.config import AppConfig
+    from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
+    from poe2_exalt_overlay.ui.ingame_dock import IngameDockWidget
+    from poe2_exalt_overlay.ui.theme import DARK_QSS
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    play_calls: list[tuple[tuple, dict]] = []
+    stop_calls: list[int] = []
+    flash_calls: list[tuple[tuple, dict]] = []
+
+    with (
+        patch(
+            "poe2_exalt_overlay.ui.live_search_window.play_live_drop_alert",
+            side_effect=lambda *a, **kw: (play_calls.append((a, kw)), True)[1],
+        ),
+        patch(
+            "poe2_exalt_overlay.ui.live_search_window.stop_live_drop_alert",
+            side_effect=lambda: stop_calls.append(1),
+        ),
+        patch(
+            "poe2_exalt_overlay.ui.live_search_window.flash_window_taskbar",
+            side_effect=lambda *a, **kw: (flash_calls.append((a, kw)), True)[1],
+        ),
+    ):
+        win = LiveSearchWindow()
+        win.setStyleSheet(DARK_QSS)
+        dash = DashboardWindow(AppConfig(language="tr"))
+        dash.setStyleSheet(DARK_QSS)
+        dock = IngameDockWidget("F9")
+        dock.set_hud_enabled(True)
+        dock.update_hud_telemetry(div_rate=304.7, chaos_rate=11.8, map_timer_text="02:14", maps_per_hr=14.0)
+
+        dock_col = IngameDockWidget("F9")
+        dock_col.set_hud_enabled(True)
+        dock_col.set_collapsed(True)
+
+        win.watch_summary_changed.connect(dock.set_live_status)
+        win.watch_summary_changed.connect(dock_col.set_live_status)
+        win.watch_summary_changed.connect(dash.set_live_alert_status)
+
+        wid = win.add_or_update_watch(
+            "Conquerors of Wraeclast",
+            "Q_ALERT",
+            "https://pathofexile2.com/trade/search/poe2/Conquerors/Q_ALERT/live",
+            "sess_tok",
+            label="Painter's Servant",
+            query_payload={
+                "query": {
+                    "name": "Painter's Servant",
+                    "filters": {
+                        "type_filters": {"filters": {"rarity": {"option": "unique"}}},
+                        "trade_filters": {"filters": {"price": {"max": 5.0, "option": "divine"}}},
+                    },
+                }
+            },
+            auto_open=False,
+        )
+        sess = win._watches[wid]
+        win._on_ws_message(json.dumps({"auth": True}), watch_id=wid)
+
+        drop_item = TradeListing(
+            listing_id="drop_1",
+            seller="FastSnipe#777",
+            indexed="2026-12-23T21:00:00Z",
+            age_text="<1dk",
+            original_amount=3.0,
+            original_currency="divine",
+            exalted_value=914.1,
+            divine_value=3.0,
+            item_name="Painter's Servant (Torn Gloves)",
+            hideout_token="ht_live_1",
+        )
+        win.add_listings_for_query("Q_ALERT", [drop_item])
+        app.processEvents()
+
+        # 3.0s audio alert triggered
+        assert len(play_calls) == 1
+        assert play_calls[0][1].get("enabled") is True
+        assert play_calls[0][1].get("duration_s") == 3.0
+
+        # LiveSearchWindow amber pulsing without rebuilding chips
+        assert win._alert_pulse_timer.isActive() is True
+        assert win._alert_pulse_on is True
+        assert "#4A2508" in win.quick_snipe_bar.styleSheet()
+        assert "#FFE29A" in sess.card_frame.styleSheet()
+        assert "#FF8C1A" in sess.unread_btn.styleSheet()
+        chips_before = [
+            sess.chips_lay.itemAt(i).widget() for i in range(sess.chips_lay.count())
+        ]
+        win._on_alert_pulse_tick()
+        assert win._alert_pulse_on is False
+        assert "#2D1A0B" in win.quick_snipe_bar.styleSheet()
+        chips_after = [
+            sess.chips_lay.itemAt(i).widget() for i in range(sess.chips_lay.count())
+        ]
+        assert chips_before == chips_after
+
+        # Dock (expanded & collapsed) amber pulsing + preserves objectName
+        assert dock.is_live_alert_flashing() is True
+        assert dock.live_pill_btn.objectName() == "DockLivePillUnread"
+        assert dock.root.property("alertState") == "unread"
+        assert dock.root.property("alertPulse") == "on"
+        dock._on_live_alert_pulse_tick()
+        assert dock.root.property("alertPulse") == "off"
+        dock._on_live_alert_pulse_tick()
+        assert dock.root.property("alertPulse") == "on"
+        assert dock_col.is_live_alert_flashing() is True
+        assert dock_col.collapsed_live_btn.objectName() == "DockLivePillUnread"
+        assert dock_col.root.property("alertState") == "unread"
+
+        # Dashboard live_alert_btn & open_live_market_btn amber pulsing
+        assert dash.live_alert_btn.isHidden() is False
+        assert dash.live_alert_btn.property("alertState") == "unread"
+        assert dash.open_live_market_btn.property("alertState") == "unread"
+        assert dash.live_alert_btn.property("alertPulse") == "on"
+        dash._on_live_alert_pulse_tick()
+        assert dash.live_alert_btn.property("alertPulse") == "off"
+        dash._on_live_alert_pulse_tick()
+        assert dash.live_alert_btn.property("alertPulse") == "on"
+
+        # Put LiveSearchWindow back on pulse-ON for crisp preview screenshot
+        win._on_alert_pulse_tick()
+        assert win._alert_pulse_on is True
+
+        win.set_filters_visible(False)
+        win.resize(960, 420)
+        win.show()
+        dash.resize(1240, 120)
+        dock.show()
+        dock_col.show()
+        app.processEvents()
+
+        # Programmatic show() must NOT auto-ack unread during the 0.25s guard
+        assert win.total_unread_count() == 1
+
+        pm_win = win.grab()
+        pm_dock = dock.grab()
+        pm_col = dock_col.grab()
+        canvas_w = max(pm_win.width(), pm_dock.width(), 980)
+        canvas_h = pm_win.height() + pm_dock.height() + pm_col.height() + 92
+        canvas = QPixmap(canvas_w, canvas_h)
+        canvas.fill(QColor("#0B0E14"))
+        p = QPainter(canvas)
+        lbl_font = QFont()
+        lbl_font.setPixelSize(11)
+        lbl_font.setWeight(QFont.Weight.Bold)
+        p.setFont(lbl_font)
+        p.setPen(QColor("#FFE29A"))
+        y = 14
+        p.drawText(14, y, "LiveSearchWindow — Pulse ON (Amber Warning Alert)")
+        y += 8
+        p.drawPixmap(10, y, pm_win)
+        y += pm_win.height() + 20
+        p.drawText(14, y, "IngameDockWidget (Expanded) — Unread Alert Pulse ON")
+        y += 8
+        p.drawPixmap(10, y, pm_dock)
+        y += pm_dock.height() + 20
+        p.drawText(14, y, "IngameDockWidget (Collapsed) — Unread Alert Pulse ON")
+        y += 8
+        p.drawPixmap(10, y, pm_col)
+        p.end()
+
+        out_png = Path(
+            "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+            "ca523889-718d-48fe-929e-f06a9b1f1e25/live_drop_alert_flash_preview.png"
+        )
+        assert canvas.save(str(out_png), "PNG")
+        assert out_png.is_file()
+
+        # mark_all_read() stops audio & flash across all 3 surfaces and clears alertState
+        stop_calls.clear()
+        win.mark_all_read()
+        app.processEvents()
+        assert win.total_unread_count() == 0
+        assert len(stop_calls) >= 1
+        assert win._alert_pulse_timer.isActive() is False
+        assert dock.is_live_alert_flashing() is False
+        assert dock_col.is_live_alert_flashing() is False
+        assert dash._live_alert_timer.isActive() is False
+        assert dock.root.property("alertState") == "none"
+        assert dash.live_alert_btn.property("alertState") == "active"
+        assert dash.open_live_market_btn.property("alertState") == "none"
+
+        # Muting stops audio immediately and suppresses sound on subsequent drop while flashing visually
+        stop_calls.clear()
+        play_calls.clear()
+        win.sound_btn.setChecked(False)
+        assert len(stop_calls) >= 1
+        drop_2 = TradeListing(
+            listing_id="drop_2",
+            seller="SilentSnipe#888",
+            indexed="2026-12-23T21:05:00Z",
+            age_text="<1dk",
+            original_amount=2.5,
+            original_currency="divine",
+            exalted_value=761.8,
+            divine_value=2.5,
+            item_name="Painter's Servant (Torn Gloves)",
+            hideout_token="ht_live_2",
+        )
+        win.add_listings_for_query("Q_ALERT", [drop_2])
+        app.processEvents()
+        assert play_calls == []
+        assert win._alert_pulse_timer.isActive() is True
+        assert dock.is_live_alert_flashing() is True
+
+        win.close()
+        dash.close()
+        dock.close()
+        dock_col.close()
+    set_language("tr")
+
+
+
 
 

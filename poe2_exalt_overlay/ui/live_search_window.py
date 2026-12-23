@@ -11,13 +11,14 @@ from __future__ import annotations
 import copy
 import json
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
-from PySide6.QtCore import QStringListModel, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QBrush, QCloseEvent, QColor
+from PySide6.QtCore import QEvent, QStringListModel, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QBrush, QCloseEvent, QColor, QMouseEvent, QShowEvent
 from PySide6.QtNetwork import QAbstractSocket, QNetworkRequest
 from PySide6.QtWebSockets import QWebSocket
 from PySide6.QtWidgets import (
@@ -44,6 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
+from ..alerts import play_live_drop_alert, stop_live_drop_alert
 from ..i18n import t
 from ..models import CurrencyRates, TradeListing
 from ..smart_search_presets import (
@@ -53,6 +55,7 @@ from ..smart_search_presets import (
     strip_suggestion_suffix,
 )
 from ..stat_matcher import CATEGORIES
+from ..win_hook import flash_window_taskbar
 from .search_studio import (
     SharedCorruptToggle,
     SharedItemNameEdit,
@@ -652,6 +655,7 @@ class LiveSearchWindow(QDialog):
     watch_summary_changed = Signal(int, int, object)  # active_watch_count, total_unread_count, latest_unsold_listing
     poll_watch_requested = Signal(str, str, object, bool)  # league, query_id, payload, force_show
     verify_listings_requested = Signal(str, str, list, bool)  # league, query_id, listing_ids, manual
+    drop_alert_triggered = Signal(object, int)  # latest_listing, total_unread
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -687,6 +691,14 @@ class LiveSearchWindow(QDialog):
         self._latest_snipe_listing: TradeListing | None = None
         self._latest_snipe_url: str = ""
         self._last_explicit_status: tuple[str, str] = ("", "#8E97AD")
+
+        # Kalıcı uyarı / yanıp sönme durumu
+        self._alert_pulse_on: bool = False
+        self._alert_taskbar_active: bool = False
+        self._suppress_activate_ack_until: float = 0.0
+        self._alert_pulse_timer = QTimer(self)
+        self._alert_pulse_timer.setInterval(420)
+        self._alert_pulse_timer.timeout.connect(self._on_alert_pulse_tick)
 
         # Eski tekli socket & boş tablo yedek referansları (hiç silinmez)
         self._ws = QWebSocket(parent=self)
@@ -1553,6 +1565,7 @@ class LiveSearchWindow(QDialog):
 
     def stop_session(self) -> None:
         """Tüm aktif canlı takip WebSocket bağlantılarını durdurur."""
+        stop_live_drop_alert()
         for sess in self._watches.values():
             self._stop_watch_socket(sess)
             sess.status_text = t("live.status.stopped")
@@ -2069,13 +2082,106 @@ class LiveSearchWindow(QDialog):
             self.show_action_feedback(t("live.expiry.removed", count=total_removed), kind="info")
         return total_removed
 
+    def stop_drop_alert_feedback(self, *, stop_audio: bool = True, stop_flash: bool = True) -> None:
+        """Canlı düşüş sesli uyarısını, yanıp sönmeyi ve görev çubuğu uyarısını durdurur."""
+        if stop_audio:
+            stop_live_drop_alert()
+        if stop_flash:
+            if self._alert_pulse_timer.isActive():
+                self._alert_pulse_timer.stop()
+            self._alert_pulse_on = False
+            if self._alert_taskbar_active:
+                if self.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+                    flash_window_taskbar(int(self.winId()), start=False)
+                self._alert_taskbar_active = False
+            self._apply_alert_pulse_styles()
+
+    def _trigger_live_drop_alert(self, latest_added: TradeListing | None) -> None:
+        """Yeni ilan düştüğünde 3sn ses, yanıp sönen kehribar uyarı ve görev çubuğu bildirimi başlatır."""
+        if self._sound_enabled:
+            play_live_drop_alert(enabled=True, duration_s=3.0)
+        if not self._alert_pulse_timer.isActive():
+            self._alert_pulse_on = True
+            self._alert_pulse_timer.start()
+        if not self.isVisible() or not self.isActiveWindow():
+            if self.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+                flash_window_taskbar(int(self.winId()), start=True, count=0, until_focus=True)
+                self._alert_taskbar_active = True
+        self._apply_alert_pulse_styles()
+        self.drop_alert_triggered.emit(latest_added, self.total_unread_count())
+
+    def _on_alert_pulse_tick(self) -> None:
+        if self.total_unread_count() <= 0:
+            self.stop_drop_alert_feedback(stop_audio=False, stop_flash=True)
+            return
+        self._alert_pulse_on = not self._alert_pulse_on
+        self._apply_alert_pulse_styles()
+
+    def _apply_alert_pulse_styles(self) -> None:
+        total_unread = self.total_unread_count()
+        pulse = self._alert_pulse_on and total_unread > 0
+
+        if self.quick_snipe_bar.isVisible() or self._latest_snipe_listing is not None:
+            if total_unread > 0:
+                if pulse:
+                    self.quick_snipe_bar.setStyleSheet(
+                        "QFrame#QuickSnipeBar { background: #4A2508; border: 1.5px solid #FFE29A; border-radius: 7px; }"
+                    )
+                else:
+                    self.quick_snipe_bar.setStyleSheet(
+                        "QFrame#QuickSnipeBar { background: #2D1A0B; border: 1.5px solid #FF9F1C; border-radius: 7px; }"
+                    )
+            else:
+                self.quick_snipe_bar.setStyleSheet(
+                    "QFrame#QuickSnipeBar { background: #181E2B; border: 1px solid #4A556E; border-radius: 7px; }"
+                )
+
+        for sess in self._watches.values():
+            if sess.card_frame is None:
+                continue
+            has_unread = sess.unread_count > 0
+            active = self._is_watch_active(sess)
+            if has_unread:
+                if pulse:
+                    sess.card_frame.setStyleSheet(
+                        "QFrame#WatchCard { background: #2E1F10; border: 1.5px solid #FFE29A; border-radius: 7px; }"
+                    )
+                    if sess.unread_btn is not None:
+                        sess.unread_btn.setStyleSheet(
+                            "QPushButton { background: #FF8C1A; border: 1px solid #FFF5C0; border-radius: 9px; "
+                            "color: #140A02; font-size: 10px; font-weight: 800; padding: 1px 7px; }"
+                            "QPushButton:hover { background: #FFA742; }"
+                        )
+                else:
+                    sess.card_frame.setStyleSheet(
+                        "QFrame#WatchCard { background: #1F160E; border: 1.5px solid #D97706; border-radius: 7px; }"
+                    )
+                    if sess.unread_btn is not None:
+                        sess.unread_btn.setStyleSheet(
+                            "QPushButton { background: #7A2E0E; border: 1px solid #FF9F1C; border-radius: 9px; "
+                            "color: #FFE9A8; font-size: 10px; font-weight: 800; padding: 1px 7px; }"
+                            "QPushButton:hover { background: #963B14; }"
+                        )
+            else:
+                border_col = "#2D6E52" if active else "#2C3448"
+                sess.card_frame.setStyleSheet(
+                    f"QFrame#WatchCard {{ background: #141822; border: 1px solid {border_col}; border-radius: 7px; }}"
+                )
+                if sess.unread_btn is not None:
+                    sess.unread_btn.setStyleSheet(
+                        "QPushButton { background: #163A28; border: 1px solid #6EE7A8; border-radius: 9px; "
+                        "color: #A7F3D0; font-size: 10px; font-weight: 800; padding: 1px 7px; }"
+                        "QPushButton:hover { background: #1E4E36; }"
+                    )
+
     def mark_all_read(self) -> None:
-        """Tüm takiplerdeki okunmamış sayaçlarını sıfırlar."""
+        """Tüm takiplerdeki okunmamış sayaçlarını sıfırlar ve uyarıyı susturur."""
         for sess in self._watches.values():
             if sess.unread_count > 0 or sess.unread_ids:
                 sess.unread_count = 0
                 sess.unread_ids.clear()
                 self._refresh_watch_header(sess)
+        self.stop_drop_alert_feedback()
         self._sync_global_state()
 
     def clear_feed(self) -> None:
@@ -2089,6 +2195,7 @@ class LiveSearchWindow(QDialog):
             sess.unread_count = 0
             self._render_watch_feed(sess)
             self._refresh_watch_header(sess)
+        self.stop_drop_alert_feedback()
         self._sync_global_state()
 
     def show_action_feedback(self, message: str, kind: str = "info") -> None:
@@ -2203,7 +2310,9 @@ class LiveSearchWindow(QDialog):
         # Sound button — Emerald active / Slate inactive
         snd_on = self.sound_btn.isChecked()
         self.sound_btn.setText(f"{'●' if snd_on else '○'} {t('live.btn.sound')}")
-        self.sound_btn.setToolTip(f"{t('live.btn.sound')}: {on_txt if snd_on else off_txt}")
+        self.sound_btn.setToolTip(
+            t("live.alert.sound_tip", state=(on_txt if snd_on else off_txt))
+        )
         if snd_on:
             self.sound_btn.setStyleSheet(
                 "QPushButton { background: #123326; border: 1.5px solid #6EE7A8; border-radius: 5px; "
@@ -2640,11 +2749,19 @@ class LiveSearchWindow(QDialog):
             return
         active = self._is_watch_active(sess)
         has_unread = sess.unread_count > 0
-        border_col = "#6EE7A8" if has_unread else ("#2D6E52" if active else "#2C3448")
-        bg_col = "#131A24" if has_unread else "#141822"
-        sess.card_frame.setStyleSheet(
-            f"QFrame#WatchCard {{ background: {bg_col}; border: 1px solid {border_col}; border-radius: 7px; }}"
-        )
+        if has_unread:
+            if self._alert_pulse_on:
+                border_col, bg_col = "#FFE29A", "#2E1F10"
+            else:
+                border_col, bg_col = "#D97706", "#1F160E"
+            sess.card_frame.setStyleSheet(
+                f"QFrame#WatchCard {{ background: {bg_col}; border: 1.5px solid {border_col}; border-radius: 7px; }}"
+            )
+        else:
+            border_col = "#2D6E52" if active else "#2C3448"
+            sess.card_frame.setStyleSheet(
+                f"QFrame#WatchCard {{ background: #141822; border: 1px solid {border_col}; border-radius: 7px; }}"
+            )
 
         if sess.collapse_btn is not None:
             sess.collapse_btn.setText("▼" if sess.expanded else "▸")
@@ -2687,6 +2804,18 @@ class LiveSearchWindow(QDialog):
         if sess.unread_btn is not None:
             if has_unread:
                 sess.unread_btn.setText(_tr("live.watch.unread", "+{count} Yeni", count=sess.unread_count))
+                if self._alert_pulse_on:
+                    sess.unread_btn.setStyleSheet(
+                        "QPushButton { background: #FF8C1A; border: 1px solid #FFF5C0; border-radius: 9px; "
+                        "color: #140A02; font-size: 10px; font-weight: 800; padding: 1px 7px; }"
+                        "QPushButton:hover { background: #FFA742; }"
+                    )
+                else:
+                    sess.unread_btn.setStyleSheet(
+                        "QPushButton { background: #7A2E0E; border: 1px solid #FF9F1C; border-radius: 9px; "
+                        "color: #FFE9A8; font-size: 10px; font-weight: 800; padding: 1px 7px; }"
+                        "QPushButton:hover { background: #963B14; }"
+                    )
                 sess.unread_btn.show()
             else:
                 sess.unread_btn.hide()
@@ -2929,6 +3058,7 @@ class LiveSearchWindow(QDialog):
             return
         sess.unread_count = 0
         sess.unread_ids.clear()
+        stop_live_drop_alert()
         self._refresh_watch_header(sess)
         self._sync_global_state()
 
@@ -2955,6 +3085,7 @@ class LiveSearchWindow(QDialog):
             self.open_url_requested.emit(sess.live_url)
 
     def _emit_hideout(self, watch_id: str, lst: TradeListing) -> None:
+        stop_live_drop_alert()
         sess = self._watches.get(watch_id)
         if sess is not None and lst.listing_id and lst.listing_id in sess.unread_ids:
             sess.unread_ids.discard(lst.listing_id)
@@ -2972,6 +3103,8 @@ class LiveSearchWindow(QDialog):
         beep: bool = True,
     ) -> None:
         added = 0
+        unread_added = 0
+        latest_added: TradeListing | None = None
         for lst in reversed(listings):
             lid = (lst.listing_id or "").strip()
             if lid and (lid in sess.listing_ids or lid in sess.dismissed_ids):
@@ -2982,13 +3115,16 @@ class LiveSearchWindow(QDialog):
                 if sess.cap_exalted > 0 and lst.exalted_value > sess.cap_exalted:
                     continue
             sess.listings.insert(0, lst)
+            latest_added = lst
             if lid:
                 sess.listing_ids.add(lid)
                 if mark_unread and lid not in sess.sold_ids and lid not in sess.expired_ids:
                     sess.unread_ids.add(lid)
                     sess.unread_count += 1
+                    unread_added += 1
             elif mark_unread:
                 sess.unread_count += 1
+                unread_added += 1
             while len(sess.listings) > _MAX_WATCH_ROWS:
                 dropped = sess.listings.pop()
                 did = (dropped.listing_id or "").strip()
@@ -3004,11 +3140,8 @@ class LiveSearchWindow(QDialog):
             self._render_watch_feed(sess)
             self._refresh_watch_header(sess)
             self._sync_global_state()
-            if beep and self._sound_enabled:
-                try:
-                    QApplication.beep()
-                except Exception:
-                    pass
+            if beep and unread_added > 0:
+                self._trigger_live_drop_alert(latest_added)
 
     # --- Internal WebSocket slots ---
 
@@ -3248,9 +3381,14 @@ class LiveSearchWindow(QDialog):
         prefix = _tr("live.snipe.prefix", "⚡ Yeni:")
         self.quick_snipe_lbl.setText(f"{prefix} {title}  ·  {price_txt}  ·  {seller}")
         if total_unread > 0:
-            self.quick_snipe_bar.setStyleSheet(
-                "QFrame#QuickSnipeBar { background: #132F21; border: 1.5px solid #6EE7A8; border-radius: 7px; }"
-            )
+            if self._alert_pulse_on:
+                self.quick_snipe_bar.setStyleSheet(
+                    "QFrame#QuickSnipeBar { background: #4A2508; border: 1.5px solid #FFE29A; border-radius: 7px; }"
+                )
+            else:
+                self.quick_snipe_bar.setStyleSheet(
+                    "QFrame#QuickSnipeBar { background: #2D1A0B; border: 1.5px solid #FF9F1C; border-radius: 7px; }"
+                )
         else:
             self.quick_snipe_bar.setStyleSheet(
                 "QFrame#QuickSnipeBar { background: #181E2B; border: 1px solid #4A556E; border-radius: 7px; }"
@@ -3269,6 +3407,7 @@ class LiveSearchWindow(QDialog):
         self._emit_hideout(wid, lst)
 
     def _on_quick_snipe_trade(self) -> None:
+        stop_live_drop_alert()
         if self._latest_snipe_url:
             self.open_url_requested.emit(self._latest_snipe_url)
 
@@ -3358,6 +3497,14 @@ class LiveSearchWindow(QDialog):
         total_unread = self.total_unread_count()
         latest_lst, _latest_wid, latest_url = self._latest_unsold_listing()
         self._update_quick_snipe_bar(latest_lst, latest_url, total_unread)
+        if total_unread > 0:
+            if not self._alert_pulse_timer.isActive():
+                self._alert_pulse_on = True
+                self._alert_pulse_timer.start()
+        else:
+            if self._alert_pulse_timer.isActive() or self._alert_taskbar_active or self._alert_pulse_on:
+                self.stop_drop_alert_feedback(stop_audio=False, stop_flash=True)
+        self._apply_alert_pulse_styles()
         self.watch_summary_changed.emit(active_cnt, total_unread, latest_lst)
 
     def _set_status(self, text: str, color: str) -> None:
@@ -3412,6 +3559,8 @@ class LiveSearchWindow(QDialog):
 
     def _on_sound_toggled(self, checked: bool) -> None:
         self._sound_enabled = bool(checked)
+        if not self._sound_enabled:
+            stop_live_drop_alert()
         self._apply_toggle_button_styles()
 
     def _on_open_browser(self) -> None:
@@ -3420,6 +3569,25 @@ class LiveSearchWindow(QDialog):
         if url:
             self.open_url_requested.emit(url)
 
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not event.spontaneous():
+            self._suppress_activate_ack_until = time.monotonic() + 0.25
+        elif self.total_unread_count() > 0:
+            self.mark_all_read()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            if time.monotonic() >= self._suppress_activate_ack_until and self.total_unread_count() > 0:
+                self.mark_all_read()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if self.total_unread_count() > 0:
+            self.mark_all_read()
+        super().mousePressEvent(event)
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.stop_drop_alert_feedback()
         self.stop_session()
         super().closeEvent(event)

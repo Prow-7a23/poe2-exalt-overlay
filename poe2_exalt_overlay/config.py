@@ -30,6 +30,8 @@ _BOOL_FIELDS = (
     "hud_show_deaths",
     "hud_show_build",
     "watcher_enabled",
+    "show_news_ticker",
+    "maintenance_alerts_enabled",
 )
 _VALID_BUILD_PRESETS = (
     "deadeye_lightning",
@@ -170,6 +172,8 @@ class AppConfig:
     hud_show_build: bool = True
     watcher_enabled: bool = False
     watcher_interval_s: int = 60
+    show_news_ticker: bool = True
+    maintenance_alerts_enabled: bool = True
     quick_replies: list[str] = field(
         default_factory=lambda: [
             "/remaining",

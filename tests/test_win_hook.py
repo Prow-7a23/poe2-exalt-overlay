@@ -3,6 +3,7 @@
 import ctypes
 
 from poe2_exalt_overlay.win_hook import (
+    FLASHWINFO,
     HARDWAREINPUT,
     INPUT,
     IS_WINDOWS,
@@ -14,6 +15,7 @@ from poe2_exalt_overlay.win_hook import (
     MOUSEINPUT,
     bring_window_to_front,
     find_poe2_hwnd,
+    flash_window_taskbar,
     get_foreground_window_info,
     is_poe2_title,
     parse_hotkey,
@@ -28,11 +30,13 @@ def test_win32_input_struct_sizes() -> None:
         assert ctypes.sizeof(KEYBDINPUT) == 24
         assert ctypes.sizeof(HARDWAREINPUT) == 8
         assert ctypes.sizeof(INPUT) == 40
+        assert ctypes.sizeof(FLASHWINFO) == 32
     else:
         assert ctypes.sizeof(MOUSEINPUT) == 24
         assert ctypes.sizeof(KEYBDINPUT) == 16
         assert ctypes.sizeof(HARDWAREINPUT) == 8
         assert ctypes.sizeof(INPUT) == 28
+        assert ctypes.sizeof(FLASHWINFO) == 20
 
 
 def test_parse_hotkey_and_poe2_title() -> None:
@@ -49,6 +53,7 @@ def test_parse_hotkey_and_poe2_title() -> None:
     # HWND=0 / Linux no-op safety checks
     set_window_topmost(0, True)
     bring_window_to_front(0, True)
+    assert flash_window_taskbar(0) is False
     fg_hwnd, fg_title = get_foreground_window_info()
     assert isinstance(fg_hwnd, int) and isinstance(fg_title, str)
     poe_hwnd = find_poe2_hwnd()
@@ -56,3 +61,7 @@ def test_parse_hotkey_and_poe2_title() -> None:
     if not IS_WINDOWS:
         assert (fg_hwnd, fg_title) == (0, "")
         assert poe_hwnd == 0
+        assert flash_window_taskbar(12345) is False
+        assert flash_window_taskbar(12345, start=False) is False
+        assert flash_window_taskbar(12345, stop=True) is False
+        assert flash_window_taskbar(12345, count=0, until_focus=True) is False

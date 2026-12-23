@@ -52,6 +52,8 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from ..config import AppConfig
+from ..news_client import NewsFeedSnapshot, ServerNotice
+from .news_ticker import NewsTickerBar
 from ..economy_client import (
     ALL_EXCHANGE_CATEGORIES,
     ALL_STASH_CATEGORIES,
@@ -376,12 +378,22 @@ class DashboardWindow(QMainWindow):
     reset_data_pack_requested = Signal()
     whats_new_requested = Signal()
     cheatsheet_requested = Signal()
+    news_refresh_requested = Signal()
+    news_url_requested = Signal(str)
+    maintenance_notice_dismissed = Signal(str)
 
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.config = config
         set_language(config.language)
         self._overlay_mode: bool = bool(config.dashboard_overlay_mode)
+        self._live_active_count: int = 0
+        self._live_unread_count: int = 0
+        self._live_latest_listing: object | None = None
+        self._live_alert_pulse_on: bool = False
+        self._live_alert_timer = QTimer(self)
+        self._live_alert_timer.setInterval(420)
+        self._live_alert_timer.timeout.connect(self._on_live_alert_pulse_tick)
         self._market_rows: list[EconomyQuote] = []
         self._market_selected_quote: EconomyQuote | None = None
         self._market_live_listings: list[TradeListing] = []
@@ -465,14 +477,14 @@ class DashboardWindow(QMainWindow):
         central = QWidget()
         self.setCentralWidget(central)
         main_lay = QVBoxLayout(central)
-        main_lay.setContentsMargins(12, 8, 12, 8)
-        main_lay.setSpacing(6)
+        main_lay.setContentsMargins(12, 6, 12, 6)
+        main_lay.setSpacing(5)
 
         # Üst başlık
         hdr = QFrame()
         hdr.setObjectName("GoldCard")
         hdr_lay = QHBoxLayout(hdr)
-        hdr_lay.setContentsMargins(12, 9, 12, 9)
+        hdr_lay.setContentsMargins(12, 7, 12, 7)
         hdr_lay.setSpacing(8)
 
         icon_lbl = QLabel()
@@ -519,6 +531,27 @@ class DashboardWindow(QMainWindow):
         title_box.addWidget(self.ticker_lbl)
         hdr_lay.addLayout(title_box, 1)
 
+        self.live_alert_btn = QPushButton("")
+        self.live_alert_btn.setObjectName("DashLiveAlertBtn")
+        self.live_alert_btn.setFixedHeight(26)
+        self.live_alert_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.live_alert_btn.setStyleSheet(
+            "QPushButton#DashLiveAlertBtn[alertState=\"active\"] {"
+            "  background-color: #10241B; border: 1px solid #2D6E52; border-radius: 5px; "
+            "  color: #6EE7A8; font-size: 11px; font-weight: 700; padding: 2px 9px;"
+            "}"
+            "QPushButton#DashLiveAlertBtn[alertState=\"unread\"] {"
+            "  background-color: #7A2E0E; border: 1px solid #FF9F1C; border-radius: 5px; "
+            "  color: #FFE9A8; font-size: 11px; font-weight: 800; padding: 2px 10px;"
+            "}"
+            "QPushButton#DashLiveAlertBtn[alertState=\"unread\"][alertPulse=\"on\"] {"
+            "  background-color: #FF8C1A; border: 1px solid #FFF5C0; color: #140A02; font-weight: 800;"
+            "}"
+        )
+        self.live_alert_btn.clicked.connect(self.open_live_market_requested.emit)
+        self.live_alert_btn.hide()
+        hdr_lay.addWidget(self.live_alert_btn)
+
         self.league_badge = QLabel(t("dash.league_badge", league="—"))
         self.league_badge.setObjectName("GoldPill")
         hdr_lay.addWidget(self.league_badge)
@@ -555,6 +588,12 @@ class DashboardWindow(QMainWindow):
         hdr_lay.addWidget(self.btn_cheat)
 
         main_lay.addWidget(hdr)
+
+        self.news_ticker = NewsTickerBar(central)
+        self.news_ticker.refresh_requested.connect(self.news_refresh_requested.emit)
+        self.news_ticker.open_url_requested.connect(self.news_url_requested.emit)
+        self.news_ticker.notice_dismissed.connect(self.maintenance_notice_dismissed.emit)
+        main_lay.addWidget(self.news_ticker)
 
         # Sekmeler
         self.tabs = QTabWidget()
@@ -2252,6 +2291,17 @@ class DashboardWindow(QMainWindow):
         self.show_start_chk = QCheckBox(t("dash.set.chk.start"))
         _add_form_row("dash.set.lbl.start", self.show_start_chk)
 
+        news_row = QVBoxLayout()
+        news_row.setSpacing(4)
+        self.show_news_ticker_chk = QCheckBox(t("dash.set.show_news_ticker"))
+        self.show_news_ticker_chk.setChecked(True)
+        self.maint_alerts_chk = QCheckBox(t("dash.set.maint_alerts"))
+        self.maint_alerts_chk.setChecked(True)
+        news_row.addWidget(self.show_news_ticker_chk)
+        news_row.addWidget(self.maint_alerts_chk)
+        _add_form_row("dash.set.lbl.news", news_row)
+
+
         upd_col = QVBoxLayout()
         upd_col.setSpacing(6)
         self.auto_update_chk = QCheckBox(t("dash.set.chk.auto_update"))
@@ -2417,6 +2467,8 @@ class DashboardWindow(QMainWindow):
         else:
             self.ticker_lbl.setText(t("dash.ticker.loading"))
             self.league_badge.setText(t("dash.league_badge", league="—"))
+        if hasattr(self, "news_ticker"):
+            self.news_ticker.retranslate_ui()
 
         tab_keys = (
             "dash.tab.market",
@@ -2453,8 +2505,7 @@ class DashboardWindow(QMainWindow):
         self.cat_combo.blockSignals(False)
 
         if hasattr(self, "open_live_market_btn"):
-            self.open_live_market_btn.setText(t("live.flt.open_studio"))
-            self.open_live_market_btn.setToolTip(t("live.flt.open_studio_tip"))
+            self._refresh_live_alert_controls()
         self.market_search.setPlaceholderText(t("dash.mkt.ph"))
         self.all_cats_chk.setText(t("dash.mkt.all_cats"))
         self.all_cats_chk.setToolTip(t("dash.mkt.all_cats_tip"))
@@ -2872,6 +2923,9 @@ class DashboardWindow(QMainWindow):
             self.poesessid_guide_steps_lbl.setText(t("dash.set.poesessid_guide_steps"))
             self.poesessid_guide_warn_lbl.setText(t("dash.set.poesessid_guide_warn"))
         self.show_start_chk.setText(t("dash.set.chk.start"))
+        if hasattr(self, "show_news_ticker_chk"):
+            self.show_news_ticker_chk.setText(t("dash.set.show_news_ticker"))
+            self.maint_alerts_chk.setText(t("dash.set.maint_alerts"))
         self.auto_update_chk.setText(t("dash.set.chk.auto_update"))
         self.show_whats_new_chk.setText(t("dash.set.chk.whats_new"))
         self.ver_badge_lbl.setText(t("dash.set.ver_badge", ver=__version__))
@@ -5237,6 +5291,12 @@ class DashboardWindow(QMainWindow):
             self.poesessid_help_btn.blockSignals(False)
             self.poesessid_guide_card.setVisible(show_guide)
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
+        if hasattr(self, "show_news_ticker_chk"):
+            self.show_news_ticker_chk.setChecked(bool(cfg.show_news_ticker))
+            self.maint_alerts_chk.setChecked(bool(cfg.maintenance_alerts_enabled))
+        if hasattr(self, "news_ticker"):
+            self.news_ticker.set_ticker_enabled(bool(cfg.show_news_ticker))
+            self.news_ticker.set_alerts_enabled(bool(cfg.maintenance_alerts_enabled))
         self.auto_update_chk.setChecked(cfg.auto_check_updates)
         self.show_whats_new_chk.setChecked(cfg.show_whats_new)
         self.set_history(cfg.history)
@@ -5991,6 +6051,8 @@ class DashboardWindow(QMainWindow):
             "account_name": self.account_name_edit.text().strip(),
             "poesessid": self.poesessid_edit.text().strip(),
             "show_dashboard_on_start": self.show_start_chk.isChecked(),
+            "show_news_ticker": self.show_news_ticker_chk.isChecked() if hasattr(self, "show_news_ticker_chk") else True,
+            "maintenance_alerts_enabled": self.maint_alerts_chk.isChecked() if hasattr(self, "maint_alerts_chk") else True,
             "auto_check_updates": self.auto_update_chk.isChecked(),
             "show_whats_new": self.show_whats_new_chk.isChecked(),
             "stash_heatmap_enabled": self.shop_heatmap_btn.isChecked() if hasattr(self, "shop_heatmap_btn") else True,
@@ -6166,13 +6228,105 @@ class DashboardWindow(QMainWindow):
         super().showEvent(event)
         self.shop_highlight_context_changed.emit(self.tabs.currentWidget() is self._shop_tab)
 
+    def set_news_snapshot(self, snapshot: NewsFeedSnapshot | None) -> None:
+        if hasattr(self, "news_ticker"):
+            self.news_ticker.set_news_snapshot(snapshot)
+
+    def set_server_notice(self, notice: ServerNotice | None) -> None:
+        if hasattr(self, "news_ticker"):
+            self.news_ticker.set_server_notice(notice)
+
+    @staticmethod
+    def _set_widget_alert_props(widget: QWidget, state: str, pulse: str) -> None:
+        changed = False
+        if widget.property("alertState") != state:
+            widget.setProperty("alertState", state)
+            changed = True
+        if widget.property("alertPulse") != pulse:
+            widget.setProperty("alertPulse", pulse)
+            changed = True
+        if changed:
+            st = widget.style()
+            if st is not None:
+                st.unpolish(widget)
+                st.polish(widget)
+            widget.update()
+
+    def _refresh_live_alert_controls(self) -> None:
+        active = self._live_active_count
+        unread = self._live_unread_count
+        pulse = "on" if (unread > 0 and self._live_alert_pulse_on) else "off"
+        if hasattr(self, "live_alert_btn"):
+            if unread > 0:
+                self.live_alert_btn.setText(t("dock.live.unread", count=unread))
+                self.live_alert_btn.setToolTip(t("dock.live.tip_unread", count=unread))
+                self._set_widget_alert_props(self.live_alert_btn, "unread", pulse)
+                self.live_alert_btn.show()
+            elif active > 0:
+                self.live_alert_btn.setText(t("dock.live.active", count=active))
+                self.live_alert_btn.setToolTip(t("dock.live.tip_active", count=active))
+                self._set_widget_alert_props(self.live_alert_btn, "active", "off")
+                self.live_alert_btn.show()
+            else:
+                self._set_widget_alert_props(self.live_alert_btn, "none", "off")
+                self.live_alert_btn.hide()
+
+        if hasattr(self, "open_live_market_btn"):
+            if unread > 0:
+                self.open_live_market_btn.setText(
+                    f"{t('live.flt.open_studio')} ({unread}!)"
+                )
+                self.open_live_market_btn.setToolTip(t("dock.live.tip_unread", count=unread))
+                self._set_widget_alert_props(self.open_live_market_btn, "unread", pulse)
+            else:
+                self.open_live_market_btn.setText(t("live.flt.open_studio"))
+                self.open_live_market_btn.setToolTip(t("live.flt.open_studio_tip"))
+                self._set_widget_alert_props(self.open_live_market_btn, "none", "off")
+
+    def _on_live_alert_pulse_tick(self) -> None:
+        if self._live_unread_count <= 0:
+            self.stop_live_alert_flash()
+            return
+        self._live_alert_pulse_on = not self._live_alert_pulse_on
+        self._refresh_live_alert_controls()
+
+    def stop_live_alert_flash(self) -> None:
+        if self._live_alert_timer.isActive():
+            self._live_alert_timer.stop()
+        self._live_alert_pulse_on = False
+        self._refresh_live_alert_controls()
+
+    def set_live_alert_status(
+        self,
+        active_count: int,
+        unread_count: int,
+        latest_listing: object | None = None,
+    ) -> None:
+        self._live_active_count = max(0, int(active_count or 0))
+        self._live_unread_count = max(0, int(unread_count or 0))
+        self._live_latest_listing = latest_listing
+        if self._live_unread_count > 0:
+            if not self._live_alert_timer.isActive():
+                self._live_alert_pulse_on = True
+                self._live_alert_timer.start()
+        else:
+            if self._live_alert_timer.isActive():
+                self._live_alert_timer.stop()
+            self._live_alert_pulse_on = False
+        self._refresh_live_alert_controls()
+
     def hideEvent(self, event) -> None:
         self._hide_upgrade_preview()
+        if hasattr(self, "news_ticker"):
+            self.news_ticker.stop()
         self.shop_highlight_context_changed.emit(False)
         super().hideEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._hide_upgrade_preview()
+        if hasattr(self, "news_ticker"):
+            self.news_ticker.stop()
+        self.stop_live_alert_flash()
         self.shop_highlight_context_changed.emit(False)
         self.flush_ui_layout()
         super().closeEvent(event)

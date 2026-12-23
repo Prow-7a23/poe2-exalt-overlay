@@ -87,6 +87,24 @@ class INPUT(ctypes.Structure):
     ]
 
 
+FLASHW_STOP = 0x00000000
+FLASHW_CAPTION = 0x00000001
+FLASHW_TRAY = 0x00000002
+FLASHW_ALL = FLASHW_CAPTION | FLASHW_TRAY  # 0x00000003
+FLASHW_TIMER = 0x00000004
+FLASHW_TIMERNOFG = 0x0000000C  # flash continuously until window comes to foreground
+
+
+class FLASHWINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", ctypes.c_uint32),
+        ("hwnd", ctypes.c_void_p),
+        ("dwFlags", ctypes.c_uint32),
+        ("uCount", ctypes.c_uint32),
+        ("dwTimeout", ctypes.c_uint32),
+    ]
+
+
 def parse_hotkey(hotkey: str) -> tuple[int, int] | None:
     """'Ctrl+Alt+D' gibi dizeleri Win32 (mods, vk) çiftine dönüştürür."""
     parts = [p.strip().upper() for p in hotkey.split("+") if p.strip()]
@@ -191,6 +209,8 @@ if IS_WINDOWS:
     user32.RegisterHotKey.restype = wintypes.BOOL
     user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.UnregisterHotKey.restype = wintypes.BOOL
+    user32.FlashWindowEx.argtypes = [ctypes.POINTER(FLASHWINFO)]
+    user32.FlashWindowEx.restype = wintypes.BOOL
 
     def _key_input(vk: int, key_up: bool = False) -> INPUT:
         flags = KEYEVENTF_KEYUP if key_up else 0
@@ -319,6 +339,42 @@ if IS_WINDOWS:
                     user32.AttachThreadInput(fg_tid, cur_tid, False)
                 except Exception:
                     pass
+
+    def flash_window_taskbar(
+        hwnd: int,
+        *,
+        start: bool = True,
+        stop: bool = False,
+        count: int = 0,
+        until_focus: bool = True,
+    ) -> bool:
+        try:
+            h = int(hwnd)
+        except (TypeError, ValueError):
+            return False
+        if h <= 0:
+            return False
+        active = bool(start) and not bool(stop)
+        if active:
+            flags = FLASHW_ALL | (
+                FLASHW_TIMERNOFG if until_focus else (FLASHW_TIMER if count == 0 else 0)
+            )
+            u_count = max(0, int(count))
+        else:
+            flags = FLASHW_STOP
+            u_count = 0
+        info = FLASHWINFO(
+            cbSize=ctypes.sizeof(FLASHWINFO),
+            hwnd=ctypes.c_void_p(h),
+            dwFlags=flags,
+            uCount=u_count,
+            dwTimeout=0,
+        )
+        try:
+            user32.FlashWindowEx(ctypes.byref(info))
+            return True
+        except Exception:
+            return False
 
     def trigger_poe2_copy(
         overlay_hwnds: set[int] | None = None,
@@ -522,6 +578,16 @@ else:
 
     def restore_window_focus(hwnd: int) -> None:
         return None
+
+    def flash_window_taskbar(
+        hwnd: int,
+        *,
+        start: bool = True,
+        stop: bool = False,
+        count: int = 0,
+        until_focus: bool = True,
+    ) -> bool:
+        return False
 
     def trigger_poe2_copy(
         overlay_hwnds: set[int] | None = None,

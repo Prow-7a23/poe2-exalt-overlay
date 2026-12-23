@@ -21,6 +21,52 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.49.0",
+        date="2026-12-23",
+        title={
+            "tr": "PoE 2 Kayan Haberler, Sunucu Bakım Uyarıları & 3sn Sesli/Yanıp Sönen Canlı Bildirimler",
+            "en": "PoE 2 News Ticker, Maintenance Alerts & 3s Audio/Flashing Live Drop Alerts",
+            "zh": "PoE 2 滚动新闻条、服务器维护提醒与 3 秒声音/闪烁实时提示",
+        },
+        features={
+            "tr": [
+                "Üst barda pürüzsüz kayan PoE 2 haber, yama notu ve hotfix şeridi eklendi (Steam Resmi Duyurular + GGG Tracker RSS + PoE2DB yedek, fareyle üzerine gelince duraklatma ve tıklayarak tarayıcıda açma).",
+                "GGG tarzı acil sunucu bakımı ve yeniden başlatma uyarı bandı eklendi; haber akışı, Client.txt sistem mesajları ve Trade/API HTTP 503 durumları otomatik yakalanır ve Oyun İçi Dock'ta kompakt bakım rozeti görünür.",
+                "Ayarlar sekmesine kayan haber şeridini ve sunucu bakım uyarılarını ayrı ayrı açıp kapatma seçenekleri eklendi.",
+                "Canlı aramada yeni bir eşya düştüğünde 3 saniye boyunca duyulabilir armonik sesli uyarı çalar (harici bağımlılık yok, pencereyi açınca/kapatınca/Hideout'a basınca anında susar).",
+                "Yeni canlı düşüşler kullanıcı pencereyi açıp okuyana kadar Oyun İçi Dock (açık/daraltılmış), Ana Panel başlığı, Canlı Piyasa butonu ve Canlı Arama penceresinde yanıp sönen ve kalıcı kehribar uyarı renginde görünür; arka plandayken Windows görev çubuğu da yanıp söner.",
+            ],
+            "en": [
+                "Added a smooth-scrolling PoE 2 news, patch notes, and hotfix marquee ticker in the top bar (Steam Official Announcements + GGG Tracker RSS + PoE2DB fallback, hover-to-pause, click to open in browser).",
+                "Added a GGG-style urgent server maintenance/restart alert banner fed by news feeds, Client.txt system-channel notices, and Trade/API HTTP 503 detection, plus a compact maintenance chip on the In-Game Dock.",
+                "Added independent Settings toggles for the scrolling news ticker and server maintenance alerts.",
+                "Live Search drops now play a zero-dependency 3.0-second harmonic audio alert (immediately cancelled when opening Live Search, muting, clicking Hideout, or closing).",
+                "Unread live drops flash every 420 ms and stay highlighted in persistent amber warning color across the In-Game Dock (expanded & collapsed), Dashboard header, Market Live button, and Live Search window until opened/acknowledged, plus Windows taskbar flashing.",
+            ],
+            "zh": [
+                "顶部栏新增平滑滚动的 PoE 2 新闻、补丁说明与热修复快讯条（Steam 官方公告 + GGG Tracker RSS + PoE2DB 备用源，悬停暂停、点击在浏览器中打开）。",
+                "新增 GGG 风格的紧急服务器维护/重启警示横幅，支持从新闻源、Client.txt 系统频道通知及 HTTP 503 自动检测，并在游戏内悬浮条显示紧凑维护徽章。",
+                "设置页面新增滚动新闻条与服务器维护提醒的独立开关。",
+                "实时搜索有新物品上架时播放 3.0 秒和弦提示音（无外部依赖，打开实时搜索、静音、点击藏身处或关闭时立即停止）。",
+                "未读实时新挂单会在游戏内悬浮条（展开与折叠状态）、主面板标题、实时市场按钮及实时搜索窗口中每 420 毫秒闪烁并保持琥珀警示色，直至用户打开/已读；后台时还会闪烁 Windows 任务栏。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Oyun içi sohbet/fısıltı mesajlarının sahte sunucu bakımı uyarısı tetiklemesi engellendi; yalnızca resmi sistem kanalı satırları işlenir.",
+                "RSS ayrıştırıcı XML varlık (<!ENTITY) saldırılarına karşı korumalı ve PoE 1 başlıklarını filtreleyecek şekilde sertleştirildi.",
+            ],
+            "en": [
+                "Hardened Client.txt maintenance parsing to match system-channel lines only after whisper/death/level-up checks so player whispers cannot spoof notices.",
+                "Hardened RSS parsing against XML entity expansion and filtered out PoE 1 threads.",
+            ],
+            "zh": [
+                "强化 Client.txt 维护消息解析，仅在私聊/死亡/升级匹配之后匹配系统频道行，防止玩家私聊伪造维护公告。",
+                "强化 RSS 解析以防范 XML 实体展开，并过滤掉 PoE 1 帖子。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.48.0",
         date="2026-12-23",
         title={

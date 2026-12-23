@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QGuiApplication, QMouseEvent
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QCloseEvent, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..i18n import t
@@ -17,6 +17,7 @@ class IngameDockWidget(QWidget):
     watcher_requested = Signal()
     live_search_clicked = Signal()
     live_quick_hideout_requested = Signal(object)
+    maintenance_clicked = Signal()
     cheatsheet_requested = Signal()
     toggle_dashboard_requested = Signal()
     quick_reply_requested = Signal(str)
@@ -48,6 +49,14 @@ class IngameDockWidget(QWidget):
         self._live_active_count: int = 0
         self._live_unread_count: int = 0
         self._live_latest_listing: object | None = None
+        self._live_alert_pulse_on: bool = False
+        self._live_alert_timer = QTimer(self)
+        self._live_alert_timer.setInterval(420)
+        self._live_alert_timer.timeout.connect(self._on_live_alert_pulse_tick)
+        self._maintenance_active: bool = False
+        self._maintenance_summary: str = ""
+        self._maintenance_minutes: int | None = None
+        self._maintenance_url: str = ""
         self._drag_offset: QPoint | None = None
         self._moved_during_drag = False
 
@@ -128,6 +137,14 @@ class IngameDockWidget(QWidget):
             "  border-color: #E6B84C;"
             "  color: #FFE082;"
             "}"
+            "QFrame#DockRoot[alertState=\"unread\"] {"
+            "  background-color: rgba(38, 18, 9, 244);"
+            "  border: 1px solid #FF8C1A;"
+            "}"
+            "QFrame#DockRoot[alertState=\"unread\"][alertPulse=\"on\"] {"
+            "  background-color: rgba(68, 28, 10, 248);"
+            "  border: 1px solid #FFE066;"
+            "}"
             "QFrame#DockRoot QPushButton#DockHudChip,"
             "QFrame#DockRoot QPushButton#DockHudChipMuted,"
             "QFrame#DockRoot QPushButton#DockHudChipDiv,"
@@ -136,6 +153,7 @@ class IngameDockWidget(QWidget):
             "QFrame#DockRoot QPushButton#DockHudChipOk,"
             "QFrame#DockRoot QPushButton#DockHudChipAlert,"
             "QFrame#DockRoot QPushButton#DockHudChipWatcher,"
+            "QFrame#DockRoot QPushButton#DockMaintPill,"
             "QFrame#DockRoot QPushButton#DockLivePillIdle,"
             "QFrame#DockRoot QPushButton#DockLivePillActive,"
             "QFrame#DockRoot QPushButton#DockLivePillUnread,"
@@ -143,6 +161,17 @@ class IngameDockWidget(QWidget):
             "  border-radius: 4px;"
             "  font-size: 10px;"
             "  padding: 0px 6px;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockMaintPill {"
+            "  background-color: #3A1217;"
+            "  border: 1px solid #D94654;"
+            "  color: #FFD5D9;"
+            "  font-weight: 700;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockMaintPill:hover {"
+            "  background-color: #541B22;"
+            "  border-color: #FF9DA5;"
+            "  color: #FFFFFF;"
             "}"
             "QFrame#DockRoot QPushButton#DockHudChip {"
             "  background-color: #141A28;"
@@ -200,10 +229,16 @@ class IngameDockWidget(QWidget):
             "  font-weight: 600;"
             "}"
             "QFrame#DockRoot QPushButton#DockLivePillUnread {"
-            "  background-color: #163A28;"
-            "  border: 1px solid #F3CA63;"
-            "  color: #6EE7A8;"
+            "  background-color: #7A2E0E;"
+            "  border: 1px solid #FF9F1C;"
+            "  color: #FFE9A8;"
             "  font-weight: 700;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockLivePillUnread[alertPulse=\"on\"] {"
+            "  background-color: #FF8C1A;"
+            "  border: 1px solid #FFF5C0;"
+            "  color: #140A02;"
+            "  font-weight: 800;"
             "}"
             "QFrame#DockRoot QPushButton#DockLiveQuickHoBtn {"
             "  background-color: #2B2414;"
@@ -211,6 +246,11 @@ class IngameDockWidget(QWidget):
             "  color: #F3CA63;"
             "  font-weight: 700;"
             "  padding: 0px 7px;"
+            "}"
+            "QFrame#DockRoot QPushButton#DockLiveQuickHoBtn[alertPulse=\"on\"] {"
+            "  background-color: #F3CA63;"
+            "  border: 1px solid #FFF7CC;"
+            "  color: #140B02;"
             "}"
             "QFrame#DockRoot QPushButton#DockHudChip:hover,"
             "QFrame#DockRoot QPushButton#DockHudChipMuted:hover,"
@@ -226,9 +266,9 @@ class IngameDockWidget(QWidget):
             "  color: #FFF2C9;"
             "}"
             "QFrame#DockRoot QPushButton#DockLivePillUnread:hover {"
-            "  background-color: #1E4D35;"
-            "  border-color: #FFE082;"
-            "  color: #A7F3D0;"
+            "  background-color: #B84714;"
+            "  border-color: #FFF0A6;"
+            "  color: #FFFFFF;"
             "}"
             "QFrame#DockRoot QPushButton#DockLiveQuickHoBtn:hover {"
             "  background-color: #3D321A;"
@@ -364,6 +404,9 @@ class IngameDockWidget(QWidget):
         cl_lay.setContentsMargins(0, 1, 0, 0)
         cl_lay.setSpacing(4)
 
+        self.collapsed_maint_btn = self._make_hud_chip("DockMaintPill", self.maintenance_clicked.emit)
+        cl_lay.addWidget(self.collapsed_maint_btn)
+
         self.collapsed_live_btn = self._make_hud_chip("DockLivePillIdle", self.live_search_clicked.emit)
         cl_lay.addWidget(self.collapsed_live_btn)
 
@@ -381,6 +424,9 @@ class IngameDockWidget(QWidget):
         hud_lay = QHBoxLayout(self.hud_wrap)
         hud_lay.setContentsMargins(0, 1, 0, 0)
         hud_lay.setSpacing(4)
+
+        self.hud_maint_btn = self._make_hud_chip("DockMaintPill", self.maintenance_clicked.emit)
+        hud_lay.addWidget(self.hud_maint_btn)
 
         self.hud_div_lbl = self._make_hud_chip("DockHudChipDiv", lambda: self.tab_requested.emit(0))
         hud_lay.addWidget(self.hud_div_lbl)
@@ -459,8 +505,13 @@ class IngameDockWidget(QWidget):
     def _refresh_hud_visibility(self) -> None:
         any_chip = False
 
+        # 0. Acil Sunucu Bakımı / Yeniden Başlatma Rozeti (yalnızca aktifken görünür)
+        self._refresh_maint_controls()
+        if self._maintenance_active:
+            any_chip = True
+
         # 1. Divine kuru (click → Piyasa)
-        if self._hud_div_rate > 0:
+        if self._hud_enabled and self._hud_div_rate > 0:
             self.hud_div_lbl.setText(f"1 Div = {self._hud_div_rate:.0f} Ex")
             self.hud_div_lbl.setToolTip(t("dock.tip.market"))
             self.hud_div_lbl.setVisible(True)
@@ -469,7 +520,7 @@ class IngameDockWidget(QWidget):
             self.hud_div_lbl.setVisible(False)
 
         # 2. Chaos kuru (click → Piyasa)
-        if self._show_chaos and self._hud_chaos_rate > 0:
+        if self._hud_enabled and self._show_chaos and self._hud_chaos_rate > 0:
             c_txt = f"{self._hud_chaos_rate:.0f}" if self._hud_chaos_rate >= 10 else f"{self._hud_chaos_rate:.1f}"
             self.hud_chaos_lbl.setText(t("dock.hud.chaos", val=c_txt))
             self.hud_chaos_lbl.setToolTip(t("dock.tip.market"))
@@ -480,7 +531,7 @@ class IngameDockWidget(QWidget):
 
         # 3. Bölge / Harita sayacı (click → Oturum)
         zone_txt = ""
-        if self._show_zone:
+        if self._hud_enabled and self._show_zone:
             if self._hud_map_timer:
                 zone_txt = t("dock.hud.map", time=self._hud_map_timer)
             elif self._hud_zone_state == "hideout":
@@ -500,7 +551,7 @@ class IngameDockWidget(QWidget):
             self.hud_map_lbl.setVisible(False)
 
         # 4. Harita/sa & Hideout % (click → Oturum)
-        if self._show_zone and self._hud_maps_hr is not None and self._hud_maps_hr > 0:
+        if self._hud_enabled and self._show_zone and self._hud_maps_hr is not None and self._hud_maps_hr > 0:
             self.hud_rate_lbl.setText(t("dock.hud.maps_hr", val=f"{self._hud_maps_hr:.1f}"))
             self.hud_rate_lbl.setToolTip(t("dash.session.kpi.maps_hr"))
             self.hud_rate_lbl.setVisible(True)
@@ -508,7 +559,7 @@ class IngameDockWidget(QWidget):
         else:
             self.hud_rate_lbl.setVisible(False)
 
-        if self._show_zone and self._hud_hideout_pct is not None and self._hud_hideout_pct >= 0:
+        if self._hud_enabled and self._show_zone and self._hud_hideout_pct is not None and self._hud_hideout_pct >= 0:
             ho_int = int(round(min(100.0, self._hud_hideout_pct)))
             self.hud_ho_lbl.setText(t("dock.hud.hideout_pct", val=ho_int))
             self.hud_ho_lbl.setToolTip(t("dash.session.kpi.hideout"))
@@ -518,7 +569,7 @@ class IngameDockWidget(QWidget):
             self.hud_ho_lbl.setVisible(False)
 
         # 5. Ölümler (click → Oturum)
-        if self._show_deaths and self._hud_deaths is not None and self._hud_deaths >= 0:
+        if self._hud_enabled and self._show_deaths and self._hud_deaths is not None and self._hud_deaths >= 0:
             self.hud_deaths_lbl.setText(t("dock.hud.deaths", val=self._hud_deaths))
             self._set_chip_variant(
                 self.hud_deaths_lbl,
@@ -531,8 +582,8 @@ class IngameDockWidget(QWidget):
             self.hud_deaths_lbl.setVisible(False)
 
         # 6. Son Satış / Div/sa (click → Dükkanım)
-        has_sale = bool(self._hud_last_sale)
-        has_div_hr = self._hud_div_hr is not None and self._hud_div_hr > 0
+        has_sale = self._hud_enabled and bool(self._hud_last_sale)
+        has_div_hr = self._hud_enabled and self._hud_div_hr is not None and self._hud_div_hr > 0
         if has_sale:
             self.hud_sale_lbl.setText(t("dock.hud.sale", val=self._hud_last_sale))
             self.hud_sale_lbl.setToolTip(t("dock.tip.shop"))
@@ -555,7 +606,7 @@ class IngameDockWidget(QWidget):
             self.hud_divhr_lbl.setVisible(False)
 
         # 7. Build Cap Durumu (click → Build)
-        if self._show_build and self._hud_build_ok is not None:
+        if self._hud_enabled and self._show_build and self._hud_build_ok is not None:
             self.hud_build_lbl.setText(
                 t("dock.hud.build_ok") if self._hud_build_ok else t("dock.hud.build_break")
             )
@@ -573,10 +624,11 @@ class IngameDockWidget(QWidget):
 
         # 8. Canlı Piyasa Takibi Pill + 1-tık Hızlı Hideout (click → Live Search / Hideout)
         self._refresh_live_controls()
-        any_chip = True
+        if self._hud_enabled:
+            any_chip = True
 
         # 9. Watcher Bildirim Rozeti (click → Watcher)
-        if self._hud_watcher_hits > 0:
+        if self._hud_enabled and self._hud_watcher_hits > 0:
             self.hud_watcher_lbl.setText(t("dock.hud.watcher_hits", val=self._hud_watcher_hits))
             self.hud_watcher_lbl.setToolTip(t("dash.shop.sub.watcher"))
             self.hud_watcher_lbl.setVisible(True)
@@ -584,8 +636,29 @@ class IngameDockWidget(QWidget):
         else:
             self.hud_watcher_lbl.setVisible(False)
 
-        self.hud_wrap.setVisible(self._hud_enabled and not self._collapsed and any_chip)
+        self.hud_wrap.setVisible((self._hud_enabled or self._maintenance_active) and not self._collapsed and any_chip)
         self.collapsed_live_wrap.setVisible(self._collapsed)
+
+    def _refresh_maint_controls(self) -> None:
+        if not self._maintenance_active:
+            self.hud_maint_btn.setVisible(False)
+            self.collapsed_maint_btn.setVisible(False)
+            return
+        if self._maintenance_minutes is not None:
+            full_txt = t("dock.maint.countdown", mins=self._maintenance_minutes)
+            col_txt = f"⚠ {self._maintenance_minutes}m"
+        else:
+            full_txt = t("dock.maint.active")
+            col_txt = "⚠"
+        tip = t("dock.maint.tip")
+        if self._maintenance_summary:
+            tip = f"{self._maintenance_summary}\n{tip}"
+        self.hud_maint_btn.setText(full_txt)
+        self.hud_maint_btn.setToolTip(tip)
+        self.hud_maint_btn.setVisible(True)
+        self.collapsed_maint_btn.setText(col_txt)
+        self.collapsed_maint_btn.setToolTip(tip)
+        self.collapsed_maint_btn.setVisible(True)
 
     @staticmethod
     def _tr_fallback(key: str, fallback: str, **kwargs: object) -> str:
@@ -635,6 +708,48 @@ class IngameDockWidget(QWidget):
         if self._live_latest_listing is not None:
             self.live_quick_hideout_requested.emit(self._live_latest_listing)
 
+    @staticmethod
+    def _set_widget_alert_props(widget: QWidget, state: str, pulse: str) -> None:
+        changed = False
+        if widget.property("alertState") != state:
+            widget.setProperty("alertState", state)
+            changed = True
+        if widget.property("alertPulse") != pulse:
+            widget.setProperty("alertPulse", pulse)
+            changed = True
+        if changed:
+            st = widget.style()
+            if st is not None:
+                st.unpolish(widget)
+                st.polish(widget)
+            widget.update()
+
+    def _apply_live_alert_visuals(self) -> None:
+        has_unread = self._live_unread_count > 0
+        state = "unread" if has_unread else "none"
+        pulse = "on" if (has_unread and self._live_alert_pulse_on) else "off"
+        self._set_widget_alert_props(self.root, state, pulse)
+        self._set_widget_alert_props(self.live_pill_btn, state, pulse)
+        self._set_widget_alert_props(self.collapsed_live_btn, state, pulse)
+        self._set_widget_alert_props(self.live_quick_ho_btn, state, pulse)
+        self._set_widget_alert_props(self.collapsed_ho_btn, state, pulse)
+
+    def _on_live_alert_pulse_tick(self) -> None:
+        if self._live_unread_count <= 0:
+            self.stop_live_alert_flash()
+            return
+        self._live_alert_pulse_on = not self._live_alert_pulse_on
+        self._apply_live_alert_visuals()
+
+    def stop_live_alert_flash(self) -> None:
+        if self._live_alert_timer.isActive():
+            self._live_alert_timer.stop()
+        self._live_alert_pulse_on = False
+        self._apply_live_alert_visuals()
+
+    def is_live_alert_flashing(self) -> bool:
+        return self._live_alert_timer.isActive()
+
     def _refresh_live_controls(self) -> None:
         active = self._live_active_count
         unread = self._live_unread_count
@@ -658,6 +773,10 @@ class IngameDockWidget(QWidget):
             self.collapsed_live_btn.setText(f"⚡ {unread}!")
             self._set_chip_variant(self.collapsed_live_btn, "DockLivePillUnread")
             self.collapsed_live_btn.setToolTip(tip)
+
+            if not self._live_alert_timer.isActive():
+                self._live_alert_pulse_on = True
+                self._live_alert_timer.start()
         elif active > 0:
             self.live_pill_btn.setText(
                 self._tr_fallback("dock.live.active", "⚡ {count} Canlı", count=active)
@@ -673,6 +792,10 @@ class IngameDockWidget(QWidget):
             self.collapsed_live_btn.setText(f"⚡ {active}")
             self._set_chip_variant(self.collapsed_live_btn, "DockLivePillActive")
             self.collapsed_live_btn.setToolTip(tip)
+
+            if self._live_alert_timer.isActive():
+                self._live_alert_timer.stop()
+            self._live_alert_pulse_on = False
         else:
             self.live_pill_btn.setText(self._tr_fallback("dock.live.idle", "⚡ Canlı"))
             self._set_chip_variant(self.live_pill_btn, "DockLivePillIdle")
@@ -685,7 +808,13 @@ class IngameDockWidget(QWidget):
             self.collapsed_live_btn.setText("⚡")
             self._set_chip_variant(self.collapsed_live_btn, "DockLivePillIdle")
             self.collapsed_live_btn.setToolTip(tip)
-        self.live_pill_btn.setVisible(True)
+
+            if self._live_alert_timer.isActive():
+                self._live_alert_timer.stop()
+            self._live_alert_pulse_on = False
+
+        show_live_pill = self._hud_enabled
+        self.live_pill_btn.setVisible(show_live_pill)
         self.collapsed_live_btn.setVisible(True)
 
         show_ho = latest is not None and unread > 0
@@ -698,11 +827,12 @@ class IngameDockWidget(QWidget):
             ho_tip = f"{ho_tip}\n{detail}"
         self.live_quick_ho_btn.setText(ho_txt)
         self.live_quick_ho_btn.setToolTip(ho_tip)
-        self.live_quick_ho_btn.setVisible(show_ho)
+        self.live_quick_ho_btn.setVisible(show_ho and self._hud_enabled)
 
         self.collapsed_ho_btn.setText(ho_txt)
         self.collapsed_ho_btn.setToolTip(ho_tip)
         self.collapsed_ho_btn.setVisible(show_ho)
+        self._apply_live_alert_visuals()
 
     def set_live_status(
         self,
@@ -713,6 +843,21 @@ class IngameDockWidget(QWidget):
         self._live_active_count = max(0, int(active_count or 0))
         self._live_unread_count = max(0, int(unread_count or 0))
         self._live_latest_listing = latest_listing
+        self._refresh_hud_visibility()
+        self._fit_size()
+
+    def set_maintenance_notice(
+        self,
+        active: bool,
+        summary: str = "",
+        *,
+        minutes: int | None = None,
+        url: str = "",
+    ) -> None:
+        self._maintenance_active = bool(active)
+        self._maintenance_summary = (summary or "").strip()
+        self._maintenance_minutes = int(minutes) if minutes is not None else None
+        self._maintenance_url = (url or "").strip()
         self._refresh_hud_visibility()
         self._fit_size()
 
@@ -919,3 +1064,8 @@ class IngameDockWidget(QWidget):
             event.accept()
             return
         super().mouseReleaseEvent(event)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self.stop_live_alert_flash()
+        super().closeEvent(event)
+

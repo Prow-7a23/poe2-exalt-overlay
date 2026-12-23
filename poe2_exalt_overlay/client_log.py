@@ -13,7 +13,7 @@ from typing import Literal
 
 _TAIL_BYTES = 512 * 1024  # 512 KB — büyük Client.txt dosyalarında bile anlık okuma
 
-LogEventKind = Literal["area_generated", "area_entered", "death", "level_up", "whisper"]
+LogEventKind = Literal["area_generated", "area_entered", "death", "level_up", "whisper", "server_notice"]
 
 _LOG_TS_RE = re.compile(r"^(\d{4})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2}):(\d{2})")
 _ENTERED_RE = re.compile(r"\]\s*:\s*You have entered (.+?)\.\s*$")
@@ -38,6 +38,45 @@ _LEVEL_UP_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(r"\]\s*:\s*.+?\s+seviye\s+(\d+)\s+oldu\.?\s*$", re.IGNORECASE),
+)
+# System-channel only (anchored on "] :" so player chat/whispers can never spoof alerts)
+_SERVER_NOTICE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\]\s*:\s*(The (?:realm|servers?) (?:will be restarting|is restarting|are restarting|will go down|is going down).*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\]\s*:\s*((?:Server|Realm) (?:restart|maintenance).*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\]\s*:\s*((?:Scheduled|Emergency) maintenance.*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\]\s*:\s*(Deploying (?:patch|hotfix).*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\]\s*:\s*((?:Sunucu|Diyar).*(?:yeniden başlatılacak|bakım|kapanacak|devre dışı).*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\]\s*:\s*((?:Planlı|Acil)\s+bakım.*)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\]\s*:\s*(服务器.*(?:重启|维护|停服|关闭).*)$",
+    ),
+)
+_NOTICE_MINUTES_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bin\s+(\d+)\s*min(?:ute)?s?\b", re.IGNORECASE),
+    re.compile(r"(\d+)\s*(?:dakika|dk)\s*(?:içinde|sonra)", re.IGNORECASE),
+    re.compile(r"(\d+)\s*分钟"),
+)
+_NOTICE_UNDER_MIN_RE = re.compile(
+    r"(?:less than a minute|under a minute|1\s*dakikadan\s*az|不到\s*1\s*分钟)",
+    re.IGNORECASE,
 )
 _TOWN_AREA_ID_RE = re.compile(r"^(?:g\d+|act\d+|endgame)_town(?:_\d+)?$", re.IGNORECASE)
 
@@ -86,6 +125,8 @@ class LogEvent:
     area_level: int | None = None
     instance_key: str = ""
     raw_line: str = ""
+    notice_text: str = ""
+    notice_minutes: int | None = None
 
 
 def _tr_lower(text: str) -> str:
@@ -202,6 +243,30 @@ def parse_log_line(line: str, fallback_ts: float | None = None) -> LogEvent | No
                 timestamp=_parse_log_timestamp(stripped, fallback_ts),
                 area_level=int(m_lvl.group(1)),
                 raw_line=stripped,
+            )
+
+    for pat in _SERVER_NOTICE_PATTERNS:
+        m_notice = pat.search(stripped)
+        if m_notice:
+            notice_msg = m_notice.group(1).strip()
+            mins: int | None = None
+            if _NOTICE_UNDER_MIN_RE.search(notice_msg):
+                mins = 0
+            else:
+                for mpat in _NOTICE_MINUTES_PATTERNS:
+                    mm = mpat.search(notice_msg)
+                    if mm:
+                        try:
+                            mins = int(mm.group(1))
+                        except (TypeError, ValueError):
+                            mins = None
+                        break
+            return LogEvent(
+                kind="server_notice",
+                timestamp=_parse_log_timestamp(stripped, fallback_ts),
+                raw_line=stripped,
+                notice_text=notice_msg,
+                notice_minutes=mins,
             )
 
     return None
