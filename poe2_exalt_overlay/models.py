@@ -212,6 +212,7 @@ class TradeSearchResult:
     suggested_exalted: float | None = None
     warning: str | None = None
     error: str | None = None
+    all_result_ids: list[str] = field(default_factory=list)
 
 
 @dataclass

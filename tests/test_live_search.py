@@ -745,4 +745,289 @@ def test_v142_collapsed_dock_truthful_ws_and_fallback_poll() -> None:
     dock.close()
 
 
+def test_v148_listing_expiry_check_passive_display_and_removal() -> None:
+    from pathlib import Path
+    from PySide6.QtWidgets import QPushButton
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    # 1. Trade2Client.check_listings_availability: mixed alive + null expired, 400 fallback, 429 safe
+    fetch_calls: list[str] = []
+    mode = {"state": "mixed"}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.method == "POST" and req.url.path.startswith("/api/trade/search/poe2/"):
+            return httpx.Response(
+                200,
+                json={"id": "POLL_EXP", "total": 2, "result": ["alive1", "other2"]},
+            )
+        if req.method == "GET" and req.url.path.startswith("/api/trade/fetch/"):
+            fetch_calls.append(str(req.url))
+            st = mode["state"]
+            if st == "rate_limit":
+                return httpx.Response(429, json={"error": {"message": "Rate limit"}})
+            if st == "stale_qid" and req.url.params.get("query") == "OLD_QID":
+                return httpx.Response(400, json={"error": {"message": "Query has expired"}})
+            ids = req.url.path.split("/fetch/", 1)[1].split(",")
+            result = []
+            for lid in ids:
+                if lid == "alive1":
+                    result.append(
+                        {
+                            "id": "alive1",
+                            "listing": {
+                                "account": {"name": "SellerLive#1"},
+                                "indexed": "2026-12-23T18:00:00Z",
+                                "price": {"amount": 5, "currency": "chaos"},
+                                "fee": 120,
+                                "method": "securable",
+                                "hideout_token": "ht_refreshed",
+                            },
+                            "item": {
+                                "rarity": "Unique",
+                                "name": "Agnar",
+                                "typeLine": "Vampiric Longsword",
+                                "ilvl": 72,
+                            },
+                        }
+                    )
+                else:
+                    result.append(None)
+            return httpx.Response(200, json={"result": result})
+        return httpx.Response(404)
+
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_chaos=11.8,
+        currency_to_exalted={"exalted": 1.0, "chaos": 11.8},
+    )
+    client = Trade2Client(poesessid="sess_tok", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+    # poll_newest_listings captures all_result_ids
+    poll_res = client.poll_newest_listings("Conquerors of Wraeclast", {"query": {"name": "Agnar"}}, rates, max_listings=1)
+    assert poll_res.all_result_ids == ["alive1", "other2"]
+    assert poll_res.query_id == "POLL_EXP"
+
+    # Mixed HTTP 200 -> alive1 refreshed, dead1 expired
+    alive_map, expired_set, err = client.check_listings_availability(
+        "Conquerors of Wraeclast",
+        "Q_EXP",
+        ["alive1", "dead1"],
+        rates,
+    )
+    assert err == ""
+    assert "alive1" in alive_map
+    assert alive_map["alive1"].hideout_token == "ht_refreshed"
+    assert expired_set == {"dead1"}
+
+    # Stale query_id 400 -> retries once without ?query=
+    fetch_calls.clear()
+    mode["state"] = "stale_qid"
+    alive_map2, expired_set2, err2 = client.check_listings_availability(
+        "Conquerors of Wraeclast",
+        "OLD_QID",
+        ["alive1", "dead2"],
+        rates,
+    )
+    assert err2 == ""
+    assert len(fetch_calls) == 2
+    assert "query=OLD_QID" in fetch_calls[0]
+    assert "query=" not in fetch_calls[1]
+    assert "alive1" in alive_map2
+    assert expired_set2 == {"dead2"}
+
+    # HTTP 429 -> NEVER marks items expired
+    mode["state"] = "rate_limit"
+    alive_map3, expired_set3, err3 = client.check_listings_availability(
+        "Conquerors of Wraeclast",
+        "Q_EXP",
+        ["alive1"],
+        rates,
+    )
+    assert alive_map3 == {}
+    assert expired_set3 == set()
+    assert "429" in err3
+
+    # 2. LiveSearchWindow reconciliation, passive rendering, token refresh, per-row & bulk removal
+    win = LiveSearchWindow()
+    win.set_rates(rates)
+    p1 = {
+        "query": {
+            "name": "Agnar",
+            "status": {"option": "available"},
+            "filters": {
+                "type_filters": {"filters": {"rarity": {"option": "unique"}}},
+                "trade_filters": {"filters": {"price": {"max": 15.0, "option": "chaos"}}},
+            },
+        }
+    }
+    wid = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "Q_AGNAR",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors/Q_AGNAR/live",
+        "sess_tok",
+        label="Agnar",
+        query_payload=p1,
+        auto_open=False,
+    )
+    sess = win._watches[wid]
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid)
+
+    l_active = TradeListing(
+        listing_id="a1",
+        seller="LiveSeller#101",
+        indexed="2026-12-23T18:00:00Z",
+        age_text="<1dk",
+        original_amount=5.0,
+        original_currency="chaos",
+        exalted_value=59.0,
+        divine_value=0.19,
+        item_name="Agnar (Vampiric Longsword)",
+        hideout_token="ht_old",
+    )
+    l_exp = TradeListing(
+        listing_id="e1",
+        seller="OldSeller#202",
+        indexed="2026-12-23T17:40:00Z",
+        age_text="20dk",
+        original_amount=6.0,
+        original_currency="chaos",
+        exalted_value=70.8,
+        divine_value=0.23,
+        item_name="Agnar (Vampiric Longsword)",
+        hideout_token="ht_dead",
+    )
+    l_dismiss = TradeListing(
+        listing_id="d1",
+        seller="Dismissed#303",
+        indexed="2026-12-23T17:50:00Z",
+        age_text="10dk",
+        original_amount=9.0,
+        original_currency="chaos",
+        exalted_value=106.2,
+        divine_value=0.35,
+        item_name="Agnar (Vampiric Longsword)",
+        hideout_token="ht_dis",
+    )
+    win.add_listings_for_query("Q_AGNAR", [l_active, l_exp, l_dismiss])
+    assert sess.table is not None and sess.table.rowCount() == 3
+    assert win.check_expiry_btn.isEnabled() is True
+    assert win.clear_expired_btn.isHidden() is True
+
+    # Poll with complete result set (len >= total) marks missing e1 expired with 0 extra fetch!
+    verify_emitted: list[tuple[str, str, list[str], bool]] = []
+    win.verify_listings_requested.connect(lambda lg, qid, ids, man: verify_emitted.append((lg, qid, ids, man)))
+    win.add_polled_listings(
+        "Q_AGNAR",
+        [l_active, l_dismiss],
+        total=2,
+        all_result_ids=["a1", "d1"],
+        fresh_query_id="POLL_1",
+    )
+    assert verify_emitted == []
+    assert "e1" in sess.expired_ids
+    assert win.clear_expired_btn.isHidden() is False
+    assert "(1)" in win.clear_expired_btn.text()
+    assert sess.clear_expired_btn is not None and sess.clear_expired_btn.isHidden() is False
+
+    # Poll with total > len(all_result_ids) emits verify_listings_requested for unverified active IDs
+    win.add_polled_listings(
+        "Q_AGNAR",
+        [l_active],
+        total=50,
+        all_result_ids=["a1"],
+        fresh_query_id="POLL_2",
+    )
+    assert len(verify_emitted) == 1
+    assert verify_emitted[0][1] == "POLL_2"
+    assert verify_emitted[0][2] == ["d1"]
+    assert verify_emitted[0][3] is False
+
+    # apply_availability_check refreshes hideout_token on alive listing and marks dead IDs expired
+    refreshed_a1 = TradeListing(
+        listing_id="a1",
+        seller="LiveSeller#101",
+        indexed="2026-12-23T18:01:00Z",
+        age_text="1dk",
+        original_amount=5.0,
+        original_currency="chaos",
+        exalted_value=59.0,
+        divine_value=0.19,
+        item_name="Agnar (Vampiric Longsword)",
+        hideout_token="ht_fresh_token",
+    )
+    win.apply_availability_check(
+        "Q_AGNAR",
+        alive_listings=[refreshed_a1],
+        expired_ids={"d1"},
+        manual=True,
+    )
+    assert l_active.hideout_token == "ht_fresh_token"
+    assert "d1" in sess.expired_ids
+    assert "(2)" in win.clear_expired_btn.text()
+
+    # Check visual passive state on expired row: tag + strikethrough + disabled Hideout + Quick-Snipe skips expired
+    # l_active is at row 0 (inserted last in add_listings reversed), e1 at row 1, d1 at row 2
+    assert "SÜRESİ DOLDU" in sess.table.item(1, 1).text()
+    assert sess.table.item(1, 1).font().strikeOut() is True
+    assert sess.table.item(1, 2).font().strikeOut() is True
+    assert "SÜRESİ DOLDU" not in sess.table.item(0, 1).text()
+    exp_act_w = sess.table.cellWidget(1, 4)
+    exp_btns = exp_act_w.findChildren(QPushButton)
+    ho_btn = next(b for b in exp_btns if b.text() == "Hideout")
+    assert ho_btn.isEnabled() is False
+    assert win.quick_snipe_bar.isHidden() is False
+    assert "LiveSeller#101" in win.quick_snipe_lbl.text()
+
+    # Render preview PNG at 960x560 showing active + expired rows with × button and footer controls
+    win.set_filters_visible(False)
+    win.resize(960, 560)
+    win.show()
+    app.processEvents()
+    out_png = Path(
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+        "ca523889-718d-48fe-929e-f06a9b1f1e25/live_search_expiry_preview.png"
+    )
+    win.grab().save(str(out_png))
+    assert out_png.is_file()
+
+    # Per-row remove × removes d1 and remembers it in dismissed_ids so poll doesn't re-add it
+    assert win.remove_listing(wid, "d1") is True
+    assert "d1" in sess.dismissed_ids
+    assert sess.table.rowCount() == 2
+    win.add_polled_listings("Q_AGNAR", [l_dismiss], total=1, all_result_ids=["a1"])
+    assert sess.table.rowCount() == 2
+
+    # Bulk remove_expired_listings removes ONLY e1, keeping active a1 intact
+    assert win.remove_expired_listings(watch_id=wid) == 1
+    assert sess.table.rowCount() == 1
+    assert "LiveSeller#101" in sess.table.item(0, 3).text()
+    assert win.clear_expired_btn.isHidden() is True
+
+    # Marking last active item expired hides Quick-Snipe bar and disables check_expiry_btn
+    win.mark_expired(["a1"], watch_id=wid)
+    assert win.quick_snipe_bar.isHidden() is True
+    assert win.check_expiry_btn.isEnabled() is False
+    assert win.clear_expired_btn.isHidden() is False
+
+    # Language switch updates expiry controls and tag
+    set_language("en")
+    win.retranslate_ui()
+    assert "Check Expiry" in win.check_expiry_btn.text()
+    assert "Clear Expired (1)" in win.clear_expired_btn.text()
+    assert "EXPIRED" in sess.table.item(0, 1).text()
+
+    set_language("zh")
+    win.retranslate_ui()
+    assert "检查过期" in win.check_expiry_btn.text()
+    assert "清理过期 (1)" in win.clear_expired_btn.text()
+    assert "已过期" in sess.table.item(0, 1).text()
+
+    set_language("tr")
+    win.close()
+
+
+
 

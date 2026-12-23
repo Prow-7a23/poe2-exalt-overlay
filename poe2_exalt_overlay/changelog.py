@@ -21,6 +21,46 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.48.0",
+        date="2026-12-23",
+        title={
+            "tr": "Canlı Arama İlan Süre Kontrolü, Pasif Gösterim ve Listeden Kaldırma",
+            "en": "Live Search Listing Expiry Check, Passive Display & Removal",
+            "zh": "实时搜索挂单过期检查、失效显示与列表移除",
+        },
+        features={
+            "tr": [
+                "Otomatik ve tek tıkla ('⏱ Süre Kontrol' / ↻) ilan geçerlilik kontrolü eklendi: arama yoklaması uzlaştırması ve /api/trade/fetch doğrulamasıyla süresi dolan veya satılan ilanlar tespit edilir, aktif ilanların Hideout jetonları otomatik tazelenir.",
+                "Hideout'a gitmeye çalışırken jetonu dolmuş ('token_expired') ilanlar anında pasif olarak işaretlenir.",
+                "Süresi dolan veya satılan ilanlar '[SÜRESİ DOLDU]' / '[SATILDI]' etiketi, üstü çizili soluk görünüm ve devre dışı Hideout butonuyla pasif gösterilir; Hızlı Satın Alma çubuğundan ve Oyun İçi Dock'tan otomatik düşürülür.",
+                "Her satıra tek tıkla kaldırma ('×') butonu ve takip kartı/alt çubuğa toplu 'Pasifleri Kaldır (N)' / 'Pasifleri Temizle (N)' butonları eklendi; kaldırılan ilanlar sonraki yoklamalarda tekrar listeye gelmez.",
+            ],
+            "en": [
+                "Added automatic and 1-click ('⏱ Check Expiry' / ↻) listing availability verification via poll reconciliation and /api/trade/fetch, plus automatic hideout token refresh for active listings.",
+                "Clicking Hideout on a listing whose token has expired ('token_expired') now immediately marks it passive across Live Search, Quick-Snipe bar, and In-Game Dock.",
+                "Expired/sold listings are displayed as passive with '[EXPIRED]' / '[SOLD]' tags, dimmed strikethrough styling, and a disabled Hideout button.",
+                "Added per-row remove ('×') buttons and bulk 'Remove Expired (N)' / 'Clear Expired (N)' controls; dismissed listings will not reappear on subsequent polls.",
+            ],
+            "zh": [
+                "新增自动与一键（“⏱ 检查过期” / ↻）挂单有效性检查（结合轮询对账与 /api/trade/fetch 校验），并自动刷新有效挂单的藏身处令牌。",
+                "点击藏身处遇到令牌过期（token_expired）时，会立即在实时搜索、快捷抢购栏与游戏内悬浮条中将该挂单标记为失效。",
+                "已过期或已售出的挂单会显示 “[已过期]” / “[已售]” 标签、灰色删除线样式及禁用的藏身处按钮。",
+                "每行新增单条移除（“×”）按钮，并在监控卡片与底栏新增批量“清除过期 (N)”/“清理过期 (N)”按钮；已移除挂单不会在后续轮询中重复出现。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Eski query_id süresi dolduğunda süre kontrolü '?query=' olmadan bir kez daha denenir; HTTP 429/bağlantı hatalarında aktif ilanlar yanlışlıkla pasif yapılmaz.",
+            ],
+            "en": [
+                "Expiry checks retry once without '?query=' when a query ID has expired, and never falsely mark listings passive on HTTP 429 or network errors.",
+            ],
+            "zh": [
+                "当 query_id 过期时，有效性检查会去掉 '?query=' 参数自动重试一次，且在 HTTP 429 或网络错误时不会误标失效。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.47.0",
         date="2026-12-22",
         title={

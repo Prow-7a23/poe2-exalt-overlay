@@ -270,6 +270,7 @@ class PoE2OverlayController(QObject):
         self.live_search_win.set_catalog_provider(self.matcher)
         self.live_search_win.new_ids_received.connect(self._fetch_live_search_ids)
         self.live_search_win.poll_watch_requested.connect(self._poll_live_search_watch)
+        self.live_search_win.verify_listings_requested.connect(self._verify_live_search_listings)
         self.live_search_win.search_requested.connect(self._start_filtered_live_search)
         self.live_search_win.hideout_requested.connect(
             lambda lst: self._travel_to_hideout(lst, source="live_search")
@@ -1848,6 +1849,8 @@ class PoE2OverlayController(QObject):
                     total=res.total,
                     error=res.error or "",
                     force_show=force_show,
+                    all_result_ids=res.all_result_ids,
+                    fresh_query_id=res.query_id,
                 )
 
         def _err(msg: str) -> None:
@@ -1857,6 +1860,57 @@ class PoE2OverlayController(QObject):
                     [],
                     error=msg,
                     force_show=force_show,
+                )
+
+        self._spawn(_task, _done, _err)
+
+    def _verify_live_search_listings(
+        self,
+        league: str,
+        query_id: str,
+        listing_ids: list[str],
+        manual: bool,
+    ) -> None:
+        if not listing_ids or not hasattr(self.trade, "check_listings_availability"):
+            return
+        cached_rates = self._shop_rates
+        payload = None
+        if hasattr(self, "live_search_win"):
+            if hasattr(self.live_search_win, "watch_payload"):
+                payload = self.live_search_win.watch_payload(query_id)
+            if payload is None:
+                payload = self.live_search_win.active_query_payload
+
+        def _task() -> tuple[dict[str, TradeListing], set[str], str]:
+            rates = cached_rates or self.economy.get_rates(league)
+            return self.trade.check_listings_availability(
+                league=league,
+                query_id=query_id,
+                listing_ids=listing_ids,
+                rates=rates,
+                query_payload=payload,
+                exclude_account=self.config.account_name,
+            )
+
+        def _done(out: tuple[dict[str, TradeListing], set[str], str]) -> None:
+            alive_map, expired_ids, err = out
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "apply_availability_check"):
+                self.live_search_win.apply_availability_check(
+                    query_id,
+                    alive_listings=list(alive_map.values()),
+                    expired_ids=expired_ids,
+                    error=err,
+                    manual=manual,
+                )
+
+        def _err(msg: str) -> None:
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "apply_availability_check"):
+                self.live_search_win.apply_availability_check(
+                    query_id,
+                    alive_listings=[],
+                    expired_ids=set(),
+                    error=msg,
+                    manual=manual,
                 )
 
         self._spawn(_task, _done, _err)
@@ -2399,6 +2453,9 @@ class PoE2OverlayController(QObject):
                 _notify(t("trade.action.whisper_copied", seller=listing.seller), "success")
                 return
             if status in ("auth_required", "token_expired", "no_token"):
+                if status == "token_expired" and listing.listing_id:
+                    if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "mark_expired"):
+                        self.live_search_win.mark_expired([listing.listing_id])
                 if status == "token_expired" and localize_trade_api_error(res.message or "", res.http_status) == t("trade.err.item_unavailable"):
                     _notify(t("trade.err.item_unavailable"), "warning")
                     return

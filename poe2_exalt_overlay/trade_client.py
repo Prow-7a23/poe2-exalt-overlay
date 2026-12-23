@@ -373,7 +373,12 @@ class Trade2Client:
         query_id = str(search_data.get("id") or "")
         total = _safe_int(search_data.get("total")) or 0
         raw_result = search_data.get("result")
-        result_ids = [str(x) for x in (raw_result if isinstance(raw_result, list) else [])[:max_listings]]
+        all_result_ids = [
+            str(x).strip()
+            for x in (raw_result if isinstance(raw_result, list) else [])
+            if str(x).strip()
+        ]
+        result_ids = all_result_ids[:max_listings]
         direct_url = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
 
         if not result_ids:
@@ -387,6 +392,7 @@ class Trade2Client:
                 total=total,
                 trade_url=direct_url,
                 warning=warn_msg,
+                all_result_ids=all_result_ids,
             )
 
         raw_entries: list[dict[str, Any]] = []
@@ -502,6 +508,7 @@ class Trade2Client:
             max_exalted=max_ex,
             suggested_exalted=suggested,
             warning=warning,
+            all_result_ids=all_result_ids,
         )
 
     def _parse_raw_entries(
@@ -670,6 +677,107 @@ class Trade2Client:
             exclude_account=exclude_account,
         )
         return listings
+
+    def check_listings_availability(
+        self,
+        league: str,
+        query_id: str,
+        listing_ids: list[str],
+        rates: CurrencyRates,
+        *,
+        query_payload: dict[str, Any] | None = None,
+        exclude_account: str = "",
+    ) -> tuple[dict[str, TradeListing], set[str], str]:
+        """Listedeki ilanların hâlâ yayında olup olmadığını kontrol eder; hata durumunda asla pasif işaretlemez."""
+        seen: set[str] = set()
+        clean_ids: list[str] = []
+        for raw_id in listing_ids:
+            lid = str(raw_id or "").strip()
+            if lid and lid not in seen:
+                seen.add(lid)
+                clean_ids.append(lid)
+                if len(clean_ids) >= 20:
+                    break
+        if not clean_ids:
+            return {}, set(), ""
+
+        qid = (query_id or "").strip()
+        alive_by_id: dict[str, TradeListing] = {}
+        expired_ids: set[str] = set()
+
+        for start in range(0, len(clean_ids), 10):
+            chunk = clean_ids[start : start + 10]
+            try:
+                self.limiter.check("fetch")
+            except RateLimitWaitError as exc:
+                return alive_by_id, expired_ids, str(exc)
+
+            used_qid = qid
+            if used_qid:
+                fetch_url = (
+                    f"https://pathofexile2.com/api/trade/fetch/{','.join(chunk)}"
+                    f"?query={quote(used_qid, safe='')}&realm=poe2"
+                )
+            else:
+                fetch_url = f"https://pathofexile2.com/api/trade/fetch/{','.join(chunk)}?realm=poe2"
+
+            try:
+                fresp = self.http.get(fetch_url, headers=self._request_headers())
+                self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+            except Exception as exc:
+                return alive_by_id, expired_ids, t("trade.fetch_err", err=exc)
+
+            # Eski query_id süresi dolmuşsa ?query= olmadan bir kez yeniden dene
+            if fresp.status_code == 400 and used_qid:
+                try:
+                    self.limiter.check("fetch")
+                except RateLimitWaitError as exc:
+                    return alive_by_id, expired_ids, str(exc)
+                used_qid = ""
+                retry_url = f"https://pathofexile2.com/api/trade/fetch/{','.join(chunk)}?realm=poe2"
+                try:
+                    fresp = self.http.get(retry_url, headers=self._request_headers())
+                    self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+                except Exception as exc:
+                    return alive_by_id, expired_ids, t("trade.fetch_err", err=exc)
+
+            if fresp.status_code != 200:
+                return alive_by_id, expired_ids, _format_http_error(fresp, "trade.fetch_http")
+
+            try:
+                fetch_data = _safe_json_dict(fresp)
+            except Trade2Error as exc:
+                return alive_by_id, expired_ids, str(exc)
+
+            raw_res = fetch_data.get("result")
+            if not isinstance(raw_res, list):
+                return alive_by_id, expired_ids, t("trade.fetch_err", err="Invalid result payload")
+
+            valid_dicts = [e for e in raw_res if isinstance(e, dict)]
+            present_raw_ids = {
+                str(e.get("id") or "").strip()
+                for e in valid_dicts
+                if str(e.get("id") or "").strip()
+            }
+
+            if valid_dicts:
+                parsed_listings, _sf = self._parse_raw_entries(
+                    raw_entries=valid_dicts,
+                    league=league,
+                    query_payload=query_payload,
+                    rates=rates,
+                    exclude_account=exclude_account,
+                    query_id=used_qid,
+                )
+                for lst in parsed_listings:
+                    if lst.listing_id:
+                        alive_by_id[lst.listing_id] = lst
+
+            for lid in chunk:
+                if lid not in present_raw_ids:
+                    expired_ids.add(lid)
+
+        return alive_by_id, expired_ids, ""
 
     def poll_newest_listings(
         self,

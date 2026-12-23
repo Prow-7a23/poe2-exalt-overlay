@@ -72,6 +72,7 @@ _MAX_VISIBLE_TABLE_ROWS = 8
 _ROW_HEIGHT_PX = 30
 _TABLE_HDR_HEIGHT_PX = 25
 _POLL_INTERVAL_MS = 45_000
+_EXPIRY_CHECK_INTERVAL_MS = 60_000
 
 _LIVE_CATEGORY_ITEMS: tuple[tuple[str, str], ...] = (
     ("", "ALL"),
@@ -212,6 +213,8 @@ class LiveWatchSession:
     conditions: list[str] = field(default_factory=list)
     listings: list[TradeListing] = field(default_factory=list)
     sold_ids: set[str] = field(default_factory=set)
+    expired_ids: set[str] = field(default_factory=set)
+    dismissed_ids: set[str] = field(default_factory=set)
     unread_count: int = 0
     min_exalted: float = 0.0
     cap_exalted: float = 0.0
@@ -236,6 +239,8 @@ class LiveWatchSession:
     poll_initialized: bool = False
     poll_baseline_ids: set[str] = field(default_factory=set)
     poll_in_flight: bool = False
+    expiry_check_in_flight: bool = False
+    last_expiry_check_time: str = ""
 
     # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
     card_frame: QFrame | None = None
@@ -244,6 +249,7 @@ class LiveWatchSession:
     label_lbl: QLabel | None = None
     chips_lay: QHBoxLayout | None = None
     unread_btn: QPushButton | None = None
+    clear_expired_btn: QPushButton | None = None
     check_btn: QPushButton | None = None
     toggle_btn: QPushButton | None = None
     trade_btn: QPushButton | None = None
@@ -645,6 +651,7 @@ class LiveSearchWindow(QDialog):
     open_settings_requested = Signal()
     watch_summary_changed = Signal(int, int, object)  # active_watch_count, total_unread_count, latest_unsold_listing
     poll_watch_requested = Signal(str, str, object, bool)  # league, query_id, payload, force_show
+    verify_listings_requested = Signal(str, str, list, bool)  # league, query_id, listing_ids, manual
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -691,6 +698,11 @@ class LiveSearchWindow(QDialog):
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(_POLL_INTERVAL_MS)
         self._poll_timer.timeout.connect(self._on_poll_timer_tick)
+
+        # Yedek yoklama kapsamındaki olmayan takipler için periyodik süre kontrolü
+        self._expiry_timer = QTimer(self)
+        self._expiry_timer.setInterval(_EXPIRY_CHECK_INTERVAL_MS)
+        self._expiry_timer.timeout.connect(self._on_expiry_timer_tick)
 
         self._build_ui()
         self.retranslate_ui()
@@ -1057,6 +1069,31 @@ class LiveSearchWindow(QDialog):
         self.count_lbl = QLabel()
         self.count_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
         ftr.addWidget(self.count_lbl)
+
+        self.check_expiry_btn = QPushButton()
+        self.check_expiry_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.check_expiry_btn.setFixedHeight(22)
+        self.check_expiry_btn.setStyleSheet(
+            "QPushButton { background: #14222B; border: 1px solid #2E5A6C; border-radius: 4px; "
+            "color: #88E3FF; font-size: 10px; font-weight: 600; padding: 0 8px; }"
+            "QPushButton:hover { border-color: #6CE5FF; color: #FFFFFF; background: #1B303D; }"
+            "QPushButton:disabled { color: #5C657A; border-color: #2A3242; background: #131720; }"
+        )
+        self.check_expiry_btn.clicked.connect(lambda: self.check_all_listings_expiry(manual=True))
+        ftr.addWidget(self.check_expiry_btn)
+
+        self.clear_expired_btn = QPushButton()
+        self.clear_expired_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_expired_btn.setFixedHeight(22)
+        self.clear_expired_btn.setStyleSheet(
+            "QPushButton { background: #261A1E; border: 1px solid #6E3A42; border-radius: 4px; "
+            "color: #F4A3A3; font-size: 10px; font-weight: 600; padding: 0 8px; }"
+            "QPushButton:hover { border-color: #F46060; color: #FFE0E0; background: #362027; }"
+        )
+        self.clear_expired_btn.clicked.connect(lambda: self.remove_expired_listings())
+        self.clear_expired_btn.hide()
+        ftr.addWidget(self.clear_expired_btn)
+
         ftr.addStretch(1)
         self.action_lbl = QLabel("")
         self.action_lbl.setStyleSheet("color:#CFD6E6;font-size:11px;font-weight:600;background:transparent;")
@@ -1382,6 +1419,8 @@ class LiveSearchWindow(QDialog):
                 sess.listings.clear()
                 sess.listing_ids.clear()
                 sess.sold_ids.clear()
+                sess.expired_ids.clear()
+                sess.dismissed_ids.clear()
                 sess.unread_ids.clear()
                 sess.unread_count = 0
                 self._render_watch_feed(sess)
@@ -1435,6 +1474,8 @@ class LiveSearchWindow(QDialog):
             existing.listings.clear()
             existing.listing_ids.clear()
             existing.sold_ids.clear()
+            existing.expired_ids.clear()
+            existing.dismissed_ids.clear()
             existing.unread_ids.clear()
             existing.unread_count = 0
             self._render_watch_feed(existing)
@@ -1566,12 +1607,51 @@ class LiveSearchWindow(QDialog):
             self._refresh_watch_header(target)
         self.show_action_feedback(err, kind="error")
 
+    def _is_listing_passive(self, sess: LiveWatchSession, lst: TradeListing) -> bool:
+        lid = (lst.listing_id or "").strip()
+        return bool(lid and (lid in sess.sold_ids or lid in sess.expired_ids))
+
+    def _active_listing_ids(self, sess: LiveWatchSession) -> list[str]:
+        return [
+            lst.listing_id.strip()
+            for lst in sess.listings
+            if (lst.listing_id or "").strip() and not self._is_listing_passive(sess, lst)
+        ]
+
+    def _passive_count(self, sess: LiveWatchSession) -> int:
+        return sum(1 for lst in sess.listings if self._is_listing_passive(sess, lst))
+
+    def _refresh_existing_listing(self, target: TradeListing, fresh: TradeListing) -> None:
+        if fresh.hideout_token:
+            target.hideout_token = fresh.hideout_token
+        if fresh.whisper_token:
+            target.whisper_token = fresh.whisper_token
+        if fresh.whisper_text:
+            target.whisper_text = fresh.whisper_text
+        if fresh.age_text:
+            target.age_text = fresh.age_text
+        if fresh.original_amount > 0:
+            target.original_amount = fresh.original_amount
+        if fresh.original_currency:
+            target.original_currency = fresh.original_currency
+        if fresh.exalted_value > 0:
+            target.exalted_value = fresh.exalted_value
+        if fresh.divine_value > 0:
+            target.divine_value = fresh.divine_value
+        if fresh.gold_fee is not None:
+            target.gold_fee = fresh.gold_fee
+        if fresh.seller_url:
+            target.seller_url = fresh.seller_url
+
     def trigger_watch_poll(self, watch_id: str, *, force_show: bool = True) -> None:
-        """Tek bir takip için güvenli HTTP en-yeni-ilan kontrolü başlatır."""
+        """Tek bir takip için güvenli HTTP en-yeni-ilan kontrolü (veya payload yoksa süre kontrolü) başlatır."""
         sess = self._watches.get(watch_id)
         if sess is None or sess.poll_in_flight:
             return
         if not sess.league or not isinstance(sess.payload, dict):
+            if self._active_listing_ids(sess):
+                self.check_watch_listings_expiry(watch_id, manual=force_show)
+                return
             if force_show:
                 self.show_action_feedback(
                     _tr("live.poll.no_payload", "Bu takip için yeniden kontrol edilebilecek sorgu filtresi yok."),
@@ -1595,6 +1675,22 @@ class LiveSearchWindow(QDialog):
                 continue
             self.trigger_watch_poll(wid, force_show=False)
 
+    def _on_expiry_timer_tick(self) -> None:
+        if not self._poesessid:
+            return
+        for wid, sess in list(self._watches.items()):
+            if not self._is_watch_active(sess):
+                continue
+            if sess.poll_in_flight or sess.expiry_check_in_flight:
+                continue
+            if sess.status_text in ("HTTP 401", "HTTP 403"):
+                continue
+            # Yedek yoklama bu takibi zaten kapsıyorsa çift istek atma
+            if self._poll_enabled and isinstance(sess.payload, dict):
+                continue
+            if self._active_listing_ids(sess):
+                self.check_watch_listings_expiry(wid, manual=False)
+
     def _on_poll_toggled(self, checked: bool) -> None:
         self._poll_enabled = bool(checked)
         self._apply_toggle_button_styles()
@@ -1608,6 +1704,18 @@ class LiveSearchWindow(QDialog):
         elif self._poll_timer.isActive():
             self._poll_timer.stop()
 
+        need_expiry_timer = bool(self._poesessid) and any(
+            self._is_watch_active(w)
+            and bool(self._active_listing_ids(w))
+            and (not self._poll_enabled or not isinstance(w.payload, dict))
+            for w in self._watches.values()
+        )
+        if need_expiry_timer:
+            if not self._expiry_timer.isActive():
+                self._expiry_timer.start()
+        elif self._expiry_timer.isActive():
+            self._expiry_timer.stop()
+
     def add_polled_listings(
         self,
         query_id: str,
@@ -1616,8 +1724,10 @@ class LiveSearchWindow(QDialog):
         total: int = 0,
         error: str = "",
         force_show: bool = False,
+        all_result_ids: list[str] | None = None,
+        fresh_query_id: str = "",
     ) -> int:
-        """Yedek HTTP kontrolünden dönen en yeni ilanları işler; ilk otomatik kontrolde gürültü yapmaz."""
+        """Yedek HTTP kontrolünden dönen en yeni ilanları işler; aktif ilanların süresini de uzlaştırır."""
         qid = (query_id or "").strip()
         target: LiveWatchSession | None = None
         for sess in self._watches.values():
@@ -1639,6 +1749,22 @@ class LiveSearchWindow(QDialog):
         target.poll_error = ""
         target.poll_total = int(total) if total is not None else target.poll_total
 
+        # Mevcut aktif ilanları taze token / yaş / fiyat ile güncelle
+        fresh_by_id = {
+            lst.listing_id.strip(): lst
+            for lst in listings
+            if (lst.listing_id or "").strip()
+        }
+        refreshed_any = False
+        for existing in target.listings:
+            eid = (existing.listing_id or "").strip()
+            if eid and eid in fresh_by_id:
+                self._refresh_existing_listing(existing, fresh_by_id[eid])
+                if eid in target.expired_ids and eid not in target.sold_ids:
+                    target.expired_ids.discard(eid)
+                refreshed_any = True
+
+        added_count = 0
         if not target.poll_initialized:
             target.poll_initialized = True
             for lst in listings:
@@ -1647,32 +1773,69 @@ class LiveSearchWindow(QDialog):
                     target.poll_baseline_ids.add(lid)
             if force_show and listings:
                 # Kullanıcı elle ↻ bastıysa en yeni 5 ilanı hemen göster (Hideout için)
-                self._add_listings_to_watch(target, listings[:5], mark_unread=False, beep=False)
-                self._refresh_watch_header(target)
-                return min(len(listings), 5)
-            self._refresh_watch_header(target)
-            return 0
+                eligible = [
+                    lst
+                    for lst in listings[:5]
+                    if (lst.listing_id or "").strip() not in target.dismissed_ids
+                ]
+                if eligible:
+                    self._add_listings_to_watch(target, eligible, mark_unread=False, beep=False)
+                    added_count = len(eligible)
+        else:
+            new_items: list[TradeListing] = []
+            for lst in listings:
+                lid = (lst.listing_id or "").strip()
+                if lid and (
+                    lid in target.poll_baseline_ids
+                    or lid in target.listing_ids
+                    or lid in target.dismissed_ids
+                ):
+                    continue
+                if lid:
+                    target.poll_baseline_ids.add(lid)
+                new_items.append(lst)
 
-        new_items: list[TradeListing] = []
-        for lst in listings:
-            lid = (lst.listing_id or "").strip()
-            if lid and (lid in target.poll_baseline_ids or lid in target.listing_ids):
-                continue
-            if lid:
-                target.poll_baseline_ids.add(lid)
-            new_items.append(lst)
+            if new_items:
+                self._add_listings_to_watch(target, new_items, mark_unread=True, beep=True)
+                added_count = len(new_items)
+            elif force_show and not target.listings and listings:
+                eligible = [
+                    lst
+                    for lst in listings[:5]
+                    if (lst.listing_id or "").strip() not in target.dismissed_ids
+                ]
+                if eligible:
+                    self._add_listings_to_watch(target, eligible, mark_unread=False, beep=False)
+                    added_count = len(eligible)
 
-        if new_items:
-            self._add_listings_to_watch(target, new_items, mark_unread=True, beep=True)
-            return len(new_items)
+        # Süre dolma uzlaştırması: listedeki aktif ilanlar hâlâ arama sonucunda mı?
+        active_ids = self._active_listing_ids(target)
+        newly_expired = 0
+        if active_ids:
+            if total == 0:
+                newly_expired = self.mark_expired(active_ids, watch_id=target.watch_id)
+            elif all_result_ids is not None:
+                result_set = {str(x).strip() for x in all_result_ids if str(x).strip()}
+                if len(result_set) >= total:
+                    missing = [lid for lid in active_ids if lid not in result_set]
+                    if missing:
+                        newly_expired = self.mark_expired(missing, watch_id=target.watch_id)
+                else:
+                    unverified = [lid for lid in active_ids if lid not in result_set]
+                    if unverified and not target.expiry_check_in_flight:
+                        target.expiry_check_in_flight = True
+                        self.verify_listings_requested.emit(
+                            target.league,
+                            fresh_query_id or target.query_id,
+                            unverified[:20],
+                            False,
+                        )
 
-        if force_show and not target.listings and listings:
-            self._add_listings_to_watch(target, listings[:5], mark_unread=False, beep=False)
-            self._refresh_watch_header(target)
-            return min(len(listings), 5)
-
+        if refreshed_any and added_count == 0 and newly_expired == 0:
+            self._render_watch_feed(target)
         self._refresh_watch_header(target)
-        return 0
+        self._sync_global_state()
+        return added_count
 
     def mark_gone(self, gone_ids: list[str], *, watch_id: str | None = None) -> None:
         clean = [str(g).strip() for g in gone_ids if str(g).strip()]
@@ -1689,6 +1852,7 @@ class LiveSearchWindow(QDialog):
             for g in clean:
                 if g not in sess.sold_ids and (watch_id is not None or g in sess.listing_ids):
                     sess.sold_ids.add(g)
+                    sess.expired_ids.discard(g)
                     if g in sess.unread_ids:
                         sess.unread_ids.discard(g)
                         sess.unread_count = max(0, sess.unread_count - 1)
@@ -1699,6 +1863,211 @@ class LiveSearchWindow(QDialog):
                 self._refresh_watch_header(sess)
         if any_changed:
             self._sync_global_state()
+
+    def mark_expired(self, expired_ids: list[str] | set[str], *, watch_id: str | None = None) -> int:
+        clean = [str(e).strip() for e in expired_ids if str(e).strip()]
+        if not clean:
+            return 0
+        targets = (
+            [self._watches[watch_id]]
+            if watch_id and watch_id in self._watches
+            else list(self._watches.values())
+        )
+        newly_marked = 0
+        any_changed = False
+        for sess in targets:
+            changed = False
+            for eid in clean:
+                if eid in sess.sold_ids or eid in sess.expired_ids:
+                    continue
+                if eid in sess.listing_ids:
+                    sess.expired_ids.add(eid)
+                    if eid in sess.unread_ids:
+                        sess.unread_ids.discard(eid)
+                        sess.unread_count = max(0, sess.unread_count - 1)
+                    changed = True
+                    newly_marked += 1
+            if changed:
+                any_changed = True
+                self._render_watch_feed(sess)
+                self._refresh_watch_header(sess)
+        if any_changed:
+            self._sync_global_state()
+        return newly_marked
+
+    def check_watch_listings_expiry(self, watch_id: str, *, manual: bool = True) -> bool:
+        sess = self._watches.get(watch_id)
+        if sess is None or sess.expiry_check_in_flight:
+            return False
+        active_ids = self._active_listing_ids(sess)
+        if not active_ids:
+            if manual:
+                self.show_action_feedback(t("live.expiry.none_active"), kind="info")
+            return False
+        sess.expiry_check_in_flight = True
+        self._refresh_watch_header(sess)
+        if manual:
+            self.show_action_feedback(t("live.expiry.checking"), kind="info")
+        self.verify_listings_requested.emit(
+            sess.league,
+            sess.query_id,
+            active_ids[:20],
+            bool(manual),
+        )
+        return True
+
+    def check_all_listings_expiry(self, *, manual: bool = True) -> int:
+        dispatched = 0
+        for wid, sess in list(self._watches.items()):
+            if sess.expiry_check_in_flight:
+                continue
+            if self._active_listing_ids(sess):
+                if self.check_watch_listings_expiry(wid, manual=manual):
+                    dispatched += 1
+        if manual and dispatched == 0:
+            self.show_action_feedback(t("live.expiry.none_active"), kind="info")
+        return dispatched
+
+    def apply_availability_check(
+        self,
+        query_id: str,
+        *,
+        alive_listings: list[TradeListing],
+        expired_ids: set[str] | list[str],
+        error: str = "",
+        manual: bool = False,
+        watch_id: str | None = None,
+    ) -> int:
+        sess: LiveWatchSession | None = None
+        if watch_id and watch_id in self._watches:
+            sess = self._watches[watch_id]
+        else:
+            qid = (query_id or "").strip()
+            for candidate in self._watches.values():
+                if qid and candidate.query_id == qid:
+                    sess = candidate
+                    break
+        if sess is None:
+            sess = self._primary_watch()
+        if sess is None:
+            return 0
+
+        sess.expiry_check_in_flight = False
+        sess.last_expiry_check_time = datetime.now().strftime("%H:%M:%S")
+
+        if error:
+            self._refresh_watch_header(sess)
+            if manual:
+                self.show_action_feedback(error.strip(), kind="error")
+            return 0
+
+        alive_by_id = {
+            lst.listing_id.strip(): lst
+            for lst in alive_listings
+            if (lst.listing_id or "").strip()
+        }
+        changed = False
+        for existing in sess.listings:
+            lid = (existing.listing_id or "").strip()
+            if lid and lid in alive_by_id:
+                self._refresh_existing_listing(existing, alive_by_id[lid])
+                if lid in sess.expired_ids and lid not in sess.sold_ids:
+                    sess.expired_ids.discard(lid)
+                changed = True
+
+        newly_expired = 0
+        for raw_eid in expired_ids:
+            eid = str(raw_eid or "").strip()
+            if not eid or eid in sess.sold_ids or eid in sess.expired_ids:
+                continue
+            if eid in sess.listing_ids:
+                sess.expired_ids.add(eid)
+                if eid in sess.unread_ids:
+                    sess.unread_ids.discard(eid)
+                    sess.unread_count = max(0, sess.unread_count - 1)
+                newly_expired += 1
+                changed = True
+
+        if changed:
+            self._render_watch_feed(sess)
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+
+        if manual:
+            if newly_expired > 0:
+                self.show_action_feedback(t("live.expiry.found", count=newly_expired), kind="warning")
+            else:
+                self.show_action_feedback(t("live.expiry.all_active"), kind="success")
+        return newly_expired
+
+    def remove_listing(self, watch_id: str, listing_id: str = "", row_idx: int = -1) -> bool:
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return False
+        target_idx = -1
+        clean_lid = (listing_id or "").strip()
+        if clean_lid:
+            for idx, lst in enumerate(sess.listings):
+                if (lst.listing_id or "").strip() == clean_lid:
+                    target_idx = idx
+                    break
+        elif 0 <= row_idx < len(sess.listings):
+            target_idx = row_idx
+        if target_idx < 0:
+            return False
+
+        removed = sess.listings.pop(target_idx)
+        rid = (removed.listing_id or "").strip()
+        if rid:
+            sess.listing_ids.discard(rid)
+            sess.sold_ids.discard(rid)
+            sess.expired_ids.discard(rid)
+            sess.dismissed_ids.add(rid)
+            sess.poll_baseline_ids.add(rid)
+            if rid in sess.unread_ids:
+                sess.unread_ids.discard(rid)
+                sess.unread_count = max(0, sess.unread_count - 1)
+
+        self._render_watch_feed(sess)
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+        return True
+
+    def remove_expired_listings(self, *, watch_id: str | None = None) -> int:
+        targets = (
+            [self._watches[watch_id]]
+            if watch_id and watch_id in self._watches
+            else list(self._watches.values())
+        )
+        total_removed = 0
+        for sess in targets:
+            kept: list[TradeListing] = []
+            removed_here = 0
+            for lst in sess.listings:
+                if self._is_listing_passive(sess, lst):
+                    rid = (lst.listing_id or "").strip()
+                    if rid:
+                        sess.listing_ids.discard(rid)
+                        sess.sold_ids.discard(rid)
+                        sess.expired_ids.discard(rid)
+                        sess.dismissed_ids.add(rid)
+                        sess.poll_baseline_ids.add(rid)
+                        if rid in sess.unread_ids:
+                            sess.unread_ids.discard(rid)
+                            sess.unread_count = max(0, sess.unread_count - 1)
+                    removed_here += 1
+                else:
+                    kept.append(lst)
+            if removed_here > 0:
+                sess.listings = kept
+                total_removed += removed_here
+                self._render_watch_feed(sess)
+                self._refresh_watch_header(sess)
+
+        if total_removed > 0:
+            self._sync_global_state()
+            self.show_action_feedback(t("live.expiry.removed", count=total_removed), kind="info")
+        return total_removed
 
     def mark_all_read(self) -> None:
         """Tüm takiplerdeki okunmamış sayaçlarını sıfırlar."""
@@ -1714,6 +2083,8 @@ class LiveSearchWindow(QDialog):
             sess.listings.clear()
             sess.listing_ids.clear()
             sess.sold_ids.clear()
+            sess.expired_ids.clear()
+            sess.dismissed_ids.clear()
             sess.unread_ids.clear()
             sess.unread_count = 0
             self._render_watch_feed(sess)
@@ -1769,6 +2140,11 @@ class LiveSearchWindow(QDialog):
         self.flt_add_stat_btn.setText(t("live.flt.add_stat"))
         self.flt_clear_btn.setText(t("live.flt.clear_flt"))
         self.flt_apply_btn.setText(t("live.flt.apply"))
+        if hasattr(self, "check_expiry_btn"):
+            self.check_expiry_btn.setText(t("live.btn.check_expiry"))
+            self.check_expiry_btn.setToolTip(t("live.btn.check_expiry_tip"))
+        if hasattr(self, "clear_expired_btn"):
+            self.clear_expired_btn.setToolTip(t("live.btn.clear_expired_all_tip"))
         for row in self._stat_rows:
             row.retranslate()
 
@@ -2078,7 +2454,7 @@ class LiveSearchWindow(QDialog):
         hh.setSectionResizeMode(_COL_PRICE, QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(_COL_SELLER, QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(_COL_ACT, QHeaderView.ResizeMode.Fixed)
-        tbl.setColumnWidth(_COL_ACT, 152)
+        tbl.setColumnWidth(_COL_ACT, 184)
         self._apply_table_headers(tbl)
         return tbl
 
@@ -2141,6 +2517,20 @@ class LiveSearchWindow(QDialog):
         hdr.addWidget(unread_btn)
 
         hdr.addStretch(1)
+
+        clear_expired_btn = QPushButton()
+        clear_expired_btn.setFixedHeight(23)
+        clear_expired_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        clear_expired_btn.setStyleSheet(
+            "QPushButton { background: #261A1E; border: 1px solid #6E3A42; border-radius: 4px; "
+            "color: #F4A3A3; font-size: 10px; font-weight: 600; padding: 0 7px; }"
+            "QPushButton:hover { border-color: #F46060; color: #FFE0E0; background: #362027; }"
+        )
+        clear_expired_btn.clicked.connect(
+            lambda _c=False, wid=sess.watch_id: self.remove_expired_listings(watch_id=wid)
+        )
+        clear_expired_btn.hide()
+        hdr.addWidget(clear_expired_btn)
 
         check_btn = QPushButton("↻")
         check_btn.setFixedSize(26, 23)
@@ -2229,6 +2619,7 @@ class LiveSearchWindow(QDialog):
         sess.label_lbl = label_lbl
         sess.chips_lay = chips_lay
         sess.unread_btn = unread_btn
+        sess.clear_expired_btn = clear_expired_btn
         sess.check_btn = check_btn
         sess.toggle_btn = toggle_btn
         sess.trade_btn = trade_btn
@@ -2300,8 +2691,20 @@ class LiveSearchWindow(QDialog):
             else:
                 sess.unread_btn.hide()
 
+        if sess.clear_expired_btn is not None:
+            passive_cnt = self._passive_count(sess)
+            if passive_cnt > 0:
+                sess.clear_expired_btn.setText(t("live.watch.clear_expired", count=passive_cnt))
+                sess.clear_expired_btn.setToolTip(t("live.watch.clear_expired_tip"))
+                sess.clear_expired_btn.show()
+            else:
+                sess.clear_expired_btn.hide()
+
         if sess.check_btn is not None:
-            sess.check_btn.setEnabled(not sess.poll_in_flight and isinstance(sess.payload, dict))
+            can_check = (not sess.poll_in_flight and not sess.expiry_check_in_flight) and (
+                isinstance(sess.payload, dict) or bool(self._active_listing_ids(sess))
+            )
+            sess.check_btn.setEnabled(can_check)
             sess.check_btn.setToolTip(_tr("live.watch.check_tip", "En yeni ilanları şimdi kontrol et (HTTP yedek kontrol)"))
         if sess.toggle_btn is not None:
             sess.toggle_btn.setText("⏸" if active else "▶")
@@ -2329,7 +2732,7 @@ class LiveSearchWindow(QDialog):
             parts.append(f"ID: {sess.ws_ids_received}")
             if sess.last_ws_event:
                 parts.append(sess.last_ws_event)
-            if sess.poll_in_flight:
+            if sess.poll_in_flight or sess.expiry_check_in_flight:
                 parts.append(_tr("live.diag.polling", "Kontrol ediliyor…"))
             elif sess.last_poll_time:
                 tot_txt = f" · {sess.poll_total}" if sess.poll_total is not None else ""
@@ -2371,11 +2774,15 @@ class LiveSearchWindow(QDialog):
             sess.waiting_lbl.hide()
         tbl.setRowCount(len(rows))
         now_fallback = datetime.now().strftime("%H:%M:%S")
+        passive_bg = QBrush(QColor("#0D1018"))
+        passive_fg = QBrush(QColor("#646D82"))
 
         for row_idx, lst in enumerate(rows):
             is_sold = bool(lst.listing_id and lst.listing_id in sess.sold_ids)
+            is_expired = bool(lst.listing_id and lst.listing_id in sess.expired_ids)
+            is_passive = is_sold or is_expired
             is_deal = (
-                (not is_sold)
+                (not is_passive)
                 and sess.cap_exalted > 0
                 and 0 < lst.exalted_value <= sess.cap_exalted
             )
@@ -2383,36 +2790,57 @@ class LiveSearchWindow(QDialog):
             ts_txt = lst.age_text or now_fallback
             ts_item = QTableWidgetItem(ts_txt)
             ts_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            ts_item.setForeground(QBrush(QColor("#6E778B" if is_sold else "#A6B0C6")))
+            ts_item.setForeground(passive_fg if is_passive else QBrush(QColor("#A6B0C6")))
+            if is_passive:
+                ts_item.setBackground(passive_bg)
             tbl.setItem(row_idx, _COL_TIME, ts_item)
 
             title = lst.item_name or (lst.parsed_item.display_title if lst.parsed_item else "—")
             if is_sold:
                 title = f"[{t('live.sold_tag')}] {title}"
+            elif is_expired:
+                title = f"[{t('live.expired_tag')}] {title}"
             elif is_deal:
                 title = f"★ [{t('live.flt.deal_tag')}] {title}"
             item_cell = QTableWidgetItem(title)
             item_cell.setForeground(
-                QBrush(QColor("#6E778B" if is_sold else ("#6EE7A8" if is_deal else "#F0CF7F")))
+                passive_fg if is_passive else QBrush(QColor("#6EE7A8" if is_deal else "#F0CF7F"))
             )
+            if is_passive:
+                item_cell.setBackground(passive_bg)
+                it_font = item_cell.font()
+                it_font.setStrikeOut(True)
+                item_cell.setFont(it_font)
+
+            tip_lines: list[str] = []
+            if is_passive:
+                tip_lines.append(t("live.passive_tip"))
             if lst.parsed_item is not None and lst.parsed_item.mods:
-                tip_lines = [title]
+                tip_lines.append(title)
                 if lst.item_level:
                     tip_lines.append(f"iLvl {lst.item_level}")
                 if lst.gold_fee is not None:
                     tip_lines.append(f"Fee: {lst.gold_fee} Gold")
                 tip_lines.extend(m.clean_text for m in lst.parsed_item.mods[:12] if m.clean_text)
+            if tip_lines:
                 item_cell.setToolTip("\n".join(tip_lines))
             tbl.setItem(row_idx, _COL_ITEM, item_cell)
 
             price_item = QTableWidgetItem(_format_listing_price(lst))
             price_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            price_item.setForeground(QBrush(QColor("#6E778B" if is_sold else "#6EE7A8")))
+            price_item.setForeground(passive_fg if is_passive else QBrush(QColor("#6EE7A8")))
+            if is_passive:
+                price_item.setBackground(passive_bg)
+                pr_font = price_item.font()
+                pr_font.setStrikeOut(True)
+                price_item.setFont(pr_font)
             tbl.setItem(row_idx, _COL_PRICE, price_item)
 
             seller_item = QTableWidgetItem(lst.seller or "—")
             seller_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            seller_item.setForeground(QBrush(QColor("#6E778B" if is_sold else "#CFD6E6")))
+            seller_item.setForeground(passive_fg if is_passive else QBrush(QColor("#CFD6E6")))
+            if is_passive:
+                seller_item.setBackground(passive_bg)
             tbl.setItem(row_idx, _COL_SELLER, seller_item)
 
             act_w = QWidget(tbl.viewport())
@@ -2422,14 +2850,18 @@ class LiveSearchWindow(QDialog):
 
             ho_btn = QPushButton("Hideout")
             ho_btn.setFixedHeight(22)
-            ho_btn.setEnabled(not is_sold)
-            ho_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            ho_btn.setEnabled(not is_passive)
+            ho_btn.setCursor(
+                Qt.CursorShape.ArrowCursor if is_passive else Qt.CursorShape.PointingHandCursor
+            )
             ho_btn.setStyleSheet(
                 "QPushButton { background: #2B2414; border: 1px solid #8A6D2D; border-radius: 4px; "
                 "color: #F3CA63; font-size: 10px; font-weight: 700; padding: 0 8px; }"
                 "QPushButton:hover { border-color: #F3CA63; background: #3A2F19; }"
-                "QPushButton:disabled { color: #5C657A; border-color: #343C4F; }"
+                "QPushButton:disabled { background: #161A24; color: #525B70; border: 1px solid #2A3142; }"
             )
+            if is_passive:
+                ho_btn.setToolTip(t("live.passive_tip"))
             ho_btn.clicked.connect(
                 lambda _c=False, _lst=lst, _wid=sess.watch_id: self._emit_hideout(_wid, _lst)
             )
@@ -2438,15 +2870,45 @@ class LiveSearchWindow(QDialog):
             tr_btn = QPushButton("Trade ↗")
             tr_btn.setFixedHeight(22)
             tr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            tr_btn.setStyleSheet(
-                "QPushButton { background: #1E2433; border: 1px solid #4A556E; border-radius: 4px; "
-                "color: #E5EAF4; font-size: 10px; font-weight: 600; padding: 0 7px; }"
-                "QPushButton:hover { border-color: #C8A24A; color: #F3CA63; }"
-            )
+            if is_passive:
+                tr_btn.setStyleSheet(
+                    "QPushButton { background: #151923; border: 1px solid #303747; border-radius: 4px; "
+                    "color: #828BA0; font-size: 10px; font-weight: 600; padding: 0 7px; }"
+                    "QPushButton:hover { border-color: #8A7643; color: #D8C082; }"
+                )
+            else:
+                tr_btn.setStyleSheet(
+                    "QPushButton { background: #1E2433; border: 1px solid #4A556E; border-radius: 4px; "
+                    "color: #E5EAF4; font-size: 10px; font-weight: 600; padding: 0 7px; }"
+                    "QPushButton:hover { border-color: #C8A24A; color: #F3CA63; }"
+                )
             tr_btn.clicked.connect(
                 lambda _c=False, _u=(lst.seller_url or sess.live_url): self.open_url_requested.emit(_u)
             )
             act_lay.addWidget(tr_btn)
+
+            rm_row_btn = QPushButton("×")
+            rm_row_btn.setFixedSize(22, 22)
+            rm_row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            rm_row_btn.setToolTip(t("live.row.remove_tip"))
+            if is_passive:
+                rm_row_btn.setStyleSheet(
+                    "QPushButton { background: #2A191F; border: 1px solid #7A3B45; border-radius: 4px; "
+                    "color: #F4A3A3; font-size: 12px; font-weight: 700; padding: 0; }"
+                    "QPushButton:hover { border-color: #F46060; color: #FFE0E0; background: #3D2029; }"
+                )
+            else:
+                rm_row_btn.setStyleSheet(
+                    "QPushButton { background: #1B1820; border: 1px solid #3D2E36; border-radius: 4px; "
+                    "color: #B47E87; font-size: 12px; font-weight: 700; padding: 0; }"
+                    "QPushButton:hover { border-color: #F46060; color: #FFD0D0; background: #2E1B22; }"
+                )
+            rm_row_btn.clicked.connect(
+                lambda _c=False, _wid=sess.watch_id, _lid=lst.listing_id, _idx=row_idx: self.remove_listing(
+                    _wid, _lid, _idx
+                )
+            )
+            act_lay.addWidget(rm_row_btn)
 
             tbl.setCellWidget(row_idx, _COL_ACT, act_w)
 
@@ -2512,7 +2974,7 @@ class LiveSearchWindow(QDialog):
         added = 0
         for lst in reversed(listings):
             lid = (lst.listing_id or "").strip()
-            if lid and lid in sess.listing_ids:
+            if lid and (lid in sess.listing_ids or lid in sess.dismissed_ids):
                 continue
             if sess.hide_above_cap:
                 if sess.min_exalted > 0 and lst.exalted_value < sess.min_exalted:
@@ -2522,7 +2984,7 @@ class LiveSearchWindow(QDialog):
             sess.listings.insert(0, lst)
             if lid:
                 sess.listing_ids.add(lid)
-                if mark_unread and lid not in sess.sold_ids:
+                if mark_unread and lid not in sess.sold_ids and lid not in sess.expired_ids:
                     sess.unread_ids.add(lid)
                     sess.unread_count += 1
             elif mark_unread:
@@ -2753,12 +3215,12 @@ class LiveSearchWindow(QDialog):
         return sess.connected or sess.auth_ok or ws_connecting
 
     def _latest_unsold_listing(self) -> tuple[TradeListing | None, str, str]:
-        """En yeni satılmamış ilanı (tercihen okunmamış) döndürür -> (listing, watch_id, url)."""
+        """En yeni satılmamış/süresi dolmamış ilanı (tercihen okunmamış) döndürür -> (listing, watch_id, url)."""
         best_unread: tuple[TradeListing, str, str] | None = None
         best_any: tuple[TradeListing, str, str] | None = None
         for sess in reversed(list(self._watches.values())):
             for lst in sess.listings:
-                if lst.listing_id and lst.listing_id in sess.sold_ids:
+                if self._is_listing_passive(sess, lst):
                     continue
                 url = lst.seller_url or sess.live_url
                 if best_any is None:
@@ -2855,17 +3317,42 @@ class LiveSearchWindow(QDialog):
         self.toggle_btn.setText(t("live.btn.stop") if active_cnt > 0 else t("live.btn.start"))
 
         total_listings = sum(len(w.listings) for w in self._watches.values())
+        total_passive = sum(self._passive_count(w) for w in self._watches.values())
+        total_active_listings = sum(len(self._active_listing_ids(w)) for w in self._watches.values())
         if len(self._watches) > 1:
-            self.count_lbl.setText(
-                _tr(
-                    "live.watch.summary",
-                    "{watches} takip · {count} ilan yakalandı",
-                    watches=len(self._watches),
-                    count=total_listings,
+            if total_passive > 0:
+                self.count_lbl.setText(
+                    t(
+                        "live.watch.summary_with_passive",
+                        watches=len(self._watches),
+                        count=total_listings,
+                        passive=total_passive,
+                    )
                 )
+            else:
+                self.count_lbl.setText(
+                    _tr(
+                        "live.watch.summary",
+                        "{watches} takip · {count} ilan yakalandı",
+                        watches=len(self._watches),
+                        count=total_listings,
+                    )
+                )
+        elif total_passive > 0:
+            self.count_lbl.setText(
+                t("live.count_with_passive", count=total_listings, passive=total_passive)
             )
         else:
             self.count_lbl.setText(t("live.count", count=total_listings))
+
+        if hasattr(self, "check_expiry_btn"):
+            self.check_expiry_btn.setEnabled(total_active_listings > 0)
+        if hasattr(self, "clear_expired_btn"):
+            if total_passive > 0:
+                self.clear_expired_btn.setText(t("live.btn.clear_expired_all", count=total_passive))
+                self.clear_expired_btn.show()
+            else:
+                self.clear_expired_btn.hide()
 
         self._sync_poll_timer()
         total_unread = self.total_unread_count()
