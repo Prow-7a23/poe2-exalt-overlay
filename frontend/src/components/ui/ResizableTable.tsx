@@ -117,6 +117,29 @@ export function ResizableTable<T extends RowData>({
 
   const rows = table.getRowModel().rows;
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const hoveredRowIdRef = useRef<string | null>(null);
+  const onRowHoverItemRef = useRef(onRowHoverItem);
+  onRowHoverItemRef.current = onRowHoverItem;
+
+  const clearHover = () => {
+    if (hoveredRowIdRef.current !== null) {
+      hoveredRowIdRef.current = null;
+      onRowHoverItemRef.current?.(null, null);
+    }
+  };
+
+  useEffect(() => {
+    clearHover();
+  }, [data]);
+
+  useEffect(() => {
+    return () => {
+      if (hoveredRowIdRef.current !== null) {
+        hoveredRowIdRef.current = null;
+        onRowHoverItemRef.current?.(null, null);
+      }
+    };
+  }, []);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -136,13 +159,17 @@ export function ResizableTable<T extends RowData>({
     }
   };
 
-  const handleRowPointer = (e: MouseEvent<HTMLTableRowElement>, item: T) => {
+  const handleRowPointer = (e: MouseEvent<HTMLTableRowElement>, rowId: string, item: T) => {
     if (!onRowHoverItem) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-is-action="true"]')) {
-      onRowHoverItem(null, null);
+      clearHover();
       return;
     }
+    if (hoveredRowIdRef.current === rowId) {
+      return;
+    }
+    hoveredRowIdRef.current = rowId;
     onRowHoverItem(item, e.currentTarget.getBoundingClientRect());
   };
 
@@ -169,9 +196,9 @@ export function ResizableTable<T extends RowData>({
           minWidth: '100%',
         }}
         onClick={() => onRowClick?.(row.original)}
-        onMouseEnter={(e) => handleRowPointer(e, row.original)}
-        onMouseMove={(e) => handleRowPointer(e, row.original)}
-        onMouseLeave={() => onRowHoverItem?.(null, null)}
+        onMouseEnter={(e) => handleRowPointer(e, row.id, row.original)}
+        onMouseMove={(e) => handleRowPointer(e, row.id, row.original)}
+        onMouseLeave={clearHover}
         className={`border-b border-border-subtle transition-colors ${
           isSelected
             ? 'bg-gold-bg border-border-gold-dim'
@@ -187,13 +214,7 @@ export function ResizableTable<T extends RowData>({
             <td
               key={cell.id}
               data-is-action={isAction ? 'true' : undefined}
-              onMouseEnter={
-                isAction && onRowHoverItem
-                  ? () => {
-                      onRowHoverItem(null, null);
-                    }
-                  : undefined
-              }
+              onMouseEnter={isAction && onRowHoverItem ? clearHover : undefined}
               style={{
                 width: cell.column.getSize(),
                 flexShrink: 0,
@@ -228,7 +249,8 @@ export function ResizableTable<T extends RowData>({
       <div
         ref={scrollRef}
         style={{ maxHeight }}
-        onMouseLeave={() => onRowHoverItem?.(null, null)}
+        onMouseLeave={clearHover}
+        onScroll={clearHover}
         className="overflow-auto min-w-0"
       >
         <table

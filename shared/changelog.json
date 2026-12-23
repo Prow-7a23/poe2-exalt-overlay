@@ -1,5 +1,53 @@
 [
   {
+    "version": "2.3.0",
+    "date": "2026-12-23",
+    "title": {
+      "tr": "v2.3.0 — Tekil Eşya Önizleme, Otomatik Boyutlandırma & Piyasa Tablosu Düzeltmeleri",
+      "en": "v2.3.0 — Single-Instance Item Preview, Auto-Sizing Tooltip & MarketTab Fixes",
+      "zh": "v2.3.0 — 单例物品预览、自适应尺寸与市场列表修复"
+    },
+    "features": {
+      "tr": [
+        "ItemPreviewWindow artık içeriğin gerçek boyutuna göre otomatik yeniden boyutlandırılıyor; uzun eşsiz eşyalarda alt fiyat/satıcı satırı kesilmiyor ve dış gölge halesi kaldırıldı.",
+        "ItemTooltipCard arka planı tam opak (bg-bg-void) yapıldı; çok uzun eşyalarda başlık ve alt bilgi sabit kalırken yalnızca gövde bölümü içeriden kaydırılıyor."
+      ],
+      "en": [
+        "ItemPreviewWindow now auto-resizes to fit its rendered tooltip card cleanly so tall uniques no longer clip their price/seller footer, with outer shadow halos removed.",
+        "ItemTooltipCard now uses a solid opaque bg-bg-void background; extreme items keep header and footer pinned while only the body scrolls internally."
+      ],
+      "zh": [
+        "ItemPreviewWindow 现已根据卡片内容自动调整窗口大小，长词缀暗金装备不再裁切底部价格/卖家栏，并移除外溢阴影光晕。",
+        "ItemTooltipCard 改用纯不透明 bg-bg-void 背景；极高物品将固定页眉与页脚，仅主体区域内部滚动。"
+      ]
+    },
+    "fixes": {
+      "tr": [
+        "Eş zamanlı show_item_preview çağrılarının iki ayrı item-preview penceresi (arka planda donmuş zombi pencere) oluşturmasına yol açan yarış durumu InFlightWindowGuard, item_preview_lock ve nesil sayacı (item_preview_gen) ile tamamen giderildi; pencere artık gösterilmeden önce konumlandırılıyor.",
+        "ResizableTable ve emitHoverItemPreview fare hareketi (mousemove) çağrılarını satır kimliğine göre tekilleştirildi; işlem hücresine geçince, kaydırınca, veri değişince, sekme/modal açılınca, Escape basılınca veya ana pencere odak kaybedince önizleme otomatik gizleniyor.",
+        "MarketTab içinde başka bir eşya seçildiğinde eski canlı satış ilanları ve onay durumları temizleniyor, yinelenen getUniqueStatOptions çağrısı kaldırıldı, Stat / Roll Filtreleri alanı genişletilip Min/Max kutuları birlikte hizalandı ve satıcı/özet sütunları tam genişlikle kısaltıldı.",
+        "LiveSearchWindow başlangıçta 'Üstte tut' durumu pencere özelliğiyle eşleşecek şekilde pasif (false) olarak başlatılıyor."
+      ],
+      "en": [
+        "Eliminated the concurrent window-creation race that spawned duplicate/zombie item-preview windows using InFlightWindowGuard, item_preview_lock, and item_preview_gen; the window is now positioned before being shown.",
+        "Deduplicated ResizableTable and emitHoverItemPreview calls per row so pixel mousemove bursts never flood IPC, and auto-hide previews on action cells, scroll, data updates, tab/modal changes, Escape, or host window blur/close.",
+        "Cleared stale live listings and confirmation state when switching quotes in MarketTab, removed duplicate getUniqueStatOptions fetches, expanded Stat / Roll filters with paired Min/Max steppers, and fixed seller/summary cell ellipsis width.",
+        "Synced LiveSearchWindow initial pinned toggle state to false to match window_spec always_on_top."
+      ],
+      "zh": [
+        "通过 InFlightWindowGuard、item_preview_lock 与 item_preview_gen 彻底修复并发创建导致双层/僵尸 item-preview 预览窗的竞态问题，并在显示前完成定位。",
+        "对 ResizableTable 与 emitHoverItemPreview 按行去重以消除像素级 mousemove IPC 洪峰，并在进入操作单元格、滚动、数据刷新、切换标签/弹窗、按 Escape 或主窗口失焦/关闭时自动隐藏预览。",
+        "在 MarketTab 切换物品时清空旧的实时挂单与确认状态，移除重复的 getUniqueStatOptions 请求，扩展词条/数值筛选栏并成对固定 Min/Max 输入框，同时修复卖家与摘要列的省略截断宽度。",
+        "将 LiveSearchWindow 初始置顶开关状态同步为 false，以匹配 window_spec 的 always_on_top 设置。"
+      ]
+    },
+    "security": {
+      "tr": [],
+      "en": [],
+      "zh": []
+    }
+  },
+  {
     "version": "2.2.0",
     "date": "2026-12-23",
     "title": {

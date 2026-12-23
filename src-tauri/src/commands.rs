@@ -49,6 +49,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -208,19 +209,34 @@ pub fn resize_window(app: AppHandle, label: String, width: f64, height: f64) -> 
     windows::resize_window(&app, &label, width, height)
 }
 
+async fn hide_item_preview_locked(app: &AppHandle, state: &AppState) {
+    *state.last_item_preview.write().await = None;
+    let _ = windows::hide_window(app, "item-preview");
+    let _ = app.emit(
+        "item-preview-update",
+        json!({ "item": null, "visible": false }),
+    );
+}
+
 #[tauri::command]
 pub async fn show_item_preview(
     app: AppHandle,
     state: State<'_, AppState>,
     payload: Value,
 ) -> Result<(), String> {
+    let gen = state.item_preview_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let _guard = state.item_preview_lock.lock().await;
+    if state.item_preview_gen.load(Ordering::SeqCst) != gen {
+        return Ok(());
+    }
     let visible = payload
         .get("visible")
         .and_then(Value::as_bool)
         .unwrap_or(true);
     let has_item = payload.get("item").is_some_and(|v| !v.is_null());
     if !visible || !has_item {
-        return hide_item_preview(app, state).await;
+        hide_item_preview_locked(&app, &state).await;
+        return Ok(());
     }
     let anchor_x = payload
         .get("anchor_x")
@@ -231,8 +247,11 @@ pub async fn show_item_preview(
         .and_then(Value::as_i64)
         .map(|v| v as i32);
     *state.last_item_preview.write().await = Some(payload.clone());
-    let win = windows::open_or_focus_window(&app, "item-preview")?;
-    windows::position_item_preview_window(&app, &win, anchor_x, anchor_y);
+    let win = windows::show_item_preview_window(&app, anchor_x, anchor_y)?;
+    if state.item_preview_gen.load(Ordering::SeqCst) != gen {
+        let _ = windows::hide_window(&app, "item-preview");
+        return Ok(());
+    }
     let _ = win.emit("item-preview-update", &payload);
     let _ = app.emit("item-preview-update", &payload);
     Ok(())
@@ -240,12 +259,12 @@ pub async fn show_item_preview(
 
 #[tauri::command]
 pub async fn hide_item_preview(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    *state.last_item_preview.write().await = None;
-    let _ = windows::hide_window(&app, "item-preview");
-    let _ = app.emit(
-        "item-preview-update",
-        json!({ "item": null, "visible": false }),
-    );
+    let gen = state.item_preview_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let _guard = state.item_preview_lock.lock().await;
+    if state.item_preview_gen.load(Ordering::SeqCst) != gen {
+        return Ok(());
+    }
+    hide_item_preview_locked(&app, &state).await;
     Ok(())
 }
 

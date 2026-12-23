@@ -30,6 +30,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
@@ -407,6 +408,8 @@ pub struct AppState {
     pub last_price_ctx: RwLock<Option<PriceCheckContext>>,
     pub last_price_response: RwLock<Option<PriceCheckResponse>>,
     pub last_item_preview: RwLock<Option<Value>>,
+    pub item_preview_lock: Mutex<()>,
+    pub item_preview_gen: AtomicU64,
     pub pending_dashboard_tab: RwLock<Option<usize>>,
     pub pending_modal: RwLock<Option<String>>,
     pub icon_http_client: reqwest::Client,
@@ -578,6 +581,8 @@ impl AppState {
             last_price_ctx: RwLock::new(None),
             last_price_response: RwLock::new(None),
             last_item_preview: RwLock::new(None),
+            item_preview_lock: Mutex::new(()),
+            item_preview_gen: AtomicU64::new(0),
             pending_dashboard_tab: RwLock::new(None),
             pending_modal: RwLock::new(None),
             icon_http_client: crate::icon_protocol::build_icon_http_client(),

@@ -278,6 +278,12 @@ export const BUILD_PRESET_KEYS: ReadonlyArray<{ key: string; labelKey: LocaleKey
   { key: 'custom', labelKey: 'dash.build.preset.custom' },
 ];
 
+let lastHoverPreviewKey: string | null = null;
+
+export function resetHoverPreviewDedup(): void {
+  lastHoverPreviewKey = null;
+}
+
 export function emitHoverItemPreview(
   item: ParsedItem | null,
   rect: DOMRect | null,
@@ -285,9 +291,17 @@ export function emitHoverItemPreview(
   equippedSlot?: string,
 ): void {
   if (!item || !rect) {
+    lastHoverPreviewKey = null;
     void hideItemPreview().catch(() => undefined);
     return;
   }
+  const key = listing?.listing_id
+    ? `lst:${listing.listing_id}`
+    : `item:${equippedSlot ?? ''}:${item.raw_text || `${item.name}|${item.base_type}|${item.item_level}`}`;
+  if (key === lastHoverPreviewKey) {
+    return;
+  }
+  lastHoverPreviewKey = key;
   void showItemPreview({
     item,
     listing: listing ?? null,

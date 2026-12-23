@@ -4,12 +4,41 @@ use crate::state::AppState;
 use poe2_win::geometry::{clamp_rect_to_work_area, Rect};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashSet;
 #[cfg(windows)]
 use std::path::PathBuf;
+use std::sync::{Mutex as StdMutex, OnceLock};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
     Position, Size, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
+
+static IN_FLIGHT_WINDOWS: OnceLock<StdMutex<HashSet<String>>> = OnceLock::new();
+
+fn in_flight_windows() -> &'static StdMutex<HashSet<String>> {
+    IN_FLIGHT_WINDOWS.get_or_init(|| StdMutex::new(HashSet::new()))
+}
+
+struct InFlightWindowGuard(String);
+
+impl InFlightWindowGuard {
+    fn try_acquire(label: &str) -> Option<Self> {
+        let mut guard = in_flight_windows().lock().ok()?;
+        if guard.contains(label) {
+            return None;
+        }
+        guard.insert(label.to_string());
+        Some(Self(label.to_string()))
+    }
+}
+
+impl Drop for InFlightWindowGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = in_flight_windows().lock() {
+            guard.remove(&self.0);
+        }
+    }
+}
 
 pub const ALL_WINDOW_LABELS: [&str; 7] = [
     "dashboard",
@@ -142,8 +171,8 @@ pub fn window_spec(label: &str) -> Option<WindowSpec> {
             label: "item-preview",
             route: "#/item-preview",
             title: "PoE2 Item Preview",
-            width: 380.0,
-            height: 420.0,
+            width: 364.0,
+            height: 460.0,
             min_width: None,
             min_height: None,
             resizable: false,
@@ -345,21 +374,8 @@ pub fn collect_overlay_hwnds(app: &AppHandle) -> Vec<isize> {
     hwnds
 }
 
-/// Create a Tauri window if missing, apply saved clamped geometry and Win32 overlay styles,
-/// and show it (without stealing focus for overlay windows).
-pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
-    let spec = window_spec(label).ok_or_else(|| format!("Unknown window label: {label}"))?;
-
-    if let Some(existing) = app.get_webview_window(label) {
-        if label == "stash-highlight" {
-            position_stash_overlay(app, &existing);
-        }
-        let _ = existing.unminimize();
-        show_window_no_activate(&existing, spec);
-        sync_hotkey_allowlist(app);
-        return Ok(existing);
-    }
-
+fn build_window_hidden(app: &AppHandle, spec: WindowSpec) -> Result<WebviewWindow, String> {
+    let label = spec.label;
     let url = WebviewUrl::App(format!("index.html{}", spec.route).into());
     let init_script = if spec.transparent {
         format!(
@@ -442,23 +458,117 @@ pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindo
     }
 
     apply_native_window_styles(&window, spec);
-    show_window_no_activate(&window, spec);
 
-    // Persist geometry whenever user moves or resizes non-fullscreen windows.
+    // Persist geometry on close, and hide item-preview when host windows lose focus or close.
     if label != "stash-highlight" {
         let app_clone = app.clone();
         let label_owned = spec.label.to_string();
-        window.on_window_event(move |event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+        let hides_preview = matches!(label, "dashboard" | "live-search" | "price-overlay");
+        window.on_window_event(move |event| match event {
+            tauri::WindowEvent::CloseRequested { .. } => {
+                if hides_preview {
+                    let _ = hide_window(&app_clone, "item-preview");
+                }
                 let app_h = app_clone.clone();
                 let lbl = label_owned.clone();
                 tauri::async_runtime::spawn(async move {
                     let _ = persist_window_geometry(&app_h, &lbl).await;
                 });
             }
+            tauri::WindowEvent::Focused(false) if hides_preview => {
+                let _ = hide_window(&app_clone, "item-preview");
+            }
+            _ => {}
         });
     }
 
+    Ok(window)
+}
+
+/// Create a Tauri window if missing, apply saved clamped geometry and Win32 overlay styles,
+/// and show it (without stealing focus for overlay windows).
+pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
+    let spec = window_spec(label).ok_or_else(|| format!("Unknown window label: {label}"))?;
+
+    if let Some(existing) = app.get_webview_window(label) {
+        if label == "stash-highlight" {
+            position_stash_overlay(app, &existing);
+        }
+        let _ = existing.unminimize();
+        show_window_no_activate(&existing, spec);
+        sync_hotkey_allowlist(app);
+        return Ok(existing);
+    }
+
+    let Some(_in_flight) = InFlightWindowGuard::try_acquire(label) else {
+        if let Some(existing) = app.get_webview_window(label) {
+            if label == "stash-highlight" {
+                position_stash_overlay(app, &existing);
+            }
+            let _ = existing.unminimize();
+            show_window_no_activate(&existing, spec);
+            sync_hotkey_allowlist(app);
+            return Ok(existing);
+        }
+        return Err(format!("Window '{label}' is already initializing"));
+    };
+
+    if let Some(existing) = app.get_webview_window(label) {
+        if label == "stash-highlight" {
+            position_stash_overlay(app, &existing);
+        }
+        let _ = existing.unminimize();
+        show_window_no_activate(&existing, spec);
+        sync_hotkey_allowlist(app);
+        return Ok(existing);
+    }
+
+    let window = build_window_hidden(app, spec)?;
+    show_window_no_activate(&window, spec);
+    sync_hotkey_allowlist(app);
+    Ok(window)
+}
+
+/// Open (if missing) or reuse the single `item-preview` window, positioning it BEFORE showing
+/// so it never flashes at a stale location or spawns duplicate native HWNDs.
+pub fn show_item_preview_window(
+    app: &AppHandle,
+    anchor_x: Option<i32>,
+    anchor_y: Option<i32>,
+) -> Result<WebviewWindow, String> {
+    let spec = window_spec("item-preview")
+        .ok_or_else(|| "Unknown window label: item-preview".to_string())?;
+
+    if let Some(existing) = app.get_webview_window("item-preview") {
+        position_item_preview_window(app, &existing, anchor_x, anchor_y);
+        let _ = existing.unminimize();
+        show_window_no_activate(&existing, spec);
+        sync_hotkey_allowlist(app);
+        return Ok(existing);
+    }
+
+    let Some(_in_flight) = InFlightWindowGuard::try_acquire("item-preview") else {
+        if let Some(existing) = app.get_webview_window("item-preview") {
+            position_item_preview_window(app, &existing, anchor_x, anchor_y);
+            let _ = existing.unminimize();
+            show_window_no_activate(&existing, spec);
+            sync_hotkey_allowlist(app);
+            return Ok(existing);
+        }
+        return Err("Window 'item-preview' is already initializing".to_string());
+    };
+
+    if let Some(existing) = app.get_webview_window("item-preview") {
+        position_item_preview_window(app, &existing, anchor_x, anchor_y);
+        let _ = existing.unminimize();
+        show_window_no_activate(&existing, spec);
+        sync_hotkey_allowlist(app);
+        return Ok(existing);
+    }
+
+    let window = build_window_hidden(app, spec)?;
+    position_item_preview_window(app, &window, anchor_x, anchor_y);
+    show_window_no_activate(&window, spec);
     sync_hotkey_allowlist(app);
     Ok(window)
 }
@@ -543,19 +653,25 @@ pub fn position_item_preview_window(
     anchor_x: Option<i32>,
     anchor_y: Option<i32>,
 ) {
-    const PREVIEW_W: i32 = 376;
-    const PREVIEW_H: i32 = 440;
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let (preview_w, preview_h) = match window.outer_size() {
+        Ok(s) if s.width >= 120 && s.height >= 80 => (s.width as i32, s.height as i32),
+        _ => (
+            (364.0 * scale).round() as i32,
+            (460.0 * scale).round() as i32,
+        ),
+    };
     let cursor = poe2_win::get_cursor_pos();
     let (base_x, base_y) = cursor
         .or_else(|| Some((anchor_x?, anchor_y?)))
         .unwrap_or((120, 120));
     let area = find_work_area_for_rect(app, Rect::new(base_x, base_y, 1, 1));
-    let desired_x = if base_x + 18 + PREVIEW_W > area.x + area.width {
-        base_x - PREVIEW_W - 12
+    let desired_x = if base_x + 20 + preview_w > area.x + area.width {
+        base_x - preview_w - 16
     } else {
-        base_x + 18
+        base_x + 20
     };
-    let clamped = clamp_rect_to_work_area(Rect::new(desired_x, base_y, PREVIEW_W, PREVIEW_H), area);
+    let clamped = clamp_rect_to_work_area(Rect::new(desired_x, base_y, preview_w, preview_h), area);
     let _ = window.set_position(Position::Physical(PhysicalPosition::new(
         clamped.x, clamped.y,
     )));
@@ -724,5 +840,26 @@ mod tests {
             assert!(!spec.decorations, "{label} should be undecorated");
             assert!(spec.is_overlay, "{label} should be an overlay");
         }
+        let preview = window_spec("item-preview").expect("item-preview spec exists");
+        assert_eq!(preview.width, 364.0);
+        assert_eq!(preview.height, 460.0);
+    }
+
+    #[test]
+    fn in_flight_window_guard_blocks_concurrent_label_and_releases_on_drop() {
+        let first = InFlightWindowGuard::try_acquire("item-preview");
+        assert!(first.is_some(), "first acquisition should succeed");
+        assert!(
+            InFlightWindowGuard::try_acquire("item-preview").is_none(),
+            "concurrent acquisition for same label must be rejected"
+        );
+        let other = InFlightWindowGuard::try_acquire("price-overlay");
+        assert!(other.is_some(), "different window label must not block");
+        drop(other);
+        drop(first);
+        assert!(
+            InFlightWindowGuard::try_acquire("item-preview").is_some(),
+            "label must be acquirable again after guard drop"
+        );
     }
 }

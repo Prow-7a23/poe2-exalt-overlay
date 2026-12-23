@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { ExaltEmblem } from '@/components/ui';
 import { SUPPORTED_LANGUAGES, t, type LanguageCode } from '@/i18n';
-import { consumePendingUiActions, openWindow } from '@/ipc/commands';
+import { consumePendingUiActions, hideItemPreview, openWindow } from '@/ipc/commands';
 import type { AppModalKind } from '@/ipc/types';
 import { useAppStore } from '@/store/appStore';
 import { QuickSearchModal, UpdateDialogModal, WhatsNewModal } from './modals';
@@ -171,6 +171,19 @@ export function DashboardWindow() {
     };
   }, [setActiveTab, setActiveModal]);
 
+  // Hide any floating hover preview when switching tabs, opening modals, or losing focus.
+  useEffect(() => {
+    void hideItemPreview().catch(() => undefined);
+  }, [activeTab, activeModal]);
+
+  useEffect(() => {
+    const onBlur = () => {
+      void hideItemPreview().catch(() => undefined);
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, []);
+
   // Open What's New automatically after upgrading when enabled.
   useEffect(() => {
     if (appInfo?.updated_from && config?.show_whats_new && activeModal === null) {
@@ -207,7 +220,7 @@ export function DashboardWindow() {
                 {t('dash.brand', undefined, language)}
               </h1>
               <span className="px-1.5 py-0.5 rounded bg-gold-bg border border-border-gold-pill text-[10px] font-mono text-gold-light tabular-nums">
-                v{appInfo?.version ?? '2.2.0'}
+                v{appInfo?.version ?? '2.3.0'}
               </span>
             </div>
             <div className="flex items-center gap-2 text-[10px] text-text-muted tabular-nums">

@@ -155,7 +155,7 @@ export function PriceOverlayWindow() {
     }
   }, [config?.overlay_opacity, config?.instant_buyout_only]);
 
-  // Keyboard Escape hides overlay & clears hover preview.
+  // Keyboard Escape hides overlay & clears hover preview; blur clears preview too.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -163,8 +163,15 @@ export function PriceOverlayWindow() {
         void hideWindow('price-overlay');
       }
     };
+    const onBlur = () => {
+      void hideItemPreview().catch(() => undefined);
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('blur', onBlur);
+    };
   }, []);
 
   // Hydrate latest price check in case Ctrl+D fired before this WebView mounted.

@@ -223,6 +223,10 @@ export function MarketTab() {
     setSelectedQuoteId(rowId);
     setRollValues({});
     setLiveError(null);
+    setLiveResult(null);
+    setLiveContext(null);
+    setConfirmHideoutId(null);
+    emitHoverItemPreview(null, null);
   }, []);
 
   const runLiveTradeSearch = useCallback(
@@ -278,10 +282,6 @@ export function MarketTab() {
         setLiveResult(res);
         if (res.error) {
           setLiveError(res.error);
-        } else if (res.listings.length > 0 && targetName) {
-          void getUniqueStatOptions(targetName, res.listings)
-            .then(setUniqueOptions)
-            .catch(() => {});
         }
       } catch (err) {
         const msg = String(err);
@@ -520,9 +520,9 @@ export function MarketTab() {
         id: 'seller',
         accessorKey: 'seller',
         header: t('dash.mkt.live_col.seller', undefined, lang),
-        size: 110,
+        size: 120,
         cell: ({ row }) => (
-          <div className="min-w-0">
+          <div className="w-full min-w-0">
             <div className="truncate text-text-primary font-medium">{row.original.seller}</div>
             <div className="text-[9px] text-text-muted">
               {row.original.sale_type === 'securable'
@@ -545,11 +545,14 @@ export function MarketTab() {
         enableSorting: false,
         header: t('dash.mkt.live_col.summary', undefined, lang),
         size: 175,
-        cell: ({ row }) => (
-          <span className="text-[10px] text-text-secondary truncate">
-            {buildModSummary(row.original.parsed_item) || row.original.item_name}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const text = buildModSummary(row.original.parsed_item) || row.original.item_name;
+          return (
+            <span title={text} className="block w-full text-[10px] text-text-secondary truncate">
+              {text}
+            </span>
+          );
+        },
       },
       {
         id: 'actions',
@@ -1044,7 +1047,7 @@ export function MarketTab() {
                         </div>
 
                         {uniqueOptions.length > 0 ? (
-                          <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                          <div className="grid grid-cols-1 gap-1.5 max-h-72 overflow-y-auto pr-1">
                             {uniqueOptions.map((opt) => {
                               const cur = rollValues[opt.stat_id] ?? {
                                 stat_id: opt.stat_id,
@@ -1061,9 +1064,9 @@ export function MarketTab() {
                                   title={rangeTip}
                                   className="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded border border-rarity-unique-border/60 bg-rarity-unique-bg/30"
                                 >
-                                  <div className="flex-1 min-w-[140px]">
+                                  <div className="flex-1 min-w-[160px] overflow-hidden">
                                     <div className="flex items-center gap-1">
-                                      <span className="text-[10px] font-medium text-text-primary truncate">
+                                      <span title={opt.label} className="text-[10px] font-medium text-text-primary truncate">
                                         {opt.label}
                                       </span>
                                       {opt.variable ? (
@@ -1078,30 +1081,32 @@ export function MarketTab() {
                                       </div>
                                     ) : null}
                                   </div>
-                                  <StepperNumberInput
-                                    value={cur.min_val}
-                                    onChange={(min_val) =>
-                                      setRollValues((prev) => ({
-                                        ...prev,
-                                        [opt.stat_id]: { ...cur, min_val },
-                                      }))
-                                    }
-                                    placeholder={t('dash.mkt.roll.min_ph', undefined, lang)}
-                                    aria-label={`${opt.label} min`}
-                                    clearable
-                                  />
-                                  <StepperNumberInput
-                                    value={cur.max_val}
-                                    onChange={(max_val) =>
-                                      setRollValues((prev) => ({
-                                        ...prev,
-                                        [opt.stat_id]: { ...cur, max_val },
-                                      }))
-                                    }
-                                    placeholder={t('dash.mkt.roll.max_ph', undefined, lang)}
-                                    aria-label={`${opt.label} max`}
-                                    clearable
-                                  />
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <StepperNumberInput
+                                      value={cur.min_val}
+                                      onChange={(min_val) =>
+                                        setRollValues((prev) => ({
+                                          ...prev,
+                                          [opt.stat_id]: { ...cur, min_val },
+                                        }))
+                                      }
+                                      placeholder={t('dash.mkt.roll.min_ph', undefined, lang)}
+                                      aria-label={`${opt.label} min`}
+                                      clearable
+                                    />
+                                    <StepperNumberInput
+                                      value={cur.max_val}
+                                      onChange={(max_val) =>
+                                        setRollValues((prev) => ({
+                                          ...prev,
+                                          [opt.stat_id]: { ...cur, max_val },
+                                        }))
+                                      }
+                                      placeholder={t('dash.mkt.roll.max_ph', undefined, lang)}
+                                      aria-label={`${opt.label} max`}
+                                      clearable
+                                    />
+                                  </div>
                                 </div>
                               );
                             })}

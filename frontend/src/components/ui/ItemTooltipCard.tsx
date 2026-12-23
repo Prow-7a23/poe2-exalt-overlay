@@ -202,12 +202,12 @@ export function ItemTooltipCard({
 
   return (
     <article
-      className={`rounded-md border ${theme.border} bg-bg-void/95 shadow-2xl overflow-hidden text-xs ${
+      className={`rounded-md border ${theme.border} bg-bg-void shadow-2xl overflow-hidden text-xs flex flex-col ${
         compact ? 'max-w-[300px]' : 'max-w-[360px]'
       } w-full ${className}`.trim()}
     >
       {/* Rarity Header */}
-      <header className={`${theme.headerBg} px-3 py-2 border-b ${theme.border} text-center relative`}>
+      <header className={`${theme.headerBg} px-3 py-2 border-b ${theme.border} text-center relative shrink-0`}>
         {isEquipped || equippedSlot ? (
           <div className="mb-1 flex items-center justify-center gap-1.5">
             {isEquipped ? (
@@ -276,7 +276,7 @@ export function ItemTooltipCard({
       </header>
 
       {/* Body */}
-      <div className="px-3 py-2 space-y-2 text-center">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2 text-center">
         {/* Display Properties */}
         {item.display_properties.length > 0 ? (
           <div className="space-y-0.5 text-[11px]">
@@ -399,7 +399,7 @@ export function ItemTooltipCard({
 
       {/* Price / Seller Footer */}
       {resolvedPrice || seller || ageText || goldFee !== null ? (
-        <footer className="px-3 py-1.5 bg-bg-header border-t border-border-subtle flex flex-wrap items-center justify-between gap-2 text-[10px] tabular-nums">
+        <footer className="shrink-0 px-3 py-1.5 bg-bg-header border-t border-border-subtle flex flex-wrap items-center justify-between gap-2 text-[10px] tabular-nums">
           <div className="flex items-center gap-1.5 min-w-0">
             {resolvedPrice ? (
               <span className="font-bold text-gold-bright">{resolvedPrice}</span>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -100,8 +100,9 @@ export function LiveSearchWindow() {
   const liveStatuses = useAppStore((s) => s.liveStatuses);
   const showToast = useAppStore((s) => s.showToast);
 
-  const [pinned, setPinned] = useState(true);
+  const [pinned, setPinned] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(config?.alerts_enabled ?? true);
+  const hoveredListingIdRef = useRef<string | null>(null);
 
   // Filter Studio state
   const [nameQuery, setNameQuery] = useState('');
@@ -122,6 +123,25 @@ export function LiveSearchWindow() {
   const [starting, setStarting] = useState(false);
   const [collapsedWatches, setCollapsedWatches] = useState<Record<string, boolean>>({});
   const [clearedWatchIds, setClearedWatchIds] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const clearPreview = () => {
+      hoveredListingIdRef.current = null;
+      void hideItemPreview().catch(() => undefined);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearPreview();
+      }
+    };
+    window.addEventListener('blur', clearPreview);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('blur', clearPreview);
+      window.removeEventListener('keydown', onKeyDown);
+      clearPreview();
+    };
+  }, []);
 
   useEffect(() => {
     if (config?.alerts_enabled !== undefined) {
@@ -330,9 +350,16 @@ export function LiveSearchWindow() {
 
   const handleHoverListing = (listing: TradeListing | null) => {
     if (!listing?.parsed_item) {
-      void hideItemPreview().catch(() => undefined);
+      if (hoveredListingIdRef.current !== null) {
+        hoveredListingIdRef.current = null;
+        void hideItemPreview().catch(() => undefined);
+      }
       return;
     }
+    if (hoveredListingIdRef.current === listing.listing_id) {
+      return;
+    }
+    hoveredListingIdRef.current = listing.listing_id;
     void showItemPreview({
       item: listing.parsed_item,
       listing,
