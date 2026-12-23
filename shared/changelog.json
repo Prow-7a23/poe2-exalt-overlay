@@ -1,5 +1,53 @@
 [
   {
+    "version": "2.5.0",
+    "date": "2026-12-23",
+    "title": {
+      "tr": "v2.5.0 — Oyun İçi Kilitlenme, Sürükleme & Pencere Odak Düzeltmesi",
+      "en": "v2.5.0 — Post-Game-Launch Deadlock, 120Hz Native Drag & Focus Fixes",
+      "zh": "v2.5.0 — 游戏内卡死、120Hz 原生拖拽与窗口焦点修复"
+    },
+    "features": {
+      "tr": [
+        "Çerçevesiz overlay pencereleri (IngameDock, PriceOverlay, Cheatsheet) artık Windows üzerinde takılmayan yerel 120Hz imleç takipli sürükleme (useWindowDrag / begin_window_drag) kullanıyor; sürükleme sonrası konum otomatik kaydediliyor ve ekran sınırları korunuyor.",
+        "IngameDock artık hata veya uyarı durumlarında (ör. PoE 2 Yönetici olarak çalıştığında HO / hızlı yanıt uyarısı) alt kısımda kompakt bildirim çubuğu gösteriyor; tr/en/zh dillerine dock.err.admin eklendi.",
+        "Dashboard penceresinde dashboard_overlay_mode (oyun üstünde kal) ayarı canlı olarak uygulanıyor ve kapatıldığında tepside hazır kalarak Panel/Dükkanım/F9 ile anında açılıyor."
+      ],
+      "en": [
+        "Frameless overlay windows (IngameDock, PriceOverlay, Cheatsheet) now use a zero-stuck native 120Hz cursor-polling drag loop on Windows (useWindowDrag / begin_window_drag) with automatic position persistence and multi-monitor handle clamping.",
+        "IngameDock now renders a compact status toast pill on errors or warnings (including UIPI Admin mismatch alerts when PoE 2 runs elevated), backed by localized dock.err.admin strings in TR/EN/ZH.",
+        "Dashboard now honors dashboard_overlay_mode live for always-on-top Z-order and hides to the system tray on close so Panel/Shop/F9 reopen instantaneously."
+      ],
+      "zh": [
+        "无边框浮窗（IngameDock、PriceOverlay、Cheatsheet）在 Windows 上改用不会卡死的原生 120Hz 光标轮询拖拽（useWindowDrag / begin_window_drag），自动保存位置并支持多屏边界保护。",
+        "IngameDock 现可在出错或警告时（例如 PoE 2 以管理员权限运行导致 HO/快捷回复被拦截）显示紧凑提示条，并新增 tr/en/zh 的 dock.err.admin 提示文案。",
+        "Dashboard 现实时响应 dashboard_overlay_mode 置顶设置，并在关闭时隐藏至系统托盘以实现秒开。"
+      ]
+    },
+    "fixes": {
+      "tr": [
+        "WebView2 UI iş parçacığı kilitlenmesine (tüm butonların, sürüklemenin ve tepsi menüsünün donmasına) yol açan senkron open_window, toggle_window, stash_toggle_overlay, tepsi menüsü ve single-instance pencere oluşturma çağrıları tamamen asenkron hale getirildi.",
+        "tao görünürlük eşitleme hatası giderildi: tüm overlay pencereleri artık window.show() üzerinden açılıyor; böylece Client.txt bölge güncellemesi veya yeniden boyutlandırma pencereyi yanlışlıkla gizlemiyor.",
+        "PoE 2 öne geldiğinde görünür üstteki overlay pencerelerinin Z-sırası engellemesiz SWP_ASYNCWINDOWPOS ile yenileniyor; odaklama sahte Alt tuşu göndermeden AttachThreadInput ile yapılıyor."
+      ],
+      "en": [
+        "Eliminated the Windows WebView2 UI-thread deadlock that froze buttons, dragging, and tray actions by making open_window, toggle_window, stash_toggle_overlay, tray callbacks, and single-instance activation async.",
+        "Fixed tao WindowFlags::VISIBLE desync by routing all overlay shows through window.show() so subsequent resize_window calls on Client.txt updates never trigger accidental SW_HIDE.",
+        "Asynchronously re-asserts topmost Z-order (SWP_ASYNCWINDOWPOS) for visible topmost overlays when PoE 2 gains focus, and replaces fake Alt-key focus stealing with AttachThreadInput."
+      ],
+      "zh": [
+        "将 open_window、toggle_window、stash_toggle_overlay、托盘菜单与单实例激活全部改为异步，彻底消除 Windows WebView2 主线程死锁（导致按钮、拖拽与托盘冻结）。",
+        "修复 tao WindowFlags::VISIBLE 状态不同步问题：所有浮窗统一通过 window.show() 显示，防止 Client.txt 刷新触发的 resize_window 误调用 SW_HIDE。",
+        "PoE 2 获得焦点时以 SWP_ASYNCWINDOWPOS 异步保持可见置顶浮窗位于最前，并用 AttachThreadInput 取代伪造 Alt 按键的抢焦逻辑。"
+      ]
+    },
+    "security": {
+      "tr": [],
+      "en": [],
+      "zh": []
+    }
+  },
+  {
     "version": "2.4.0",
     "date": "2026-12-23",
     "title": {

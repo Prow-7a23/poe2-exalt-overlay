@@ -64,6 +64,7 @@ import {
   performHideoutAction,
   performWhisperAction,
 } from './windowHelpers';
+import { useWindowDrag } from './useWindowDrag';
 
 interface EditableFilterRow extends TradeFilterRow {
   rowKey: string;
@@ -116,6 +117,7 @@ export function PriceOverlayWindow() {
   const quotes = useAppStore((s) => s.quotes);
   const showToast = useAppStore((s) => s.showToast);
 
+  const overlayDrag = useWindowDrag('price-overlay');
   const [pinned, setPinned] = useState(true);
   const [opacity, setOpacity] = useState<number>(config?.overlay_opacity ?? 0.94);
   const [filterRows, setFilterRows] = useState<EditableFilterRow[]>([]);
@@ -561,7 +563,8 @@ export function PriceOverlayWindow() {
         {/* Frameless Draggable Header */}
         <header className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 bg-bg-header border-b border-border-gold-dim select-none">
           <div
-            data-tauri-drag-region
+            data-drag-handle="price-overlay"
+            onPointerDown={overlayDrag.onPointerDown}
             title={t('overlay.tip.drag_header')}
             className="flex-1 flex items-center gap-2 min-w-0 cursor-grab active:cursor-grabbing"
           >

@@ -63,7 +63,7 @@ const NOW_UNIX = () => Date.now() / 1000;
 
 export const MOCK_APP_INFO: AppInfo = {
   name: 'PoE2 Exalt Overlay',
-  version: '2.4.0',
+  version: '2.5.0',
   platform: 'linux',
   is_windows: false,
   updated_from: null,
@@ -616,7 +616,7 @@ export const MOCK_CONFIG: ConfigResponse = {
   show_dashboard_on_start: true,
   auto_check_updates: true,
   show_whats_new: false,
-  last_seen_version: '2.4.0',
+  last_seen_version: '2.5.0',
   skipped_version: '',
   stash_highlight_enabled: true,
   stash_highlight_grid: 12,
@@ -1149,7 +1149,7 @@ export const MOCK_ASCENDANCY_METADATA: AscendancyMetadata = {
 
 export const MOCK_CHANGELOG: ChangelogEntry[] = [
   {
-    version: '2.4.0',
+    version: '2.5.0',
     date: '2026-12-23',
     title: {
       tr: 'Tauri 2 + React 19 + Rust Çekirdek',
@@ -1376,7 +1376,7 @@ export async function handleMockCommand(
       return MOCK_CHANGELOG;
     case 'get_cheatsheets':
       return {
-        version: '2.4.0',
+        version: '2.5.0',
         sections: [
           { id: 'currency', title: 'Currency & Craft', entries: [] },
           { id: 'waystones', title: 'Waystones & Tablets', entries: [] },
@@ -1399,9 +1399,12 @@ export async function handleMockCommand(
     case 'hot_data_rollback':
     case 'open_dashboard_tab':
     case 'resize_window':
+    case 'end_window_drag':
     case 'show_item_preview':
     case 'hide_item_preview':
       return undefined;
+    case 'begin_window_drag':
+      return true;
     case 'consume_pending_ui_actions':
       return { tab: null, modal: null };
     case 'get_last_item_preview':
@@ -1854,9 +1857,9 @@ export async function handleMockCommand(
       );
     }
     case 'hot_data_check':
-      return { state: 'up_to_date', local_version: '2.4.0' } satisfies HotDataStatus;
+      return { state: 'up_to_date', local_version: '2.5.0' } satisfies HotDataStatus;
     case 'hot_data_install':
-      return '2.4.0';
+      return '2.5.0';
     case 'updater_check':
       return { info: null, status: 'up_to_date', error: '' } satisfies UpdateCheckResult;
     case 'updater_install_update':
@@ -1865,7 +1868,7 @@ export async function handleMockCommand(
         launched: true,
         installer_path: 'C:\\Users\\demo\\AppData\\Local\\PoE2ExaltOverlay\\updates\\PoE2-Exalt-Overlay-Setup.exe',
         backup_path: '',
-        updated_from: '2.4.0',
+        updated_from: '2.5.0',
       };
     case 'updater_cancel_install':
       return false;
@@ -1873,7 +1876,7 @@ export async function handleMockCommand(
       return {
         exe_path: '',
         backup_path: '',
-        updated_from: '2.4.0',
+        updated_from: '2.5.0',
       } satisfies PortableSwapResponse;
     default:
       throw new Error(`Unknown mock IPC command: ${command}`);

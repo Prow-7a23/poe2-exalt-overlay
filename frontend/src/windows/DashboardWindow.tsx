@@ -250,7 +250,7 @@ export function DashboardWindow() {
                 {t('dash.brand', undefined, language)}
               </h1>
               <span className="px-1.5 py-0.5 rounded bg-gold-bg border border-border-gold-pill text-[10px] font-mono text-gold-light tabular-nums">
-                v{appInfo?.version ?? '2.4.0'}
+                v{appInfo?.version ?? '2.5.0'}
               </span>
             </div>
             <div className="flex items-center gap-2 text-[10px] text-text-muted tabular-nums">

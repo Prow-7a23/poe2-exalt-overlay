@@ -67,7 +67,10 @@ pub fn run() {
     #[cfg_attr(not(feature = "updater-plugin"), allow(unused_mut))]
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            let _ = windows::open_or_focus_window(app, "dashboard");
+            let app_h = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = windows::open_or_focus_window(&app_h, "dashboard");
+            });
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -192,6 +195,8 @@ pub fn run() {
             commands::hide_window,
             commands::toggle_window,
             commands::resize_window,
+            commands::begin_window_drag,
+            commands::end_window_drag,
             commands::set_click_through,
             commands::set_always_on_top,
             commands::persist_window_geometry,

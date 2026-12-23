@@ -41,12 +41,13 @@ pub use hotkey::{
     MOD_SHIFT, MOD_WIN, VK_U, WM_HOTKEY,
 };
 pub use platform::{
-    apply_overlay_styles, disable_win11_rounded_corners, find_poe2_hwnd, focus_poe2_window,
-    get_clipboard_sequence_number, get_cursor_pos, get_foreground_window_info,
-    is_current_process_elevated, play_alert_sound, read_clipboard_text, send_copy_item_chord,
+    apply_overlay_styles, bring_window_to_front, disable_win11_rounded_corners, find_poe2_hwnd,
+    focus_poe2_window, get_clipboard_sequence_number, get_cursor_pos, get_foreground_window_info,
+    get_window_rect, is_current_process_elevated, is_left_mouse_button_down,
+    move_window_no_activate, play_alert_sound, read_clipboard_text, send_copy_item_chord,
     send_hideout_or_return, send_poe2_chat_command, send_poe2_key, set_click_through,
-    set_topmost_no_activate, show_no_activate, write_clipboard_text, ClipboardGuard, HotkeyManager,
-    LegacyInstanceGuard, IS_WINDOWS,
+    set_topmost_no_activate, set_window_topmost, show_no_activate, write_clipboard_text,
+    ClipboardGuard, HotkeyManager, LegacyInstanceGuard, IS_WINDOWS,
 };
 pub use window_match::{
     focus_hotkeys_should_be_active, is_poe2_exe_name, is_poe2_title, is_poe2_window,
@@ -125,6 +126,11 @@ mod tests {
         show_no_activate(1).unwrap();
         set_click_through(1, false).unwrap();
         set_topmost_no_activate(1).unwrap();
+        assert_eq!(get_window_rect(1), None);
+        assert!(!is_left_mouse_button_down());
+        move_window_no_activate(1, 10, 20, true).unwrap();
+        set_window_topmost(1, true).unwrap();
+        bring_window_to_front(1, false).unwrap();
         disable_win11_rounded_corners(1).unwrap();
         play_alert_sound(None).unwrap();
         let _guard = LegacyInstanceGuard::try_acquire().unwrap().unwrap();

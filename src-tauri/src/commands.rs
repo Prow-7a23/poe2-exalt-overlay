@@ -98,7 +98,8 @@ pub async fn save_config(
     state: State<'_, AppState>,
     patch: SaveConfigPatch,
 ) -> Result<ConfigResponse, String> {
-    let (resp, lang, dash_hk, show_dock) = {
+    let show_dock_patch = patch.show_ingame_dock;
+    let (resp, lang, dash_hk, show_dock, dash_overlay_mode) = {
         let mut cfg = state.config.write().await;
         patch.apply_to(&mut cfg);
         cfg.save(Some(&state.config_path))
@@ -108,12 +109,21 @@ pub async fn save_config(
             cfg.language.clone(),
             cfg.hotkey_toggle_dashboard.clone(),
             cfg.show_ingame_dock,
+            cfg.dashboard_overlay_mode,
         )
     };
     set_core_language(&lang);
     retranslate_tray(&app, &lang, &dash_hk);
     sync_tray_dock_checked(&app, show_dock);
     state.sync_credentials_and_policies().await;
+    windows::sync_dashboard_overlay_mode(&app, dash_overlay_mode);
+    if let Some(should_show) = show_dock_patch {
+        if should_show {
+            let _ = windows::open_or_focus_window(&app, "ingame-dock");
+        } else {
+            let _ = windows::hide_window(&app, "ingame-dock");
+        }
+    }
     let _ = app.emit("config-updated", &resp);
     Ok(resp)
 }
@@ -154,7 +164,7 @@ pub fn get_cheatsheets(state: State<'_, AppState>) -> Value {
 }
 
 #[tauri::command]
-pub fn open_window(app: AppHandle, label: String) -> Result<(), String> {
+pub async fn open_window(app: AppHandle, label: String) -> Result<(), String> {
     windows::open_or_focus_window(&app, &label).map(|_| ())
 }
 
@@ -199,18 +209,38 @@ pub async fn consume_pending_ui_actions(
 }
 
 #[tauri::command]
-pub fn hide_window(app: AppHandle, label: String) -> Result<(), String> {
+pub async fn hide_window(app: AppHandle, label: String) -> Result<(), String> {
     windows::hide_window(&app, &label)
 }
 
 #[tauri::command]
-pub fn toggle_window(app: AppHandle, label: String) -> Result<bool, String> {
+pub async fn toggle_window(app: AppHandle, label: String) -> Result<bool, String> {
     windows::toggle_window(&app, &label)
 }
 
 #[tauri::command]
-pub fn resize_window(app: AppHandle, label: String, width: f64, height: f64) -> Result<(), String> {
+pub async fn resize_window(
+    app: AppHandle,
+    label: String,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
     windows::resize_window(&app, &label, width, height)
+}
+
+#[tauri::command]
+pub async fn begin_window_drag(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    label: String,
+) -> Result<bool, String> {
+    windows::begin_window_drag(&app, &state, &label).await
+}
+
+#[tauri::command]
+pub async fn end_window_drag(state: State<'_, AppState>) -> Result<(), String> {
+    windows::end_window_drag(&state);
+    Ok(())
 }
 
 async fn hide_item_preview_locked(app: &AppHandle, state: &AppState) {
@@ -285,12 +315,12 @@ pub async fn get_last_price_check(
 }
 
 #[tauri::command]
-pub fn set_click_through(app: AppHandle, label: String, enabled: bool) -> Result<(), String> {
+pub async fn set_click_through(app: AppHandle, label: String, enabled: bool) -> Result<(), String> {
     windows::set_window_click_through(&app, &label, enabled)
 }
 
 #[tauri::command]
-pub fn set_always_on_top(app: AppHandle, label: String, enabled: bool) -> Result<(), String> {
+pub async fn set_always_on_top(app: AppHandle, label: String, enabled: bool) -> Result<(), String> {
     windows::set_window_always_on_top(&app, &label, enabled)
 }
 
@@ -327,6 +357,13 @@ pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
 // Hotkeys / Win32 / Chat
 // ---------------------------------------------------------------------------
 
+fn format_win_input_err(err: poe2_win::WinError) -> String {
+    match err {
+        poe2_win::WinError::ElevationMismatch => poe2_core::i18n::t("dock.err.admin"),
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn reregister_hotkeys(
     app: AppHandle,
@@ -347,8 +384,8 @@ pub async fn send_chat_command(command: String) -> Result<(), String> {
         return Err("Empty chat command".into());
     }
     tokio::task::spawn_blocking(move || {
-        poe2_win::focus_poe2_window().map_err(|e| e.to_string())?;
-        send_poe2_chat_command(&clean).map_err(|e| e.to_string())
+        poe2_win::focus_poe2_window().map_err(format_win_input_err)?;
+        send_poe2_chat_command(&clean).map_err(format_win_input_err)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -364,8 +401,8 @@ pub async fn send_hideout_action(
         None => state.session_tracker.lock().await.in_hideout(),
     };
     tokio::task::spawn_blocking(move || {
-        poe2_win::focus_poe2_window().map_err(|e| e.to_string())?;
-        send_hideout_or_return(is_ho).map_err(|e| e.to_string())
+        poe2_win::focus_poe2_window().map_err(format_win_input_err)?;
+        send_hideout_or_return(is_ho).map_err(format_win_input_err)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -376,8 +413,8 @@ pub async fn send_quick_reply(text: String) -> Result<(), String> {
     let valid =
         validate_quick_reply_preset(&text).ok_or_else(|| "Invalid quick reply text".to_string())?;
     tokio::task::spawn_blocking(move || {
-        poe2_win::focus_poe2_window().map_err(|e| e.to_string())?;
-        send_poe2_chat_command(&valid).map_err(|e| e.to_string())
+        poe2_win::focus_poe2_window().map_err(format_win_input_err)?;
+        send_poe2_chat_command(&valid).map_err(format_win_input_err)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1516,7 +1553,7 @@ pub async fn stash_get_cell_rects(
 }
 
 #[tauri::command]
-pub fn stash_toggle_overlay(app: AppHandle) -> Result<bool, String> {
+pub async fn stash_toggle_overlay(app: AppHandle) -> Result<bool, String> {
     windows::toggle_window(&app, "stash-highlight")
 }
 
@@ -1636,6 +1673,7 @@ fn emit_update_progress(
 
 #[cfg(windows)]
 async fn prepare_clean_exit_for_update(app: &AppHandle, state: &AppState) {
+    state.is_quitting.store(true, Ordering::SeqCst);
     for label in ALL_WINDOW_LABELS {
         if label != "stash-highlight" && label != "item-preview" {
             let _ = windows::persist_window_geometry(app, label).await;

@@ -7,6 +7,7 @@ import { getCheatsheets, hideWindow, setAlwaysOnTop } from '@/ipc/commands';
 import type { JsonObject, JsonValue } from '@/ipc/types';
 import { useAppStore } from '@/store/appStore';
 import { normalizeHexColor } from './windowHelpers';
+import { useWindowDrag } from './useWindowDrag';
 
 interface CheatsheetCard {
   id: string;
@@ -98,6 +99,7 @@ export function CheatsheetWindow() {
   const language = useAppStore((s) => s.language);
   const config = useAppStore((s) => s.config);
 
+  const sheetDrag = useWindowDrag('cheatsheet');
   const [pinned, setPinned] = useState(true);
   const [activeTab, setActiveTab] = useState<SheetSectionKey>('acts');
   const [query, setQuery] = useState('');
@@ -211,7 +213,8 @@ export function CheatsheetWindow() {
       {/* Draggable Header */}
       <header className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 bg-bg-header border-b border-border-gold-dim select-none">
         <div
-          data-tauri-drag-region
+          data-drag-handle="cheatsheet"
+          onPointerDown={sheetDrag.onPointerDown}
           className="flex-1 flex items-center gap-2 min-w-0 cursor-grab active:cursor-grabbing"
         >
           <BookOpen size={15} className="text-gold-bright shrink-0 pointer-events-none" />

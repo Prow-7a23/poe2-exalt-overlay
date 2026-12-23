@@ -167,7 +167,10 @@ pub fn setup_tray(
                 ..
             } = event
             {
-                let _ = toggle_window(tray_icon.app_handle(), "dashboard");
+                let app_h = tray_icon.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = toggle_window(&app_h, "dashboard");
+                });
             }
         })
         .build(app)
@@ -232,16 +235,28 @@ pub fn sync_tray_dock_checked(app: &AppHandle, checked: bool) {
 fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
     match action_id {
         "toggle_dash" => {
-            let _ = toggle_window(app, "dashboard");
+            let app_h = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = toggle_window(&app_h, "dashboard");
+            });
         }
         "shop" => {
-            let _ = show_dashboard_tab(app, 1, "shop");
+            let app_h = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = show_dashboard_tab(&app_h, 1, "shop");
+            });
         }
         "upgrade" => {
-            let _ = show_dashboard_tab(app, 2, "upgrade");
+            let app_h = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = show_dashboard_tab(&app_h, 2, "upgrade");
+            });
         }
         "craft" => {
-            let _ = show_dashboard_tab(app, 3, "craft");
+            let app_h = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = show_dashboard_tab(&app_h, 3, "craft");
+            });
         }
         "dock" => {
             let app_h = app.clone();
@@ -270,7 +285,10 @@ fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
             });
         }
         "quick" => {
-            let _ = crate::windows::open_dashboard_modal(app, "quick-search");
+            let app_h = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::windows::open_dashboard_modal(&app_h, "quick-search");
+            });
         }
         "refresh" => {
             let app_h = app.clone();
@@ -281,7 +299,10 @@ fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
             });
         }
         "whats_new" => {
-            let _ = crate::windows::open_dashboard_modal(app, "whats-new");
+            let app_h = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::windows::open_dashboard_modal(&app_h, "whats-new");
+            });
         }
         "check_updates" => {
             let app_h = app.clone();
@@ -297,6 +318,11 @@ fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
         "quit" => {
             let app_h = app.clone();
             tauri::async_runtime::spawn(async move {
+                if let Some(state) = app_h.try_state::<AppState>() {
+                    state
+                        .is_quitting
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
+                }
                 for label in crate::windows::ALL_WINDOW_LABELS {
                     if label != "stash-highlight" && label != "item-preview" {
                         let _ = crate::windows::persist_window_geometry(&app_h, label).await;

@@ -1116,6 +1116,7 @@
   "dock.btn.replies": "Yanıtlar",
   "dock.tip.replies": "Hızlı sohbet yanıt şeridini aç / gizle",
   "dock.replies_off": "Hızlı yanıtlar Ayarlar'dan kapalı.",
+  "dock.err.admin": "PoE 2 yönetici olarak çalışıyor — kısayollar ve sohbet komutları için uygulamayı da Yönetici olarak çalıştırın.",
   "dash.tab.session": "Oturum",
   "dash.session.start": "Başlat",
   "dash.session.pause": "Duraklat",

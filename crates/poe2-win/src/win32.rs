@@ -5,6 +5,7 @@
 
 use crate::chat::{format_hideout_command, sanitize_chat_message};
 use crate::error::{Result, WinError};
+use crate::geometry::Rect;
 use crate::hotkey::{HotkeyBinding, HotkeyId, VK_U};
 use crate::window_match::{focus_hotkeys_should_be_active, is_poe2_window, ForegroundWindowInfo};
 use std::cell::RefCell;
@@ -19,7 +20,7 @@ use tracing::{debug, warn};
 use windows::core::{w, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, GlobalFree, BOOL, ERROR_ALREADY_EXISTS, HANDLE, HGLOBAL, HMODULE,
-    HWND, LPARAM, POINT, WPARAM,
+    HWND, LPARAM, POINT, RECT, WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -35,25 +36,27 @@ use windows::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
 use windows::Win32::System::Threading::{
-    CreateMutexW, GetCurrentProcess, GetCurrentThreadId, OpenProcess, OpenProcessToken,
-    QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    AttachThreadInput, CreateMutexW, GetCurrentProcess, GetCurrentThreadId, OpenProcess,
+    OpenProcessToken, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, MapVirtualKeyW, RegisterHotKey, SendInput, UnregisterHotKey,
     HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_A,
-    VK_C, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN,
-    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_V,
+    VK_C, VK_CONTROL, VK_LBUTTON, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
+    VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongW,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PeekMessageW,
-    PostThreadMessageW, SetForegroundWindow, SetWindowLongW, SetWindowPos, ShowWindow,
-    EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, HWND_TOPMOST, MSG, PM_NOREMOVE, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, SW_SHOWNA,
+    BringWindowToTop, EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW,
+    GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, PeekMessageW, PostThreadMessageW, SetForegroundWindow, SetWindowLongW,
+    SetWindowPos, ShowWindow, EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOP,
+    HWND_TOPMOST, MSG, PM_NOREMOVE, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_RESTORE, SW_SHOW, SW_SHOWNA,
     WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_QUIT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TRANSPARENT,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 const CF_UNICODETEXT_FMT: u32 = 13;
@@ -223,6 +226,34 @@ fn sync_hotkeys(shared: &Arc<Mutex<SharedHotkeyConfig>>) {
             }
         }
     });
+
+    // Re-assert topmost Z-order asynchronously when PoE 2 takes focus so borderless game windows
+    // cannot bury visible topmost overlays (ingame-dock, price-overlay, dashboard in overlay mode).
+    if fg.is_poe2 {
+        for raw in allowlisted {
+            if raw == 0 {
+                continue;
+            }
+            let h = HWND(raw as *mut c_void);
+            unsafe {
+                if !IsWindowVisible(h).as_bool() {
+                    continue;
+                }
+                let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+                if (ex & WS_EX_TOPMOST.0) != 0 {
+                    let _ = SetWindowPos(
+                        h,
+                        HWND_TOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+                    );
+                }
+            }
+        }
+    }
 }
 
 fn unregister_all_thread_hotkeys() {
@@ -1002,6 +1033,110 @@ pub fn set_topmost_no_activate(hwnd: isize) -> Result<()> {
             code: e.code().0 as u32,
         })
     }
+}
+
+/// Query the bounding rectangle of a native window in physical screen coordinates.
+pub fn get_window_rect(hwnd: isize) -> Option<Rect> {
+    let h = hwnd_from_isize(hwnd).ok()?;
+    let mut rc = RECT::default();
+    if unsafe { GetWindowRect(h, &mut rc) }.is_ok() {
+        Some(Rect::new(
+            rc.left,
+            rc.top,
+            rc.right - rc.left,
+            rc.bottom - rc.top,
+        ))
+    } else {
+        None
+    }
+}
+
+/// Check whether the physical left mouse button is currently held down.
+pub fn is_left_mouse_button_down() -> bool {
+    (unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } as u16 & 0x8000) != 0
+}
+
+/// Move a native window without stealing focus or relying on `tao`'s modal drag loop.
+pub fn move_window_no_activate(hwnd: isize, x: i32, y: i32, keep_topmost: bool) -> Result<()> {
+    let h = hwnd_from_isize(hwnd)?;
+    let (insert_after, flags) = if keep_topmost {
+        (HWND_TOPMOST, SWP_NOSIZE | SWP_NOACTIVATE)
+    } else {
+        (HWND::default(), SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER)
+    };
+    unsafe {
+        SetWindowPos(h, insert_after, x, y, 0, 0, flags).map_err(|e| WinError::Api {
+            api: "SetWindowPos",
+            code: e.code().0 as u32,
+        })
+    }
+}
+
+/// Toggle topmost Z-order without activating the window.
+pub fn set_window_topmost(hwnd: isize, topmost: bool) -> Result<()> {
+    let h = hwnd_from_isize(hwnd)?;
+    let insert_after = if topmost {
+        HWND_TOPMOST
+    } else {
+        HWND_NOTOPMOST
+    };
+    unsafe {
+        SetWindowPos(
+            h,
+            insert_after,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+        .map_err(|e| WinError::Api {
+            api: "SetWindowPos",
+            code: e.code().0 as u32,
+        })
+    }
+}
+
+/// Bring a window in front of Path of Exile 2 using `AttachThreadInput` without injecting fake Alt keys.
+pub fn bring_window_to_front(hwnd: isize, topmost: bool) -> Result<()> {
+    let h = hwnd_from_isize(hwnd)?;
+    unsafe {
+        if IsIconic(h).as_bool() {
+            let _ = ShowWindow(h, SW_RESTORE);
+        } else {
+            let _ = ShowWindow(h, SW_SHOW);
+        }
+        let insert_after = if topmost { HWND_TOPMOST } else { HWND_TOP };
+        let _ = SetWindowPos(
+            h,
+            insert_after,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+        );
+
+        let fg = GetForegroundWindow();
+        let fg_tid = if !fg.0.is_null() {
+            GetWindowThreadProcessId(fg, None)
+        } else {
+            0
+        };
+        let cur_tid = GetCurrentThreadId();
+        let attached = fg_tid != 0
+            && cur_tid != 0
+            && fg_tid != cur_tid
+            && AttachThreadInput(fg_tid, cur_tid, true).as_bool();
+
+        let _ = BringWindowToTop(h);
+        let _ = SetForegroundWindow(h);
+
+        if attached {
+            let _ = AttachThreadInput(fg_tid, cur_tid, false);
+        }
+    }
+    Ok(())
 }
 
 /// Opt out of Windows 11 rounded window corners (`DWMWCP_DONOTROUND`) and 1px DWM border

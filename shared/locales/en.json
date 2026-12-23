@@ -1116,6 +1116,7 @@
   "dock.btn.replies": "Replies",
   "dock.tip.replies": "Toggle the quick chat reply strip",
   "dock.replies_off": "Quick replies are disabled in Settings.",
+  "dock.err.admin": "PoE 2 is running as Administrator — run the overlay as Administrator for hotkeys and chat actions.",
   "dash.tab.session": "Session",
   "dash.session.start": "Start",
   "dash.session.pause": "Pause",

@@ -422,6 +422,8 @@ pub struct AppState {
     pub latest_data_update: RwLock<Option<DataUpdateInfo>>,
     pub update_install_busy: AtomicBool,
     pub update_cancel_flag: std::sync::Mutex<Option<Arc<AtomicBool>>>,
+    pub drag_gen: AtomicU64,
+    pub is_quitting: AtomicBool,
     pub shutdown_tx: watch::Sender<bool>,
 }
 
@@ -597,6 +599,8 @@ impl AppState {
             latest_data_update: RwLock::new(None),
             update_install_busy: AtomicBool::new(false),
             update_cancel_flag: std::sync::Mutex::new(None),
+            drag_gen: AtomicU64::new(0),
+            is_quitting: AtomicBool::new(false),
             shutdown_tx,
         })
     }
@@ -1125,6 +1129,10 @@ impl AppState {
     }
 
     pub async fn shutdown(&self) {
+        self.is_quitting
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.drag_gen
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let _ = self.shutdown_tx.send(true);
         self.live_ws.stop_all().await;
         if let Ok(mut guard) = self.hotkey_manager.lock() {

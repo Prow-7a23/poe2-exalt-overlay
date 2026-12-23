@@ -1116,6 +1116,7 @@
   "dock.btn.replies": "回复",
   "dock.tip.replies": "显示 / 隐藏快捷聊天回复条",
   "dock.replies_off": "快捷回复已在设置中关闭。",
+  "dock.err.admin": "PoE 2 正以管理员身份运行 — 请以管理员身份运行本浮窗以启用快捷键和聊天命令。",
   "dash.tab.session": "会话",
   "dash.session.start": "开始",
   "dash.session.pause": "暂停",

@@ -286,6 +286,16 @@ export function resizeWindow(label: string, width: number, height: number): Prom
   return callCommand<void>('resize_window', { label, width, height });
 }
 
+/** Rust: `begin_window_drag(label: String) -> Result<bool, String>` */
+export function beginWindowDrag(label: string): Promise<boolean> {
+  return callCommand<boolean>('begin_window_drag', { label });
+}
+
+/** Rust: `end_window_drag() -> Result<(), String>` */
+export function endWindowDrag(): Promise<void> {
+  return callCommand<void>('end_window_drag');
+}
+
 /** Rust: `show_item_preview(payload: Value) -> Result<(), String>` */
 export function showItemPreview(payload: ItemPreviewUpdateEvent): Promise<void> {
   return callCommand<void>('show_item_preview', { payload });
@@ -1028,6 +1038,8 @@ export const ipc = {
   hideWindow,
   toggleWindow,
   resizeWindow,
+  beginWindowDrag,
+  endWindowDrag,
   showItemPreview,
   hideItemPreview,
   getLastItemPreview,

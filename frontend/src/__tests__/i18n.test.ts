@@ -32,14 +32,14 @@ describe('i18n locale parity', () => {
     setLanguage(DEFAULT_LANGUAGE);
   });
 
-  it('has exact 1,558 keys and identical key sets across tr, en, and zh', () => {
+  it('has exact 1,559 keys and identical key sets across tr, en, and zh', () => {
     const trKeys = Object.keys(LOCALES.tr).sort();
     const enKeys = Object.keys(LOCALES.en).sort();
     const zhKeys = Object.keys(LOCALES.zh).sort();
 
-    expect(trKeys.length).toBe(1558);
-    expect(enKeys.length).toBe(1558);
-    expect(zhKeys.length).toBe(1558);
+    expect(trKeys.length).toBe(1559);
+    expect(enKeys.length).toBe(1559);
+    expect(zhKeys.length).toBe(1559);
     expect(enKeys).toEqual(trKeys);
     expect(zhKeys).toEqual(trKeys);
   });

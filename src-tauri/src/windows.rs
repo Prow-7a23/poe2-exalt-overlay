@@ -7,7 +7,10 @@ use serde_json::json;
 use std::collections::HashSet;
 #[cfg(windows)]
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex as StdMutex, OnceLock};
+#[cfg(windows)]
+use std::time::Duration;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
     Position, Size, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -311,6 +314,28 @@ fn load_stash_rect(app: &AppHandle) -> Option<[i32; 4]> {
     }
 }
 
+fn dashboard_overlay_mode_enabled(app: &AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .and_then(|s| s.config.try_read().ok().map(|c| c.dashboard_overlay_mode))
+        .unwrap_or(true)
+}
+
+/// Sync the live Dashboard window's always-on-top Z-order when `dashboard_overlay_mode` changes.
+pub fn sync_dashboard_overlay_mode(app: &AppHandle, enabled: bool) {
+    let Some(win) = app.get_webview_window("dashboard") else {
+        return;
+    };
+    let _ = win.set_always_on_top(enabled);
+    #[cfg(windows)]
+    {
+        if let Some(hwnd) = hwnd_of(&win) {
+            let _ = app.run_on_main_thread(move || {
+                let _ = poe2_win::set_window_topmost(hwnd, enabled);
+            });
+        }
+    }
+}
+
 fn apply_native_window_styles(window: &WebviewWindow, spec: WindowSpec) {
     #[cfg(windows)]
     {
@@ -330,22 +355,41 @@ fn apply_native_window_styles(window: &WebviewWindow, spec: WindowSpec) {
     }
 }
 
-fn show_window_no_activate(window: &WebviewWindow, spec: WindowSpec) {
-    if spec.focus_on_show {
-        let _ = window.show();
-        let _ = window.set_focus();
+fn show_window(app: &AppHandle, window: &WebviewWindow, spec: WindowSpec) {
+    let effective_topmost = if spec.label == "dashboard" {
+        dashboard_overlay_mode_enabled(app)
     } else {
+        spec.always_on_top
+    };
+
+    if spec.focus_on_show {
+        let _ = window.set_always_on_top(effective_topmost);
+        let _ = window.show();
         #[cfg(windows)]
         {
             if let Some(hwnd) = hwnd_of(window) {
-                let _ = poe2_win::show_no_activate(hwnd);
-                if spec.always_on_top {
-                    let _ = poe2_win::set_topmost_no_activate(hwnd);
-                }
+                let win_clone = window.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if spec.is_overlay {
+                        apply_native_window_styles(&win_clone, spec);
+                    }
+                    let _ = poe2_win::bring_window_to_front(hwnd, effective_topmost);
+                });
                 return;
             }
         }
+        let _ = window.set_focus();
+    } else {
+        // Always go through `window.show()` so `tao` sets `WindowFlags::VISIBLE = true`
+        // (prevents subsequent `resize_window` calls from triggering `SW_HIDE`).
         let _ = window.show();
+        #[cfg(windows)]
+        {
+            let win_clone = window.clone();
+            let _ = app.run_on_main_thread(move || {
+                apply_native_window_styles(&win_clone, spec);
+            });
+        }
     }
 }
 
@@ -377,6 +421,11 @@ pub fn collect_overlay_hwnds(app: &AppHandle) -> Vec<isize> {
 fn build_window_hidden(app: &AppHandle, spec: WindowSpec) -> Result<WebviewWindow, String> {
     let label = spec.label;
     let url = WebviewUrl::App(format!("index.html{}", spec.route).into());
+    let effective_topmost = if label == "dashboard" {
+        dashboard_overlay_mode_enabled(app)
+    } else {
+        spec.always_on_top
+    };
     let init_script = if spec.transparent {
         format!(
             "if (!window.location.hash) {{ window.location.hash = '{}'; }} \
@@ -401,7 +450,7 @@ fn build_window_hidden(app: &AppHandle, spec: WindowSpec) -> Result<WebviewWindo
         .decorations(spec.decorations)
         .shadow(!spec.transparent && spec.decorations)
         .transparent(spec.transparent)
-        .always_on_top(spec.always_on_top)
+        .always_on_top(effective_topmost)
         .skip_taskbar(spec.skip_taskbar)
         .focused(spec.focus_on_show)
         .visible(false)
@@ -459,15 +508,24 @@ fn build_window_hidden(app: &AppHandle, spec: WindowSpec) -> Result<WebviewWindo
 
     apply_native_window_styles(&window, spec);
 
-    // Persist geometry on close, and hide item-preview when host windows lose focus or close.
+    // Persist geometry on close, keep Dashboard resident in tray until quitting,
+    // and hide item-preview when host windows lose focus or close.
     if label != "stash-highlight" {
         let app_clone = app.clone();
         let label_owned = spec.label.to_string();
+        let is_dashboard = label == "dashboard";
         let hides_preview = matches!(label, "dashboard" | "live-search" | "price-overlay");
         window.on_window_event(move |event| match event {
-            tauri::WindowEvent::CloseRequested { .. } => {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 if hides_preview {
                     let _ = hide_window(&app_clone, "item-preview");
+                }
+                let is_quitting = app_clone
+                    .try_state::<AppState>()
+                    .is_some_and(|s| s.is_quitting.load(Ordering::SeqCst));
+                if is_dashboard && !is_quitting {
+                    api.prevent_close();
+                    let _ = hide_window(&app_clone, "dashboard");
                 }
                 let app_h = app_clone.clone();
                 let lbl = label_owned.clone();
@@ -495,7 +553,7 @@ pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindo
             position_stash_overlay(app, &existing);
         }
         let _ = existing.unminimize();
-        show_window_no_activate(&existing, spec);
+        show_window(app, &existing, spec);
         sync_hotkey_allowlist(app);
         return Ok(existing);
     }
@@ -506,7 +564,7 @@ pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindo
                 position_stash_overlay(app, &existing);
             }
             let _ = existing.unminimize();
-            show_window_no_activate(&existing, spec);
+            show_window(app, &existing, spec);
             sync_hotkey_allowlist(app);
             return Ok(existing);
         }
@@ -518,13 +576,13 @@ pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindo
             position_stash_overlay(app, &existing);
         }
         let _ = existing.unminimize();
-        show_window_no_activate(&existing, spec);
+        show_window(app, &existing, spec);
         sync_hotkey_allowlist(app);
         return Ok(existing);
     }
 
     let window = build_window_hidden(app, spec)?;
-    show_window_no_activate(&window, spec);
+    show_window(app, &window, spec);
     sync_hotkey_allowlist(app);
     Ok(window)
 }
@@ -542,7 +600,7 @@ pub fn show_item_preview_window(
     if let Some(existing) = app.get_webview_window("item-preview") {
         position_item_preview_window(app, &existing, anchor_x, anchor_y);
         let _ = existing.unminimize();
-        show_window_no_activate(&existing, spec);
+        show_window(app, &existing, spec);
         sync_hotkey_allowlist(app);
         return Ok(existing);
     }
@@ -551,7 +609,7 @@ pub fn show_item_preview_window(
         if let Some(existing) = app.get_webview_window("item-preview") {
             position_item_preview_window(app, &existing, anchor_x, anchor_y);
             let _ = existing.unminimize();
-            show_window_no_activate(&existing, spec);
+            show_window(app, &existing, spec);
             sync_hotkey_allowlist(app);
             return Ok(existing);
         }
@@ -561,14 +619,14 @@ pub fn show_item_preview_window(
     if let Some(existing) = app.get_webview_window("item-preview") {
         position_item_preview_window(app, &existing, anchor_x, anchor_y);
         let _ = existing.unminimize();
-        show_window_no_activate(&existing, spec);
+        show_window(app, &existing, spec);
         sync_hotkey_allowlist(app);
         return Ok(existing);
     }
 
     let window = build_window_hidden(app, spec)?;
     position_item_preview_window(app, &window, anchor_x, anchor_y);
-    show_window_no_activate(&window, spec);
+    show_window(app, &window, spec);
     sync_hotkey_allowlist(app);
     Ok(window)
 }
@@ -794,9 +852,177 @@ pub async fn reset_ui_layout(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Clamp a dragged window's top-left position across one or more monitors so at least the
+/// drag handle remains reachable without blocking multi-monitor movement.
+pub fn clamp_drag_position(
+    raw_x: i32,
+    raw_y: i32,
+    width: i32,
+    height: i32,
+    monitors: &[Rect],
+) -> (i32, i32) {
+    if monitors.is_empty() {
+        return (raw_x, raw_y);
+    }
+    let w = width.max(1);
+    let h = height.max(1);
+    let cx = raw_x + w / 2;
+    let cy = raw_y + h / 2;
+
+    let chosen = monitors
+        .iter()
+        .copied()
+        .find(|m| m.contains(cx, cy))
+        .unwrap_or_else(|| {
+            monitors
+                .iter()
+                .copied()
+                .min_by_key(|m| {
+                    let nx = cx.clamp(m.x, m.x + m.width);
+                    let ny = cy.clamp(m.y, m.y + m.height);
+                    let dx = i64::from(cx - nx);
+                    let dy = i64::from(cy - ny);
+                    dx * dx + dy * dy
+                })
+                .unwrap_or(monitors[0])
+        });
+
+    let min_visible_x = w.clamp(32, 64);
+    let min_visible_y = h.clamp(24, 36);
+    let min_x = chosen.x - w + min_visible_x;
+    let max_x = chosen.x + chosen.width - min_visible_x;
+    let min_y = chosen.y;
+    let max_y = chosen.y + (chosen.height - min_visible_y).max(0);
+    (raw_x.clamp(min_x, max_x), raw_y.clamp(min_y, max_y))
+}
+
+/// Start a native 120Hz cursor-polling drag loop on Windows so overlay dragging never gets
+/// stuck inside `tao`'s `WM_NCLBUTTONDOWN` modal loop over Path of Exile 2.
+/// Returns `Ok(true)` when handled natively, or `Ok(false)` when frontend should fall back.
+pub async fn begin_window_drag(
+    app: &AppHandle,
+    state: &AppState,
+    label: &str,
+) -> Result<bool, String> {
+    let spec = window_spec(label).ok_or_else(|| format!("Unknown window label: {label}"))?;
+    if spec.click_through {
+        return Err(format!(
+            "Window '{label}' is click-through and cannot be dragged"
+        ));
+    }
+
+    #[cfg(windows)]
+    {
+        let Some(win) = app.get_webview_window(label) else {
+            return Ok(true);
+        };
+        let Some(hwnd) = hwnd_of(&win) else {
+            return Ok(true);
+        };
+        if !poe2_win::is_left_mouse_button_down() {
+            return Ok(true);
+        }
+        let Some((cursor_x, cursor_y)) = poe2_win::get_cursor_pos() else {
+            return Ok(true);
+        };
+        let Some(rect) = poe2_win::get_window_rect(hwnd) else {
+            return Ok(true);
+        };
+        let monitors: Vec<Rect> = app
+            .available_monitors()
+            .ok()
+            .map(|list| {
+                list.into_iter()
+                    .map(|m| {
+                        let p = m.position();
+                        let s = m.size();
+                        Rect::new(p.x, p.y, s.width as i32, s.height as i32)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let offset_x = cursor_x - rect.x;
+        let offset_y = cursor_y - rect.y;
+        let keep_topmost = win.is_always_on_top().unwrap_or(spec.always_on_top);
+        let my_gen = state.drag_gen.fetch_add(1, Ordering::SeqCst) + 1;
+        let app_h = app.clone();
+        let label_owned = label.to_string();
+
+        tauri::async_runtime::spawn(async move {
+            let mut last_x = rect.x;
+            let mut last_y = rect.y;
+            let mut moved = false;
+            let mut interval = tokio::time::interval(Duration::from_millis(8));
+            loop {
+                interval.tick().await;
+                let still_active = app_h
+                    .try_state::<AppState>()
+                    .is_some_and(|s| s.drag_gen.load(Ordering::SeqCst) == my_gen);
+                if !still_active || !poe2_win::is_left_mouse_button_down() {
+                    break;
+                }
+                let Some((cx, cy)) = poe2_win::get_cursor_pos() else {
+                    break;
+                };
+                let (nx, ny) = clamp_drag_position(
+                    cx - offset_x,
+                    cy - offset_y,
+                    rect.width,
+                    rect.height,
+                    &monitors,
+                );
+                if nx != last_x || ny != last_y {
+                    last_x = nx;
+                    last_y = ny;
+                    moved = true;
+                    let _ = app_h.run_on_main_thread(move || {
+                        let _ = poe2_win::move_window_no_activate(hwnd, nx, ny, keep_topmost);
+                    });
+                }
+            }
+            if moved {
+                let _ = persist_window_geometry(&app_h, &label_owned).await;
+            }
+        });
+        Ok(true)
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = (app, state);
+        Ok(false)
+    }
+}
+
+/// Cancel any active native drag loop immediately.
+pub fn end_window_drag(state: &AppState) {
+    state.drag_gen.fetch_add(1, Ordering::SeqCst);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clamp_drag_position_handles_single_and_multimonitor() {
+        let primary = Rect::new(0, 0, 1920, 1080);
+        let left_secondary = Rect::new(-1920, 0, 1920, 1080);
+
+        // Single monitor: top bar stays reachable and right edge keeps >= 64px visible.
+        let (x, y) = clamp_drag_position(2500, -120, 560, 76, &[primary]);
+        assert_eq!(x, 1920 - 64);
+        assert_eq!(y, 0);
+
+        // Multi-monitor negative X: dragging onto left monitor is preserved.
+        let (mx, my) = clamp_drag_position(-800, 120, 560, 76, &[primary, left_secondary]);
+        assert_eq!(mx, -800);
+        assert_eq!(my, 120);
+
+        // Bottom edge keeps top drag strip inside viewport.
+        let (_, by) = clamp_drag_position(300, 2000, 560, 76, &[primary]);
+        assert_eq!(by, 1080 - 36);
+    }
 
     #[test]
     fn all_seven_windows_have_valid_specs_and_routes() {

@@ -12,6 +12,7 @@ import {
   Radio,
   ShieldCheck,
   Store,
+  X,
   Zap,
 } from 'lucide-react';
 import { ExaltEmblem } from '@/components/ui';
@@ -24,6 +25,7 @@ import {
   sendQuickReply,
 } from '@/ipc/commands';
 import { useAppStore } from '@/store/appStore';
+import { useWindowDrag } from './useWindowDrag';
 import {
   formatDurationClock,
   formatExValue,
@@ -50,10 +52,13 @@ export function IngameDockWindow() {
   const liveHits = useAppStore((s) => s.liveHits);
   const unreadLiveHits = useAppStore((s) => s.unreadLiveHits);
   const uiLayout = useAppStore((s) => s.uiLayout);
+  const toast = useAppStore((s) => s.toast);
   const setLayoutValue = useAppStore((s) => s.setLayoutValue);
   const markLiveHitsRead = useAppStore((s) => s.markLiveHitsRead);
   const showToast = useAppStore((s) => s.showToast);
+  const clearToast = useAppStore((s) => s.clearToast);
 
+  const dockDrag = useWindowDrag('ingame-dock');
   const storedCollapsed = uiLayout[DOCK_COLLAPSED_KEY];
   const [collapsed, setCollapsed] = useState<boolean>(storedCollapsed === true);
   const [showReplies, setShowReplies] = useState(false);
@@ -77,6 +82,7 @@ export function IngameDockWindow() {
   }, []);
 
   const syncWindowSize = () => {
+    if (dockDrag.draggingRef.current) return;
     const el = contentRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -103,12 +109,26 @@ export function IngameDockWindow() {
 
   useLayoutEffect(() => {
     syncWindowSize();
-  }, [collapsed, showReplies, unreadLiveHits, liveWatches.length, session, config?.session_hud_enabled]);
+  }, [
+    collapsed,
+    showReplies,
+    unreadLiveHits,
+    liveWatches.length,
+    session,
+    config?.session_hud_enabled,
+    toast?.id,
+  ]);
 
   const toggleCollapsed = () => {
     const next = !collapsed;
     setCollapsed(next);
     setLayoutValue(DOCK_COLLAPSED_KEY, next);
+  };
+
+  const openWindowSafe = (label: string) => {
+    void openWindow(label).catch((err: unknown) => {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    });
   };
 
   const openDashboardTab = (tab: number) => {
@@ -119,7 +139,7 @@ export function IngameDockWindow() {
 
   const openLiveSearch = () => {
     markLiveHitsRead();
-    void openWindow('live-search');
+    openWindowSafe('live-search');
   };
 
   const handleHideoutF5 = () => {
@@ -279,6 +299,32 @@ export function IngameDockWindow() {
 
   const quickReplies = config?.quick_replies ?? [];
 
+  const toastBanner = toast ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[10px] font-semibold max-w-[460px] ${
+        toast.kind === 'error'
+          ? 'bg-status-error-bg border-status-error-border text-status-error-text'
+          : toast.kind === 'warning'
+            ? 'bg-status-warning-bg border-status-warning-border text-status-warning-text'
+            : toast.kind === 'success'
+              ? 'bg-status-success-bg border-status-success-border text-status-success-text'
+              : 'bg-bg-overlay border-border-gold-dim text-text-primary'
+      }`}
+    >
+      <span className="flex-1 break-words leading-snug">{toast.message}</span>
+      <button
+        type="button"
+        aria-label={t('overlay.close_tip')}
+        onClick={clearToast}
+        className="opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+      >
+        <X size={11} />
+      </button>
+    </div>
+  ) : null;
+
   if (collapsed) {
     return (
       <div
@@ -286,9 +332,12 @@ export function IngameDockWindow() {
         className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-0 bg-transparent"
       >
         {/* Collapsed Mini-Strip Pill */}
-        <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border-gold bg-bg-overlay select-none whitespace-nowrap">
+        <div
+          onPointerDown={dockDrag.onPointerDown}
+          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border-gold bg-bg-overlay select-none whitespace-nowrap cursor-grab active:cursor-grabbing"
+        >
           <div
-            data-tauri-drag-region
+            data-drag-handle="ingame-dock"
             title={t('dock.drag_tip')}
             className="inline-flex items-center gap-1 pr-1 cursor-grab active:cursor-grabbing"
           >
@@ -353,6 +402,8 @@ export function IngameDockWindow() {
             </button>
           </div>
         ) : null}
+
+        {toastBanner}
       </div>
     );
   }
@@ -363,10 +414,13 @@ export function IngameDockWindow() {
       className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-0 bg-transparent"
     >
       <div className="w-fit max-w-[680px] rounded-xl border border-border-gold bg-bg-overlay overflow-hidden">
-        {/* Top Bar: Dedicated Drag Handle + Sibling Quick Launch Buttons + Collapse */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-bg-header border-b border-border-subtle select-none whitespace-nowrap">
+        {/* Top Bar: Native 120Hz Drag Surface + Sibling Quick Launch Buttons + Collapse */}
+        <div
+          onPointerDown={dockDrag.onPointerDown}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 bg-bg-header border-b border-border-subtle select-none whitespace-nowrap cursor-grab active:cursor-grabbing"
+        >
           <div
-            data-tauri-drag-region
+            data-drag-handle="ingame-dock"
             title={t('dock.drag_tip')}
             className="flex items-center gap-1.5 pr-1.5 py-0.5 cursor-grab active:cursor-grabbing shrink-0"
           >
@@ -379,7 +433,7 @@ export function IngameDockWindow() {
           <button
             type="button"
             title={t('dock.tip.toggle_panel', { hotkey: config?.hotkey_toggle_dashboard || 'F9' })}
-            onClick={() => void openWindow('dashboard')}
+            onClick={() => openWindowSafe('dashboard')}
             className="h-6 px-2 rounded border border-border-default bg-bg-chip text-[10px] font-semibold text-text-primary hover:border-border-gold-focus hover:text-gold-bright cursor-pointer inline-flex items-center gap-1"
           >
             <LayoutDashboard size={11} />
@@ -443,7 +497,7 @@ export function IngameDockWindow() {
           <button
             type="button"
             title={t('dock.tip.cheat')}
-            onClick={() => void openWindow('cheatsheet')}
+            onClick={() => openWindowSafe('cheatsheet')}
             className="h-6 w-6 rounded border border-border-default bg-bg-chip text-[10px] font-bold text-text-secondary hover:text-gold-bright cursor-pointer inline-flex items-center justify-center"
           >
             <BookOpen size={11} />
@@ -552,6 +606,8 @@ export function IngameDockWindow() {
           </button>
         </div>
       ) : null}
+
+      {toastBanner}
     </div>
   );
 }

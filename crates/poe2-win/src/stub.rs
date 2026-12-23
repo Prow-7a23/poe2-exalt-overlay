@@ -4,6 +4,7 @@
 //! when compiling or running tests on Linux/macOS.
 
 use crate::error::{Result, WinError};
+use crate::geometry::Rect;
 use crate::hotkey::{HotkeyBinding, HotkeyId};
 use crate::window_match::ForegroundWindowInfo;
 use std::collections::HashSet;
@@ -179,6 +180,31 @@ pub fn set_click_through(_hwnd: isize, _enabled: bool) -> Result<()> {
 
 /// No-op topmost helper on non-Windows targets.
 pub fn set_topmost_no_activate(_hwnd: isize) -> Result<()> {
+    Ok(())
+}
+
+/// Always returns `None` on non-Windows targets.
+pub fn get_window_rect(_hwnd: isize) -> Option<Rect> {
+    None
+}
+
+/// Always returns `false` on non-Windows targets.
+pub fn is_left_mouse_button_down() -> bool {
+    false
+}
+
+/// No-op move helper on non-Windows targets.
+pub fn move_window_no_activate(_hwnd: isize, _x: i32, _y: i32, _keep_topmost: bool) -> Result<()> {
+    Ok(())
+}
+
+/// No-op topmost toggle helper on non-Windows targets.
+pub fn set_window_topmost(_hwnd: isize, _topmost: bool) -> Result<()> {
+    Ok(())
+}
+
+/// No-op bring-to-front helper on non-Windows targets.
+pub fn bring_window_to_front(_hwnd: isize, _topmost: bool) -> Result<()> {
     Ok(())
 }
 

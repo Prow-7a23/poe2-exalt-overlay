@@ -609,3 +609,47 @@ describe('In-app auto-updater flows', () => {
     });
   });
 });
+
+describe('Native overlay drag & dock error feedback', () => {
+  it('initiates beginWindowDrag on handle pointerdown and skips Panel/HO buttons', async () => {
+    const dragSpy = vi.spyOn(commands, 'beginWindowDrag').mockResolvedValue(true);
+    const endSpy = vi.spyOn(commands, 'endWindowDrag').mockResolvedValue(undefined);
+    vi.spyOn(commands, 'resizeWindow').mockResolvedValue(undefined);
+
+    const { container } = render(<IngameDockWindow />);
+    const handle = container.querySelector('[data-drag-handle="ingame-dock"]') as HTMLElement;
+    expect(handle).toBeTruthy();
+
+    // Clicking Panel or HO buttons must NOT start a drag.
+    fireEvent(
+      screen.getByRole('button', { name: 'Panel' }),
+      new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }),
+    );
+    fireEvent(
+      screen.getByRole('button', { name: 'HO' }),
+      new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }),
+    );
+    expect(dragSpy).not.toHaveBeenCalled();
+
+    // Pressing on the drag handle starts native drag and pointerup finishes it.
+    fireEvent(handle, new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+    await waitFor(() => expect(dragSpy).toHaveBeenCalledWith('ingame-dock'));
+
+    fireEvent(window, new MouseEvent('pointerup', { button: 0, bubbles: true }));
+    await waitFor(() => expect(endSpy).toHaveBeenCalledTimes(1));
+  });
+
+  it('renders visible error toast inside IngameDockWindow when sendHideoutAction rejects', async () => {
+    vi.spyOn(commands, 'resizeWindow').mockResolvedValue(undefined);
+    const adminMsg =
+      'PoE 2 yönetici olarak çalışıyor — kısayollar ve sohbet komutları için uygulamayı da Yönetici olarak çalıştırın.';
+    vi.spyOn(commands, 'sendHideoutAction').mockRejectedValue(new Error(adminMsg));
+
+    render(<IngameDockWindow />);
+    fireEvent.click(screen.getByRole('button', { name: 'HO' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain(adminMsg);
+    });
+  });
+});
