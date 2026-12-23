@@ -280,11 +280,11 @@ pub fn parse_sha256sums(text: &str) -> HashMap<String, String> {
     map
 }
 
-/// Detects whether an executable was installed via Inno Setup (`unins000.exe` sibling).
+/// Detects whether an executable was installed via NSIS (`uninstall.exe`) or legacy Inno Setup (`unins000.exe`).
 pub fn detect_install_mode(exe_path: &Path) -> InstallMode {
-    let has_uninstaller = exe_path
-        .parent()
-        .is_some_and(|dir| dir.join("unins000.exe").is_file());
+    let has_uninstaller = exe_path.parent().is_some_and(|dir| {
+        dir.join("uninstall.exe").is_file() || dir.join("unins000.exe").is_file()
+    });
     if has_uninstaller {
         InstallMode::Installed
     } else {
@@ -387,13 +387,10 @@ pub fn select_best_asset(assets: &[Value], mode: InstallMode) -> (Option<&Value>
     (None, AssetKind::None)
 }
 
-/// Builds Inno Setup silent relaunch arguments (parity with v1.47.0 `build_installer_command`).
+/// Builds NSIS silent relaunch arguments matching `src-tauri/nsis/hooks.nsh`.
 pub fn build_installer_args(current_version: &str) -> Vec<String> {
     vec![
-        "/SILENT".to_string(),
-        "/CLOSEAPPLICATIONS".to_string(),
-        "/NORESTART".to_string(),
-        "/SP-".to_string(),
+        "/S".to_string(),
         "/RELAUNCH=1".to_string(),
         format!("/PREVVER={current_version}"),
     ]

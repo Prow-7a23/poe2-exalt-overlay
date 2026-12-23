@@ -21,9 +21,9 @@
   ${If} $R1 == "1"
     ${GetOptions} $R0 "/PREVVER=" $R2
     ${If} $R2 != ""
-      Exec '"$INSTDIR\PoE2 Exalt Overlay.exe" --updated-from=$R2'
+      Exec '"$INSTDIR\PoE2-Exalt-Overlay.exe" --updated-from=$R2'
     ${Else}
-      Exec '"$INSTDIR\PoE2 Exalt Overlay.exe"'
+      Exec '"$INSTDIR\PoE2-Exalt-Overlay.exe"'
     ${EndIf}
   ${EndIf}
 !macroend

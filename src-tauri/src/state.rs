@@ -471,6 +471,19 @@ impl AppState {
         let cfg = AppConfig::load(Some(&config_path));
         poe2_core::i18n::set_language(&cfg.language);
 
+        if let Some(ref res) = resource_dir {
+            for candidate in [
+                res.join("data"),
+                res.join("shared").join("data"),
+                res.join("_up_").join("shared").join("data"),
+            ] {
+                if candidate.is_dir() {
+                    poe2_core::data_loader::set_resource_data_dir(candidate);
+                    break;
+                }
+            }
+        }
+
         let economy_client = Arc::new(
             EconomyClient::new(Some(cache_dir.clone()))
                 .map_err(|e| format!("Failed to initialize EconomyClient: {e}"))?,

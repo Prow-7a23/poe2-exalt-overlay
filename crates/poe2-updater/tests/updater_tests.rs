@@ -1098,13 +1098,24 @@ fn portable_atomic_exe_swap_and_zip_update_without_spawning() {
     fs::write(&current_exe, b"binary-v1").unwrap();
     assert_eq!(detect_install_mode(&current_exe), InstallMode::Portable);
 
-    // Presence of `unins000.exe` switches detection to Installed mode.
+    // Presence of `unins000.exe` (legacy Inno) or `uninstall.exe` (NSIS) switches detection to Installed mode.
     let fake_installed_dir = tmp.path().join("installed_app");
     fs::create_dir_all(&fake_installed_dir).unwrap();
     let installed_exe = fake_installed_dir.join("PoE2-Exalt-Overlay.exe");
     fs::write(&installed_exe, b"binary-v1").unwrap();
     fs::write(fake_installed_dir.join("unins000.exe"), b"unins").unwrap();
     assert_eq!(detect_install_mode(&installed_exe), InstallMode::Installed);
+
+    let fake_nsis_dir = tmp.path().join("nsis_installed_app");
+    fs::create_dir_all(&fake_nsis_dir).unwrap();
+    let nsis_exe = fake_nsis_dir.join("PoE2-Exalt-Overlay.exe");
+    fs::write(&nsis_exe, b"binary-v2").unwrap();
+    fs::write(fake_nsis_dir.join("uninstall.exe"), b"nsis-unins").unwrap();
+    assert_eq!(detect_install_mode(&nsis_exe), InstallMode::Installed);
+    assert_eq!(
+        build_installer_args("2.0.0"),
+        vec!["/S", "/RELAUNCH=1", "/PREVVER=2.0.0"]
+    );
 
     // 1. Direct atomic swap `.exe` -> `.exe.old`.
     let new_exe = updates_dir.join("PoE2-Exalt-Overlay-v2.exe");

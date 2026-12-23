@@ -1,5 +1,65 @@
 [
   {
+    "version": "2.0.0",
+    "date": "2026-12-23",
+    "title": {
+      "tr": "v2.0.0 — Tam Yerel Rust + Tauri 2 + React 19 Yeniden Yazımı",
+      "en": "v2.0.0 — Full Native Rust + Tauri 2 + React 19 Rewrite",
+      "zh": "v2.0.0 — 原生 Rust + Tauri 2 + React 19 全面重写"
+    },
+    "features": {
+      "tr": [
+        "Uygulamanın tamamı Python/PySide6/PyInstaller yerine yerel Rust (10 crate) + Tauri 2 + React 19 / TypeScript mimarisiyle yeniden yazıldı.",
+        "Tüm 11 Kontrol Paneli sekmesi (+ 3 alt sekme grubu), 7 yerel pencere, 11 sistem tepsisi eylemi, 11 PoE 2 istemci dili ve TR/EN/ZH (1.558 anahtar) arayüzü 1:1 eşitlikle taşındı.",
+        "Tek paylaşılan WebView2 profili ile düşük RAM tüketimi, tokio tabanlı yerel WebSocket canlı arama havuzu, Client.txt telemetrisi ve sanal (virtualized) tablolar eklendi.",
+        "Mevcut v1.47.0 Inno Setup kurulumları otomatik algılanıp %APPDATA%\\PoE2ExaltOverlay\\ ayarları korunarak NSIS v2.0 kurulumuna geçiş sağlanır."
+      ],
+      "en": [
+        "Rewrote the entire application from Python/PySide6/PyInstaller to native Rust (10 crates) + Tauri 2 + React 19 / TypeScript.",
+        "Full 1:1 feature parity: all 11 Dashboard tabs (+ 3 sub-tab groups), 7 native windows, 11 tray actions, 11 PoE 2 client languages, and TR/EN/ZH UI (1,558 keys).",
+        "Lower RAM usage via a single shared WebView2 profile across all 7 windows, native async tokio WebSocket live search pool, Client.txt telemetry, and virtualized tables.",
+        "Seamless upgrade from v1.47.0 Inno Setup to v2.0 NSIS installer while preserving all %APPDATA%\\PoE2ExaltOverlay\\ user data and settings."
+      ],
+      "zh": [
+        "使用原生 Rust（10 个 crate）+ Tauri 2 + React 19 / TypeScript 完整重写，彻底告别 Python/PySide6/PyInstaller。",
+        "完整保留 1:1 功能对等：全部 11 个控制面板标签页（含 3 组子标签）、7 个原生窗口、11 项托盘操作、11 种 PoE 2 客户端语言及中/英/土三语界面（1,558 键）。",
+        "全部 7 个窗口共享单一 WebView2 数据目录显著降低内存占用，内置 tokio 异步 WebSocket 实时搜索池、Client.txt 遥测与虚拟化表格。",
+        "自动识别并卸载旧版 v1.47.0 Inno Setup，无缝迁移至 NSIS v2.0 并完整保留 %APPDATA%\\PoE2ExaltOverlay\\ 用户数据。"
+      ]
+    },
+    "fixes": {
+      "tr": [
+        "Canlı Arama, Piyasa Gezgini, Yükseltme Bulucu ve Fiyat Overlay genelinde ortak SearchStudio, 6 durumlu karşılaştırma anahtarları ve Unique roll filtreleri birleştirildi.",
+        "Tüm veri yüklemeleri hot-data öncelikli ve exe-göreli paket yollarına bağlandı; taşınabilir ZIP ve NSIS kurulumları dış bağımlılık olmadan çalışır.",
+        "Otomatik güncelleyici artık hem NSIS (uninstall.exe) hem eski Inno Setup (unins000.exe) kurulumlarını doğru algılar."
+      ],
+      "en": [
+        "Unified SearchStudio, 6-state comparison toggles, and Unique stat/roll filters across Price Overlay, Live Search, Market Explorer, and Upgrade Finder.",
+        "Wired hot-data-first and executable-relative resource data paths so both NSIS installs and Portable ZIP builds load bundled JSON data reliably.",
+        "Auto-updater now detects both NSIS (uninstall.exe) and legacy Inno Setup (unins000.exe) installations accurately."
+      ],
+      "zh": [
+        "在查价悬浮窗、实时搜索、市场浏览器和装备提升查找器中统一 SearchStudio、6 状态比较开关及暗金词缀区间筛选。",
+        "统一热数据优先与可执行文件相对资源路径，确保 NSIS 安装版与便携 ZIP 版均能稳定加载内置 JSON 数据。",
+        "自动更新器现同时识别 NSIS (uninstall.exe) 与旧版 Inno Setup (unins000.exe) 安装模式。"
+      ]
+    },
+    "security": {
+      "tr": [
+        "Antivirüs ve iş yeri uyumluluğu: PyInstaller bootloader, UPX, WH_KEYBOARD_LL ve PowerShell güncelleyici betikleri tamamen kaldırıldı; odak-duyarlı RegisterHotKey + SetWinEventHook kullanılıyor.",
+        "Kurumsal TLS/proxy uyumu için Windows sistem sertifika deposu (rustls-tls-native-roots), POESESSID gizleme, sertleştirilmiş hot-data ZIP korumaları, SHA256SUMS.txt ve GitHub SLSA Build Provenance eklendi."
+      ],
+      "en": [
+        "Antivirus & workplace compatibility: completely removed PyInstaller bootloader, UPX, WH_KEYBOARD_LL, and PowerShell updater scripts; replaced with focus-gated RegisterHotKey + SetWinEventHook.",
+        "Added Windows system certificate store TLS (rustls-tls-native-roots), POESESSID redaction, hardened hot-data ZIP limits (ZIP-slip/symlink/bomb), SHA256SUMS.txt, and GitHub SLSA Build Provenance."
+      ],
+      "zh": [
+        "杀软与办公环境兼容：彻底移除 PyInstaller 引导器、UPX、WH_KEYBOARD_LL 全局钩子与 PowerShell 更新脚本，改用焦点门控 RegisterHotKey + SetWinEventHook。",
+        "启用 Windows 系统证书存储 TLS (rustls-tls-native-roots)、POESESSID 日志脱敏、热数据 ZIP 安全校验（防路径穿越/符号链接/炸弹）、SHA256SUMS.txt 与 GitHub SLSA 构建来源证明。"
+      ]
+    }
+  },
+  {
     "version": "1.47.0",
     "date": "2026-12-22",
     "title": {

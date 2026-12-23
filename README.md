@@ -9,8 +9,9 @@
 [![Release](https://img.shields.io/github/v/release/akinba/poe2-exalt-overlay?color=E6B84C&label=Release)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/akinba/poe2-exalt-overlay/total?color=3DDC84&label=Downloads)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
-![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
+![Rust](https://img.shields.io/badge/Rust-Tauri%202-DEA584)
+![Frontend](https://img.shields.io/badge/UI-React%2019%20%2B%20TS-61DAFB)
+![Provenance](https://img.shields.io/badge/SLSA-Build%20Provenance-3DDC84)
 
 ### ⬇️ [Download Windows Installer (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Portable ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [All Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
@@ -19,7 +20,7 @@
 ---
 
 > [!NOTE]
-> **Up to `v1.18.0`:** Live 3-language UI (**Türkçe**, **English**, **简体中文**) plus **11 PoE 2 game client clipboard languages** (`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`), **`S/A/B/C` item grading** & **`▲/▼` D4-style equipped delta**, **`< | = | >` comparison toggles**, **In-Game Stash Highlight & Heatmap + Reprice Ladder**, **250-char RegEx Builder**, **Jackpot Alerts & opt-in Quick Replies**, **`Client.txt` Session Tracker & Mini-HUD**, **Build Profile (PoB2 / `.build` import)**, **Trade Profit Ledger**, **Craft EV & Waystone/Tablet grading**, **`F5` Hideout/town hotkey**, **`poe2db.tw` economy fallback**, and a **SHA-256 Auto-Updater**.
+> **`v2.0.0` Native Rewrite:** Rebuilt from the ground up with **Rust + Tauri 2 + React 19 / TypeScript** for low RAM usage (single shared `WebView2` profile across all 7 native windows), antivirus & workplace compatibility (no PyInstaller bootloader, no UPX, no `WH_KEYBOARD_LL`, no PowerShell updater scripts, Windows system cert store TLS via `rustls-tls-native-roots`, GitHub SLSA Build Provenance + `SHA256SUMS.txt`). Includes **100% feature parity**: all 11 Dashboard tabs, 7 native windows, 11 PoE 2 client languages (`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`), TR/EN/ZH UI (1,558 keys), unified `SearchStudio`, Unique stat/roll filters, `Client.txt` Session Mini-HUD, PoB2 Build Profile, Ascendancy & Trials, Craft Advisor, RegEx & `.filter` Patcher, and seamless v1.47.0 → v2.0.0 migration preserving `%APPDATA%\PoE2ExaltOverlay\`.
 
 ---
 
@@ -144,17 +145,17 @@
 
 ### Option 1: Windows Installer (`Setup.exe` — Recommended)
 1. Download **`PoE2-Exalt-Overlay-Setup.exe`** from the [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) page.
-2. Run the setup wizard — installs per-user into `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay` (**no admin/UAC prompt required**, clean `--onedir` layout without UPX, Start Menu / Desktop shortcuts, and uninstaller).
+2. Run the NSIS setup wizard — installs per-user (**no admin/UAC prompt required**, native Rust + Tauri 2 binary, no PyInstaller/UPX, Start Menu / Desktop shortcuts, and uninstaller). Existing `v1.47.0` Inno Setup installs are automatically replaced while preserving `%APPDATA%\PoE2ExaltOverlay\`.
 3. Hover over any item in PoE 2 and press **`Ctrl + D`**, press **`F9`** for the full Dashboard, or press **`F5`** for Hideout.
-4. **Auto-Updater & What's New**: Checks GitHub Releases on startup (or manually in **Settings → Check for Updates**), verifies `SHA256SUMS.txt`, updates cleanly, relaunches itself, and displays a **What's New** summary.
+4. **Auto-Updater & What's New**: Checks GitHub Releases on startup (or manually in **Settings → Check for Updates**), verifies `SHA256SUMS.txt` and SLSA Build Provenance, updates cleanly, relaunches itself, and displays a **What's New** summary.
 
-### Option 2: Portable ZIP (`--onedir`)
-- Download **`PoE2-Exalt-Overlay-Portable-Windows.zip`**, extract anywhere, and launch `PoE2-Exalt-Overlay.exe`.
+### Option 2: Portable ZIP
+- Download **`PoE2-Exalt-Overlay-Portable-Windows.zip`**, extract anywhere, and launch `PoE2-Exalt-Overlay.exe` (keep the sibling `data/` folder alongside the executable).
 
-### Option 3: Run from Source / Build Locally
-- **Requirements**: Windows 10/11 and [Python 3.11 or 3.12+](https://www.python.org/downloads/) (*check "Add Python to PATH"*).
-- **One-Click Launch**: Double-click `setup_and_run.bat` to create `.venv`, install dependencies, and launch the app.
-- **Build Installer Locally**: Double-click `build_exe.bat` (builds `dist\PoE2-Exalt-Overlay\` and `dist\PoE2-Exalt-Overlay-Setup.exe` when Inno Setup 6 is installed).
+### Option 3: Build from Source
+- **Requirements**: [Rust stable](https://rustup.rs/), [Node.js 22+](https://nodejs.org/), and `pnpm` 10+ (plus WebView2 on Windows or `libwebkit2gtk-4.1-dev` on Linux).
+- **Dev mode**: `pnpm --dir frontend install --frozen-lockfile && pnpm --dir frontend exec tauri dev`
+- **Production NSIS bundle**: `pnpm --dir frontend build && pnpm --dir frontend exec tauri build --bundles nsis`
 
 ---
 
@@ -180,7 +181,8 @@
 ## 🧪 Developer Tests
 
 ```bash
-pytest -v
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pnpm --dir frontend typecheck && pnpm --dir frontend test && pnpm --dir frontend build
 ```
-
-*(On Linux/headless environments, run `QT_QPA_PLATFORM=offscreen pytest -v`.)*

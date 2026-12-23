@@ -57,12 +57,18 @@ pub fn build_allowed_icon_roots(
     cache_dir: &Path,
     resource_dir: Option<&Path>,
 ) -> Vec<PathBuf> {
-    let mut roots = Vec::with_capacity(4);
+    let mut roots = Vec::with_capacity(7);
     roots.push(hot_data_dir.join("icons"));
     roots.push(cache_dir.join("icons"));
     if let Some(res) = resource_dir {
-        roots.push(res.join("shared").join("data").join("icons"));
         roots.push(res.join("data").join("icons"));
+        roots.push(res.join("shared").join("data").join("icons"));
+        roots.push(res.join("_up_").join("shared").join("data").join("icons"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            roots.push(exe_dir.join("data").join("icons"));
+        }
     }
     roots.push(poe2_core::data_loader::bundled_data_dir().join("icons"));
     roots

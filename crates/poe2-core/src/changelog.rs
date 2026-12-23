@@ -29,6 +29,6 @@ mod tests {
     fn loads_shared_changelog() {
         let entries = load_changelog();
         assert!(entries.len() >= 40);
-        assert_eq!(entries[0].version, "1.47.0");
+        assert_eq!(entries[0].version, crate::APP_VERSION);
     }
 }

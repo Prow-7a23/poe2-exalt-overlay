@@ -2,16 +2,60 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use tempfile::NamedTempFile;
 
-/// Bundled `shared/data` directory relative to the repo root (used in dev/test and as fallback).
+static RESOURCE_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Register a Tauri/packaged resource data directory at startup before loading assets.
+pub fn set_resource_data_dir(dir: PathBuf) {
+    let _ = RESOURCE_DATA_DIR.set(dir);
+}
+
+/// Ordered candidate directories for bundled JSON data files:
+/// 1. Explicitly registered `RESOURCE_DATA_DIR`
+/// 2. Executable-relative directories (`data`, `shared/data`, `_up_/shared/data`, `resources/...`)
+/// 3. Compile-time dev/test fallback `<poe2-core>/../../shared/data`
+pub fn candidate_bundled_data_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::with_capacity(7);
+    if let Some(res) = RESOURCE_DATA_DIR.get() {
+        dirs.push(res.clone());
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            dirs.push(exe_dir.join("data"));
+            dirs.push(exe_dir.join("shared").join("data"));
+            dirs.push(exe_dir.join("_up_").join("shared").join("data"));
+            dirs.push(exe_dir.join("resources").join("data"));
+            dirs.push(
+                exe_dir
+                    .join("resources")
+                    .join("_up_")
+                    .join("shared")
+                    .join("data"),
+            );
+        }
+    }
+    dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../shared/data"));
+    dirs
+}
+
+/// Bundled `shared/data` directory (prefers registered/exe-relative packaged paths, falls back to dev path).
 pub fn bundled_data_dir() -> PathBuf {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    manifest_dir.join("../../shared/data")
+    let candidates = candidate_bundled_data_dirs();
+    for dir in &candidates {
+        if dir.is_dir() {
+            return dir.clone();
+        }
+    }
+    candidates
+        .into_iter()
+        .last()
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../shared/data"))
 }
 
 /// Resolve a data file preferring `%LOCALAPPDATA%\PoE2ExaltOverlay\cache\hot_data\<rel>`
-/// over bundled `shared/data/<rel>`.
+/// over registered/exe-relative/bundled `data/<rel>`.
 pub fn resolve_data_file(rel_path: &str, hot_data_dir: Option<&Path>) -> Option<PathBuf> {
     if let Some(hot) = hot_data_dir {
         let candidate = hot.join(rel_path);
@@ -19,9 +63,11 @@ pub fn resolve_data_file(rel_path: &str, hot_data_dir: Option<&Path>) -> Option<
             return Some(candidate);
         }
     }
-    let bundled = bundled_data_dir().join(rel_path);
-    if bundled.is_file() {
-        return Some(bundled);
+    for dir in candidate_bundled_data_dirs() {
+        let bundled = dir.join(rel_path);
+        if bundled.is_file() {
+            return Some(bundled);
+        }
     }
     None
 }
@@ -68,12 +114,26 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let bundled = resolve_data_file("item_names.json", Some(tmp.path()));
         assert!(bundled.is_some());
-        assert!(bundled.unwrap().ends_with("shared/data/item_names.json"));
+        assert!(bundled.unwrap().ends_with("item_names.json"));
 
         let hot_file = tmp.path().join("item_names.json");
         std::fs::write(&hot_file, "{}").unwrap();
         let picked = resolve_data_file("item_names.json", Some(tmp.path()));
         assert_eq!(picked.unwrap(), hot_file);
+    }
+
+    #[test]
+    fn resource_data_dir_is_prioritized_in_candidates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let custom_file = tmp.path().join("custom_only_test.json");
+        std::fs::write(&custom_file, "{\"ok\":true}").unwrap();
+        set_resource_data_dir(tmp.path().to_path_buf());
+        let candidates = candidate_bundled_data_dirs();
+        assert_eq!(candidates[0], tmp.path());
+        assert_eq!(
+            resolve_data_file("custom_only_test.json", None),
+            Some(custom_file)
+        );
     }
 
     #[test]
