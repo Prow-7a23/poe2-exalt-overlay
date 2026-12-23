@@ -78,8 +78,11 @@ describe('IngameDockWindow end-user click flows', () => {
     const replySpy = vi.spyOn(commands, 'sendQuickReply').mockResolvedValue(undefined);
     const resizeSpy = vi.spyOn(commands, 'resizeWindow').mockResolvedValue(undefined);
 
-    render(<IngameDockWindow />);
+    const { container } = render(<IngameDockWindow />);
     expect(resizeSpy).toHaveBeenCalledWith('ingame-dock', expect.any(Number), expect.any(Number));
+    expect(container.innerHTML).not.toContain('shadow-[0_12px_36px');
+    expect(container.innerHTML).not.toContain('bg-bg-overlay/95');
+    expect(container.innerHTML).not.toContain('bg-bg-base/90');
 
     fireEvent.click(screen.getByRole('button', { name: 'Panel' }));
     expect(openWindowSpy).toHaveBeenCalledWith('dashboard');

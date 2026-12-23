@@ -18,7 +18,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_DIR = ROOT / "shared" / "data"
 DEFAULT_OUTPUT_DIR = ROOT / "dist"
-DEFAULT_APP_VERSION = "2.1.0"
+DEFAULT_APP_VERSION = "2.2.0"
 DATA_BUNDLE_ASSET = "poe2-data-bundle.zip"
 DATA_MANIFEST_ASSET = "data-manifest.json"
 MAX_BUNDLE_SIZE_BYTES = 50 * 1024 * 1024

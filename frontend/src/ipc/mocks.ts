@@ -63,7 +63,7 @@ const NOW_UNIX = () => Date.now() / 1000;
 
 export const MOCK_APP_INFO: AppInfo = {
   name: 'PoE2 Exalt Overlay',
-  version: '2.1.0',
+  version: '2.2.0',
   platform: 'linux',
   is_windows: false,
   updated_from: null,
@@ -616,7 +616,7 @@ export const MOCK_CONFIG: ConfigResponse = {
   show_dashboard_on_start: true,
   auto_check_updates: true,
   show_whats_new: false,
-  last_seen_version: '2.1.0',
+  last_seen_version: '2.2.0',
   skipped_version: '',
   stash_highlight_enabled: true,
   stash_highlight_grid: 12,
@@ -1149,7 +1149,7 @@ export const MOCK_ASCENDANCY_METADATA: AscendancyMetadata = {
 
 export const MOCK_CHANGELOG: ChangelogEntry[] = [
   {
-    version: '2.1.0',
+    version: '2.2.0',
     date: '2026-12-23',
     title: {
       tr: 'Tauri 2 + React 19 + Rust Çekirdek',
@@ -1376,7 +1376,7 @@ export async function handleMockCommand(
       return MOCK_CHANGELOG;
     case 'get_cheatsheets':
       return {
-        version: '2.1.0',
+        version: '2.2.0',
         sections: [
           { id: 'currency', title: 'Currency & Craft', entries: [] },
           { id: 'waystones', title: 'Waystones & Tablets', entries: [] },
@@ -1854,16 +1854,16 @@ export async function handleMockCommand(
       );
     }
     case 'hot_data_check':
-      return { state: 'up_to_date', local_version: '2.1.0' } satisfies HotDataStatus;
+      return { state: 'up_to_date', local_version: '2.2.0' } satisfies HotDataStatus;
     case 'hot_data_install':
-      return '2.1.0';
+      return '2.2.0';
     case 'updater_check':
       return { info: null, status: 'up_to_date', error: '' } satisfies UpdateCheckResult;
     case 'updater_install_portable':
       return {
         exe_path: '',
         backup_path: '',
-        updated_from: '2.1.0',
+        updated_from: '2.2.0',
       } satisfies PortableSwapResponse;
     default:
       throw new Error(`Unknown mock IPC command: ${command}`);

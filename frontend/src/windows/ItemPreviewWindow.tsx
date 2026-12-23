@@ -74,9 +74,9 @@ export function ItemPreviewWindow() {
 
   return (
     <div
-      className={`h-screen w-full bg-transparent pointer-events-none p-2 ${
-        hasAnchor ? '' : 'flex items-start justify-start'
-      }`.trim()}
+      className={`h-screen w-full bg-transparent pointer-events-none ${
+        isTauriRuntime() ? 'p-0' : 'p-2'
+      } ${hasAnchor ? '' : 'flex items-start justify-start'}`.trim()}
     >
       <div style={clampedStyle} className="max-w-[360px] w-full pointer-events-none">
         <ItemTooltipCard

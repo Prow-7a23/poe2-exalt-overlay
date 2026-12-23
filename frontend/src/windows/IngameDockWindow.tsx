@@ -80,8 +80,12 @@ export function IngameDockWindow() {
     const el = contentRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const w = Math.max(96, Math.ceil(rect.width) + 12);
-    const h = Math.max(36, Math.ceil(rect.height) + 12);
+    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+    if (inTauri && (rect.width < 40 || rect.height < 20)) {
+      return;
+    }
+    const w = Math.max(96, Math.ceil(rect.width) + 2);
+    const h = Math.max(36, Math.ceil(rect.height) + 2);
     if (Math.abs(w - lastSizeRef.current.w) <= 1 && Math.abs(h - lastSizeRef.current.h) <= 1) {
       return;
     }
@@ -279,10 +283,10 @@ export function IngameDockWindow() {
     return (
       <div
         ref={contentRef}
-        className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-1 bg-transparent"
+        className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-0 bg-transparent"
       >
         {/* Collapsed Mini-Strip Pill */}
-        <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border-gold bg-bg-overlay/95 shadow-2xl select-none whitespace-nowrap">
+        <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border-gold bg-bg-overlay select-none whitespace-nowrap">
           <div
             data-tauri-drag-region
             title={t('dock.drag_tip')}
@@ -324,7 +328,7 @@ export function IngameDockWindow() {
 
         {/* Quick-Expand 1-Click Hideout Snipe Card on Live Hit */}
         {showSnipePopup && latestHit ? (
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-border-gold-bright bg-bg-overlay/95 shadow-2xl max-w-[340px]">
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-border-gold-bright bg-bg-overlay max-w-[340px]">
             <span className="text-[10px] font-bold text-gold-pale truncate">
               {latestHit.listing.item_name || latestHit.listing.parsed_item?.name || t('overlay.item_fallback')}
             </span>
@@ -356,9 +360,9 @@ export function IngameDockWindow() {
   return (
     <div
       ref={contentRef}
-      className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-1 bg-transparent"
+      className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-0 bg-transparent"
     >
-      <div className="w-fit max-w-[680px] rounded-xl border border-border-gold bg-bg-overlay/95 shadow-[0_12px_36px_rgba(0,0,0,0.85)] overflow-hidden">
+      <div className="w-fit max-w-[680px] rounded-xl border border-border-gold bg-bg-overlay overflow-hidden">
         {/* Top Bar: Dedicated Drag Handle + Sibling Quick Launch Buttons + Collapse */}
         <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-bg-header border-b border-border-subtle select-none whitespace-nowrap">
           <div
@@ -483,7 +487,7 @@ export function IngameDockWindow() {
 
         {/* 12-Chip Session Mini-HUD */}
         {visibleChips.length > 0 ? (
-          <div className="px-2.5 py-1.5 flex flex-wrap items-center gap-1 bg-bg-base/90">
+          <div className="px-2.5 py-1.5 flex flex-wrap items-center gap-1 bg-bg-base">
             {visibleChips.map((chip) => (
               <span
                 key={chip.key}
@@ -522,7 +526,7 @@ export function IngameDockWindow() {
 
       {/* Latest Live Hit 1-Click Hideout Snipe Card */}
       {showSnipePopup && latestHit ? (
-        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-border-gold-bright bg-bg-overlay/95 shadow-2xl max-w-[420px]">
+        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-border-gold-bright bg-bg-overlay max-w-[420px]">
           <Zap size={12} className="text-gold-bright shrink-0" />
           <span className="text-[11px] font-bold text-gold-pale truncate">
             {latestHit.listing.item_name || latestHit.listing.parsed_item?.name || t('overlay.item_fallback')}

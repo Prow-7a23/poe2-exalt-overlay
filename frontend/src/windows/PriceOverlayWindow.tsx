@@ -546,9 +546,9 @@ export function PriceOverlayWindow() {
   const activeTradeUrl = tradeResult?.trade_url || context?.trade_url || '';
 
   return (
-    <div className="h-full w-full p-2 flex items-start justify-center bg-transparent overflow-hidden">
+    <div className="h-full w-full p-0 flex items-start justify-center bg-transparent overflow-hidden">
       <div
-        className="w-full max-w-[740px] max-h-full flex flex-col rounded-xl border border-border-gold bg-bg-overlay shadow-[0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden"
+        className="w-full max-w-[740px] max-h-full flex flex-col rounded-xl border border-border-gold bg-bg-overlay overflow-hidden"
         style={{ opacity }}
       >
         {/* Frameless Draggable Header */}

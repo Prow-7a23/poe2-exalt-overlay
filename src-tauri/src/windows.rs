@@ -124,8 +124,8 @@ pub fn window_spec(label: &str) -> Option<WindowSpec> {
             label: "ingame-dock",
             route: "#/dock",
             title: "PoE2 Dock",
-            width: 476.0,
-            height: 112.0,
+            width: 560.0,
+            height: 76.0,
             min_width: Some(96.0),
             min_height: Some(36.0),
             resizable: false,
@@ -361,22 +361,39 @@ pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindo
     }
 
     let url = WebviewUrl::App(format!("index.html{}", spec.route).into());
-    let init_script = format!(
-        "if (!window.location.hash) {{ window.location.hash = '{}'; }}",
-        spec.route
-    );
+    let init_script = if spec.transparent {
+        format!(
+            "if (!window.location.hash) {{ window.location.hash = '{}'; }} \
+             document.documentElement.classList.add('overlay-transparent'); \
+             document.addEventListener('DOMContentLoaded', function() {{ \
+               document.documentElement.classList.add('overlay-transparent'); \
+               if (document.body) document.body.classList.add('overlay-transparent'); \
+             }});",
+            spec.route
+        )
+    } else {
+        format!(
+            "if (!window.location.hash) {{ window.location.hash = '{}'; }}",
+            spec.route
+        )
+    };
 
     let mut builder = WebviewWindowBuilder::new(app, spec.label, url)
         .title(spec.title)
         .inner_size(spec.width, spec.height)
         .resizable(spec.resizable)
         .decorations(spec.decorations)
+        .shadow(!spec.transparent && spec.decorations)
         .transparent(spec.transparent)
         .always_on_top(spec.always_on_top)
         .skip_taskbar(spec.skip_taskbar)
         .focused(spec.focus_on_show)
         .visible(false)
         .initialization_script(&init_script);
+
+    if spec.transparent {
+        builder = builder.no_redirection_bitmap(true);
+    }
 
     if let (Some(mw), Some(mh)) = (spec.min_width, spec.min_height) {
         builder = builder.min_inner_size(mw, mh);
@@ -692,5 +709,20 @@ mod tests {
         let clamped = clamp_saved_geometry(&offscreen, work);
         assert!(clamped.x >= work.x && clamped.x + clamped.width <= work.x + work.width);
         assert!(clamped.y >= work.y && clamped.y + clamped.height <= work.y + work.height);
+    }
+
+    #[test]
+    fn transparent_overlay_windows_are_frameless_and_shadowless() {
+        for label in [
+            "ingame-dock",
+            "price-overlay",
+            "item-preview",
+            "stash-highlight",
+        ] {
+            let spec = window_spec(label).expect("spec exists");
+            assert!(spec.transparent, "{label} should be transparent");
+            assert!(!spec.decorations, "{label} should be undecorated");
+            assert!(spec.is_overlay, "{label} should be an overlay");
+        }
     }
 }

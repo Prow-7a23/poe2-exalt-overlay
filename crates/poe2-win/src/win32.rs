@@ -22,8 +22,8 @@ use windows::Win32::Foundation::{
     HWND, LPARAM, POINT, WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
-    DWM_WINDOW_CORNER_PREFERENCE,
+    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_DONOTROUND, DWM_WINDOW_CORNER_PREFERENCE,
 };
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
@@ -1004,7 +1004,8 @@ pub fn set_topmost_no_activate(hwnd: isize) -> Result<()> {
     }
 }
 
-/// Opt out of Windows 11 rounded window corners (`DWMWCP_DONOTROUND`); no-op on Windows 10.
+/// Opt out of Windows 11 rounded window corners (`DWMWCP_DONOTROUND`) and 1px DWM border
+/// (`DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`); safe no-op on Windows 10.
 pub fn disable_win11_rounded_corners(hwnd: isize) -> Result<()> {
     let h = hwnd_from_isize(hwnd)?;
     let pref = DWMWCP_DONOTROUND;
@@ -1025,6 +1026,20 @@ pub fn disable_win11_rounded_corners(hwnd: isize) -> Result<()> {
             api: "DwmSetWindowAttribute",
             code: err.code().0 as u32,
         });
+    }
+    let border_none = DWMWA_COLOR_NONE;
+    let border_res = unsafe {
+        DwmSetWindowAttribute(
+            h,
+            DWMWA_BORDER_COLOR,
+            (&border_none as *const u32).cast::<c_void>(),
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    if let Err(err) = border_res {
+        if err.code().0 != E_INVALIDARG_HRESULT {
+            debug!(code = %err.code(), "DWMWA_BORDER_COLOR could not be cleared");
+        }
     }
     Ok(())
 }

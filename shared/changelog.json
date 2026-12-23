@@ -1,5 +1,47 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-12-23",
+    "title": {
+      "tr": "v2.2.0 — Şeffaf Overlay Beyaz Leke, Çerçeve & Yarı Şeffaflık Düzeltmesi",
+      "en": "v2.2.0 — Transparent Overlay White Patch, Border & Halo Fixes",
+      "zh": "v2.2.0 — 悬浮窗白块、边框与半透明光晕修复"
+    },
+    "features": {
+      "tr": [
+        "Şeffaf pencerelerde ilk boyamadan önce html/body üzerine overlay-transparent sınıfı init_script ile eklenerek koyu arka plan parlaması tamamen ortadan kaldırıldı."
+      ],
+      "en": [
+        "Injected overlay-transparent via init_script before first paint on transparent windows to eliminate pre-hydration background flashes."
+      ],
+      "zh": [
+        "在透明窗口首帧绘制前通过 init_script 注入 overlay-transparent，消除加载时的背景闪烁。"
+      ]
+    },
+    "fixes": {
+      "tr": [
+        "Şeffaf overlay pencerelerinde (IngameDock, PriceOverlay, ItemPreview, StashHighlight) no_redirection_bitmap(true) (WS_EX_NOREDIRECTIONBITMAP) etkinleştirilerek sol üstteki beyaz GDI kalıntısı giderildi.",
+        "Çerçevesiz/şeffaf pencerelerde .shadow(false) ve Windows 11 DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE uygulanarak 1px gri dikdörtgen pencere çerçevesi kaldırıldı.",
+        "IngameDock, PriceOverlay ve ItemPreview dış boşlukları (p-0), kart dışı ağır koyu gölgeler ve /95, /90 yarı şeffaf yüzeyler tamamen kaldırıldı; yeniden boyutlandırma tamponu +2 px'e sıkılaştırıldı ve erken 96×36 ön-yerleşim küçültmesi engellendi."
+      ],
+      "en": [
+        "Enabled no_redirection_bitmap(true) (WS_EX_NOREDIRECTIONBITMAP) on transparent overlay windows (IngameDock, PriceOverlay, ItemPreview, StashHighlight) to eliminate the white GDI artifact.",
+        "Applied .shadow(false) and Windows 11 DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE on undecorated/transparent windows to remove the 1px gray rectangular border.",
+        "Removed outer padding (p-0), bleeding dark box-shadows, and /95 or /90 translucent fills from IngameDock, PriceOverlay, and ItemPreview; tightened the resize buffer to +2 px and guarded pre-layout WebView2 shrinks."
+      ],
+      "zh": [
+        "为透明悬浮窗（IngameDock、PriceOverlay、ItemPreview、StashHighlight）启用 no_redirection_bitmap(true)（WS_EX_NOREDIRECTIONBITMAP），彻底消除左上角白色 GDI 残留。",
+        "为无边框/透明窗口设置 .shadow(false) 及 Windows 11 DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE，移除 1px 灰色矩形边框。",
+        "移除 IngameDock、PriceOverlay 与 ItemPreview 的外边距（p-0）、外溢深色阴影及 /95、/90 半透明填充，将缩放缓冲收紧至 +2 px 并防止 WebView2 布局前异常缩小。"
+      ]
+    },
+    "security": {
+      "tr": [],
+      "en": [],
+      "zh": []
+    }
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-23",
     "title": {

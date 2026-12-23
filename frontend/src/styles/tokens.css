@@ -160,10 +160,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-body.overlay-transparent,
 html.overlay-transparent,
+html.overlay-transparent body,
+body.overlay-transparent,
 html.overlay-transparent #root {
+  background: transparent !important;
   background-color: transparent !important;
+  overflow: hidden;
 }
 
 /* Obsidian scrollbars mirroring theme.py */
