@@ -1285,6 +1285,7 @@ impl HotDataUpdater {
                     .open(&manifest_path)?;
                 mf.write_all(manifest_json.as_bytes())?;
                 mf.sync_all()?;
+                drop(mf);
 
                 // Acquire std Mutex strictly inside spawn_blocking (never across `.await`).
                 let _guard = swap_lock
