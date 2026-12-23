@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Eye } from 'lucide-react';
 import { ItemTooltipCard } from '@/components/ui';
 import { t } from '@/i18n';
-import { isTauriRuntime } from '@/ipc/commands';
+import { getLastItemPreview, isTauriRuntime } from '@/ipc/commands';
 import { listenEvent } from '@/ipc/events';
 import { useAppStore } from '@/store/appStore';
 import { formatListingPrice } from './windowHelpers';
@@ -15,6 +15,13 @@ export function ItemPreviewWindow() {
     document.documentElement.classList.add('overlay-transparent');
     document.body.classList.add('overlay-transparent');
 
+    let active = true;
+    void getLastItemPreview()
+      .then((cached) => {
+        if (active && cached) setItemPreview(cached);
+      })
+      .catch(() => undefined);
+
     let unlisten: (() => void) | null = null;
     void listenEvent('item-preview-update', (payload) => {
       setItemPreview(payload);
@@ -23,6 +30,7 @@ export function ItemPreviewWindow() {
     });
 
     return () => {
+      active = false;
       document.documentElement.classList.remove('overlay-transparent');
       document.body.classList.remove('overlay-transparent');
       unlisten?.();
@@ -50,6 +58,7 @@ export function ItemPreviewWindow() {
   const priceText = listing ? formatListingPrice(listing) : undefined;
 
   const hasAnchor =
+    !isTauriRuntime() &&
     typeof active.anchor_x === 'number' &&
     typeof active.anchor_y === 'number' &&
     Number.isFinite(active.anchor_x) &&

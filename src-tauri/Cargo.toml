@@ -1,6 +1,6 @@
 [package]
 name = "poe2-exalt-overlay"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "MIT"
 description = "PoE2 Exalt Overlay v2.0 — native Tauri 2 desktop shell"
@@ -34,6 +34,8 @@ chrono.workspace = true
 url.workspace = true
 reqwest.workspace = true
 percent-encoding.workspace = true
+sha2.workspace = true
+hex.workspace = true
 
 poe2-core.workspace = true
 poe2-parser.workspace = true

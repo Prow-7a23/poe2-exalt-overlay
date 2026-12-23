@@ -14,6 +14,7 @@ use once_cell::sync::Lazy;
 use poe2_core::config::get_cache_dir;
 use poe2_core::data_loader::atomic_write_text;
 use poe2_core::i18n::{get_language, t_lang};
+use poe2_core::icon_resolver::normalize_icon_url_with_base;
 use poe2_core::models::{CurrencyRates, EconomyQuote, ParsedItem};
 use poe2_core::text::round_py;
 use poe2_core::APP_VERSION;
@@ -554,7 +555,12 @@ pub fn parse_exchange_payload(
                 .filter(|_| exalt_per_primary > 0.0)
                 .map(|v| round_py(v * exalt_per_primary, 2));
             let icon_url = meta
-                .map(|m| value_as_str(m.get("image")).to_string())
+                .map(|m| {
+                    normalize_icon_url_with_base(
+                        value_as_str(m.get("image")),
+                        "https://assets.poe.ninja",
+                    )
+                })
                 .unwrap_or_default();
 
             quotes.push(EconomyQuote {
@@ -658,7 +664,10 @@ pub fn parse_exchange_payload(
                         volume_exalted: None,
                         listing_count: None,
                         corrupted: false,
-                        icon_url: value_as_str(ci.get("image")).to_string(),
+                        icon_url: normalize_icon_url_with_base(
+                            value_as_str(ci.get("image")),
+                            "https://assets.poe.ninja",
+                        ),
                         source: "poe.ninja".to_string(),
                         variant: String::new(),
                     });
@@ -731,7 +740,7 @@ pub fn parse_poe2db_economy_html(
 
         let icon_url = IMG_SRC_RE
             .captures(tds[0])
-            .map(|c| c[1].trim().to_string())
+            .map(|c| normalize_icon_url_with_base(&c[1], "https://cdn.poe2db.tw"))
             .unwrap_or_default();
 
         let pairs: Vec<(f64, String)> = PAIR_RE
@@ -976,7 +985,10 @@ pub fn parse_stash_payload(
                 .get("corrupted")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            icon_url: value_as_str(obj.get("icon")).to_string(),
+            icon_url: normalize_icon_url_with_base(
+                value_as_str(obj.get("icon")),
+                "https://web.poecdn.com",
+            ),
             source: "poe.ninja".to_string(),
             variant: value_as_str(obj.get("variant")).to_string(),
         });
@@ -2228,6 +2240,70 @@ mod tests {
         assert_eq!(
             score_quote_match(long, &query_tokens(long), &q),
             Some((3, 3))
+        );
+    }
+
+    #[test]
+    fn normalizes_icon_urls_across_exchange_poe2db_and_stash() {
+        let mut rates = HashMap::new();
+        let ex_payload = json!({
+            "core": {
+                "primary": "exalted",
+                "rates": { "divine": 0.005 },
+                "items": [
+                    { "id": "exalted", "name": "Exalted Orb", "image": "/poe2/items/stackablecurrency/exalted.webp" }
+                ]
+            },
+            "items": [
+                { "id": "alch", "name": "Orb of Alchemy", "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/alch.webp" }
+            ],
+            "lines": [
+                { "id": "alch", "primaryValue": 1.2 }
+            ]
+        });
+        let (ex_quotes, _, _) = parse_exchange_payload(&ex_payload, "Currency", &mut rates, 200.0);
+        assert_eq!(
+            ex_quotes
+                .iter()
+                .find(|q| q.name == "Orb of Alchemy")
+                .unwrap()
+                .icon_url,
+            "https://assets.poe.ninja/poe2/items/stackablecurrency/alch.webp"
+        );
+        assert_eq!(
+            ex_quotes
+                .iter()
+                .find(|q| q.name == "Exalted Orb")
+                .unwrap()
+                .icon_url,
+            "https://assets.poe.ninja/poe2/items/stackablecurrency/exalted.webp"
+        );
+
+        let html = r#"
+        <table><tbody>
+          <tr>
+            <td><div class="d-flex"><a href="Economy_divine"><img src="/image/Art/2DItems/Currency/Divine.webp"/>Divine Orb</a></div></td>
+            <td>200 <a href="Economy_exalted"><img/></a> 1 <a href="Economy_divine"><img/></a></td>
+            <td><svg width="60" height="22"><path d="M 0 18 L 60 10"/></svg> <span>+2%</span></td>
+            <td><div class="text-end">1,234</div></td>
+          </tr>
+        </tbody></table>"#;
+        let (db_quotes, _, _) =
+            parse_poe2db_economy_html(html, "Currency", &mut rates, 200.0, 10.0);
+        assert_eq!(
+            db_quotes[0].icon_url,
+            "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Divine.webp"
+        );
+
+        let stash_payload = json!({
+            "lines": [
+                { "name": "Starforge", "baseType": "Infernal Sword", "icon": "/gen/image/xyz/Item.png", "primaryValue": 5.0 }
+            ]
+        });
+        let stash_quotes = parse_stash_payload(&stash_payload, "UniqueWeapon", 200.0);
+        assert_eq!(
+            stash_quotes[0].icon_url,
+            "https://web.poecdn.com/gen/image/xyz/Item.png"
         );
     }
 }

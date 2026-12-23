@@ -20,6 +20,7 @@ import type {
   FlipOpportunity,
   ForegroundWindowInfo,
   HotDataStatus,
+  ItemPreviewUpdateEvent,
   JsonObject,
   JsonValue,
   LeagueInfo,
@@ -27,6 +28,7 @@ import type {
   LiveWatchState,
   ManualFlipResult,
   ParsedItem,
+  PendingUiActions,
   PortableSwapResponse,
   PriceCheckContext,
   PriceCheckResponse,
@@ -63,9 +65,30 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-const ICON_HOST_PREFIX = 'poe-icon://localhost/';
+const ICON_SCHEME_PREFIX = 'poe-icon://localhost/';
+const ICON_WIN_HTTP_PREFIX = 'http://poe-icon.localhost/';
+const ICON_WIN_HTTPS_PREFIX = 'https://poe-icon.localhost/';
+const ALLOWED_REMOTE_ICON_HOSTS = new Set([
+  'web.poecdn.com',
+  'assets.poe.ninja',
+  'poe.ninja',
+  'cdn.poe2db.tw',
+  'poe2db.tw',
+]);
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const ALLOWED_ICON_EXT_RE = /\.(png|webp|jpe?g|svg|ico)(\?.*)?$/i;
+
+/** Return the platform-appropriate origin prefix for Tauri custom `poe-icon` requests. */
+export function getIconHostPrefix(): string {
+  if (
+    isTauriRuntime() &&
+    typeof navigator !== 'undefined' &&
+    /windows/i.test(navigator.userAgent)
+  ) {
+    return ICON_WIN_HTTP_PREFIX;
+  }
+  return ICON_SCHEME_PREFIX;
+}
 
 function sanitizeRelativeIconPath(raw: string): string {
   const cleaned = raw.trim().replace(/^\/+/, '');
@@ -96,12 +119,12 @@ function sanitizeRelativeIconPath(raw: string): string {
   if (!ALLOWED_ICON_EXT_RE.test(decoded)) {
     return '';
   }
-  return `${ICON_HOST_PREFIX}${segments.map((seg) => encodeURIComponent(seg)).join('/')}`;
+  return `${getIconHostPrefix()}${segments.map((seg) => encodeURIComponent(seg)).join('/')}`;
 }
 
 /**
- * Safely resolve local (`poe-icon://localhost/...` or relative icon paths) and
- * remote PoE CDN (`https://web.poecdn.com/...`) icon URLs.
+ * Safely resolve local (`poe-icon://localhost/...` / `http://poe-icon.localhost/...` or relative icon paths)
+ * and remote PoE/PoE2 CDN (`https://web.poecdn.com/...`, `https://assets.poe.ninja/...`, `https://cdn.poe2db.tw/...`) URLs.
  */
 export function resolveIconUrl(iconUrl: string): string {
   const trimmed = String(iconUrl ?? '').trim();
@@ -109,8 +132,29 @@ export function resolveIconUrl(iconUrl: string): string {
     return '';
   }
 
-  if (trimmed.toLowerCase().startsWith(ICON_HOST_PREFIX)) {
-    return sanitizeRelativeIconPath(trimmed.slice(ICON_HOST_PREFIX.length));
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith(ICON_SCHEME_PREFIX)) {
+    return sanitizeRelativeIconPath(trimmed.slice(ICON_SCHEME_PREFIX.length));
+  }
+  if (lower.startsWith(ICON_WIN_HTTP_PREFIX)) {
+    return sanitizeRelativeIconPath(trimmed.slice(ICON_WIN_HTTP_PREFIX.length));
+  }
+  if (lower.startsWith(ICON_WIN_HTTPS_PREFIX)) {
+    return sanitizeRelativeIconPath(trimmed.slice(ICON_WIN_HTTPS_PREFIX.length));
+  }
+
+  // Normalize protocol-relative and well-known root-relative CDN paths before local sanitization.
+  if (trimmed.startsWith('//')) {
+    return resolveIconUrl(`https:${trimmed}`);
+  }
+  if (trimmed.startsWith('/poe2/items/')) {
+    return `https://assets.poe.ninja${trimmed}`;
+  }
+  if (trimmed.startsWith('/gen/image/')) {
+    return `https://web.poecdn.com${trimmed}`;
+  }
+  if (trimmed.startsWith('/image/')) {
+    return `https://cdn.poe2db.tw${trimmed}`;
   }
 
   if (/^https?:\/\//i.test(trimmed)) {
@@ -135,6 +179,24 @@ export function resolveIconUrl(iconUrl: string): string {
   return sanitizeRelativeIconPath(trimmed);
 }
 
+/**
+ * Build a Rust disk-cached proxy URL for allow-listed HTTPS PoE/PoE2 CDN icons inside Tauri WebView.
+ * Returns `''` outside Tauri or for non-allow-listed origins.
+ */
+export function buildProxyIconUrl(httpsUrl: string): string {
+  if (!isTauriRuntime()) return '';
+  const trimmed = String(httpsUrl ?? '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || parsed.port !== '') return '';
+    if (!ALLOWED_REMOTE_ICON_HOSTS.has(parsed.hostname.toLowerCase())) return '';
+    return `${getIconHostPrefix()}remote?url=${encodeURIComponent(parsed.toString())}`;
+  } catch {
+    return '';
+  }
+}
+
 function stripUndefined(args?: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!args) return undefined;
   const cleaned: Record<string, unknown> = {};
@@ -155,7 +217,7 @@ async function callCommand<T>(command: string, args?: Record<string, unknown>): 
 }
 
 // ---------------------------------------------------------------------------
-// App / Config / Windows / i18n / Changelog (15 commands)
+// App / Config / Windows / i18n / Changelog
 // ---------------------------------------------------------------------------
 
 /** Rust: `get_app_info() -> AppInfo` */
@@ -198,6 +260,16 @@ export function openWindow(label: string): Promise<void> {
   return callCommand<void>('open_window', { label });
 }
 
+/** Rust: `open_dashboard_tab(tab_index: usize) -> Result<(), String>` */
+export function openDashboardTab(tabIndex: number): Promise<void> {
+  return callCommand<void>('open_dashboard_tab', { tabIndex });
+}
+
+/** Rust: `consume_pending_ui_actions() -> Result<PendingUiActions, String>` */
+export function consumePendingUiActions(): Promise<PendingUiActions> {
+  return callCommand<PendingUiActions>('consume_pending_ui_actions');
+}
+
 /** Rust: `hide_window(label: String) -> Result<(), String>` */
 export function hideWindow(label: string): Promise<void> {
   return callCommand<void>('hide_window', { label });
@@ -206,6 +278,31 @@ export function hideWindow(label: string): Promise<void> {
 /** Rust: `toggle_window(label: String) -> Result<bool, String>` */
 export function toggleWindow(label: string): Promise<boolean> {
   return callCommand<boolean>('toggle_window', { label });
+}
+
+/** Rust: `resize_window(label: String, width: f64, height: f64) -> Result<(), String>` */
+export function resizeWindow(label: string, width: number, height: number): Promise<void> {
+  return callCommand<void>('resize_window', { label, width, height });
+}
+
+/** Rust: `show_item_preview(payload: Value) -> Result<(), String>` */
+export function showItemPreview(payload: ItemPreviewUpdateEvent): Promise<void> {
+  return callCommand<void>('show_item_preview', { payload });
+}
+
+/** Rust: `hide_item_preview() -> Result<(), String>` */
+export function hideItemPreview(): Promise<void> {
+  return callCommand<void>('hide_item_preview');
+}
+
+/** Rust: `get_last_item_preview() -> Result<Option<Value>, String>` */
+export function getLastItemPreview(): Promise<ItemPreviewUpdateEvent | null> {
+  return callCommand<ItemPreviewUpdateEvent | null>('get_last_item_preview');
+}
+
+/** Rust: `get_last_price_check() -> Result<Option<PriceCheckResponse>, String>` */
+export function getLastPriceCheck(): Promise<PriceCheckResponse | null> {
+  return callCommand<PriceCheckResponse | null>('get_last_price_check');
 }
 
 /** Rust: `set_click_through(label: String, enabled: bool) -> Result<(), String>` */
@@ -900,10 +997,12 @@ export function updaterInstallPortable(): Promise<PortableSwapResponse> {
   return callCommand<PortableSwapResponse>('updater_install_portable');
 }
 
-/** Convenience namespace grouping all 94 typed IPC commands + runtime helpers. */
+/** Convenience namespace grouping all typed IPC commands + runtime helpers. */
 export const ipc = {
   isTauriRuntime,
+  getIconHostPrefix,
   resolveIconUrl,
+  buildProxyIconUrl,
   // App / Config / Windows / i18n / Changelog
   getAppInfo,
   getConfig,
@@ -913,8 +1012,14 @@ export const ipc = {
   getChangelog,
   getCheatsheets,
   openWindow,
+  openDashboardTab,
+  consumePendingUiActions,
   hideWindow,
   toggleWindow,
+  resizeWindow,
+  showItemPreview,
+  hideItemPreview,
+  getLastItemPreview,
   setClickThrough,
   setAlwaysOnTop,
   persistWindowGeometry,
@@ -931,6 +1036,7 @@ export const ipc = {
   // Parse / Price Check / Trade / History
   parseItemText,
   priceCheckText,
+  getLastPriceCheck,
   searchTradeContext,
   tradeWhisper,
   tradeTravelHideout,

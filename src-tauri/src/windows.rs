@@ -124,10 +124,10 @@ pub fn window_spec(label: &str) -> Option<WindowSpec> {
             label: "ingame-dock",
             route: "#/dock",
             title: "PoE2 Dock",
-            width: 320.0,
-            height: 260.0,
-            min_width: Some(260.0),
-            min_height: Some(120.0),
+            width: 476.0,
+            height: 112.0,
+            min_width: Some(96.0),
+            min_height: Some(36.0),
             resizable: false,
             decorations: false,
             transparent: true,
@@ -354,6 +354,7 @@ pub fn open_or_focus_window(app: &AppHandle, label: &str) -> Result<WebviewWindo
         if label == "stash-highlight" {
             position_stash_overlay(app, &existing);
         }
+        let _ = existing.unminimize();
         show_window_no_activate(&existing, spec);
         sync_hotkey_allowlist(app);
         return Ok(existing);
@@ -490,7 +491,65 @@ pub fn toggle_window(app: &AppHandle, label: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+pub fn resize_window(app: &AppHandle, label: &str, width: f64, height: f64) -> Result<(), String> {
+    if window_spec(label).is_none() {
+        return Err(format!("Unknown window label: {label}"));
+    }
+    let Some(win) = app.get_webview_window(label) else {
+        return Ok(());
+    };
+    let w = width.clamp(96.0, 1400.0);
+    let h = height.clamp(36.0, 900.0);
+    win.set_size(Size::Logical(LogicalSize::new(w, h)))
+        .map_err(|e| e.to_string())?;
+    if let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) {
+        let area = find_work_area_for_rect(
+            app,
+            Rect::new(pos.x, pos.y, size.width as i32, size.height as i32),
+        );
+        let clamped = clamp_rect_to_work_area(
+            Rect::new(pos.x, pos.y, size.width as i32, size.height as i32),
+            area,
+        );
+        if clamped.x != pos.x || clamped.y != pos.y {
+            let _ = win.set_position(Position::Physical(PhysicalPosition::new(
+                clamped.x, clamped.y,
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub fn position_item_preview_window(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    anchor_x: Option<i32>,
+    anchor_y: Option<i32>,
+) {
+    const PREVIEW_W: i32 = 376;
+    const PREVIEW_H: i32 = 440;
+    let cursor = poe2_win::get_cursor_pos();
+    let (base_x, base_y) = cursor
+        .or_else(|| Some((anchor_x?, anchor_y?)))
+        .unwrap_or((120, 120));
+    let area = find_work_area_for_rect(app, Rect::new(base_x, base_y, 1, 1));
+    let desired_x = if base_x + 18 + PREVIEW_W > area.x + area.width {
+        base_x - PREVIEW_W - 12
+    } else {
+        base_x + 18
+    };
+    let clamped = clamp_rect_to_work_area(Rect::new(desired_x, base_y, PREVIEW_W, PREVIEW_H), area);
+    let _ = window.set_position(Position::Physical(PhysicalPosition::new(
+        clamped.x, clamped.y,
+    )));
+}
+
 pub fn show_dashboard_tab(app: &AppHandle, tab_index: usize, tab_id: &str) -> Result<(), String> {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut pending) = state.pending_dashboard_tab.try_write() {
+            *pending = Some(tab_index);
+        }
+    }
     let win = open_or_focus_window(app, "dashboard")?;
     win.emit(
         "navigate-tab",
@@ -500,6 +559,17 @@ pub fn show_dashboard_tab(app: &AppHandle, tab_index: usize, tab_id: &str) -> Re
         }),
     )
     .map_err(|e| e.to_string())
+}
+
+pub fn open_dashboard_modal(app: &AppHandle, modal: &str) -> Result<(), String> {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut pending) = state.pending_modal.try_write() {
+            *pending = Some(modal.to_string());
+        }
+    }
+    let win = open_or_focus_window(app, "dashboard")?;
+    win.emit("open-modal", json!({ "modal": modal }))
+        .map_err(|e| e.to_string())
 }
 
 pub fn set_window_click_through(app: &AppHandle, label: &str, enabled: bool) -> Result<(), String> {

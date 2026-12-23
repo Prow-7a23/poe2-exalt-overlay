@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
   BookOpen,
@@ -17,11 +17,12 @@ import {
 import { ExaltEmblem } from '@/components/ui';
 import { t } from '@/i18n';
 import {
+  openDashboardTab as openDashboardTabCmd,
   openWindow,
+  resizeWindow,
   sendHideoutAction,
   sendQuickReply,
 } from '@/ipc/commands';
-import { emitEvent } from '@/ipc/events';
 import { useAppStore } from '@/store/appStore';
 import {
   formatDurationClock,
@@ -57,6 +58,8 @@ export function IngameDockWindow() {
   const [collapsed, setCollapsed] = useState<boolean>(storedCollapsed === true);
   const [showReplies, setShowReplies] = useState(false);
   const [dismissedSnipeId, setDismissedSnipeId] = useState<string | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const lastSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   useEffect(() => {
     if (typeof storedCollapsed === 'boolean') {
@@ -73,6 +76,31 @@ export function IngameDockWindow() {
     };
   }, []);
 
+  const syncWindowSize = () => {
+    const el = contentRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const w = Math.max(96, Math.ceil(rect.width) + 12);
+    const h = Math.max(36, Math.ceil(rect.height) + 12);
+    if (Math.abs(w - lastSizeRef.current.w) <= 1 && Math.abs(h - lastSizeRef.current.h) <= 1) {
+      return;
+    }
+    lastSizeRef.current = { w, h };
+    void resizeWindow('ingame-dock', w, h).catch(() => undefined);
+  };
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => syncWindowSize());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [collapsed]);
+
+  useLayoutEffect(() => {
+    syncWindowSize();
+  }, [collapsed, showReplies, unreadLiveHits, liveWatches.length, session, config?.session_hud_enabled]);
+
   const toggleCollapsed = () => {
     const next = !collapsed;
     setCollapsed(next);
@@ -80,8 +108,9 @@ export function IngameDockWindow() {
   };
 
   const openDashboardTab = (tab: number) => {
-    void emitEvent('navigate-tab', { tab });
-    void openWindow('dashboard');
+    void openDashboardTabCmd(tab).catch((err: unknown) => {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    });
   };
 
   const openLiveSearch = () => {
@@ -248,15 +277,22 @@ export function IngameDockWindow() {
 
   if (collapsed) {
     return (
-      <div className="h-full w-full p-1.5 flex flex-col items-start justify-start gap-1.5 bg-transparent">
+      <div
+        ref={contentRef}
+        className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-1 bg-transparent"
+      >
         {/* Collapsed Mini-Strip Pill */}
-        <div
-          data-tauri-drag-region
-          title={t('dock.drag_tip')}
-          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border-gold bg-bg-overlay/95 shadow-2xl select-none cursor-grab active:cursor-grabbing"
-        >
-          <GripVertical size={12} className="text-text-subtle pointer-events-none" />
-          <ExaltEmblem size={16} />
+        <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border-gold bg-bg-overlay/95 shadow-2xl select-none whitespace-nowrap">
+          <div
+            data-tauri-drag-region
+            title={t('dock.drag_tip')}
+            className="inline-flex items-center gap-1 pr-1 cursor-grab active:cursor-grabbing"
+          >
+            <GripVertical size={12} className="text-text-subtle pointer-events-none" />
+            <div className="pointer-events-none flex items-center">
+              <ExaltEmblem size={16} />
+            </div>
+          </div>
           <button
             type="button"
             onClick={openLiveSearch}
@@ -318,17 +354,22 @@ export function IngameDockWindow() {
   }
 
   return (
-    <div className="h-full w-full p-1.5 flex flex-col items-start justify-start gap-1.5 bg-transparent">
-      <div className="w-fit max-w-full rounded-xl border border-border-gold bg-bg-overlay/95 shadow-[0_12px_36px_rgba(0,0,0,0.85)] overflow-hidden">
-        {/* Top Bar: Drag Handle + Quick Launch Buttons + Collapse */}
-        <div
-          data-tauri-drag-region
-          title={t('dock.drag_tip')}
-          className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 bg-bg-header border-b border-border-subtle select-none cursor-grab active:cursor-grabbing"
-        >
-          <div className="flex items-center gap-1.5 pr-1 pointer-events-none">
-            <GripVertical size={13} className="text-text-subtle" />
-            <ExaltEmblem size={18} />
+    <div
+      ref={contentRef}
+      className="w-fit inline-flex flex-col items-start justify-start gap-1.5 p-1 bg-transparent"
+    >
+      <div className="w-fit max-w-[680px] rounded-xl border border-border-gold bg-bg-overlay/95 shadow-[0_12px_36px_rgba(0,0,0,0.85)] overflow-hidden">
+        {/* Top Bar: Dedicated Drag Handle + Sibling Quick Launch Buttons + Collapse */}
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-bg-header border-b border-border-subtle select-none whitespace-nowrap">
+          <div
+            data-tauri-drag-region
+            title={t('dock.drag_tip')}
+            className="flex items-center gap-1.5 pr-1.5 py-0.5 cursor-grab active:cursor-grabbing shrink-0"
+          >
+            <GripVertical size={13} className="text-text-subtle pointer-events-none" />
+            <div className="pointer-events-none flex items-center">
+              <ExaltEmblem size={18} />
+            </div>
           </div>
 
           <button

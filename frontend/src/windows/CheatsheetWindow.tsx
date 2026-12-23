@@ -150,11 +150,11 @@ export function CheatsheetWindow() {
         title: t('app.tray.tooltip'),
         subtitle: t('dash.set.win_note'),
         bullets: [
-          `<b>${config?.hotkey_price_check || 'Ctrl+D'}</b> — ${t('app.tray.clip')}`,
-          `<b>${config?.hotkey_open_trade || 'Ctrl+Shift+D'}</b> — ${t('dash.set.lbl.hk_trade')}`,
-          `<b>${config?.hotkey_quick_search || 'Ctrl+Space'}</b> — ${t('app.tray.quick')}`,
-          `<b>${config?.hotkey_toggle_dashboard || 'F9'}</b> — ${t('dash.set.lbl.hk_dash')}`,
-          `<b>${config?.hotkey_hideout || 'F5'}</b> — ${t('dash.set.lbl.hk_hideout')}`,
+          `<b>${config?.hotkey_price_check || 'Ctrl+D'}</b> — ${t('app.tray.clip').replace(/:\s*$/, '')}`,
+          `<b>${config?.hotkey_open_trade || 'Ctrl+Shift+D'}</b> — ${t('dash.set.lbl.hk_trade').replace(/:\s*$/, '')}`,
+          `<b>${config?.hotkey_quick_search || 'Ctrl+Space'}</b> — ${t('app.tray.quick').replace(/:\s*$/, '')}`,
+          `<b>${config?.hotkey_toggle_dashboard || 'F9'}</b> — ${t('dash.set.lbl.hk_dash').replace(/:\s*$/, '')}`,
+          `<b>${config?.hotkey_hideout || 'F5'}</b> — ${t('dash.set.lbl.hk_hideout').replace(/:\s*$/, '')}`,
         ],
         keywords: ['hotkey', 'shortcut', 'ctrl', 'f5', 'f9', 'kısayol', '快捷键'],
       },
@@ -209,13 +209,13 @@ export function CheatsheetWindow() {
   return (
     <div className="h-screen w-full flex flex-col bg-bg-void text-text-primary overflow-hidden">
       {/* Draggable Header */}
-      <header
-        data-tauri-drag-region
-        className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 bg-bg-header border-b border-border-gold-dim select-none"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <BookOpen size={15} className="text-gold-bright shrink-0" />
-          <h1 className="text-xs font-bold tracking-wide text-gold-bright truncate">
+      <header className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 bg-bg-header border-b border-border-gold-dim select-none">
+        <div
+          data-tauri-drag-region
+          className="flex-1 flex items-center gap-2 min-w-0 cursor-grab active:cursor-grabbing"
+        >
+          <BookOpen size={15} className="text-gold-bright shrink-0 pointer-events-none" />
+          <h1 className="text-xs font-bold tracking-wide text-gold-bright truncate pointer-events-none">
             {t('cs.title')}
           </h1>
         </div>

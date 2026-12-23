@@ -1,12 +1,24 @@
 //! Custom `poe-icon://` URI scheme handler with strict canonical path-traversal guards.
 
 use percent_encoding::percent_decode_str;
+use sha2::{Digest, Sha256};
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 use tauri::http::{header, Request, Response, StatusCode};
+use url::Url;
 
 pub const ICON_SCHEME: &str = "poe-icon";
 
 const ALLOWED_EXTENSIONS: &[&str] = &["png", "webp", "jpg", "jpeg", "svg", "ico"];
+const ALLOWED_REMOTE_ICON_HOSTS: &[&str] = &[
+    "web.poecdn.com",
+    "assets.poe.ninja",
+    "poe.ninja",
+    "cdn.poe2db.tw",
+    "poe2db.tw",
+];
+const MAX_REMOTE_ICON_BYTES: usize = 2 * 1024 * 1024;
+const REMOTE_CACHE_EXTS: &[&str] = &["webp", "png", "jpg", "jpeg", "svg", "ico"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IconError {
@@ -192,6 +204,206 @@ pub fn resolve_icon_path(
     Err(IconError::NotFound)
 }
 
+/// Build a shared HTTP client restricted to HTTPS redirects across allow-listed PoE icon CDNs.
+pub fn build_icon_http_client() -> reqwest::Client {
+    let policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 4 {
+            return attempt.stop();
+        }
+        if validate_remote_icon_url(attempt.url().as_str()).is_ok() {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    });
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .redirect(policy)
+        .user_agent(concat!("PoE2ExaltOverlay/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+}
+
+/// Strictly validate a remote icon proxy URL against the allow-listed HTTPS PoE/PoE2 CDN hosts.
+pub fn validate_remote_icon_url(raw_url: &str) -> Result<Url, IconError> {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control()) {
+        return Err(IconError::BadRequest("empty or invalid remote icon URL"));
+    }
+    let parsed = Url::parse(trimmed).map_err(|_| IconError::BadRequest("malformed remote URL"))?;
+    if parsed.scheme() != "https" {
+        return Err(IconError::Forbidden("only https remote icons allowed"));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(IconError::Forbidden("credentials in remote URL rejected"));
+    }
+    if parsed.port().is_some() {
+        return Err(IconError::Forbidden("custom ports in remote URL rejected"));
+    }
+    let host = parsed
+        .host_str()
+        .map(str::to_ascii_lowercase)
+        .ok_or(IconError::Forbidden("missing remote host"))?;
+    if !ALLOWED_REMOTE_ICON_HOSTS.contains(&host.as_str()) {
+        return Err(IconError::Forbidden("remote icon host not allow-listed"));
+    }
+    Ok(parsed)
+}
+
+/// Extract a validated remote proxy URL if `req` targets `poe-icon://localhost/remote?url=...`.
+pub fn extract_remote_proxy_target(req: &Request<Vec<u8>>) -> Option<Result<Url, IconError>> {
+    let rel = match extract_uri_rel_path(req.uri().host(), req.uri().path()) {
+        Ok(r) => r,
+        Err(err) => return Some(Err(err)),
+    };
+    if rel != "remote" {
+        return None;
+    }
+    let query = req.uri().query().unwrap_or("");
+    let raw_target = query.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        if k == "url" {
+            Some(v)
+        } else {
+            None
+        }
+    });
+    let Some(encoded) = raw_target else {
+        return Some(Err(IconError::BadRequest("missing url query parameter")));
+    };
+    let decoded = match percent_decode_str(encoded).decode_utf8() {
+        Ok(s) => s.into_owned(),
+        Err(_) => return Some(Err(IconError::BadRequest("invalid UTF-8 in url parameter"))),
+    };
+    Some(validate_remote_icon_url(&decoded))
+}
+
+fn cache_key_hex(url: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(url.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn ext_from_content_type_or_url(content_type: &str, url: &Url) -> Option<&'static str> {
+    let mime = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    match mime.as_str() {
+        "image/webp" => return Some("webp"),
+        "image/png" => return Some("png"),
+        "image/jpeg" | "image/jpg" => return Some("jpg"),
+        "image/svg+xml" => return Some("svg"),
+        "image/x-icon" | "image/vnd.microsoft.icon" => return Some("ico"),
+        _ => {}
+    }
+    if mime.starts_with("image/") {
+        let path_low = url.path().to_ascii_lowercase();
+        for ext in REMOTE_CACHE_EXTS {
+            if path_low.ends_with(&format!(".{ext}")) {
+                return Some(ext);
+            }
+        }
+    }
+    None
+}
+
+fn image_response(bytes: Vec<u8>, mime: &str, max_age_s: u32) -> Response<Vec<u8>> {
+    let mut builder = Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime)
+        .header(
+            header::CACHE_CONTROL,
+            format!("public, max-age={max_age_s}"),
+        )
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    if mime == "image/svg+xml" {
+        builder = builder.header(header::CONTENT_SECURITY_POLICY, "default-src 'none'");
+    }
+    builder
+        .body(bytes)
+        .unwrap_or_else(|_| error_response(IconError::Io("response build failed".into())))
+}
+
+/// Fetch (or serve from disk cache) an already-validated remote PoE/PoE2 CDN icon.
+pub async fn handle_remote_icon_request(
+    target: Url,
+    cache_dir: &Path,
+    client: &reqwest::Client,
+) -> Response<Vec<u8>> {
+    let key = cache_key_hex(target.as_str());
+    let remote_dir = cache_dir.join("icons").join("remote");
+
+    for ext in REMOTE_CACHE_EXTS {
+        let candidate = remote_dir.join(format!("{key}.{ext}"));
+        if candidate.is_file() {
+            if let (Ok(bytes), Some(mime)) =
+                (std::fs::read(&candidate), mime_type_for_extension(ext))
+            {
+                if !bytes.is_empty() && bytes.len() <= MAX_REMOTE_ICON_BYTES {
+                    return image_response(bytes, mime, 86_400);
+                }
+            }
+        }
+    }
+
+    let resp = match client
+        .get(target.clone())
+        .header(header::ACCEPT, "image/webp,image/png,image/*,*/*;q=0.8")
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(err) => return error_response(IconError::Io(err.to_string())),
+    };
+
+    if !resp.status().is_success() {
+        return error_response(IconError::NotFound);
+    }
+    if validate_remote_icon_url(resp.url().as_str()).is_err() {
+        return error_response(IconError::Forbidden("redirect target not allow-listed"));
+    }
+    let content_type = resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let Some(ext) = ext_from_content_type_or_url(&content_type, resp.url()) else {
+        return error_response(IconError::Forbidden("response is not an allowed image"));
+    };
+    let Some(mime) = mime_type_for_extension(ext) else {
+        return error_response(IconError::Forbidden("disallowed image mime type"));
+    };
+
+    if let Some(len) = resp.content_length() {
+        if len as usize > MAX_REMOTE_ICON_BYTES {
+            return error_response(IconError::Forbidden("remote icon exceeds size limit"));
+        }
+    }
+
+    let bytes = match resp.bytes().await {
+        Ok(b) => b,
+        Err(err) => return error_response(IconError::Io(err.to_string())),
+    };
+    if bytes.is_empty() || bytes.len() > MAX_REMOTE_ICON_BYTES {
+        return error_response(IconError::Forbidden("invalid remote icon body size"));
+    }
+
+    if std::fs::create_dir_all(&remote_dir).is_ok() {
+        let final_path = remote_dir.join(format!("{key}.{ext}"));
+        let tmp_path = remote_dir.join(format!("{key}.{ext}.tmp"));
+        if std::fs::write(&tmp_path, &bytes).is_ok() {
+            let _ = std::fs::rename(&tmp_path, &final_path);
+        }
+    }
+
+    image_response(bytes.to_vec(), mime, 86_400)
+}
+
 /// Serve a `poe-icon://` HTTP request from the configured allowed icon directories.
 pub fn handle_icon_request(req: &Request<Vec<u8>>, allowed_roots: &[PathBuf]) -> Response<Vec<u8>> {
     let rel_raw = match extract_uri_rel_path(req.uri().host(), req.uri().path()) {
@@ -205,24 +417,12 @@ pub fn handle_icon_request(req: &Request<Vec<u8>>, allowed_roots: &[PathBuf]) ->
     };
 
     match std::fs::read(&resolved) {
-        Ok(bytes) => {
-            let mut builder = Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, mime)
-                .header(header::CACHE_CONTROL, "public, max-age=3600")
-                .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
-            if mime == "image/svg+xml" {
-                builder = builder.header(header::CONTENT_SECURITY_POLICY, "default-src 'none'");
-            }
-            builder
-                .body(bytes)
-                .unwrap_or_else(|_| error_response(IconError::Io("response build failed".into())))
-        }
+        Ok(bytes) => image_response(bytes, mime, 3_600),
         Err(err) => error_response(IconError::Io(err.to_string())),
     }
 }
 
-fn error_response(err: IconError) -> Response<Vec<u8>> {
+pub fn error_response(err: IconError) -> Response<Vec<u8>> {
     Response::builder()
         .status(err.status_code())
         .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
@@ -389,5 +589,61 @@ mod tests {
 
         let err = resolve_icon_path("escape.png", &[icons]).unwrap_err();
         assert_eq!(err, IconError::Forbidden("icon escapes allowed directory"));
+    }
+
+    #[test]
+    fn validates_remote_icon_proxy_allowlist_and_rejects_ssrf() {
+        for ok in [
+            "https://web.poecdn.com/gen/image/abc/Item.png",
+            "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+            "https://poe.ninja/images/currency/exalted.png",
+            "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Exalted.webp",
+            "https://poe2db.tw/favicon.ico",
+        ] {
+            assert!(
+                validate_remote_icon_url(ok).is_ok(),
+                "expected allowed remote URL: {ok}"
+            );
+        }
+
+        for bad in [
+            "http://web.poecdn.com/gen/image/abc/Item.png",
+            "https://127.0.0.1/secret.png",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://evil.com/icon.png",
+            "https://assets.poe.ninja.evil.com/icon.webp",
+            "https://user:pass@web.poecdn.com/gen/image/abc/Item.png",
+            "https://web.poecdn.com:8443/gen/image/abc/Item.png",
+            "javascript:alert(1)",
+            "",
+        ] {
+            assert!(
+                matches!(
+                    validate_remote_icon_url(bad),
+                    Err(IconError::Forbidden(_) | IconError::BadRequest(_))
+                ),
+                "expected rejection for remote URL: {bad}"
+            );
+        }
+
+        let req = make_req(
+            "http://poe-icon.localhost/remote?url=https%3A%2F%2Fassets.poe.ninja%2Fpoe2%2Fitems%2Fexalt.webp",
+        );
+        let parsed = extract_remote_proxy_target(&req)
+            .expect("should match /remote")
+            .expect("should be allowed");
+        assert_eq!(
+            parsed.as_str(),
+            "https://assets.poe.ninja/poe2/items/exalt.webp"
+        );
+
+        let bad_req = make_req("poe-icon://localhost/remote?url=https%3A%2F%2Fevil.com%2Fa.png");
+        assert!(matches!(
+            extract_remote_proxy_target(&bad_req),
+            Some(Err(IconError::Forbidden(_)))
+        ));
+
+        let local_req = make_req("poe-icon://localhost/currency/divine.png");
+        assert!(extract_remote_proxy_target(&local_req).is_none());
     }
 }

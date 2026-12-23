@@ -23,15 +23,20 @@ pub fn normalize_icon_key(text: &str) -> String {
     WS_RE.replace_all(&no_punct, " ").into_owned()
 }
 
-pub fn normalize_icon_url(url: &str) -> String {
+pub fn normalize_icon_url_with_base(url: &str, default_origin: &str) -> String {
     let raw = url.trim();
     if raw.is_empty() {
         return String::new();
     }
     let full = if raw.starts_with("//") {
         format!("https:{raw}")
-    } else if raw.starts_with('/') {
+    } else if raw.starts_with("/poe2/items/") {
+        format!("https://assets.poe.ninja{raw}")
+    } else if raw.starts_with("/gen/image/") {
         format!("https://web.poecdn.com{raw}")
+    } else if raw.starts_with('/') {
+        let base = default_origin.trim_end_matches('/');
+        format!("{base}{raw}")
     } else {
         raw.to_string()
     };
@@ -40,6 +45,10 @@ pub fn normalize_icon_url(url: &str) -> String {
     } else {
         String::new()
     }
+}
+
+pub fn normalize_icon_url(url: &str) -> String {
+    normalize_icon_url_with_base(url, "https://web.poecdn.com")
 }
 
 pub fn looks_like_unique_icon_url(url: &str) -> bool {
@@ -172,5 +181,35 @@ mod tests {
         };
         let _ = res.resolve(&item);
         assert_eq!(normalize_icon_key("Painter's Servant"), "painters servant");
+    }
+
+    #[test]
+    fn normalizes_icon_urls_with_expected_origins() {
+        assert_eq!(
+            normalize_icon_url_with_base(
+                "//cdn.poe2db.tw/image/Art/foo.webp",
+                "https://web.poecdn.com"
+            ),
+            "https://cdn.poe2db.tw/image/Art/foo.webp"
+        );
+        assert_eq!(
+            normalize_icon_url_with_base(
+                "/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+                "https://web.poecdn.com"
+            ),
+            "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp"
+        );
+        assert_eq!(
+            normalize_icon_url_with_base("/gen/image/abc123/Item.png", "https://assets.poe.ninja"),
+            "https://web.poecdn.com/gen/image/abc123/Item.png"
+        );
+        assert_eq!(
+            normalize_icon_url_with_base("/image/Art/Currency/Exalt.webp", "https://cdn.poe2db.tw"),
+            "https://cdn.poe2db.tw/image/Art/Currency/Exalt.webp"
+        );
+        assert_eq!(
+            normalize_icon_url_with_base("javascript:alert(1)", "https://web.poecdn.com"),
+            ""
+        );
     }
 }

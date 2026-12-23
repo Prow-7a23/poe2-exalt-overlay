@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  ItemIcon,
   KpiCard,
   ResizableSplit,
   ResizableTable,
@@ -23,6 +24,7 @@ import {
   type UniqueRollFilterValue,
 } from '@/components/ui';
 import { t } from '@/i18n';
+import { reconstructPriceHistory } from '@/lib/sparkline';
 import {
   computeExchangeRoute,
   computeManualFlip,
@@ -30,7 +32,6 @@ import {
   getFlipRadar,
   getUniqueStatOptions,
   priceCheckText,
-  resolveIconUrl,
   searchEconomyItems,
   searchTradeContext,
 } from '@/ipc/commands';
@@ -352,9 +353,11 @@ export function MarketTab() {
 
   const historySummary = useMemo(() => {
     if (!selectedQuote) return null;
-    const vals = (selectedQuote.sparkline ?? [])
-      .filter((v): v is number => v !== null && Number.isFinite(v))
-      .map((pct) => selectedQuote.exalted_value * (1 + pct / 100));
+    const vals = reconstructPriceHistory(
+      selectedQuote.sparkline,
+      selectedQuote.exalted_value,
+      selectedQuote.change_7d,
+    );
     if (vals.length === 0) return null;
     const min = Math.min(...vals);
     const max = Math.max(...vals);
@@ -376,21 +379,14 @@ export function MarketTab() {
         size: 210,
         cell: ({ row }) => {
           const q = row.original;
-          const src = resolveIconUrl(q.icon_url);
           return (
             <div className="flex items-center gap-2 min-w-0">
-              {src ? (
-                <img
-                  src={src}
-                  alt={q.name}
-                  loading="lazy"
-                  className="w-6 h-6 object-contain shrink-0 rounded bg-bg-void/60 border border-border-subtle p-0.5"
-                />
-              ) : (
-                <div className="w-6 h-6 shrink-0 rounded bg-bg-mode border border-border-subtle flex items-center justify-center text-[9px] font-bold text-gold-mid">
-                  {q.name.slice(0, 1).toUpperCase()}
-                </div>
-              )}
+              <ItemIcon
+                src={q.icon_url}
+                alt={q.name}
+                className="w-6 h-6 object-contain shrink-0 rounded bg-bg-void/60 border border-border-subtle p-0.5"
+                fallbackClassName="w-6 h-6 shrink-0 rounded bg-bg-mode border border-border-subtle flex items-center justify-center text-[9px] font-bold text-gold-mid select-none"
+              />
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold text-text-primary truncate flex items-center gap-1">
                   <span className="truncate">{q.name}</span>
@@ -491,11 +487,11 @@ export function MarketTab() {
             <div className="text-[10px] font-semibold text-text-secondary">
               {row.original.volume_exalted !== null ? `${fmtVolume(row.original.volume_exalted)} Ex` : '—'}
             </div>
-            <div className="text-[9px] text-text-muted">
-              {row.original.listing_count !== null
-                ? t('dash.mkt.listings', { n: row.original.listing_count }, lang)
-                : '—'}
-            </div>
+            {row.original.listing_count !== null ? (
+              <div className="text-[9px] text-text-muted">
+                {t('dash.mkt.listings', { n: row.original.listing_count }, lang)}
+              </div>
+            ) : null}
           </div>
         ),
       },
@@ -728,8 +724,6 @@ export function MarketTab() {
     [lang],
   );
 
-  const selectedIcon = selectedQuote ? resolveIconUrl(selectedQuote.icon_url) : '';
-
   return (
     <div className="flex flex-col h-full min-h-0 gap-2.5">
       {/* Sub-tab switcher */}
@@ -901,17 +895,12 @@ export function MarketTab() {
                           <>
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex items-center gap-2.5 min-w-0">
-                                {selectedIcon ? (
-                                  <img
-                                    src={selectedIcon}
-                                    alt={selectedQuote.name}
-                                    className="w-10 h-10 object-contain rounded border border-border-gold-dim bg-bg-void p-1 shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-10 h-10 rounded border border-border-gold-dim bg-bg-mode flex items-center justify-center text-sm font-bold text-gold-bright shrink-0">
-                                    {selectedQuote.name.slice(0, 1).toUpperCase()}
-                                  </div>
-                                )}
+                                <ItemIcon
+                                  src={selectedQuote.icon_url}
+                                  alt={selectedQuote.name}
+                                  className="w-10 h-10 object-contain rounded border border-border-gold-dim bg-bg-void p-1 shrink-0"
+                                  fallbackClassName="w-10 h-10 rounded border border-border-gold-dim bg-bg-mode flex items-center justify-center text-sm font-bold text-gold-bright shrink-0 select-none"
+                                />
                                 <div className="min-w-0">
                                   <h3 className="text-sm font-bold text-gold-pale truncate">
                                     {selectedQuote.name}

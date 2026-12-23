@@ -41,7 +41,7 @@ pub use hotkey::{
     MOD_SHIFT, MOD_WIN, VK_U, WM_HOTKEY,
 };
 pub use platform::{
-    apply_overlay_styles, disable_win11_rounded_corners, find_poe2_hwnd,
+    apply_overlay_styles, disable_win11_rounded_corners, find_poe2_hwnd, focus_poe2_window,
     get_clipboard_sequence_number, get_cursor_pos, get_foreground_window_info,
     is_current_process_elevated, play_alert_sound, read_clipboard_text, send_copy_item_chord,
     send_hideout_or_return, send_poe2_chat_command, send_poe2_key, set_click_through,
@@ -83,6 +83,10 @@ mod tests {
         const { assert!(!IS_WINDOWS) };
         assert!(!is_current_process_elevated());
         assert_eq!(find_poe2_hwnd(), None);
+        assert!(matches!(
+            focus_poe2_window(),
+            Err(WinError::UnsupportedPlatform)
+        ));
         assert_eq!(get_cursor_pos(), None);
         assert_eq!(get_clipboard_sequence_number(), 0);
         assert!(!get_foreground_window_info().is_poe2);

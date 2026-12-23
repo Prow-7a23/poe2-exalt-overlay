@@ -1168,6 +1168,11 @@ export interface ItemPreviewUpdateEvent {
   visible?: boolean;
 }
 
+export interface PendingUiActions {
+  tab: number | null;
+  modal: string | null;
+}
+
 export interface StashOverlayCellHighlight {
   col: number;
   row: number;

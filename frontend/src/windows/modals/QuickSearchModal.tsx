@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, Radio, Search } from 'lucide-react';
-import { Modal, SparklineSvg } from '@/components/ui';
+import { ItemIcon, Modal, SparklineSvg } from '@/components/ui';
 import { t } from '@/i18n';
-import { openWindow, resolveIconUrl } from '@/ipc/commands';
+import { openWindow } from '@/ipc/commands';
 import { emitEvent } from '@/ipc/events';
 import type { EconomyQuote } from '@/ipc/types';
 import { useAppStore } from '@/store/appStore';
@@ -168,7 +168,6 @@ export function QuickSearchModal({ open, onClose, onSelectQuote }: QuickSearchMo
           ) : (
             results.map((quote, idx) => {
               const selected = idx === selectedIndex;
-              const iconSrc = resolveIconUrl(quote.icon_url);
               const chg = quote.change_7d;
               return (
                 <div
@@ -181,15 +180,12 @@ export function QuickSearchModal({ open, onClose, onSelectQuote }: QuickSearchMo
                     selected ? 'bg-gold-bg border-l-2 border-l-border-gold-bright' : 'hover:bg-bg-hover'
                   }`}
                 >
-                  {iconSrc ? (
-                    <img
-                      src={iconSrc}
-                      alt={quote.name}
-                      className="w-7 h-7 object-contain shrink-0 rounded bg-bg-void/60 p-0.5"
-                    />
-                  ) : (
-                    <div className="w-7 h-7 rounded bg-bg-chip border border-border-default shrink-0" />
-                  )}
+                  <ItemIcon
+                    src={quote.icon_url}
+                    alt={quote.name}
+                    className="w-7 h-7 object-contain shrink-0 rounded bg-bg-void/60 p-0.5"
+                    fallbackClassName="w-7 h-7 rounded bg-bg-chip border border-border-default flex items-center justify-center text-[10px] font-bold text-gold-mid shrink-0 select-none"
+                  />
 
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold text-text-primary truncate">{quote.name}</div>

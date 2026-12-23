@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, type ComponentType } from 'react';
+import { Component, Suspense, lazy, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import {
   Activity,
   ArrowUpCircle,
@@ -22,7 +22,8 @@ import {
 } from 'lucide-react';
 import { ExaltEmblem } from '@/components/ui';
 import { SUPPORTED_LANGUAGES, t, type LanguageCode } from '@/i18n';
-import { openWindow } from '@/ipc/commands';
+import { consumePendingUiActions, openWindow } from '@/ipc/commands';
+import type { AppModalKind } from '@/ipc/types';
 import { useAppStore } from '@/store/appStore';
 import { QuickSearchModal, UpdateDialogModal, WhatsNewModal } from './modals';
 
@@ -79,6 +80,59 @@ function toastToneClass(kind: 'info' | 'success' | 'warning' | 'error'): string 
   }
 }
 
+interface TabErrorBoundaryProps {
+  resetKey: number;
+  language: LanguageCode;
+  children: ReactNode;
+}
+
+interface TabErrorBoundaryState {
+  error: Error | null;
+}
+
+class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundaryState> {
+  state: TabErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): TabErrorBoundaryState {
+    return { error };
+  }
+
+  componentDidUpdate(prevProps: TabErrorBoundaryProps): void {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // Error is rendered in the fallback card; avoid crashing sibling Dashboard tabs.
+  }
+
+  render(): ReactNode {
+    if (this.state.error) {
+      return (
+        <div className="h-full flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-lg border border-status-error-border bg-status-error-bg/40 p-4 space-y-2.5 text-center">
+            <div className="text-xs font-bold text-status-error-text">
+              {t('dash.ticker.loading', undefined, this.props.language)} — Error
+            </div>
+            <p className="text-[11px] text-text-secondary break-words">
+              {this.state.error.message || 'Failed to render tab.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => this.setState({ error: null })}
+              className="h-7 px-3 rounded border border-border-gold bg-gold-chip-bg text-gold-bright text-[11px] font-semibold hover:bg-gold-bg cursor-pointer"
+            >
+              {t('dash.btn.refresh', undefined, this.props.language)}
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function DashboardWindow() {
   const appInfo = useAppStore((s) => s.appInfo);
   const config = useAppStore((s) => s.config);
@@ -97,6 +151,25 @@ export function DashboardWindow() {
   const refreshMarket = useAppStore((s) => s.refreshMarket);
   const markLiveHitsRead = useAppStore((s) => s.markLiveHitsRead);
   const clearToast = useAppStore((s) => s.clearToast);
+
+  // Consume any queued tab/modal action dispatched while Dashboard was opening.
+  useEffect(() => {
+    let active = true;
+    void consumePendingUiActions()
+      .then((pending) => {
+        if (!active || !pending) return;
+        if (typeof pending.tab === 'number') {
+          setActiveTab(pending.tab);
+        }
+        if (pending.modal) {
+          setActiveModal(pending.modal as AppModalKind);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [setActiveTab, setActiveModal]);
 
   // Open What's New automatically after upgrading when enabled.
   useEffect(() => {
@@ -134,7 +207,7 @@ export function DashboardWindow() {
                 {t('dash.brand', undefined, language)}
               </h1>
               <span className="px-1.5 py-0.5 rounded bg-gold-bg border border-border-gold-pill text-[10px] font-mono text-gold-light tabular-nums">
-                v{appInfo?.version ?? '2.0.0'}
+                v{appInfo?.version ?? '2.1.0'}
               </span>
             </div>
             <div className="flex items-center gap-2 text-[10px] text-text-muted tabular-nums">
@@ -308,15 +381,17 @@ export function DashboardWindow() {
 
       {/* Lazy-Mounted Active Tab Content */}
       <main className="flex-1 min-h-0 overflow-auto bg-bg-void p-3">
-        <Suspense
-          fallback={
-            <div className="h-full flex items-center justify-center text-xs text-text-muted">
-              {t('dash.ticker.loading', undefined, language)}
-            </div>
-          }
-        >
-          <ActiveTabComponent />
-        </Suspense>
+        <TabErrorBoundary resetKey={activeDescriptor.index} language={language}>
+          <Suspense
+            fallback={
+              <div className="h-full flex items-center justify-center text-xs text-text-muted">
+                {t('dash.ticker.loading', undefined, language)}
+              </div>
+            }
+          >
+            <ActiveTabComponent />
+          </Suspense>
+        </TabErrorBoundary>
       </main>
 
       {/* Global Modals */}

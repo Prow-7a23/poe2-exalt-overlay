@@ -1,14 +1,15 @@
 import { t, type LanguageCode, type LocaleKey, type TemplateParams } from '@/i18n';
 import {
   copyText,
+  hideItemPreview,
   liveBuildQuery,
   liveStartWatch,
   openExternalUrl,
   openWindow,
+  showItemPreview,
   tradeTravelHideout,
   tradeWhisper,
 } from '@/ipc/commands';
-import { emitEvent } from '@/ipc/events';
 import type {
   CurrencyRates,
   LiveSearchFilterSpec,
@@ -284,10 +285,10 @@ export function emitHoverItemPreview(
   equippedSlot?: string,
 ): void {
   if (!item || !rect) {
-    void emitEvent('item-preview-update', { item: null, visible: false });
+    void hideItemPreview().catch(() => undefined);
     return;
   }
-  void emitEvent('item-preview-update', {
+  void showItemPreview({
     item,
     listing: listing ?? null,
     anchor_x: Math.round(rect.right + 12),
@@ -296,7 +297,7 @@ export function emitHoverItemPreview(
     anchor_height: Math.round(rect.height),
     equipped_slot: equippedSlot,
     visible: true,
-  });
+  }).catch(() => undefined);
 }
 
 export async function runWhisperAction(listing: TradeListing, lang?: LanguageCode): Promise<void> {

@@ -48,11 +48,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowLongW,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PeekMessageW, PostThreadMessageW,
-    SetWindowLongW, SetWindowPos, ShowWindow, EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, HWND_TOPMOST,
-    MSG, PM_NOREMOVE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SW_SHOWNA, WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_QUIT, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PeekMessageW,
+    PostThreadMessageW, SetForegroundWindow, SetWindowLongW, SetWindowPos, ShowWindow,
+    EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, HWND_TOPMOST, MSG, PM_NOREMOVE, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, SW_SHOWNA,
+    WINEVENT_OUTOFCONTEXT, WM_APP, WM_HOTKEY, WM_QUIT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TRANSPARENT,
 };
 
 const CF_UNICODETEXT_FMT: u32 = 13;
@@ -918,14 +919,47 @@ fn update_ex_style(hwnd: HWND, set_bits: u32, clear_bits: u32) -> Result<()> {
     Ok(())
 }
 
-/// Apply non-activating layered overlay window styles (`WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`).
+/// Restore and focus the running Path of Exile 2 window, verifying UIPI elevation compatibility.
+///
+/// Called when an interactive overlay button (`HO`, Quick Reply, whisper) needs to send input to
+/// the game after clicking the overlay shifted focus away from PoE 2.
+pub fn focus_poe2_window() -> Result<()> {
+    if get_foreground_window_info().is_poe2 {
+        return check_poe2_foreground_and_elevation();
+    }
+    let Some(raw_hwnd) = find_poe2_hwnd() else {
+        return Err(WinError::NotForeground);
+    };
+    let h = hwnd_from_isize(raw_hwnd)?;
+    unsafe {
+        if IsIconic(h).as_bool() {
+            let _ = ShowWindow(h, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(h);
+    }
+    for _ in 0..10 {
+        if get_foreground_window_info().is_poe2 {
+            break;
+        }
+        thread::sleep(Duration::from_millis(15));
+    }
+    check_poe2_foreground_and_elevation()
+}
+
+/// Apply overlay window extended styles suited for WebView2 DirectComposition transparent windows.
+///
+/// Interactive overlays (`click_through == false`) intentionally omit `WS_EX_LAYERED` and
+/// `WS_EX_NOACTIVATE` so WebView2 mouse hit-testing, button clicks, and drag handles work reliably.
+/// Click-through overlays (`click_through == true`) apply `WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`.
 pub fn apply_overlay_styles(hwnd: isize, click_through: bool) -> Result<()> {
     let h = hwnd_from_isize(hwnd)?;
-    let base = WS_EX_LAYERED.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0;
     let (set_bits, clear_bits) = if click_through {
-        (base | WS_EX_TRANSPARENT.0, 0)
+        (
+            WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0,
+            0,
+        )
     } else {
-        (base, WS_EX_TRANSPARENT.0)
+        (WS_EX_TOOLWINDOW.0, WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0)
     };
     update_ex_style(h, set_bits, clear_bits)
 }
@@ -939,14 +973,14 @@ pub fn show_no_activate(hwnd: isize) -> Result<()> {
     set_topmost_no_activate(hwnd)
 }
 
-/// Toggle click-through (`WS_EX_TRANSPARENT`) while keeping layered and no-activate flags set.
+/// Toggle click-through (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) without adding `WS_EX_LAYERED`.
 pub fn set_click_through(hwnd: isize, enabled: bool) -> Result<()> {
     let h = hwnd_from_isize(hwnd)?;
-    let always = WS_EX_LAYERED.0 | WS_EX_NOACTIVATE.0;
+    let flags = WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0;
     if enabled {
-        update_ex_style(h, always | WS_EX_TRANSPARENT.0, 0)
+        update_ex_style(h, flags, 0)
     } else {
-        update_ex_style(h, always, WS_EX_TRANSPARENT.0)
+        update_ex_style(h, 0, flags)
     }
 }
 

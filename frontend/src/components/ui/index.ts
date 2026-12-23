@@ -13,3 +13,4 @@ export * from './ResizableSplit';
 export * from './SearchStudio';
 export * from './EquipmentPaperdoll';
 export * from './ItemTooltipCard';
+export * from './ItemIcon';

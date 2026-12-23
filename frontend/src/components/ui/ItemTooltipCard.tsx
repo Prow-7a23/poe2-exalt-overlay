@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { t } from '@/i18n';
 import { resolveIconUrl } from '@/ipc/commands';
 import type { ItemMod, ModOrigin, ParsedItem } from '@/ipc/types';
+import { ItemIcon } from './ItemIcon';
 
 export interface ItemTooltipCardProps {
   item: ParsedItem;
@@ -226,7 +227,7 @@ export function ItemTooltipCard({
           {iconSrc || socketCount > 0 ? (
             <div className="relative shrink-0 flex items-center justify-center">
               {iconSrc ? (
-                <img
+                <ItemIcon
                   src={iconSrc}
                   alt={displayTitle}
                   className={`${compact ? 'w-9 h-9' : 'w-11 h-11'} object-contain drop-shadow`}
@@ -242,7 +243,7 @@ export function ItemTooltipCard({
                   {Array.from({ length: socketCount }).map((_, idx) => {
                     const sockSrc = resolveIconUrl(item.socket_icons[idx] ?? '');
                     return sockSrc ? (
-                      <img
+                      <ItemIcon
                         key={idx}
                         src={sockSrc}
                         alt=""

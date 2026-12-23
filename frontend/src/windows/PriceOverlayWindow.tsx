@@ -17,6 +17,7 @@ import {
   ComparatorToggle,
   CorruptToggle,
   GradePill,
+  ItemIcon,
   ResizableTable,
   SearchStudio,
   SparklineSvg,
@@ -30,18 +31,20 @@ import { t } from '@/i18n';
 import {
   buildEvaluateItem,
   copyText,
+  getLastPriceCheck,
+  hideItemPreview,
   hideWindow,
   liveBuildQuery,
   liveStartWatch,
+  openDashboardTab,
   openExternalUrl,
   openWindow,
   priceCheckText,
-  resolveIconUrl,
   saveConfig,
   setAlwaysOnTop,
   searchTradeContext,
+  showItemPreview,
 } from '@/ipc/commands';
-import { emitEvent } from '@/ipc/events';
 import type {
   BuildEvalResult,
   EconomyQuote,
@@ -156,13 +159,27 @@ export function PriceOverlayWindow() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        void emitEvent('item-preview-update', { item: null, visible: false });
+        void hideItemPreview().catch(() => undefined);
         void hideWindow('price-overlay');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  // Hydrate latest price check in case Ctrl+D fired before this WebView mounted.
+  useEffect(() => {
+    if (priceCheck) return;
+    let active = true;
+    void getLastPriceCheck()
+      .then((cached) => {
+        if (active && cached) setPriceCheck(cached);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [priceCheck, setPriceCheck]);
 
   // Sync incoming PriceCheckResponse into editable state.
   useEffect(() => {
@@ -202,7 +219,7 @@ export function PriceOverlayWindow() {
   const activeRates = context?.rates ?? rates;
   const effectiveQuote = selectedCandidate ?? context?.economy_quote ?? null;
   const rarityStyle = getRarityStyle(item?.rarity ?? 'normal');
-  const iconSrc = resolveIconUrl(priceCheck?.icon_url || item?.icon_url || '');
+  const iconRaw = priceCheck?.icon_url || item?.icon_url || '';
   const displayName = getItemDisplayName(item);
 
   const nameSuggestions = useMemo(
@@ -223,7 +240,7 @@ export function PriceOverlayWindow() {
   };
 
   const handleClose = () => {
-    void emitEvent('item-preview-update', { item: null, visible: false });
+    void hideItemPreview().catch(() => undefined);
     void hideWindow('price-overlay');
   };
 
@@ -365,10 +382,10 @@ export function PriceOverlayWindow() {
   const handleRowHover = useCallback(
     (listing: TradeListing | null, rect: DOMRect | null) => {
       if (!listing || !listing.parsed_item) {
-        void emitEvent('item-preview-update', { item: null, visible: false });
+        void hideItemPreview().catch(() => undefined);
         return;
       }
-      void emitEvent('item-preview-update', {
+      void showItemPreview({
         item: listing.parsed_item,
         listing,
         anchor_x: rect ? Math.round(rect.right + 12) : undefined,
@@ -376,7 +393,7 @@ export function PriceOverlayWindow() {
         anchor_width: rect ? Math.round(rect.width) : undefined,
         anchor_height: rect ? Math.round(rect.height) : undefined,
         visible: true,
-      });
+      }).catch(() => undefined);
     },
     [],
   );
@@ -535,18 +552,18 @@ export function PriceOverlayWindow() {
         style={{ opacity }}
       >
         {/* Frameless Draggable Header */}
-        <header
-          data-tauri-drag-region
-          title={t('overlay.tip.drag_header')}
-          className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 bg-bg-header border-b border-border-gold-dim select-none cursor-grab active:cursor-grabbing"
-        >
-          <div className="flex items-center gap-2 min-w-0 pointer-events-none">
-            <Crosshair size={14} className="text-gold-bright shrink-0" />
-            <span className="text-xs font-bold tracking-wide text-gold-bright truncate">
+        <header className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 bg-bg-header border-b border-border-gold-dim select-none">
+          <div
+            data-tauri-drag-region
+            title={t('overlay.tip.drag_header')}
+            className="flex-1 flex items-center gap-2 min-w-0 cursor-grab active:cursor-grabbing"
+          >
+            <Crosshair size={14} className="text-gold-bright shrink-0 pointer-events-none" />
+            <span className="text-xs font-bold tracking-wide text-gold-bright truncate pointer-events-none">
               PoE2 Exalt Overlay
             </span>
             {context?.league ? (
-              <span className="px-1.5 py-0.5 rounded bg-bg-mode border border-border-default text-[10px] font-medium text-text-secondary truncate">
+              <span className="px-1.5 py-0.5 rounded bg-bg-mode border border-border-default text-[10px] font-medium text-text-secondary truncate pointer-events-none">
                 {t('overlay.pill.league')}: {context.league}
               </span>
             ) : null}
@@ -618,9 +635,9 @@ export function PriceOverlayWindow() {
               <section className={`rounded-lg border ${rarityStyle.border} ${rarityStyle.headerBg} p-3 space-y-2`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    {iconSrc ? (
+                    {iconRaw ? (
                       <div className="w-11 h-11 rounded-md border border-border-default bg-bg-void/60 flex items-center justify-center shrink-0">
-                        <img src={iconSrc} alt={displayName} className="w-9 h-9 object-contain" />
+                        <ItemIcon src={iconRaw} alt={displayName} className="w-9 h-9 object-contain" />
                       </div>
                     ) : null}
                     <div className="min-w-0">
@@ -655,8 +672,7 @@ export function PriceOverlayWindow() {
                       type="button"
                       title={t('overlay.tip.find_upgrade')}
                       onClick={() => {
-                        void emitEvent('navigate-tab', { tab: 2 });
-                        void openWindow('dashboard');
+                        void openDashboardTab(2);
                       }}
                       className="h-6 px-2 rounded border border-border-default bg-bg-void/60 text-[10px] font-semibold text-text-secondary hover:text-gold-bright hover:border-border-gold-dim cursor-pointer"
                     >
@@ -666,8 +682,7 @@ export function PriceOverlayWindow() {
                       type="button"
                       title={t('overlay.tip.craft_advice')}
                       onClick={() => {
-                        void emitEvent('navigate-tab', { tab: 3 });
-                        void openWindow('dashboard');
+                        void openDashboardTab(3);
                       }}
                       className="h-6 px-2 rounded border border-border-default bg-bg-void/60 text-[10px] font-semibold text-text-secondary hover:text-status-craft-text hover:border-status-craft cursor-pointer"
                     >

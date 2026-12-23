@@ -28,6 +28,7 @@ import {
 import { t } from '@/i18n';
 import {
   getUniqueStatOptions,
+  hideItemPreview,
   hideWindow,
   liveBuildQuery,
   liveClearHits,
@@ -38,8 +39,8 @@ import {
   openExternalUrl,
   saveConfig,
   setAlwaysOnTop,
+  showItemPreview,
 } from '@/ipc/commands';
-import { emitEvent } from '@/ipc/events';
 import type {
   JsonObject,
   LiveHitRecord,
@@ -329,14 +330,14 @@ export function LiveSearchWindow() {
 
   const handleHoverListing = (listing: TradeListing | null) => {
     if (!listing?.parsed_item) {
-      void emitEvent('item-preview-update', { item: null, visible: false });
+      void hideItemPreview().catch(() => undefined);
       return;
     }
-    void emitEvent('item-preview-update', {
+    void showItemPreview({
       item: listing.parsed_item,
       listing,
       visible: true,
-    });
+    }).catch(() => undefined);
   };
 
   const latestHit: LiveHitRecord | null = liveHits[0] ?? null;
@@ -381,16 +382,16 @@ export function LiveSearchWindow() {
   return (
     <div className="h-screen w-full flex flex-col bg-bg-void text-text-primary overflow-hidden">
       {/* Top Toolbar */}
-      <header
-        data-tauri-drag-region
-        className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-bg-header border-b border-border-gold-dim select-none"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <Radio size={15} className="text-gold-bright shrink-0" />
-          <h1 className="text-xs font-bold tracking-wide text-gold-bright truncate">
+      <header className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-bg-header border-b border-border-gold-dim select-none">
+        <div
+          data-tauri-drag-region
+          className="flex items-center gap-2 min-w-0 cursor-grab active:cursor-grabbing"
+        >
+          <Radio size={15} className="text-gold-bright shrink-0 pointer-events-none" />
+          <h1 className="text-xs font-bold tracking-wide text-gold-bright truncate pointer-events-none">
             {t('live.title')}
           </h1>
-          <span className="px-2 py-0.5 rounded-full bg-bg-mode border border-border-default text-[10px] font-semibold text-text-secondary tabular-nums whitespace-nowrap">
+          <span className="px-2 py-0.5 rounded-full bg-bg-mode border border-border-default text-[10px] font-semibold text-text-secondary tabular-nums whitespace-nowrap pointer-events-none">
             {t('live.watch.summary', { watches: liveWatches.length, count: totalDisplayedHits })}
           </span>
         </div>

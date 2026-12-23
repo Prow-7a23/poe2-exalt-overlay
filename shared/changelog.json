@@ -1,5 +1,68 @@
 [
   {
+    "version": "2.1.0",
+    "date": "2026-12-23",
+    "title": {
+      "tr": "v2.1.0 — Overlay Tıklama, PoE 2 Simgeleri & Grafik Düzeltmeleri",
+      "en": "v2.1.0 — Overlay Clicks, PoE 2 Icons & Sparkline Fixes",
+      "zh": "v2.1.0 — 悬浮窗点击、PoE 2 图标与走势图修复"
+    },
+    "features": {
+      "tr": [
+        "ItemIcon bileşeni eklendi: doğrudan no-referrer yükleme, izin verilen 5 PoE/PoE 2 CDN ana bilgisayarı için disk önbellekli Rust poe-icon proxy yedeği ve temiz baş harf rozeti.",
+        "Hızlı Çubuk (IngameDock) artık içeriğine göre ResizeObserver ile otomatik boyutlanıyor; tek satırlık temiz üst çubuk ve görünmez tıklama engelleyici boşluksuz tasarım.",
+        "Kontrol Paneli sekme alanına TabErrorBoundary eklendi; tembel yüklenen bir sekme hata verirse uygulama boş ekrana düşmeden kurtarma kartı gösterir."
+      ],
+      "en": [
+        "Added resilient ItemIcon component with direct no-referrer loading, disk-cached Rust poe-icon proxy fallback for the 5 allow-listed PoE/PoE 2 CDN hosts, and crisp monogram fallback.",
+        "IngameDock now auto-resizes via ResizeObserver to hug its rendered card with a crisp single-row toolbar and no invisible click-blocking dead space.",
+        "Wrapped lazy Dashboard tabs in TabErrorBoundary so a tab error displays a recoverable card instead of blanking the whole window."
+      ],
+      "zh": [
+        "新增高可用 ItemIcon 组件：支持 no-referrer 直连加载、面向 5 个 PoE/PoE 2 官方 CDN 白名单域名的 Rust 磁盘缓存 poe-icon 代理回退及清晰的首字母占位徽章。",
+        "游戏内快捷栏 (IngameDock) 现通过 ResizeObserver 自动贴合内容尺寸，提供单行工具栏且消除透明遮挡点击区域。",
+        "为控制面板延迟加载标签页包裹 TabErrorBoundary，异常时显示可重试卡片而不再白屏崩溃。"
+      ]
+    },
+    "fixes": {
+      "tr": [
+        "Etkileşimli overlay pencerelerinden (IngameDock, PriceOverlay, Cheatsheet) WS_EX_LAYERED ve WS_EX_NOACTIVATE kaldırıldı; tıklama ve sürükleme Win10/11 DirectComposition üzerinde sorunsuz çalışır.",
+        "data-tauri-drag-region yalnızca tutamaç/başlık alanlarına taşındı; hiçbir buton, girdi veya bağlantı sürükleme bölgesi içinde kalmaz.",
+        "HO ve Hızlı Yanıtlar butonları artık tıklamadan önce PoE 2 penceresini otomatik odaklar.",
+        "CSP img-src listesine assets.poe.ninja, poe.ninja, cdn.poe2db.tw, poe2db.tw ve Windows WebView2 http(s)://poe-icon.localhost eklendi; poe2-core ve poe2-economy simge URL'lerini kaynağa göre normalleştirir.",
+        "Piyasa Gezgini 7 günlük Min / Ort / Maks özeti grafik eğrisiyle (reconstructPriceHistory) eşitlendi ve ilan sayısı yokken hacim altındaki boş '—' satırı kaldırıldı.",
+        "İlk açılışta düşen IPC yarışları giderildi (open_dashboard_tab, consume_pending_ui_actions, get_last_price_check, yerel show_item_preview/hide_item_preview), Ctrl+Shift+D Hızlı Arama Kontrol Paneli'ne yönlendirildi, Ctrl+D pano yoklamasına Ctrl+C yedeği eklendi ve Ascendancy relic yerelleştirme anahtarları düzeltildi."
+      ],
+      "en": [
+        "Removed WS_EX_LAYERED and WS_EX_NOACTIVATE from interactive overlays (IngameDock, PriceOverlay, Cheatsheet) so WebView2 clicks and dragging work reliably on Windows 10/11 DirectComposition.",
+        "Moved data-tauri-drag-region exclusively onto dedicated grip/title handles so zero buttons, inputs, or links live inside drag regions.",
+        "HO and Quick Reply overlay buttons now automatically restore/focus the PoE 2 window before sending input.",
+        "Expanded CSP img-src for assets.poe.ninja, poe.ninja, cdn.poe2db.tw, poe2db.tw, and Windows WebView2 http(s)://poe-icon.localhost; normalized icon URLs per source across poe2-core and poe2-economy.",
+        "Aligned Market Explorer 7-day Min / Avg / Max summary with the sparkline curve (reconstructPriceHistory) and removed the dangling '—' line when listing count is null.",
+        "Fixed fresh-window IPC races (open_dashboard_tab, consume_pending_ui_actions, get_last_price_check, native show_item_preview/hide_item_preview), routed Ctrl+Shift+D Quick Search to Dashboard, added Ctrl+D clipboard sequence polling with Ctrl+C fallback, and fixed Ascendancy relic locale keys."
+      ],
+      "zh": [
+        "移除交互式悬浮窗（IngameDock、PriceOverlay、Cheatsheet）上的 WS_EX_LAYERED 与 WS_EX_NOACTIVATE，彻底修复 Windows 10/11 DirectComposition 下点击与拖拽失效问题。",
+        "将 data-tauri-drag-region 严格限制在专用拖动手柄/标题区域，确保没有任何按钮、输入框或链接位于拖拽区域内。",
+        "点击悬浮窗上的 HO 与快捷回复按钮前会自动恢复并聚焦 PoE 2 窗口。",
+        "CSP img-src 新增 assets.poe.ninja、poe.ninja、cdn.poe2db.tw、poe2db.tw 及 Windows WebView2 http(s)://poe-icon.localhost，并在 poe2-core 与 poe2-economy 中按来源规范化图标 URL。",
+        "修复集市浏览器 7 日最小/平均/最大价格汇总与走势图曲线不一致问题（改用 reconstructPriceHistory），并在无挂单数时隐藏多余的 '—' 行。",
+        "修复首次打开窗口的 IPC 竞态（open_dashboard_tab、consume_pending_ui_actions、get_last_price_check、原生 show_item_preview/hide_item_preview），将 Ctrl+Shift+D 快捷搜索路由至控制面板，为 Ctrl+D 增加剪贴板序号轮询与 Ctrl+C 回退，并修复升华圣物本地化键值。"
+      ]
+    },
+    "security": {
+      "tr": [
+        "Yeni poe-icon proxy ucu yalnızca 5 izinli HTTPS PoE/PoE 2 CDN alan adını kabul eder; yönlendirme doğrulaması, 2 MB boyut sınırı, kimlik bilgisi/özel port reddi ve MIME kontrolü ile SSRF korumalıdır."
+      ],
+      "en": [
+        "Remote poe-icon proxy strictly allow-lists the 5 HTTPS PoE/PoE 2 CDN hosts with redirect host validation, 2 MB body cap, credential/port rejection, and image MIME enforcement against SSRF."
+      ],
+      "zh": [
+        "远程 poe-icon 代理严格白名单限制 5 个 HTTPS PoE/PoE 2 CDN 域名，并强制执行重定向域名校验、2 MB 大小上限、凭据/端口拦截及图片 MIME 检查以防 SSRF。"
+      ]
+    }
+  },
+  {
     "version": "2.0.0",
     "date": "2026-12-23",
     "title": {

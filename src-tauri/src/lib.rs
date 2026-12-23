@@ -64,25 +64,54 @@ pub fn run() {
     }
 
     let app = builder
-        .register_uri_scheme_protocol(icon_protocol::ICON_SCHEME, |ctx, req| {
-            let app_handle = ctx.app_handle();
-            let roots = if let Some(state) = app_handle.try_state::<AppState>() {
-                icon_protocol::build_allowed_icon_roots(
-                    &state.hot_data_dir,
-                    &state.cache_dir,
-                    state.resource_dir.as_deref(),
-                )
-            } else {
-                let cache_dir = poe2_core::config::get_cache_dir();
-                let res_dir = app_handle.path().resource_dir().ok();
-                icon_protocol::build_allowed_icon_roots(
-                    &cache_dir.join("hot_data"),
-                    &cache_dir,
-                    res_dir.as_deref(),
-                )
-            };
-            icon_protocol::handle_icon_request(&req, &roots)
-        })
+        .register_asynchronous_uri_scheme_protocol(
+            icon_protocol::ICON_SCHEME,
+            |ctx, req, responder| {
+                let app_handle = ctx.app_handle().clone();
+                if let Some(target_res) = icon_protocol::extract_remote_proxy_target(&req) {
+                    match target_res {
+                        Ok(target) => {
+                            let (cache_dir, client) =
+                                if let Some(state) = app_handle.try_state::<AppState>() {
+                                    (state.cache_dir.clone(), state.icon_http_client.clone())
+                                } else {
+                                    (
+                                        poe2_core::config::get_cache_dir(),
+                                        icon_protocol::build_icon_http_client(),
+                                    )
+                                };
+                            tauri::async_runtime::spawn(async move {
+                                let resp = icon_protocol::handle_remote_icon_request(
+                                    target, &cache_dir, &client,
+                                )
+                                .await;
+                                responder.respond(resp);
+                            });
+                        }
+                        Err(err) => {
+                            responder.respond(icon_protocol::error_response(err));
+                        }
+                    }
+                    return;
+                }
+                let roots = if let Some(state) = app_handle.try_state::<AppState>() {
+                    icon_protocol::build_allowed_icon_roots(
+                        &state.hot_data_dir,
+                        &state.cache_dir,
+                        state.resource_dir.as_deref(),
+                    )
+                } else {
+                    let cache_dir = poe2_core::config::get_cache_dir();
+                    let res_dir = app_handle.path().resource_dir().ok();
+                    icon_protocol::build_allowed_icon_roots(
+                        &cache_dir.join("hot_data"),
+                        &cache_dir,
+                        res_dir.as_deref(),
+                    )
+                };
+                responder.respond(icon_protocol::handle_icon_request(&req, &roots));
+            },
+        )
         .setup(move |app| {
             let handle = app.handle().clone();
             let res_dir = handle.path().resource_dir().ok();
@@ -143,13 +172,19 @@ pub fn run() {
             commands::get_changelog,
             commands::get_cheatsheets,
             commands::open_window,
+            commands::open_dashboard_tab,
+            commands::consume_pending_ui_actions,
             commands::hide_window,
             commands::toggle_window,
+            commands::resize_window,
             commands::set_click_through,
             commands::set_always_on_top,
             commands::persist_window_geometry,
             commands::reset_ui_layout,
             commands::open_external_url,
+            commands::show_item_preview,
+            commands::hide_item_preview,
+            commands::get_last_item_preview,
             // Hotkeys / Win32 / Chat
             commands::reregister_hotkeys,
             commands::get_foreground_info,
@@ -161,6 +196,7 @@ pub fn run() {
             // Parse / Price Check / Trade / History
             commands::parse_item_text,
             commands::price_check_text,
+            commands::get_last_price_check,
             commands::search_trade_context,
             commands::trade_whisper,
             commands::trade_travel_hideout,

@@ -405,6 +405,11 @@ pub struct AppState {
     pub session_tracker: Arc<Mutex<SessionTracker>>,
     pub last_shop_items: RwLock<Vec<ShopItemAudit>>,
     pub last_price_ctx: RwLock<Option<PriceCheckContext>>,
+    pub last_price_response: RwLock<Option<PriceCheckResponse>>,
+    pub last_item_preview: RwLock<Option<Value>>,
+    pub pending_dashboard_tab: RwLock<Option<usize>>,
+    pub pending_modal: RwLock<Option<String>>,
+    pub icon_http_client: reqwest::Client,
     pub hotkey_manager: std::sync::Mutex<Option<HotkeyManager>>,
     pub legacy_guard: std::sync::Mutex<Option<LegacyInstanceGuard>>,
     pub alert_gate: Mutex<AlertGate>,
@@ -571,6 +576,11 @@ impl AppState {
             session_tracker,
             last_shop_items: RwLock::new(Vec::new()),
             last_price_ctx: RwLock::new(None),
+            last_price_response: RwLock::new(None),
+            last_item_preview: RwLock::new(None),
+            pending_dashboard_tab: RwLock::new(None),
+            pending_modal: RwLock::new(None),
+            icon_http_client: crate::icon_protocol::build_icon_http_client(),
             hotkey_manager: std::sync::Mutex::new(None),
             legacy_guard: std::sync::Mutex::new(legacy_guard),
             alert_gate,
@@ -735,13 +745,15 @@ impl AppState {
             let _ = wcfg.save(Some(&self.config_path));
         }
 
-        Ok(PriceCheckResponse {
+        let resp = PriceCheckResponse {
             context: ctx,
             icon_url,
             trade_result,
             grade,
             equipped_slot: inferred_slot,
-        })
+        };
+        *self.last_price_response.write().await = Some(resp.clone());
+        Ok(resp)
     }
 
     pub async fn trigger_price_check_text(
@@ -812,19 +824,52 @@ impl AppState {
                             let _ = toggle_window(&app, "dashboard");
                         }
                         HotkeyId::QuickSearch => {
-                            if let Ok(win) = open_or_focus_window(&app, "price-overlay") {
-                                let _ = win.emit("open-modal", json!({ "modal": "quick-search" }));
-                            }
+                            let _ = crate::windows::open_dashboard_modal(&app, "quick-search");
                         }
                         HotkeyId::PriceCheck | HotkeyId::OpenTrade => {
                             let app_h = app.clone();
                             let open_trade = hk == HotkeyId::OpenTrade;
                             tauri::async_runtime::spawn(async move {
                                 let text = tokio::task::spawn_blocking(|| {
+                                    let prior =
+                                        read_clipboard_text().ok().flatten().unwrap_or_default();
+                                    let seq_before = poe2_win::get_clipboard_sequence_number();
                                     let _guard = ClipboardGuard::save().ok();
-                                    let _ = send_copy_item_chord(true);
-                                    std::thread::sleep(Duration::from_millis(85));
-                                    read_clipboard_text().ok().flatten().unwrap_or_default()
+                                    let mut changed = false;
+
+                                    if send_copy_item_chord(true).is_ok() {
+                                        for _ in 0..12 {
+                                            std::thread::sleep(Duration::from_millis(15));
+                                            if poe2_win::get_clipboard_sequence_number()
+                                                != seq_before
+                                            {
+                                                changed = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+
+                                    if !changed && send_copy_item_chord(false).is_ok() {
+                                        for _ in 0..11 {
+                                            std::thread::sleep(Duration::from_millis(15));
+                                            if poe2_win::get_clipboard_sequence_number()
+                                                != seq_before
+                                            {
+                                                changed = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+
+                                    let captured =
+                                        read_clipboard_text().ok().flatten().unwrap_or_default();
+                                    if changed && !captured.trim().is_empty() {
+                                        captured
+                                    } else if parse_item_text(&prior).is_ok() {
+                                        prior
+                                    } else {
+                                        captured
+                                    }
                                 })
                                 .await
                                 .unwrap_or_default();

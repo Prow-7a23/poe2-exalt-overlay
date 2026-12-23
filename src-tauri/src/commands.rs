@@ -153,6 +153,46 @@ pub fn open_window(app: AppHandle, label: String) -> Result<(), String> {
     windows::open_or_focus_window(&app, &label).map(|_| ())
 }
 
+const DASHBOARD_TAB_IDS: [&str; 11] = [
+    "market",
+    "shop",
+    "upgrade",
+    "craft",
+    "regex",
+    "session",
+    "build",
+    "ascendancy",
+    "test",
+    "history",
+    "settings",
+];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PendingUiActions {
+    pub tab: Option<usize>,
+    pub modal: Option<String>,
+}
+
+#[tauri::command]
+pub async fn open_dashboard_tab(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    tab_index: usize,
+) -> Result<(), String> {
+    let clamped = tab_index.min(DASHBOARD_TAB_IDS.len() - 1);
+    *state.pending_dashboard_tab.write().await = Some(clamped);
+    windows::show_dashboard_tab(&app, clamped, DASHBOARD_TAB_IDS[clamped])
+}
+
+#[tauri::command]
+pub async fn consume_pending_ui_actions(
+    state: State<'_, AppState>,
+) -> Result<PendingUiActions, String> {
+    let tab = state.pending_dashboard_tab.write().await.take();
+    let modal = state.pending_modal.write().await.take();
+    Ok(PendingUiActions { tab, modal })
+}
+
 #[tauri::command]
 pub fn hide_window(app: AppHandle, label: String) -> Result<(), String> {
     windows::hide_window(&app, &label)
@@ -161,6 +201,64 @@ pub fn hide_window(app: AppHandle, label: String) -> Result<(), String> {
 #[tauri::command]
 pub fn toggle_window(app: AppHandle, label: String) -> Result<bool, String> {
     windows::toggle_window(&app, &label)
+}
+
+#[tauri::command]
+pub fn resize_window(app: AppHandle, label: String, width: f64, height: f64) -> Result<(), String> {
+    windows::resize_window(&app, &label, width, height)
+}
+
+#[tauri::command]
+pub async fn show_item_preview(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: Value,
+) -> Result<(), String> {
+    let visible = payload
+        .get("visible")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let has_item = payload.get("item").is_some_and(|v| !v.is_null());
+    if !visible || !has_item {
+        return hide_item_preview(app, state).await;
+    }
+    let anchor_x = payload
+        .get("anchor_x")
+        .and_then(Value::as_i64)
+        .map(|v| v as i32);
+    let anchor_y = payload
+        .get("anchor_y")
+        .and_then(Value::as_i64)
+        .map(|v| v as i32);
+    *state.last_item_preview.write().await = Some(payload.clone());
+    let win = windows::open_or_focus_window(&app, "item-preview")?;
+    windows::position_item_preview_window(&app, &win, anchor_x, anchor_y);
+    let _ = win.emit("item-preview-update", &payload);
+    let _ = app.emit("item-preview-update", &payload);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn hide_item_preview(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    *state.last_item_preview.write().await = None;
+    let _ = windows::hide_window(&app, "item-preview");
+    let _ = app.emit(
+        "item-preview-update",
+        json!({ "item": null, "visible": false }),
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_last_item_preview(state: State<'_, AppState>) -> Result<Option<Value>, String> {
+    Ok(state.last_item_preview.read().await.clone())
+}
+
+#[tauri::command]
+pub async fn get_last_price_check(
+    state: State<'_, AppState>,
+) -> Result<Option<PriceCheckResponse>, String> {
+    Ok(state.last_price_response.read().await.clone())
 }
 
 #[tauri::command]
@@ -225,9 +323,12 @@ pub async fn send_chat_command(command: String) -> Result<(), String> {
     if clean.is_empty() {
         return Err("Empty chat command".into());
     }
-    tokio::task::spawn_blocking(move || send_poe2_chat_command(&clean).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        poe2_win::focus_poe2_window().map_err(|e| e.to_string())?;
+        send_poe2_chat_command(&clean).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -239,18 +340,24 @@ pub async fn send_hideout_action(
         Some(v) => v,
         None => state.session_tracker.lock().await.in_hideout(),
     };
-    tokio::task::spawn_blocking(move || send_hideout_or_return(is_ho).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        poe2_win::focus_poe2_window().map_err(|e| e.to_string())?;
+        send_hideout_or_return(is_ho).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn send_quick_reply(text: String) -> Result<(), String> {
     let valid =
         validate_quick_reply_preset(&text).ok_or_else(|| "Invalid quick reply text".to_string())?;
-    tokio::task::spawn_blocking(move || send_poe2_chat_command(&valid).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        poe2_win::focus_poe2_window().map_err(|e| e.to_string())?;
+        send_poe2_chat_command(&valid).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -83,6 +83,11 @@ pub fn find_poe2_hwnd() -> Option<isize> {
     None
 }
 
+/// Returns [`WinError::UnsupportedPlatform`] on non-Windows targets.
+pub fn focus_poe2_window() -> Result<()> {
+    Err(WinError::UnsupportedPlatform)
+}
+
 /// Always returns `None` on non-Windows targets.
 pub fn get_cursor_pos() -> Option<(i32, i32)> {
     None

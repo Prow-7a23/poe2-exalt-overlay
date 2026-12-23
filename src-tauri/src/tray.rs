@@ -1,13 +1,12 @@
 //! System tray icon with all 11 localized menu actions matching v1.47 `ui/app.py`.
 
 use crate::state::AppState;
-use crate::windows::{open_or_focus_window, show_dashboard_tab, toggle_window};
+use crate::windows::{show_dashboard_tab, toggle_window};
 use poe2_core::i18n::t_lang;
-use serde_json::json;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 pub const TRAY_ID: &str = "poe2-exalt-tray";
@@ -271,9 +270,7 @@ fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
             });
         }
         "quick" => {
-            if let Ok(win) = open_or_focus_window(app, "price-overlay") {
-                let _ = win.emit("open-modal", json!({ "modal": "quick-search" }));
-            }
+            let _ = crate::windows::open_dashboard_modal(app, "quick-search");
         }
         "refresh" => {
             let app_h = app.clone();
@@ -284,9 +281,7 @@ fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
             });
         }
         "whats_new" => {
-            if let Ok(win) = open_or_focus_window(app, "dashboard") {
-                let _ = win.emit("open-modal", json!({ "modal": "whats-new" }));
-            }
+            let _ = crate::windows::open_dashboard_modal(app, "whats-new");
         }
         "check_updates" => {
             let app_h = app.clone();
@@ -299,6 +294,11 @@ fn handle_tray_menu_event(app: &AppHandle, action_id: &str) {
         "quit" => {
             let app_h = app.clone();
             tauri::async_runtime::spawn(async move {
+                for label in crate::windows::ALL_WINDOW_LABELS {
+                    if label != "stash-highlight" && label != "item-preview" {
+                        let _ = crate::windows::persist_window_geometry(&app_h, label).await;
+                    }
+                }
                 if let Some(state) = app_h.try_state::<AppState>() {
                     state.shutdown().await;
                 }

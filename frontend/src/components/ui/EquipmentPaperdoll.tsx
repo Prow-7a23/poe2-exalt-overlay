@@ -17,6 +17,7 @@ import {
 import { t } from '@/i18n';
 import { resolveIconUrl } from '@/ipc/commands';
 import type { ParsedItem } from '@/ipc/types';
+import { ItemIcon } from './ItemIcon';
 
 /** Exact 21 canonical equipment slots matching `crates/poe2-analysis/src/upgrade_finder.rs::SLOT_ORDER`. */
 export const SLOT_ORDER = [
@@ -179,7 +180,7 @@ function SlotCell({
       } ${compact ? 'min-h-[46px]' : 'min-h-[58px]'} ${className}`.trim()}
     >
       {iconSrc ? (
-        <img
+        <ItemIcon
           src={iconSrc}
           alt={effectiveItem?.name || label}
           className={`${compact ? 'w-7 h-7' : 'w-9 h-9'} object-contain pointer-events-none`}
