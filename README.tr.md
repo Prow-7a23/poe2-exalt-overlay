@@ -9,8 +9,9 @@
 [![Release](https://img.shields.io/github/v/release/akinba/poe2-exalt-overlay?color=E6B84C&label=Release)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/akinba/poe2-exalt-overlay/total?color=3DDC84&label=Downloads)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
-![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
+![Rust](https://img.shields.io/badge/Rust-Tauri%202-DEA584)
+![Frontend](https://img.shields.io/badge/UI-React%2019%20%2B%20TS-61DAFB)
+![Provenance](https://img.shields.io/badge/SLSA-Build%20Provenance-3DDC84)
 
 ### ⬇️ [Windows Kurulum Sihirbazı İndir (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Taşınabilir ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [Sürümler](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
@@ -21,7 +22,7 @@
 **PoE2 Exalt Overlay**, **Path of Exile 2** için geliştirilmiş; silah, zırh, takı, **Rune**, **Soul Core**, Currency, Fragment, Omen, Essence, Unique ve **Waystone** eşyalarının değerini doğrudan oyun üzerinde **Exalted Orb** (Divine ve Chaos çapraz kurlarıyla birlikte) cinsinden sorgulayan açık kaynaklı bir masaüstü overlay ve piyasa aracıdır.
 
 > [!NOTE]
-> **`v1.18.0` Güncel Özellik Özeti:** Canlı 3 arayüz dili (**Türkçe**, **English**, **简体中文**) + **11 resmi PoE 2 istemci dili** (`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`), **`S/A/B/C` derecelendirme** ve **`▲/▼` D4 tarzı fark**, **`< | = | >` karşılaştırma anahtarları**, **Oyun İçi Depo Vurgulama & Heatmap + Reprice Ladder**, **250 karakterlik RegEx Oluşturucu**, **Jackpot Uyarıları & isteğe bağlı Hızlı Yanıtlar**, **`Client.txt` Oturum Takibi & Mini-HUD**, **Build Profili (PoB2 / `.build` içe aktarım)**, **Satış Kâr Defteri (Profit Ledger)**, **Craft EV & Waystone/Tablet derecelendirme**, **`F5` Hideout/kasaba kısayolu**, **`poe2db.tw` ekonomi yedeği** ve **SHA-256 Otomatik Güncelleyici**.
+> **`v2.0.0` Yerel Rust Yeniden Yazımı:** Uygulama **Rust + Tauri 2 + React 19 / TypeScript** ile baştan yazıldı: tek paylaşılan `WebView2` profiliyle düşük RAM tüketimi, antivirüs ve iş yeri uyumu (PyInstaller bootloader yok, UPX yok, `WH_KEYBOARD_LL` yok, PowerShell güncelleyici yok, `rustls-tls-native-roots` sistem sertifika deposu, GitHub SLSA Build Provenance + `SHA256SUMS.txt`). **%100 özellik eşitliği:** 11 Kontrol Paneli sekmesi, 7 yerel pencere, 11 PoE 2 istemci dili (`EN/TR/FR/DE/PT/RU/TH/TW/ES/KR/JP`), TR/EN/ZH arayüz (1.558 anahtar), ortak `SearchStudio`, Unique stat/roll filtreleri, `Client.txt` Session Mini-HUD, PoB2 Build Profili, Ascendancy & Trials, Craft Önerisi, RegEx & `.filter` Yamalayıcı ve `%APPDATA%\PoE2ExaltOverlay\` verilerini koruyan otomatik v1.47.0 → v2.0.0 geçişi.
 
 ---
 
@@ -146,17 +147,17 @@
 
 ### Seçenek 1: Windows Kurulum Sihirbazı (`Setup.exe` — Önerilen)
 1. [GitHub Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest) sayfasından güncel **`PoE2-Exalt-Overlay-Setup.exe`** dosyasını indirin.
-2. Yönetici izni (UAC) istemeden `%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay` dizinine kurulur (UPX'siz temiz `--onedir` + Inno Setup yapısı).
+2. Yönetici izni (UAC) istemeden kullanıcı bazlı kurulur (yerel Rust + Tauri 2 ikilisi, PyInstaller/UPX yok). Eski `v1.47.0` Inno Setup kurulumları `%APPDATA%\PoE2ExaltOverlay\` ayarları korunarak otomatik değiştirilir.
 3. Eşya üzerinde **`Ctrl + D`**, tüm sekmeler için **`F9`**, Hideout için **`F5`** tuşuna basın.
-4. **Otomatik Güncelleyici & Yenilikler**: Açılışta (veya **Ayarlar → Güncellemeleri Kontrol Et**) `SHA256SUMS.txt` doğrulamasıyla yeni sürümü kurup yeniden başlatır ve **Yenilikler & Düzeltmeler** özetini gösterir.
+4. **Otomatik Güncelleyici & Yenilikler**: Açılışta (veya **Ayarlar → Güncellemeleri Kontrol Et**) `SHA256SUMS.txt` ve SLSA Build Provenance doğrulamasıyla yeni sürümü kurup yeniden başlatır ve **Yenilikler & Düzeltmeler** özetini gösterir.
 
-### Seçenek 2: Taşınabilir ZIP (`--onedir`)
-- **`PoE2-Exalt-Overlay-Portable-Windows.zip`** arşivini istediğiniz klasöre çıkarıp `PoE2-Exalt-Overlay.exe` dosyasını çalıştırın.
+### Seçenek 2: Taşınabilir ZIP
+- **`PoE2-Exalt-Overlay-Portable-Windows.zip`** arşivini istediğiniz klasöre çıkarıp `PoE2-Exalt-Overlay.exe` dosyasını çalıştırın (yanındaki `data/` klasörünü silmeyin).
 
-### Seçenek 3: Kaynak Koddan Çalıştırma veya Yerel Kurulum Üretme
-- **Gereksinimler**: Windows 10/11 ve [Python 3.11 veya 3.12+](https://www.python.org/downloads/) (*"Add Python to PATH"* işaretli olmalı).
-- **Tek Tıkla Başlat**: `setup_and_run.bat` dosyasına çift tıklayın.
-- **Yerel Kurulum Üret**: `build_exe.bat` dosyasına çift tıklayın (`dist\PoE2-Exalt-Overlay\` ve Inno Setup 6 kuruluysa `dist\PoE2-Exalt-Overlay-Setup.exe`).
+### Seçenek 3: Kaynak Koddan Derleme
+- **Gereksinimler**: [Rust stable](https://rustup.rs/), [Node.js 22+](https://nodejs.org/) ve `pnpm` 10+ (Windows'ta WebView2, Linux'ta `libwebkit2gtk-4.1-dev`).
+- **Geliştirici modu**: `pnpm --dir frontend install --frozen-lockfile && ./frontend/node_modules/.bin/tauri dev`
+- **NSIS kurulum paketi**: `pnpm --dir frontend build && ./frontend/node_modules/.bin/tauri build --bundles nsis`
 
 ---
 
@@ -182,7 +183,8 @@
 ## 🧪 Geliştirici Testleri
 
 ```bash
-pytest -v
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pnpm --dir frontend typecheck && pnpm --dir frontend test && pnpm --dir frontend build
 ```
-
-*(Linux/headless ortamda arayüz testleri için `QT_QPA_PLATFORM=offscreen pytest -v` kullanın.)*

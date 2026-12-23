@@ -1,0 +1,28 @@
+[package]
+name = "poe2-analysis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+poe2-core.workspace = true
+poe2-parser.workspace = true
+poe2-matcher.workspace = true
+poe2-economy.workspace = true
+poe2-trade.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+once_cell.workspace = true
+chrono.workspace = true
+base64.workspace = true
+sha2.workspace = true
+hex.workspace = true
+flate2.workspace = true
+quick-xml.workspace = true
+tracing.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

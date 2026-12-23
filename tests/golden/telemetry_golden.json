@@ -1,0 +1,50 @@
+{
+  "lines": [
+    "2026/12/22 18:00:00 123456 1234 [INFO Client 111] : You have entered The Ziggurat Refuge (G1_town).",
+    "2026/12/22 18:01:00 123456 1234 [INFO Client 111] : You have entered Shrine Hideout.",
+    "2026/12/22 18:02:00 123456 1234 [INFO Client 111] : Connecting to instance server at 127.0.0.1:6112",
+    "2026/12/22 18:02:10 123456 1234 [INFO Client 111] : You have entered Crypt.",
+    "2026/12/22 18:03:00 123456 1234 [INFO Client 111] : Player has been slain.",
+    "2026/12/22 18:04:00 123456 1234 [INFO Client 111] : Sığınağa giriş yaptınız."
+  ],
+  "events": [
+    {
+      "kind": "area_entered",
+      "timestamp": 1797962400.0,
+      "area_name": "The Ziggurat Refuge (G1_town)",
+      "area_id": "",
+      "area_level": null,
+      "instance_key": "",
+      "raw_line": "2026/12/22 18:00:00 123456 1234 [INFO Client 111] : You have entered The Ziggurat Refuge (G1_town)."
+    },
+    {
+      "kind": "area_entered",
+      "timestamp": 1797962460.0,
+      "area_name": "Shrine Hideout",
+      "area_id": "",
+      "area_level": null,
+      "instance_key": "",
+      "raw_line": "2026/12/22 18:01:00 123456 1234 [INFO Client 111] : You have entered Shrine Hideout."
+    },
+    null,
+    {
+      "kind": "area_entered",
+      "timestamp": 1797962530.0,
+      "area_name": "Crypt",
+      "area_id": "",
+      "area_level": null,
+      "instance_key": "",
+      "raw_line": "2026/12/22 18:02:10 123456 1234 [INFO Client 111] : You have entered Crypt."
+    },
+    {
+      "kind": "death",
+      "timestamp": 1797962580.0,
+      "area_name": "",
+      "area_id": "",
+      "area_level": null,
+      "instance_key": "",
+      "raw_line": "2026/12/22 18:03:00 123456 1234 [INFO Client 111] : Player has been slain."
+    },
+    null
+  ]
+}

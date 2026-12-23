@@ -1,0 +1,186 @@
+{
+  "poe2db_currency_html": "\n<table><tbody>\n  <tr>\n    <td><div class=\"d-flex\"><a href=\"Economy_mirror\"><img class=\"size32\" src=\"https://web.poecdn.com/mirror.png\"/>Mirror of Kalandra</a><a href=\"Mirror_of_Kalandra\">Wiki</a></div></td>\n    <td>847 <a href=\"Economy_divine\"><img/></a> <i class=\"fa-solid\"></i> 1 <a href=\"Economy_mirror\"><img/></a></td>\n    <td><svg width=\"60\" height=\"22\"><path d=\"M 0 21 L 30 11 L 60 1\" stroke=\"green\"/></svg> <span>+12%</span></td>\n    <td><div class=\"text-end\">168 <img/></div></td>\n  </tr>\n  <tr>\n    <td><div class=\"d-flex\"><a href=\"Economy_divine\"><img src=\"https://web.poecdn.com/divine.png\"/>Divine Orb</a></div></td>\n    <td>31.3 <a href=\"Economy_chaos\"><img/></a> <i class=\"fa-solid\"></i> 1 <a href=\"Economy_divine\"><img/></a></td>\n    <td><svg width=\"60\" height=\"22\"><path d=\"M 0 11 L 60 11\"/></svg> <span>0%</span></td>\n    <td><div class=\"text-end\">12,345 <img/></div></td>\n  </tr>\n  <tr>\n    <td><div class=\"d-flex\"><a href=\"Economy_exalted\"><img src=\"https://web.poecdn.com/exalt.png\"/>Exalted Orb</a></div></td>\n    <td>1 <a href=\"Economy_divine\"><img/></a> <i class=\"fa-solid\"></i> 211 <a href=\"Economy_exalted\"><img/></a></td>\n    <td><svg width=\"60\" height=\"22\"><path d=\"M 0 1 L 60 21\"/></svg> <span>-79%</span></td>\n    <td><div class=\"text-end\">74,762,729 <img/></div></td>\n  </tr>\n  <tr>\n    <td><div class=\"d-flex\"><a href=\"Economy_chaos\"><img src=\"https://web.poecdn.com/chaos.png\"/>Chaos Orb</a></div></td>\n    <td>1 <a href=\"Economy_divine\"><img/></a> <i class=\"fa-solid\"></i> 31.3 <a href=\"Economy_chaos\"><img/></a></td>\n    <td><svg width=\"60\" height=\"22\"><path d=\"M 0 10 L 60 12\"/></svg> <span>-5%</span></td>\n    <td><div class=\"text-end\">56,439,319 <img/></div></td>\n  </tr>\n</tbody></table>\n",
+  "poe2db_runes_html": "\n<table><tbody>\n  <tr>\n    <td><div class=\"d-flex\"><a href=\"Economy_adept-rune\"><img src=\"https://web.poecdn.com/adept.png\"/>Adept Rune</a></div></td>\n    <td>1.5 <a href=\"Economy_chaos\"><img/></a> <i class=\"fa-solid\"></i> 1 <a href=\"Economy_adept-rune\"><img/></a></td>\n    <td><svg width=\"60\" height=\"22\"><path d=\"M 0 21 L 30 14 L 60 3\"/></svg> <span>+48%</span></td>\n    <td><div class=\"text-end\">4,200 <img/></div></td>\n  </tr>\n</tbody></table>\n",
+  "poe2db_currency_quotes": [
+    [
+      {
+        "name": "Mirror of Kalandra",
+        "base_type": "Mirror of Kalandra",
+        "category": "Currency",
+        "exalted_value": 178717.0,
+        "divine_value": 847.0,
+        "chaos_value": 26511.1,
+        "change_7d": 12.0,
+        "sparkline": [
+          1.0,
+          11.0,
+          21.0
+        ],
+        "volume_exalted": 30024456.0,
+        "listing_count": null,
+        "corrupted": false,
+        "icon_url": "https://web.poecdn.com/mirror.png",
+        "source": "poe2db.tw",
+        "variant": ""
+      },
+      {
+        "name": "Divine Orb",
+        "base_type": "Divine Orb",
+        "category": "Currency",
+        "exalted_value": 211.0,
+        "divine_value": 1.0,
+        "chaos_value": 31.3,
+        "change_7d": 0.0,
+        "sparkline": [
+          11.0,
+          11.0
+        ],
+        "volume_exalted": 2604795.0,
+        "listing_count": null,
+        "corrupted": false,
+        "icon_url": "https://web.poecdn.com/divine.png",
+        "source": "poe2db.tw",
+        "variant": ""
+      },
+      {
+        "name": "Exalted Orb",
+        "base_type": "Exalted Orb",
+        "category": "Currency",
+        "exalted_value": 1.0,
+        "divine_value": 0.0047,
+        "chaos_value": 0.1483,
+        "change_7d": -79.0,
+        "sparkline": [
+          21.0,
+          1.0
+        ],
+        "volume_exalted": 74762729.0,
+        "listing_count": null,
+        "corrupted": false,
+        "icon_url": "https://web.poecdn.com/exalt.png",
+        "source": "poe2db.tw",
+        "variant": ""
+      },
+      {
+        "name": "Chaos Orb",
+        "base_type": "Chaos Orb",
+        "category": "Currency",
+        "exalted_value": 6.7412,
+        "divine_value": 0.0319,
+        "chaos_value": 1.0,
+        "change_7d": -5.0,
+        "sparkline": [
+          12.0,
+          10.0
+        ],
+        "volume_exalted": 380468737.24,
+        "listing_count": null,
+        "corrupted": false,
+        "icon_url": "https://web.poecdn.com/chaos.png",
+        "source": "poe2db.tw",
+        "variant": ""
+      }
+    ],
+    211.0,
+    6.741214057507987
+  ],
+  "poe2db_rune_quotes": [
+    [
+      {
+        "name": "Adept Rune",
+        "base_type": "Adept Rune",
+        "category": "Runes",
+        "exalted_value": 10.1118,
+        "divine_value": 0.0479,
+        "chaos_value": 1.5,
+        "change_7d": 48.0,
+        "sparkline": [
+          1.0,
+          8.0,
+          19.0
+        ],
+        "volume_exalted": 42469.56,
+        "listing_count": null,
+        "corrupted": false,
+        "icon_url": "https://web.poecdn.com/adept.png",
+        "source": "poe2db.tw",
+        "variant": ""
+      }
+    ],
+    211.0,
+    6.7412
+  ],
+  "poe2db_rates": {
+    "mirror": 178717.0,
+    "mirror-of-kalandra": 178717.0,
+    "divine": 211.0,
+    "divine-orb": 211.0,
+    "exalted": 1.0,
+    "exalted-orb": 1.0,
+    "chaos": 6.7412,
+    "chaos-orb": 6.7412,
+    "adept-rune": 10.1118
+  },
+  "sparkline_reconstruct": [
+    122.36286919831223,
+    114.77637130801686,
+    124.1983122362869,
+    129.45991561181435,
+    137.53586497890296,
+    140.83966244725738,
+    145.0
+  ],
+  "exchange": {
+    "route_div_to_chaos": [
+      {
+        "path": "Div → Chaos",
+        "output_amount": 60.0,
+        "effective_rate": 30.0,
+        "hops": 1,
+        "note": "direct"
+      },
+      {
+        "path": "Div → Ex → Chaos",
+        "output_amount": 60.0,
+        "effective_rate": 30.0,
+        "hops": 2,
+        "note": "via Ex"
+      }
+    ],
+    "flip_radar": [
+      {
+        "name": "Adept Rune",
+        "category": "Runes",
+        "exalted_value": 15.0,
+        "change_7d": 48.0,
+        "volume_exalted": 4200.0,
+        "score": 400.46773781613035,
+        "estimated": true
+      },
+      {
+        "name": "Divine Orb",
+        "category": "Currency",
+        "exalted_value": 300.0,
+        "change_7d": 12.5,
+        "volume_exalted": 50000.0,
+        "score": 135.24747855262856,
+        "estimated": true
+      },
+      {
+        "name": "Chaos Orb",
+        "category": "Currency",
+        "exalted_value": 10.0,
+        "change_7d": -4.0,
+        "volume_exalted": 80000.0,
+        "score": 45.15917765431158,
+        "estimated": true
+      }
+    ],
+    "manual_flip": {
+      "net_profit_ex": 100.0,
+      "roi_pct": 20.0,
+      "total_gold": 2000,
+      "ex_per_10k_gold": 500.0
+    }
+  }
+}
