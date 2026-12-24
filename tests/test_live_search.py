@@ -1251,6 +1251,154 @@ def test_v149_live_drop_3s_audio_flashing_and_ack() -> None:
     set_language("tr")
 
 
+def test_v1491_ws_504_transient_friendly_error_and_auto_reconnect() -> None:
+    """v1.49.1: HTTP 504/5xx/429 friendly localized warnings, backoff auto-reconnect, 401/403 no retry, 503 signal."""
+    from PySide6.QtNetwork import QAbstractSocket
 
+    from poe2_exalt_overlay.i18n import set_language, t
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
 
+    _app = QApplication.instance() or QApplication([])
 
+    class _FakeWS:
+        def __init__(self) -> None:
+            self._err = ""
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+            self.open_calls = 0
+            self.close_calls = 0
+
+        def errorString(self) -> str:
+            return self._err
+
+        def state(self) -> QAbstractSocket.SocketState:
+            return self._state
+
+        def open(self, _req) -> None:
+            self.open_calls += 1
+            self._state = QAbstractSocket.SocketState.ConnectingState
+
+        def close(self) -> None:
+            self.close_calls += 1
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+
+        def deleteLater(self) -> None:
+            pass
+
+    set_language("tr")
+    win = LiveSearchWindow()
+    win._poesessid = "sess_v1491"
+    emitted_errors: list[tuple[str, int]] = []
+    win.ws_error_occurred.connect(lambda msg, code: emitted_errors.append((msg, code)))
+
+    wid1 = win.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_LIVE_OK",
+        "https://pathofexile2.com/trade2/search/poe2/Fate%20of%20the%20Vaal/Q_LIVE_OK/live",
+        "sess_v1491",
+        label="Agnar (chaos)",
+        auto_open=False,
+    )
+    wid2 = win.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_504",
+        "https://pathofexile2.com/trade2/search/poe2/Fate%20of%20the%20Vaal/Q_504/live",
+        "sess_v1491",
+        label="Agnar (exalted)",
+        auto_open=False,
+    )
+    sess1 = win._watches[wid1]
+    sess2 = win._watches[wid2]
+    sess1.ws = _FakeWS()
+    sess2.ws = _FakeWS()
+
+    # Watch 1 becomes authenticated live
+    win._on_ws_message('{"auth": true}', watch_id=wid1)
+    assert sess1.auth_ok is True
+    assert win.status_pill.text() == t("live.status.live")
+
+    # Watch 2 receives raw Qt HTTP 504 handshake error
+    raw_504 = "QWebSocketPrivate::processHandshake: Unhandled http status code: 504 (Gateway Timeout)."
+    sess2.ws._err = raw_504
+    win._on_watch_error(wid2, None)
+
+    assert "QWebSocketPrivate" not in win.banner_lbl.text()
+    assert "504" in win.banner_lbl.text()
+    assert win.banner_frame.objectName() == "WarningBanner"
+    assert not win.banner_frame.isHidden()
+    assert sess2.reconnect_timer is not None and sess2.reconnect_timer.isActive() is True
+    assert sess2.reconnect_attempts == 1
+    assert sess2.reconnect_next_sec == 5
+    assert sess2.status_text == t("live.status.reconnecting")
+    assert win._is_watch_active(sess2) is True
+    # Global status pill keeps LIVE priority while watch 1 is live
+    assert win.status_pill.text() == t("live.status.live")
+    assert t("live.diag.reconnecting", sec=5, attempt=1, max_attempts=5) in sess2.diag_lbl.text()
+    assert emitted_errors[-1] == (raw_504, 504)
+
+    # HTTP 401 and HTTP 403 must never schedule auto-reconnect
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 401 (Unauthorized)."
+    win._on_watch_error(wid2, None)
+    assert sess2.status_text == "HTTP 401"
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.objectName() == "ErrorBanner"
+
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 403 (Forbidden)."
+    win._on_watch_error(wid2, None)
+    assert sess2.status_text == "HTTP 403"
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.objectName() == "ErrorBanner"
+
+    # Successful reconnect (auth: True) clears retry state and banner
+    win.start_watch(wid2)
+    sess2.ws._err = raw_504
+    win._on_watch_error(wid2, None)
+    assert sess2.reconnect_attempts == 1
+    win._on_ws_message('{"auth": true}', watch_id=wid2)
+    assert sess2.reconnect_attempts == 0
+    assert sess2.last_ws_error == ""
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.isHidden() is True
+
+    # Exhausting all 5 transient retries stops retrying and shows ErrorBanner
+    sess2.ws._err = raw_504
+    for expected_attempt in range(1, 6):
+        win._on_watch_error(wid2, None)
+        assert sess2.reconnect_attempts == expected_attempt
+        assert sess2.reconnect_timer.isActive() is True
+    win._on_watch_error(wid2, None)
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.objectName() == "ErrorBanner"
+    assert win.banner_lbl.text() == t("live.err.transient_exhausted", code="HTTP 504 (Gateway Timeout)")
+    assert sess2.status_text == t("live.status.error")
+
+    # HTTP 429 uses rate-limit backoff starting at 15s
+    win.start_watch(wid2)
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 429 (Too Many Requests)."
+    win._on_watch_error(wid2, None)
+    assert sess2.reconnect_timer.isActive() is True
+    assert sess2.reconnect_next_sec == 15
+    assert win.banner_frame.objectName() == "WarningBanner"
+
+    # HTTP 503 emits ws_error_occurred with status 503 for maintenance detection
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 503 (Service Unavailable)."
+    win._on_watch_error(wid2, None)
+    assert emitted_errors[-1][1] == 503
+
+    # Manual stop_watch while reconnecting cancels timer and sets manual_stop
+    assert sess2.reconnect_timer.isActive() is True
+    win.stop_watch(wid2)
+    assert sess2.manual_stop is True
+    assert sess2.reconnect_timer.isActive() is False
+    assert sess2.last_ws_error == ""
+    assert win.banner_frame.isHidden() is True
+
+    # While watch 2 is live -> unexpected disconnect should schedule reconnect automatically
+    win.start_watch(wid2)
+    win._on_ws_message('{"auth": true}', watch_id=wid2)
+    win._on_watch_disconnected(wid2)
+    assert sess2.reconnect_timer.isActive() is True
+    assert sess2.status_text == t("live.status.reconnecting")
+
+    win.stop_session()
+    win.close()
+    set_language("tr")

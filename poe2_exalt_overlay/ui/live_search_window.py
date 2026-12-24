@@ -76,6 +76,82 @@ _ROW_HEIGHT_PX = 30
 _TABLE_HDR_HEIGHT_PX = 25
 _POLL_INTERVAL_MS = 45_000
 _EXPIRY_CHECK_INTERVAL_MS = 60_000
+_WS_RECONNECT_DELAYS_MS: tuple[int, ...] = (5_000, 10_000, 20_000, 30_000, 60_000)
+_WS_RATE_LIMIT_DELAYS_MS: tuple[int, ...] = (15_000, 30_000, 60_000)
+_WS_HTTP_STATUS_RE = re.compile(
+    r"\b(?:status(?:\s+code)?[:\s]+|http[\s/]*)?(4\d\d|5\d\d)\b",
+    re.IGNORECASE,
+)
+_WS_TRANSIENT_MARKERS: tuple[str, ...] = (
+    "timeout",
+    "timed out",
+    "gateway",
+    "bad gateway",
+    "service unavailable",
+    "remote host closed",
+    "connection refused",
+    "connection reset",
+    "network",
+    "temporary failure",
+    "proxy",
+    "ssl handshake failed",
+)
+
+
+def _parse_ws_http_status(err_txt: str) -> int:
+    """Qt WebSocket errorString içinden HTTP durum kodunu (4xx/5xx) çıkarır."""
+    low = (err_txt or "").lower()
+    if "www-authenticate" in low or "unauthorized" in low:
+        return 401
+    if "forbidden" in low:
+        return 403
+    m = _WS_HTTP_STATUS_RE.search(err_txt or "")
+    if m:
+        try:
+            return int(m.group(1))
+        except ValueError:
+            pass
+    return 0
+
+
+def _is_transient_ws_error(err_txt: str, http_status: int) -> bool:
+    """Geçici sunucu/ağ kaynaklı ve otomatik yeniden bağlanılabilir WS hatası mı?"""
+    if http_status in (401, 403):
+        return False
+    if http_status == 429 or http_status in (408, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526):
+        return True
+    if 500 <= http_status < 600:
+        return True
+    low = (err_txt or "").lower()
+    return any(marker in low for marker in _WS_TRANSIENT_MARKERS)
+
+
+def _format_ws_error_code(err_txt: str, http_status: int) -> str:
+    """Ham Qt QWebSocketPrivate mesajını sızdırmadan kısa ve anlaşılır kod etiketi üretir."""
+    if http_status > 0:
+        reasons = {
+            408: "Request Timeout",
+            429: "Too Many Requests",
+            500: "Internal Server Error",
+            502: "Bad Gateway",
+            503: "Service Unavailable",
+            504: "Gateway Timeout",
+            520: "Web Server Error",
+            521: "Web Server Down",
+            522: "Connection Timed Out",
+            523: "Origin Unreachable",
+            524: "A Timeout Occurred",
+        }
+        reason = reasons.get(http_status, "")
+        return f"HTTP {http_status} ({reason})" if reason else f"HTTP {http_status}"
+    low = (err_txt or "").lower()
+    if "timed out" in low or "timeout" in low:
+        return "Timeout"
+    if "remote host closed" in low or "connection reset" in low:
+        return "Connection Closed"
+    if "connection refused" in low:
+        return "Connection Refused"
+    return "Network Error"
 
 _LIVE_CATEGORY_ITEMS: tuple[tuple[str, str], ...] = (
     ("", "ALL"),
@@ -244,6 +320,13 @@ class LiveWatchSession:
     poll_in_flight: bool = False
     expiry_check_in_flight: bool = False
     last_expiry_check_time: str = ""
+    manual_stop: bool = False
+    reconnect_attempts: int = 0
+    reconnect_max_attempts: int = 0
+    reconnect_next_sec: int = 0
+    reconnect_timer: QTimer | None = None
+    last_ws_error: str = ""
+    ws_error_is_retry: bool = False
 
     # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
     card_frame: QFrame | None = None
@@ -656,6 +739,7 @@ class LiveSearchWindow(QDialog):
     poll_watch_requested = Signal(str, str, object, bool)  # league, query_id, payload, force_show
     verify_listings_requested = Signal(str, str, list, bool)  # league, query_id, listing_ids, manual
     drop_alert_triggered = Signal(object, int)  # latest_listing, total_unread
+    ws_error_occurred = Signal(str, int)  # error_message, http_status
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1508,9 +1592,11 @@ class LiveSearchWindow(QDialog):
         sess = self._watches.get(watch_id)
         if sess is None:
             return
-        self._stop_watch_socket(sess)
+        self._stop_watch_socket(sess, manual=True)
         sess.status_text = t("live.status.stopped")
         sess.status_color = "#8E97AD"
+        if not any(w.last_ws_error for w in self._watches.values()):
+            self._hide_banner()
         self._refresh_watch_header(sess)
         self._sync_global_state()
 
@@ -1530,7 +1616,7 @@ class LiveSearchWindow(QDialog):
             self._on_apply_filters_clicked()
             return
         self._hide_banner()
-        self._open_watch_socket(sess)
+        self._open_watch_socket(sess, reset_attempts=True)
 
     def toggle_watch(self, watch_id: str) -> None:
         sess = self._watches.get(watch_id)
@@ -1545,7 +1631,10 @@ class LiveSearchWindow(QDialog):
         sess = self._watches.pop(watch_id, None)
         if sess is None:
             return
-        self._stop_watch_socket(sess)
+        self._stop_watch_socket(sess, manual=True)
+        if sess.reconnect_timer is not None:
+            sess.reconnect_timer.deleteLater()
+            sess.reconnect_timer = None
         if sess.ws is not None:
             sess.ws.deleteLater()
             sess.ws = None
@@ -1560,6 +1649,8 @@ class LiveSearchWindow(QDialog):
         if self._primary_watch_id == watch_id:
             next_id = next(iter(self._watches.keys()), "")
             self._set_primary_watch(next_id)
+        if not any(w.last_ws_error for w in self._watches.values()):
+            self._hide_banner()
         self._update_empty_state()
         self._sync_global_state()
 
@@ -1567,7 +1658,7 @@ class LiveSearchWindow(QDialog):
         """Tüm aktif canlı takip WebSocket bağlantılarını durdurur."""
         stop_live_drop_alert()
         for sess in self._watches.values():
-            self._stop_watch_socket(sess)
+            self._stop_watch_socket(sess, manual=True)
             sess.status_text = t("live.status.stopped")
             sess.status_color = "#8E97AD"
             self._refresh_watch_header(sess)
@@ -2854,6 +2945,16 @@ class LiveSearchWindow(QDialog):
                 parts.append(_tr("live.diag.auth_ok", "WS: doğrulandı ✓"))
             elif sess.connected:
                 parts.append(_tr("live.diag.auth_wait", "WS: doğrulama bekleniyor…"))
+            elif sess.reconnect_timer is not None and sess.reconnect_timer.isActive():
+                parts.append(
+                    _tr(
+                        "live.diag.reconnecting",
+                        "WS: {sec}sn sonra yeniden bağlanacak ({attempt}/{max_attempts})",
+                        sec=max(1, sess.reconnect_next_sec or 1),
+                        attempt=max(1, sess.reconnect_attempts),
+                        max_attempts=max(1, sess.reconnect_max_attempts or len(_WS_RECONNECT_DELAYS_MS)),
+                    )
+                )
             elif active:
                 parts.append(_tr("live.diag.connecting", "WS: bağlanıyor…"))
             else:
@@ -2869,6 +2970,10 @@ class LiveSearchWindow(QDialog):
             if sess.last_fetch_error:
                 parts.append(f"⚠ {sess.last_fetch_error}")
                 sess.diag_lbl.setStyleSheet("color:#F48B8B;font-size:10px;padding:0px 8px;background:transparent;")
+            elif sess.last_ws_error:
+                parts.append(f"⚠ {sess.last_ws_error}")
+                color = "#F3CA63" if sess.ws_error_is_retry else "#F48B8B"
+                sess.diag_lbl.setStyleSheet(f"color:{color};font-size:10px;padding:0px 8px;background:transparent;")
             elif sess.poll_error:
                 parts.append(f"⚠ {sess.poll_error}")
                 sess.diag_lbl.setStyleSheet("color:#F3CA63;font-size:10px;padding:0px 8px;background:transparent;")
@@ -3153,7 +3258,82 @@ class LiveSearchWindow(QDialog):
         ws.errorOccurred.connect(lambda err, wid=watch_id: self._on_watch_error(wid, err))
         return ws
 
-    def _open_watch_socket(self, sess: LiveWatchSession) -> None:
+    def _cancel_watch_reconnect(self, sess: LiveWatchSession) -> None:
+        if sess.reconnect_timer is not None:
+            try:
+                sess.reconnect_timer.stop()
+            except Exception:
+                pass
+        sess.reconnect_next_sec = 0
+
+    def _schedule_watch_reconnect(
+        self,
+        sess: LiveWatchSession,
+        *,
+        delays_ms: tuple[int, ...],
+        code_label: str,
+        is_rate_limit: bool,
+    ) -> bool:
+        """Geçici WS hatalarında üstel geri çekilmeyle otomatik yeniden bağlanma planlar."""
+        if sess.manual_stop or not self._poesessid or not sess.query_id or not sess.league:
+            self._cancel_watch_reconnect(sess)
+            return False
+        max_attempts = len(delays_ms)
+        if sess.reconnect_attempts >= max_attempts:
+            self._cancel_watch_reconnect(sess)
+            return False
+        delay_ms = delays_ms[sess.reconnect_attempts]
+        sess.reconnect_attempts += 1
+        sess.reconnect_max_attempts = max_attempts
+        sec = max(1, int(round(delay_ms / 1000.0)))
+        sess.reconnect_next_sec = sec
+        if sess.reconnect_timer is None:
+            tmr = QTimer(self)
+            tmr.setSingleShot(True)
+            wid = sess.watch_id
+            tmr.timeout.connect(lambda w=wid: self._on_watch_reconnect_timeout(w))
+            sess.reconnect_timer = tmr
+        sess.reconnect_timer.start(delay_ms)
+        sess.status_text = t("live.status.reconnecting")
+        sess.status_color = "#F3CA63"
+        sess.last_ws_error = f"{code_label} · {sec}s ({sess.reconnect_attempts}/{max_attempts})"
+        sess.ws_error_is_retry = True
+        banner_msg = (
+            t(
+                "live.err.http_429_retry",
+                sec=sec,
+                attempt=sess.reconnect_attempts,
+                max_attempts=max_attempts,
+            )
+            if is_rate_limit
+            else t(
+                "live.err.transient_retry",
+                code=code_label,
+                sec=sec,
+                attempt=sess.reconnect_attempts,
+                max_attempts=max_attempts,
+            )
+        )
+        self._show_banner(banner_msg, kind="warning", show_settings=False)
+        return True
+
+    def _on_watch_reconnect_timeout(self, watch_id: str) -> None:
+        sess = self._watches.get(watch_id)
+        if sess is None or sess.manual_stop or not self._poesessid:
+            return
+        if sess.connected or sess.auth_ok:
+            return
+        sess.reconnect_next_sec = 0
+        self._open_watch_socket(sess, reset_attempts=False)
+
+    def _open_watch_socket(self, sess: LiveWatchSession, *, reset_attempts: bool = True) -> None:
+        self._cancel_watch_reconnect(sess)
+        sess.manual_stop = False
+        if reset_attempts:
+            sess.reconnect_attempts = 0
+            sess.reconnect_max_attempts = 0
+            sess.last_ws_error = ""
+            sess.ws_error_is_retry = False
         if sess.ws is None:
             sess.ws = self._create_watch_socket(sess.watch_id)
         url = build_live_ws_url(sess.league, sess.query_id)
@@ -3169,7 +3349,14 @@ class LiveSearchWindow(QDialog):
         sess.ws.open(req)
         self._sync_global_state()
 
-    def _stop_watch_socket(self, sess: LiveWatchSession) -> None:
+    def _stop_watch_socket(self, sess: LiveWatchSession, *, manual: bool = True) -> None:
+        self._cancel_watch_reconnect(sess)
+        if manual:
+            sess.manual_stop = True
+            sess.reconnect_attempts = 0
+            sess.reconnect_max_attempts = 0
+            sess.last_ws_error = ""
+            sess.ws_error_is_retry = False
         sess.connected = False
         sess.auth_ok = False
         if sess.ws is not None:
@@ -3183,12 +3370,14 @@ class LiveSearchWindow(QDialog):
         sess = self._watches.get(watch_id)
         if sess is None:
             return
+        self._cancel_watch_reconnect(sess)
         sess.connected = True
         sess.auth_ok = False
         sess.status_text = _tr("live.status.authenticating", "DOĞRULANIYOR…")
         sess.status_color = "#F3CA63"
         sess.last_ws_event = datetime.now().strftime("%H:%M:%S")
-        self._hide_banner()
+        if not any(w.last_ws_error for w in self._watches.values() if w.watch_id != watch_id):
+            self._hide_banner()
         self._refresh_watch_header(sess)
         self._sync_global_state()
 
@@ -3200,38 +3389,91 @@ class LiveSearchWindow(QDialog):
         sess.connected = False
         sess.auth_ok = False
         if was_live:
-            sess.status_text = t("live.status.stopped")
-            sess.status_color = "#8E97AD"
+            if not sess.manual_stop and self._poesessid:
+                if not (sess.reconnect_timer is not None and sess.reconnect_timer.isActive()):
+                    if not self._schedule_watch_reconnect(
+                        sess,
+                        delays_ms=_WS_RECONNECT_DELAYS_MS,
+                        code_label="Connection Closed",
+                        is_rate_limit=False,
+                    ):
+                        sess.status_text = t("live.status.stopped")
+                        sess.status_color = "#8E97AD"
+            else:
+                sess.status_text = t("live.status.stopped")
+                sess.status_color = "#8E97AD"
         self._refresh_watch_header(sess)
         self._sync_global_state()
 
     def _on_watch_error(self, watch_id: str, _err: Any) -> None:
         sess = self._watches.get(watch_id)
-        if sess is None:
+        if sess is None or sess.manual_stop:
             return
         err_txt = str(sess.ws.errorString() if sess.ws is not None else "")
+        http_status = _parse_ws_http_status(err_txt)
         low = err_txt.lower()
         sess.connected = False
         sess.auth_ok = False
-        if "www-authenticate" in low or "401" in low or "unauthorized" in low:
+        if "www-authenticate" in low or http_status == 401 or "unauthorized" in low:
+            self._cancel_watch_reconnect(sess)
             sess.status_text = "HTTP 401"
             sess.status_color = "#F48B8B"
+            sess.last_ws_error = "HTTP 401"
+            sess.ws_error_is_retry = False
             self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
-        elif "403" in low or "forbidden" in low:
+        elif http_status == 403 or "forbidden" in low:
+            self._cancel_watch_reconnect(sess)
             sess.status_text = "HTTP 403"
             sess.status_color = "#F48B8B"
+            sess.last_ws_error = "HTTP 403"
+            sess.ws_error_is_retry = False
             self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
+        elif http_status == 429:
+            code_label = _format_ws_error_code(err_txt, http_status)
+            if not self._schedule_watch_reconnect(
+                sess,
+                delays_ms=_WS_RATE_LIMIT_DELAYS_MS,
+                code_label=code_label,
+                is_rate_limit=True,
+            ):
+                sess.status_text = "HTTP 429"
+                sess.status_color = "#F48B8B"
+                sess.last_ws_error = code_label
+                sess.ws_error_is_retry = False
+                self._show_banner(t("live.err.http_429"), kind="error", show_settings=False)
+        elif _is_transient_ws_error(err_txt, http_status):
+            code_label = _format_ws_error_code(err_txt, http_status)
+            if not self._schedule_watch_reconnect(
+                sess,
+                delays_ms=_WS_RECONNECT_DELAYS_MS,
+                code_label=code_label,
+                is_rate_limit=False,
+            ):
+                sess.status_text = t("live.status.error")
+                sess.status_color = "#F48B8B"
+                sess.last_ws_error = code_label
+                sess.ws_error_is_retry = False
+                self._show_banner(
+                    t("live.err.transient_exhausted", code=code_label),
+                    kind="error",
+                    show_settings=False,
+                )
         else:
+            self._cancel_watch_reconnect(sess)
             sess.status_text = t("live.status.error")
             sess.status_color = "#F48B8B"
+            clean_err = err_txt or "Connection closed"
+            sess.last_ws_error = clean_err
+            sess.ws_error_is_retry = False
             self._show_banner(
-                t("live.err.generic", err=err_txt or "Connection closed"),
+                t("live.err.generic", err=clean_err),
                 kind="error",
                 show_settings=False,
             )
         self._last_explicit_status = (sess.status_text, sess.status_color)
         self._refresh_watch_header(sess)
         self._sync_global_state()
+        self.ws_error_occurred.emit(err_txt, int(http_status))
 
     def _on_ws_message(self, raw_msg: str, *, watch_id: str | None = None) -> None:
         try:
@@ -3254,17 +3496,26 @@ class LiveSearchWindow(QDialog):
         sess.last_ws_event = datetime.now().strftime("%H:%M:%S")
 
         if data.get("auth") is True:
+            self._cancel_watch_reconnect(sess)
+            sess.reconnect_attempts = 0
+            sess.reconnect_max_attempts = 0
+            sess.last_ws_error = ""
+            sess.ws_error_is_retry = False
             sess.auth_ok = True
             sess.connected = True
             sess.status_text = t("live.status.live")
             sess.status_color = "#6EE7A8"
-            self._hide_banner()
+            if not any(w.last_ws_error for w in self._watches.values()):
+                self._hide_banner()
             self._refresh_watch_header(sess)
             self._sync_global_state()
         elif data.get("auth") is False:
+            self._cancel_watch_reconnect(sess)
             sess.auth_ok = False
             sess.status_text = "HTTP 401"
             sess.status_color = "#F48B8B"
+            sess.last_ws_error = "HTTP 401"
+            sess.ws_error_is_retry = False
             self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
             self._refresh_watch_header(sess)
             self._sync_global_state()
@@ -3345,7 +3596,8 @@ class LiveSearchWindow(QDialog):
         ws_connecting = (
             sess.ws is not None and sess.ws.state() == QAbstractSocket.SocketState.ConnectingState
         )
-        return sess.connected or sess.auth_ok or ws_connecting
+        reconnecting = sess.reconnect_timer is not None and sess.reconnect_timer.isActive()
+        return sess.connected or sess.auth_ok or ws_connecting or reconnecting
 
     def _latest_unsold_listing(self) -> tuple[TradeListing | None, str, str]:
         """En yeni satılmamış/süresi dolmamış ilanı (tercihen okunmamış) döndürür -> (listing, watch_id, url)."""
@@ -3434,6 +3686,13 @@ class LiveSearchWindow(QDialog):
             and w.ws is not None
             and w.ws.state() == QAbstractSocket.SocketState.ConnectingState
         )
+        reconnecting_cnt = sum(
+            1
+            for w in self._watches.values()
+            if (not w.connected and not w.auth_ok)
+            and w.reconnect_timer is not None
+            and w.reconnect_timer.isActive()
+        )
         self._connected = (live_cnt + auth_wait_cnt) > 0
         self._auth_ok = live_cnt > 0
 
@@ -3444,6 +3703,8 @@ class LiveSearchWindow(QDialog):
             self._set_status(_tr("live.status.authenticating", "DOĞRULANIYOR…"), "#F3CA63")
         elif connecting_cnt > 0:
             self._set_status(t("live.status.connecting"), "#F3CA63")
+        elif reconnecting_cnt > 0:
+            self._set_status(t("live.status.reconnecting"), "#F3CA63")
         else:
             prim = self._primary_watch()
             if prim is not None and prim.status_text:

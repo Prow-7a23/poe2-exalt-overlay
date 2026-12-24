@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.49.1",
+        date="2026-12-24",
+        title={
+            "tr": "Canlı Arama WebSocket 504/5xx Otomatik Yeniden Bağlanma & Anlaşılır Hata Mesajları",
+            "en": "Live Search WebSocket 504/5xx Auto-Reconnect & Friendly Error Messages",
+            "zh": "实时搜索 WebSocket 504/5xx 自动重连与友好错误提示",
+        },
+        fixes={
+            "tr": [
+                "Canlı Arama WebSocket el sıkışmasında alınan ham Qt hatası (örn. QWebSocketPrivate HTTP 504 Gateway Timeout) yerine anlaşılır TR/EN/ZH uyarı mesajı gösterilir.",
+                "Geçici sunucu/ağ hatalarında (HTTP 408/5xx, 504, timeout, bağlantı kopması) üstel geri çekilmeyle otomatik yeniden bağlanma (5sn → 10sn → 20sn → 30sn → 60sn) ve HTTP 429 için özel bekleme (15sn → 30sn → 60sn) eklendi; bu sırada Yedek Kontrol çalışmaya devam eder.",
+                "HTTP 401/403 yetkilendirme hatalarında sonsuz yeniden deneme yapılmaz; kullanıcı ayarlara yönlendirilir.",
+                "WebSocket HTTP 503 hataları artık üst bardaki sunucu bakımı uyarı sistemine otomatik bildirilir.",
+            ],
+            "en": [
+                "Replaced raw Qt handshake errors (e.g. QWebSocketPrivate HTTP 504 Gateway Timeout) in Live Search with clear localized warning messages.",
+                "Added exponential-backoff auto-reconnect for transient server/network errors (5s → 10s → 20s → 30s → 60s) and rate-limit backoff for HTTP 429 (15s → 30s → 60s) while keeping fallback HTTP polling active.",
+                "Auth errors (HTTP 401/403) do not retry automatically and continue guiding users to update POESESSID.",
+                "WebSocket HTTP 503 responses now feed into the top-bar server maintenance alert banner.",
+            ],
+            "zh": [
+                "将实时搜索中原始的 Qt 握手报错（如 QWebSocketPrivate HTTP 504 Gateway Timeout）替换为清晰的本地化提示信息。",
+                "针对临时服务器/网络错误（HTTP 408/5xx、504、超时、断线）新增指数退避自动重连（5s → 10s → 20s → 30s → 60s），并对 HTTP 429 使用专属退避（15s → 30s → 60s），期间备用轮询保持运行。",
+                "HTTP 401/403 认证错误不会无限重试，继续引导用户检查 POESESSID。",
+                "WebSocket HTTP 503 错误现已自动联动顶部栏服务器维护提醒横幅。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.49.0",
         date="2026-12-23",
         title={

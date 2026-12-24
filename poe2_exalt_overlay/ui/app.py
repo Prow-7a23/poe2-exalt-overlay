@@ -443,6 +443,10 @@ class PoE2OverlayController(QObject):
             self.live_search_win.watch_summary_changed.connect(self._on_live_watch_summary_changed)
         if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "drop_alert_triggered"):
             self.live_search_win.drop_alert_triggered.connect(self._on_live_drop_alert_triggered)
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "ws_error_occurred"):
+            self.live_search_win.ws_error_occurred.connect(
+                lambda msg, code: self._maybe_flag_api_maintenance(msg, http_status=code)
+            )
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
         self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)

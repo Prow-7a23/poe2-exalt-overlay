@@ -1677,4 +1677,10 @@ STRINGS: dict[str, str] = {
     "dash.set.show_news_ticker": "在顶部栏显示滚动 PoE 2 资讯与补丁条",
     "dash.set.maint_alerts": "显示服务器维护与重启提醒",
     "live.alert.sound_tip": "发现新挂单时播放 3 秒提示音（打开窗口后立即静音）：{state}",
+    "live.status.reconnecting": "正在重连…",
+    "live.diag.reconnecting": "WS：{sec}秒后自动重连 ({attempt}/{max_attempts})",
+    "live.err.transient_retry": "GGG 交易服务器暂时无响应（{code}）— {sec} 秒后自动重连（{attempt}/{max_attempts}）。期间备用轮询仍会继续工作。",
+    "live.err.transient_exhausted": "无法建立 GGG 交易 WebSocket 连接（{code}）。服务器可能繁忙或正在维护 — 请点击监控卡片上的 ▶ 按钮重试。",
+    "live.err.http_429_retry": "触发 GGG 速率限制（HTTP 429）— {sec} 秒后自动重连（{attempt}/{max_attempts}）。如果同时开启了过多监控，请关闭不需要的项。",
+    "live.err.http_429": "已超出 GGG 速率限制（HTTP 429）。请稍等片刻后点击监控卡片上的 ▶ 按钮重试。",
 }

@@ -1677,4 +1677,10 @@ STRINGS: dict[str, str] = {
     "dash.set.show_news_ticker": "Show scrolling PoE 2 news & patch marquee in top bar",
     "dash.set.maint_alerts": "Show server maintenance & restart alerts",
     "live.alert.sound_tip": "Plays a 3-second audio alert on new live drop (stops when opened): {state}",
+    "live.status.reconnecting": "RECONNECTING…",
+    "live.diag.reconnecting": "WS: reconnecting in {sec}s ({attempt}/{max_attempts})",
+    "live.err.transient_retry": "GGG Trade server temporarily failed to respond ({code}) — auto-reconnecting in {sec}s ({attempt}/{max_attempts}). Fallback polling remains active.",
+    "live.err.transient_exhausted": "Could not establish GGG Trade WebSocket connection ({code}). Servers may be busy or under maintenance — click ▶ on the watch card to retry.",
+    "live.err.http_429_retry": "GGG rate limit (HTTP 429) — auto-reconnecting in {sec}s ({attempt}/{max_attempts}). Close unused concurrent watches if many are active.",
+    "live.err.http_429": "GGG rate limit exceeded (HTTP 429). Wait a moment and click ▶ on the watch card to retry.",
 }
