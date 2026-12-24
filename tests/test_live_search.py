@@ -1479,3 +1479,181 @@ def test_v1492_live_search_window_minimize_maximize_flags_and_slug_open() -> Non
     win.stop_session()
     win.close()
 
+
+def test_v150_saved_live_watches_store_restore_paused_and_manual_start(tmp_path) -> None:
+    """v1.50.0: LiveWatchStore atomic persistence, paused restore, fresh query registration on ▶, and close preservation."""
+    from PySide6.QtNetwork import QAbstractSocket
+
+    from poe2_exalt_overlay.i18n import set_language, t
+    from poe2_exalt_overlay.live_watches_store import LiveWatchStore, SavedLiveWatch
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
+
+    class _FakeWS:
+        def __init__(self) -> None:
+            self.open_calls = 0
+            self.close_calls = 0
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+
+        def state(self) -> QAbstractSocket.SocketState:
+            return self._state
+
+        def open(self, _req) -> None:
+            self.open_calls += 1
+            self._state = QAbstractSocket.SocketState.ConnectingState
+
+        def close(self) -> None:
+            self.close_calls += 1
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+
+        def errorString(self) -> str:
+            return ""
+
+        def deleteLater(self) -> None:
+            pass
+
+    _app = QApplication.instance() or QApplication([])
+    set_language("tr")
+
+    # 1. Missing and corrupt JSON handled safely
+    store = LiveWatchStore(tmp_path / "live_watches.json")
+    assert store.load() == []
+    store.path.write_text("{corrupt json", encoding="utf-8")
+    assert store.load() == []
+
+    # 2. Export from win1 (without leaking poesessid)
+    payload_a = {
+        "query": {"status": {"option": "securable"}, "name": "Agnar", "stats": [{"type": "and", "filters": []}]},
+        "sort": {"price": "asc"},
+    }
+    payload_b = {
+        "query": {"status": {"option": "securable"}, "name": "Painter's Servant", "stats": [{"type": "and", "filters": []}]},
+        "sort": {"price": "asc"},
+    }
+    win1 = LiveSearchWindow()
+    wid_a = win1.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_A",
+        "https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_A/live",
+        "sess_secret_999",
+        label="Agnar",
+        query_payload=payload_a,
+        hide_above_cap=True,
+        auto_open=False,
+    )
+    win1._toggle_watch_expanded(wid_a)  # collapsed
+    wid_b = win1.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_B",
+        "https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_B/live",
+        "sess_secret_999",
+        label="Painter's Servant",
+        query_payload=payload_b,
+        hide_above_cap=False,
+        auto_open=False,
+    )
+    exported = win1.export_saved_watches()
+    store.save(exported)
+    raw_json = store.path.read_text(encoding="utf-8")
+    assert "sess_secret_999" not in raw_json
+    assert "poesessid" not in raw_json.lower()
+
+    # Duplicate + invalid rows dropped cleanly on load
+    raw_obj = json.loads(raw_json)
+    raw_obj["watches"].append(raw_obj["watches"][0])
+    raw_obj["watches"].append({"watch_id": "bad:empty", "league": "", "query_id": "", "payload": None})
+    store.path.write_text(json.dumps(raw_obj), encoding="utf-8")
+    loaded = store.load()
+    assert len(loaded) == 2
+    assert all(isinstance(w, SavedLiveWatch) for w in loaded)
+    win1.close()
+
+    # 3. Restore into win2 strictly paused with identical visual order
+    win2 = LiveSearchWindow()
+    win2.set_external_watch_starter(True)
+    changed_count = 0
+    start_requests: list[tuple[str, str, dict, str]] = []
+
+    def _on_changed() -> None:
+        nonlocal changed_count
+        changed_count += 1
+
+    win2.watches_changed.connect(_on_changed)
+    win2.watch_start_requested.connect(lambda wid, lg, pl, lbl: start_requests.append((wid, lg, pl, lbl)))
+
+    restored = win2.restore_saved_watches(loaded, poesessid="sess_v150")
+    assert restored == 2
+    assert win2.watch_count() == 2
+    assert win2.active_watch_count() == 0
+    assert changed_count == 0
+    assert list(win2._watches.keys()) == [wid_a, wid_b]
+    # insertWidget(0, card) puts newest (wid_b) visually on top
+    assert win2.watch_list_lay.itemAt(0).widget() is win2._watches[wid_b].card_frame
+    assert win2.watch_list_lay.itemAt(1).widget() is win2._watches[wid_a].card_frame
+
+    sess_a = win2._watches[wid_a]
+    sess_b = win2._watches[wid_b]
+    sess_a.ws = _FakeWS()
+    sess_b.ws = _FakeWS()
+    assert sess_a.expanded is False and sess_a.hide_above_cap is True
+    assert sess_b.expanded is True and sess_b.hide_above_cap is False
+    assert sess_a.manual_stop is True and sess_a.needs_registration is True
+    assert sess_b.manual_stop is True and sess_b.needs_registration is True
+    assert sess_b.status_text == t("live.status.stopped")
+    assert sess_b.waiting_lbl.text() == t("live.watch.waiting_stopped")
+    assert sess_a.ws.open_calls == 0 and sess_b.ws.open_calls == 0
+
+    # 4. Manual ▶ triggers deferred registration once and completes cleanly
+    win2.start_watch(wid_b)
+    assert len(start_requests) == 1
+    assert start_requests[0][0] == wid_b
+    assert sess_b.registering is True
+    assert win2.active_watch_count() == 1
+    # Duplicate click ignored while registering
+    win2.start_watch(wid_b)
+    assert len(start_requests) == 1
+
+    win2.complete_watch_registration(
+        wid_b,
+        league="Fate of the Vaal",
+        query_id="Q_B_FRESH",
+        live_url="https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_B_FRESH/live",
+        poesessid="sess_v150",
+    )
+    assert sess_b.query_id == "Q_B_FRESH"
+    assert sess_b.needs_registration is False
+    assert sess_b.registering is False
+    assert changed_count == 1
+    assert sess_b.ws.open_calls == 1
+
+    # 5. Stopping while registering prevents auto-open when callback returns
+    win2.start_watch(wid_a)
+    assert sess_a.registering is True
+    win2.stop_watch(wid_a)
+    assert sess_a.manual_stop is True and sess_a.registering is False
+    win2.complete_watch_registration(
+        wid_a,
+        league="Fate of the Vaal",
+        query_id="Q_A_FRESH",
+        live_url="https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_A_FRESH/live",
+        poesessid="sess_v150",
+    )
+    assert sess_a.query_id == "Q_A_FRESH"
+    assert sess_a.ws.open_calls == 0
+
+    # 6. Top-bar Start button restarts stopped watches
+    win2.stop_session()
+    prev_open_b = sess_b.ws.open_calls
+    win2._on_toggle_clicked()
+    assert sess_b.ws.open_calls == prev_open_b + 1
+
+    # 7. Removing a watch emits watches_changed; closing window preserves remaining watches
+    prev_changed = changed_count
+    win2.remove_watch(wid_a)
+    assert changed_count == prev_changed + 1
+    assert [w.watch_id for w in win2.export_saved_watches()] == [wid_b]
+
+    win2.close()
+    assert [w.watch_id for w in win2.export_saved_watches()] == [wid_b]
+    set_language("tr")
+
+

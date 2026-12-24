@@ -1683,4 +1683,6 @@ STRINGS: dict[str, str] = {
     "live.err.transient_exhausted": "无法建立 GGG 交易 WebSocket 连接（{code}）。服务器可能繁忙或正在维护 — 请点击监控卡片上的 ▶ 按钮重试。",
     "live.err.http_429_retry": "触发 GGG 速率限制（HTTP 429）— {sec} 秒后自动重连（{attempt}/{max_attempts}）。如果同时开启了过多监控，请关闭不需要的项。",
     "live.err.http_429": "已超出 GGG 速率限制（HTTP 429）。请稍等片刻后点击监控卡片上的 ▶ 按钮重试。",
+    "live.watch.waiting_stopped": "已暂停 — 点击 ▶ 启动此监控",
+    "live.saved.restored": "已加载 {count} 个已保存的实时搜索 — 点击 ▶ 手动启动。",
 }

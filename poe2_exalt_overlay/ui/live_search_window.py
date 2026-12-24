@@ -12,6 +12,7 @@ import copy
 import json
 import re
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -47,6 +48,7 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..alerts import play_live_drop_alert, stop_live_drop_alert
 from ..i18n import t
+from ..live_watches_store import SavedLiveWatch
 from ..models import CurrencyRates, TradeListing
 from ..smart_search_presets import (
     ItemSuggestion,
@@ -54,7 +56,7 @@ from ..smart_search_presets import (
     format_human_query_summary,
     strip_suggestion_suffix,
 )
-from ..stat_matcher import CATEGORIES
+from ..stat_matcher import CATEGORIES, build_trade_site_url, to_live_trade_url
 from ..win_hook import flash_window_taskbar
 from .search_studio import (
     SharedCorruptToggle,
@@ -327,6 +329,8 @@ class LiveWatchSession:
     reconnect_timer: QTimer | None = None
     last_ws_error: str = ""
     ws_error_is_retry: bool = False
+    needs_registration: bool = False
+    registering: bool = False
 
     # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
     card_frame: QFrame | None = None
@@ -740,6 +744,8 @@ class LiveSearchWindow(QDialog):
     verify_listings_requested = Signal(str, str, list, bool)  # league, query_id, listing_ids, manual
     drop_alert_triggered = Signal(object, int)  # latest_listing, total_unread
     ws_error_occurred = Signal(str, int)  # error_message, http_status
+    watches_changed = Signal()
+    watch_start_requested = Signal(str, str, object, str)  # watch_id, league, payload, label
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -780,6 +786,8 @@ class LiveSearchWindow(QDialog):
         self._watches: dict[str, LiveWatchSession] = {}
         self._primary_watch_id: str = ""
         self._editing_watch_id: str = ""
+        self._has_external_watch_starter: bool = False
+        self._suppress_watch_persist: bool = False
         self._latest_snipe_listing: TradeListing | None = None
         self._latest_snipe_url: str = ""
         self._last_explicit_status: tuple[str, str] = ("", "#8E97AD")
@@ -1224,6 +1232,173 @@ class LiveSearchWindow(QDialog):
     def active_watch_count(self) -> int:
         return sum(1 for w in self._watches.values() if self._is_watch_active(w))
 
+    def watch_count(self) -> int:
+        return len(self._watches)
+
+    def set_poesessid(self, poesessid: str) -> None:
+        self._poesessid = (poesessid or "").strip()
+
+    def set_external_watch_starter(self, enabled: bool) -> None:
+        self._has_external_watch_starter = bool(enabled)
+
+    def _normalized_watch_live_url(
+        self,
+        league: str,
+        live_url: str,
+        payload: dict[str, Any] | None,
+    ) -> str:
+        url = (live_url or "").strip()
+        if (not url or "?q=" in url) and league and isinstance(payload, dict):
+            return to_live_trade_url(build_trade_site_url(league, payload))
+        return url
+
+    def export_saved_watches(self) -> list[SavedLiveWatch]:
+        """Kayıt sırasını (en eskiden en yeniye) koruyarak kalıcı takip listesini döndürür."""
+        items: list[SavedLiveWatch] = []
+        for sess in self._watches.values():
+            norm_url = self._normalized_watch_live_url(sess.league, sess.live_url, sess.payload)
+            items.append(
+                SavedLiveWatch(
+                    watch_id=sess.watch_id,
+                    league=sess.league,
+                    query_id=sess.query_id,
+                    live_url=norm_url,
+                    label=sess.label,
+                    payload=copy.deepcopy(sess.payload) if isinstance(sess.payload, dict) else None,
+                    hide_above_cap=bool(sess.hide_above_cap),
+                    expanded=bool(sess.expanded),
+                )
+            )
+        return items
+
+    def restore_saved_watches(
+        self,
+        saved: list[SavedLiveWatch],
+        *,
+        poesessid: str | None = None,
+    ) -> int:
+        """Kaydedilmiş canlı aramaları WebSocket açmadan durdurulmuş/pasif halde yükler."""
+        if poesessid is not None:
+            self.set_poesessid(poesessid)
+        restored = 0
+        self._suppress_watch_persist = True
+        try:
+            for item in saved or []:
+                if not isinstance(item, SavedLiveWatch):
+                    continue
+                if item.watch_id in self._watches:
+                    continue
+                has_payload = isinstance(item.payload, dict)
+                if not has_payload and not (item.league and item.query_id):
+                    continue
+                norm_url = self._normalized_watch_live_url(item.league, item.live_url, item.payload)
+                label = (item.label or "").strip() or _derive_watch_label(
+                    item.payload,
+                    fallback=item.query_id or item.league,
+                )
+                conditions = (
+                    format_payload_conditions(item.payload, stat_labels=self._stat_label_map)
+                    if has_payload
+                    else []
+                )
+                min_ex, cap_ex = (
+                    _extract_price_bounds(item.payload, self._rates)
+                    if has_payload
+                    else (0.0, 0.0)
+                )
+                ws = self._create_watch_socket(item.watch_id)
+                sess = LiveWatchSession(
+                    watch_id=item.watch_id,
+                    league=item.league,
+                    query_id=item.query_id,
+                    live_url=norm_url,
+                    payload=copy.deepcopy(item.payload) if has_payload else None,
+                    label=label,
+                    conditions=conditions,
+                    min_exalted=min_ex,
+                    cap_exalted=cap_ex,
+                    hide_above_cap=bool(item.hide_above_cap),
+                    expanded=bool(item.expanded),
+                    status_text=t("live.status.stopped"),
+                    status_color="#8E97AD",
+                    ws=ws,
+                    manual_stop=True,
+                    needs_registration=has_payload,
+                    registering=False,
+                )
+                self._watches[item.watch_id] = sess
+                self._build_watch_card(sess)
+                self._set_primary_watch(item.watch_id)
+                restored += 1
+        finally:
+            self._suppress_watch_persist = False
+
+        if restored > 0:
+            self._update_empty_state()
+            prim = self._primary_watch()
+            self._update_window_title(prim.label if (prim is not None and len(self._watches) == 1) else "")
+            self._sync_global_state()
+            self.show_action_feedback(t("live.saved.restored", count=restored), kind="info")
+        return restored
+
+    def complete_watch_registration(
+        self,
+        watch_id: str,
+        *,
+        league: str,
+        query_id: str,
+        live_url: str,
+        poesessid: str,
+        error: str = "",
+    ) -> None:
+        """Geri yüklenen bir takibin taze query_id kaydı tamamlandığında çağrılır."""
+        sess = self._watches.get(watch_id)
+        if sess is None:
+            return
+        self.set_poesessid(poesessid)
+        sess.registering = False
+        if error and not query_id:
+            sess.needs_registration = True
+            sess.status_text = t("live.status.error")
+            sess.status_color = "#F48B8B"
+            sess.last_ws_error = error
+            sess.ws_error_is_retry = False
+            self._show_banner(error, kind="error", show_settings=(not self._poesessid))
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+            return
+
+        sess.league = (league or "").strip() or sess.league
+        sess.query_id = (query_id or "").strip()
+        sess.live_url = (live_url or "").strip() or sess.live_url
+        sess.needs_registration = False
+        sess.last_ws_error = ""
+        sess.ws_error_is_retry = False
+        if not self._suppress_watch_persist:
+            self.watches_changed.emit()
+
+        if sess.manual_stop:
+            sess.status_text = t("live.status.stopped")
+            sess.status_color = "#8E97AD"
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+            return
+
+        if not any(w.last_ws_error for w in self._watches.values() if w.watch_id != watch_id):
+            self._hide_banner()
+        self._refresh_watch_header(sess)
+        self._open_watch_socket(sess, reset_attempts=True)
+
+    def fail_watch_registration(self, watch_id: str, error: str) -> None:
+        self.complete_watch_registration(
+            watch_id,
+            league="",
+            query_id="",
+            live_url="",
+            poesessid=self._poesessid,
+            error=error,
+        )
+
     def total_unread_count(self) -> int:
         return sum(w.unread_count for w in self._watches.values())
 
@@ -1475,7 +1650,7 @@ class LiveSearchWindow(QDialog):
         if self._editing_watch_id and (not target_id or target_id == self._editing_watch_id):
             self._editing_watch_id = ""
         if not target_id:
-            target_id = f"{lg}:{qid}" if (lg and qid) else f"watch:{len(self._watches) + 1}"
+            target_id = f"{lg}:{qid}" if (lg and qid) else f"watch:{uuid.uuid4().hex[:10]}"
 
         effective_label = (label or "").strip() or _derive_watch_label(query_payload, fallback=qid or lg)
         conditions = format_payload_conditions(query_payload, stat_labels=self._stat_label_map)
@@ -1502,6 +1677,8 @@ class LiveSearchWindow(QDialog):
                 status_text=t("live.status.stopped"),
                 status_color="#8E97AD",
                 ws=ws,
+                needs_registration=not bool(qid),
+                registering=False,
             )
             self._watches[target_id] = sess
             self._build_watch_card(sess)
@@ -1510,6 +1687,9 @@ class LiveSearchWindow(QDialog):
             sess.league = lg
             sess.query_id = qid
             sess.live_url = url
+            if qid:
+                sess.needs_registration = False
+                sess.registering = False
             if query_payload is not None:
                 sess.payload = query_payload
                 sess.conditions = conditions
@@ -1532,6 +1712,8 @@ class LiveSearchWindow(QDialog):
         self._set_primary_watch(target_id)
         self._update_empty_state()
         self._update_window_title(effective_label if len(self._watches) == 1 else "")
+        if not self._suppress_watch_persist:
+            self.watches_changed.emit()
 
         if not self._poesessid:
             sess.status_text = t("live.status.no_sess")
@@ -1620,8 +1802,29 @@ class LiveSearchWindow(QDialog):
             self._refresh_watch_header(sess)
             self._sync_global_state()
             return
+        if sess.registering:
+            return
+        if (sess.needs_registration or not sess.query_id) and isinstance(sess.payload, dict) and self._has_external_watch_starter:
+            sess.manual_stop = False
+            sess.registering = True
+            sess.last_ws_error = ""
+            sess.ws_error_is_retry = False
+            sess.status_text = t("live.status.connecting")
+            sess.status_color = "#F3CA63"
+            self._refresh_watch_header(sess)
+            self._sync_global_state()
+            self.watch_start_requested.emit(
+                sess.watch_id,
+                sess.league,
+                copy.deepcopy(sess.payload),
+                sess.label,
+            )
+            return
         if not sess.query_id or not sess.league:
-            self._on_apply_filters_clicked()
+            if isinstance(sess.payload, dict):
+                self.search_requested.emit(copy.deepcopy(sess.payload))
+            else:
+                self._on_apply_filters_clicked()
             return
         self._hide_banner()
         self._open_watch_socket(sess, reset_attempts=True)
@@ -1660,6 +1863,8 @@ class LiveSearchWindow(QDialog):
         if not any(w.last_ws_error for w in self._watches.values()):
             self._hide_banner()
         self._update_empty_state()
+        if not self._suppress_watch_persist:
+            self.watches_changed.emit()
         self._sync_global_state()
 
     def stop_session(self) -> None:
@@ -2935,18 +3140,44 @@ class LiveSearchWindow(QDialog):
             sess.check_btn.setEnabled(can_check)
             sess.check_btn.setToolTip(_tr("live.watch.check_tip", "En yeni ilanları şimdi kontrol et (HTTP yedek kontrol)"))
         if sess.toggle_btn is not None:
-            sess.toggle_btn.setText("⏸" if active else "▶")
-            sess.toggle_btn.setToolTip(
-                _tr("live.watch.pause_tip", "Bu takibi duraklat")
-                if active
-                else _tr("live.watch.resume_tip", "Bu takibi sürdür")
-            )
+            if sess.registering:
+                sess.toggle_btn.setText("…")
+                sess.toggle_btn.setEnabled(False)
+                sess.toggle_btn.setStyleSheet(
+                    "QPushButton { background: #1A2030; border: 1px solid #8A7643; border-radius: 4px; "
+                    "color: #F3CA63; font-size: 12px; font-weight: 700; padding: 0 0 1px 0; }"
+                )
+                sess.toggle_btn.setToolTip(t("live.status.connecting"))
+            else:
+                sess.toggle_btn.setEnabled(True)
+                sess.toggle_btn.setText("⏸" if active else "▶")
+                if active:
+                    sess.toggle_btn.setStyleSheet(
+                        "QPushButton { background: #1A2030; border: 1px solid #39445C; border-radius: 4px; "
+                        "color: #E5EAF4; font-size: 12px; font-weight: 700; padding: 0 0 1px 0; }"
+                        "QPushButton:hover { border-color: #F3CA63; color: #F3CA63; }"
+                    )
+                else:
+                    sess.toggle_btn.setStyleSheet(
+                        "QPushButton { background: #142B22; border: 1px solid #3E8E68; border-radius: 4px; "
+                        "color: #6EE7A8; font-size: 12px; font-weight: 700; padding: 0 0 1px 0; }"
+                        "QPushButton:hover { border-color: #86EFAC; color: #D1FAE5; background: #1A3A2D; }"
+                    )
+                sess.toggle_btn.setToolTip(
+                    _tr("live.watch.pause_tip", "Bu takibi duraklat")
+                    if active
+                    else _tr("live.watch.resume_tip", "Bu takibi sürdür")
+                )
         if sess.edit_btn is not None:
             sess.edit_btn.setText(_tr("live.watch.edit", "Düzenle"))
         if sess.remove_btn is not None:
             sess.remove_btn.setToolTip(_tr("live.watch.remove_tip", "Bu takibi kaldır"))
         if sess.waiting_lbl is not None:
-            sess.waiting_lbl.setText(_tr("live.watch.waiting", "Yeni ilan bekleniyor..."))
+            sess.waiting_lbl.setText(
+                _tr("live.watch.waiting", "Yeni ilan bekleniyor...")
+                if active
+                else _tr("live.watch.waiting_stopped", "Durduruldu — başlatmak için ▶ butonuna basın")
+            )
         if sess.diag_lbl is not None:
             parts: list[str] = []
             if sess.auth_ok:
@@ -3164,6 +3395,8 @@ class LiveSearchWindow(QDialog):
             return
         sess.expanded = not sess.expanded
         self._refresh_watch_header(sess)
+        if not self._suppress_watch_persist:
+            self.watches_changed.emit()
 
     def _mark_watch_read(self, watch_id: str) -> None:
         sess = self._watches.get(watch_id)
@@ -3361,6 +3594,7 @@ class LiveSearchWindow(QDialog):
         self._cancel_watch_reconnect(sess)
         if manual:
             sess.manual_stop = True
+            sess.registering = False
             sess.reconnect_attempts = 0
             sess.reconnect_max_attempts = 0
             sess.last_ws_error = ""
@@ -3605,7 +3839,7 @@ class LiveSearchWindow(QDialog):
             sess.ws is not None and sess.ws.state() == QAbstractSocket.SocketState.ConnectingState
         )
         reconnecting = sess.reconnect_timer is not None and sess.reconnect_timer.isActive()
-        return sess.connected or sess.auth_ok or ws_connecting or reconnecting
+        return sess.connected or sess.auth_ok or sess.registering or ws_connecting or reconnecting
 
     def _latest_unsold_listing(self) -> tuple[TradeListing | None, str, str]:
         """En yeni satılmamış/süresi dolmamış ilanı (tercihen okunmamış) döndürür -> (listing, watch_id, url)."""
@@ -3691,8 +3925,10 @@ class LiveSearchWindow(QDialog):
             1
             for w in self._watches.values()
             if (not w.connected and not w.auth_ok)
-            and w.ws is not None
-            and w.ws.state() == QAbstractSocket.SocketState.ConnectingState
+            and (
+                w.registering
+                or (w.ws is not None and w.ws.state() == QAbstractSocket.SocketState.ConnectingState)
+            )
         )
         reconnecting_cnt = sum(
             1
@@ -3809,13 +4045,10 @@ class LiveSearchWindow(QDialog):
             self._set_status(t("live.status.no_sess"), "#F3CA63")
             self._show_banner(t("live.err.no_sess"), kind="warning", show_settings=True)
             return
-        restarted = False
-        for sess in self._watches.values():
-            if sess.query_id and sess.league:
-                self._open_watch_socket(sess)
-                restarted = True
-        if restarted:
+        if self._watches:
             self._hide_banner()
+            for wid in list(self._watches.keys()):
+                self.start_watch(wid)
         else:
             self._on_apply_filters_clicked()
 

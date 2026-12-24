@@ -1683,4 +1683,6 @@ STRINGS: dict[str, str] = {
     "live.err.transient_exhausted": "Could not establish GGG Trade WebSocket connection ({code}). Servers may be busy or under maintenance — click ▶ on the watch card to retry.",
     "live.err.http_429_retry": "GGG rate limit (HTTP 429) — auto-reconnecting in {sec}s ({attempt}/{max_attempts}). Close unused concurrent watches if many are active.",
     "live.err.http_429": "GGG rate limit exceeded (HTTP 429). Wait a moment and click ▶ on the watch card to retry.",
+    "live.watch.waiting_stopped": "Paused — click ▶ to start this watch",
+    "live.saved.restored": "{count} saved live watch(es) restored — click ▶ to start any watch.",
 }

@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.50.0",
+        date="2026-12-24",
+        title={
+            "tr": "Kalıcı Canlı Arama Kayıtları (Kapatma & Güncelleme Sonrası Koruma)",
+            "en": "Persistent Saved Live Searches (Survives Restarts & Updates)",
+            "zh": "持久化保存实时搜索（重启与更新后保留）",
+        },
+        features={
+            "tr": [
+                "Canlı Arama penceresine eklediğiniz tüm takipler (filtreler, etiket, aralık dışı gizleme ve daraltma durumu) atomik olarak %APPDATA%\\PoE2ExaltOverlay\\live_watches.json dosyasına kaydedilir; POESESSID veya geçici ilanlar kaydedilmez.",
+                "Uygulama yeniden başlatıldığında veya güncelleme aldığında kayıtlı aramalarınız otomatik olarak durdurulmuş/pasif halde listeye yüklenir; istediklerinizi ▶ butonuyla veya üstteki Başlat ile kendiniz başlatabilirsiniz.",
+                "Kayıtlı bir arama ▶ ile başlatıldığında sunucudan taze bir WebSocket query_id otomatik oluşturulur ve bağlantı doğrudan açılır; kart kapatıldığında veya silindiğinde kayıtlı liste güncellenir.",
+                "Kayıtlı aramalar varken Canlı Arama penceresi açıldığında filtre paneli listeyi kapatmayacak şekilde kompakt başlar.",
+            ],
+            "en": [
+                "All Live Search watches (filters, label, hide-outside-range flag, and expanded state) are atomically saved to %APPDATA%\\PoE2ExaltOverlay\\live_watches.json — never storing POESESSID or transient listings.",
+                "After restarts or app updates, saved watches are restored in a paused state so you can choose which ones to start with ▶ or the top Start button.",
+                "Starting a restored watch with ▶ automatically registers a fresh server query_id for WebSocket before connecting; editing, collapsing, or removing a watch updates the saved list immediately.",
+                "When saved watches are present, opening Live Search keeps the filter panel collapsed so your restored watch cards are immediately visible.",
+            ],
+            "zh": [
+                "所有实时搜索监控（筛选条件、标签、隐藏超范围选项与展开状态）均会原子保存至 %APPDATA%\\PoE2ExaltOverlay\\live_watches.json，不会保存 POESESSID 或临时商品。",
+                "应用重启或更新后，已保存的监控会以暂停状态自动恢复，可随时点击 ▶ 或顶部启动按钮手动开启。",
+                "点击 ▶ 启动已恢复的监控时，会自动向服务器注册新的 WebSocket query_id 再建立连接；编辑、折叠或删除监控会实时同步保存列表。",
+                "存在已保存的监控时，打开实时搜索窗口默认收起筛选面板，方便直接查看恢复的监控卡片。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.49.2",
         date="2026-12-24",
         title={
