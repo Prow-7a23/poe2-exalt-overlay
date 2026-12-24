@@ -1677,4 +1677,11 @@ STRINGS: dict[str, str] = {
     "dash.set.show_news_ticker": "Show scrolling PoE 2 news & patch marquee in top bar",
     "dash.set.maint_alerts": "Show server maintenance & restart alerts",
     "live.alert.sound_tip": "Plays a 3-second audio alert on new live drop (stops when opened): {state}",
+    "dash.hdr.relaunch_admin": "🛡 Run as Admin",
+    "dash.hdr.relaunch_admin_tip": "If PoE 2 runs as administrator, hotkeys (F5/Ctrl+D) may be blocked by Windows UIPI. Click to relaunch elevated.",
+    "dash.set.lbl.trade_host": "Trade Server",
+    "dash.set.lbl.admin": "Privilege",
+    "dash.set.admin_ok": "🛡 Running as Administrator",
+    "dash.set.admin_warn": "⚠ Standard user (hotkeys may be blocked if PoE 2 runs as admin)",
+    "dash.set.relaunch_admin_btn": "🛡 Relaunch as Administrator",
 }

@@ -19,7 +19,7 @@ from poe2_exalt_overlay.i18n import (
     t,
 )
 from poe2_exalt_overlay.item_parser import parse_item_text
-from poe2_exalt_overlay.locales import en, tr, zh
+from poe2_exalt_overlay.locales import en, ko, tr, zh
 from poe2_exalt_overlay.models import CurrencyRates, EconomyQuote, TradeListing
 from poe2_exalt_overlay.samples import (
     SAMPLE_DESECRATED_SWORD,
@@ -37,19 +37,22 @@ def test_locale_catalogs_have_exact_parity_and_placeholders() -> None:
     tr_keys = set(tr.STRINGS)
     en_keys = set(en.STRINGS)
     zh_keys = set(zh.STRINGS)
+    ko_keys = set(ko.STRINGS)
 
     assert tr_keys == en_keys, f"TR vs EN mismatch: {tr_keys ^ en_keys}"
     assert tr_keys == zh_keys, f"TR vs ZH mismatch: {tr_keys ^ zh_keys}"
+    assert tr_keys == ko_keys, f"TR vs KO mismatch: {tr_keys ^ ko_keys}"
     assert len(tr_keys) >= 700
 
     for key in sorted(tr_keys):
-        for lang_name, cat in (("tr", tr.STRINGS), ("en", en.STRINGS), ("zh", zh.STRINGS)):
+        for lang_name, cat in (("tr", tr.STRINGS), ("en", en.STRINGS), ("zh", zh.STRINGS), ("ko", ko.STRINGS)):
             val = cat[key]
             assert isinstance(val, str) and val.strip(), f"Empty string {lang_name}.{key}"
         ph_tr = set(_PLACEHOLDER_RE.findall(tr.STRINGS[key]))
         ph_en = set(_PLACEHOLDER_RE.findall(en.STRINGS[key]))
         ph_zh = set(_PLACEHOLDER_RE.findall(zh.STRINGS[key]))
-        assert ph_tr == ph_en == ph_zh, f"Placeholder mismatch for {key}: {ph_tr} vs {ph_en} vs {ph_zh}"
+        ph_ko = set(_PLACEHOLDER_RE.findall(ko.STRINGS[key]))
+        assert ph_tr == ph_en == ph_zh == ph_ko, f"Placeholder mismatch for {key}: {ph_tr} vs {ph_en} vs {ph_zh} vs {ph_ko}"
 
 
 def test_config_language_default_normalization_and_roundtrip(tmp_path: Path) -> None:
@@ -59,14 +62,21 @@ def test_config_language_default_normalization_and_roundtrip(tmp_path: Path) -> 
     assert normalize_language("zh-CN") == "zh"
     assert normalize_language("zh_Hans") == "zh"
     assert normalize_language("zh") == "zh"
+    assert normalize_language("ko") == "ko"
+    assert normalize_language("ko-KR") == "ko"
+    assert normalize_language("kr") == "ko"
     assert normalize_language("fr") == "tr"
     assert normalize_language("") == "tr"
 
-    for lang in ("tr", "en", "zh"):
+    for lang in ("tr", "en", "zh", "ko"):
         p = tmp_path / f"cfg_{lang}.json"
         AppConfig(language=lang).save(p)
         loaded = AppConfig.load(p)
         assert loaded.language == lang
+
+    raw_ko = tmp_path / "cfg_ko_kr.json"
+    raw_ko.write_text('{"language": "ko-KR"}', encoding="utf-8")
+    assert AppConfig.load(raw_ko).language == "ko"
 
     raw_zh = tmp_path / "cfg_zh_cn.json"
     raw_zh.write_text('{"language": "zh-CN"}', encoding="utf-8")

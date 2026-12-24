@@ -125,6 +125,18 @@ def _acquire_single_instance_mutex(wait_ms: int = 0) -> bool:
         return True
 
 
+def _release_single_instance_mutex() -> None:
+    global _INSTANCE_MUTEX_HANDLE
+    if _INSTANCE_MUTEX_HANDLE and sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.kernel32.CloseHandle(_INSTANCE_MUTEX_HANDLE)
+        except Exception:
+            pass
+        _INSTANCE_MUTEX_HANDLE = None
+
+
 def _set_windows_app_id() -> None:
     if sys.platform != "win32":
         return
@@ -143,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--demo-cli", action="store_true", help="Terminalde canlı piyasa testi çalıştır")
     parser.add_argument("--check-file", type=str, default="", help="Belirtilen dosyadaki eşya metnini sorgula")
     parser.add_argument("--updated-from", type=str, default="", help="Güncelleme sonrası önceki sürüm bilgisi")
+    parser.add_argument("--relaunch-admin", action="store_true", help="Wait briefly for previous instance to exit")
     args = parser.parse_args(argv)
 
     if args.demo_cli:
@@ -152,8 +165,8 @@ def main(argv: list[str] | None = None) -> int:
     _set_windows_app_id()
 
     if sys.platform == "win32" and getattr(sys, "frozen", False) and not args.demo and not args.check_file:
-        # After an auto-update, give the previous process a few seconds to finish exiting cleanly.
-        wait_ms = 6000 if args.updated_from else 0
+        # After an auto-update or admin relaunch, give the previous process a few seconds to exit cleanly.
+        wait_ms = 6000 if (args.updated_from or args.relaunch_admin) else 0
         if not _acquire_single_instance_mutex(wait_ms=wait_ms):
             try:
                 import ctypes

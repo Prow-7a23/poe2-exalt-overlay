@@ -1677,4 +1677,11 @@ STRINGS: dict[str, str] = {
     "dash.set.show_news_ticker": "Üst barda kayan PoE 2 haber/yama çubuğunu göster",
     "dash.set.maint_alerts": "Sunucu bakımı / yeniden başlatma uyarılarını göster",
     "live.alert.sound_tip": "Yeni ilan düştüğünde 3 saniyelik sesli uyarı çalar (pencereyi açınca susar): {state}",
+    "dash.hdr.relaunch_admin": "🛡 Yönetici Başlat",
+    "dash.hdr.relaunch_admin_tip": "PoE 2 yönetici olarak çalışıyorsa kısayollar (F5/Ctrl+D) engellenebilir. Yönetici olarak yeniden başlatmak için tıklayın.",
+    "dash.set.lbl.trade_host": "Takas Sunucusu",
+    "dash.set.lbl.admin": "Çalışma Yetkisi",
+    "dash.set.admin_ok": "🛡 Yönetici olarak çalışıyor",
+    "dash.set.admin_warn": "⚠ Standart kullanıcı (yönetici oyunda kısayollar engellenebilir)",
+    "dash.set.relaunch_admin_btn": "🛡 Yönetici Olarak Yeniden Başlat",
 }

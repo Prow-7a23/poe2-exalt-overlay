@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import copy
+import gzip
 import json
 import os
 import re
@@ -16,7 +18,7 @@ from urllib.parse import quote
 
 import httpx
 
-from .config import get_cache_dir
+from .config import get_cache_dir, get_trade_host
 from .i18n import t
 from .models import ItemMod, ModOrigin, ParsedItem, TradeFilterRow
 
@@ -811,7 +813,7 @@ class StatMatcher:
 
         if payload is None and http_client is not None:
             try:
-                resp = http_client.get("https://pathofexile2.com/api/trade/data/stats", timeout=8.0)
+                resp = http_client.get(f"https://{get_trade_host()}/api/trade/data/stats", timeout=8.0)
                 if resp.status_code == 200:
                     data = resp.json()
                     if isinstance(data, dict):
@@ -2034,10 +2036,85 @@ class StatMatcher:
         }
 
 
+_EN_TO_KO_CACHE: tuple[dict[str, str], dict[str, str]] | None = None
+
+
+def _get_en_to_ko_maps() -> tuple[dict[str, str], dict[str, str]]:
+    """client_maps/kr.json에서 (en_unique->ko, en_base->ko) 역매핑을 로드하고 캐시합니다."""
+    global _EN_TO_KO_CACHE
+    if _EN_TO_KO_CACHE is not None:
+        return _EN_TO_KO_CACHE
+    uniques_map: dict[str, str] = {}
+    bases_map: dict[str, str] = {}
+    try:
+        from .client_normalizer import load_client_lang_map
+
+        data = load_client_lang_map("kr")
+        if isinstance(data, dict):
+            for ko_name, en_name in (data.get("uniques") or {}).items():
+                if isinstance(ko_name, str) and isinstance(en_name, str) and en_name.strip():
+                    uniques_map.setdefault(en_name.strip().lower(), ko_name.strip())
+            for ko_name, en_name in (data.get("bases") or {}).items():
+                if isinstance(ko_name, str) and isinstance(en_name, str) and en_name.strip():
+                    bases_map.setdefault(en_name.strip().lower(), ko_name.strip())
+    except Exception:
+        pass
+    _EN_TO_KO_CACHE = (uniques_map, bases_map)
+    return _EN_TO_KO_CACHE
+
+
+def localize_trade_query_for_host(
+    query_payload: dict[str, Any],
+    host: str | None = None,
+) -> dict[str, Any]:
+    """한국 카카오 거래소(poe2.kakaogames.com) 사용 시 query의 name/type/term을 한국어명으로 변환합니다."""
+    active_host = (host or get_trade_host()).strip().lower()
+    if active_host != "poe2.kakaogames.com":
+        return query_payload
+    if not isinstance(query_payload, dict) or not isinstance(query_payload.get("query"), dict):
+        return query_payload
+
+    uniques_map, bases_map = _get_en_to_ko_maps()
+    if not uniques_map and not bases_map:
+        return query_payload
+
+    out = copy.deepcopy(query_payload)
+    q = out["query"]
+    if isinstance(q.get("name"), str) and q["name"].strip():
+        ko = uniques_map.get(q["name"].strip().lower())
+        if ko:
+            q["name"] = ko
+    if isinstance(q.get("type"), str) and q["type"].strip():
+        ko = bases_map.get(q["type"].strip().lower())
+        if ko:
+            q["type"] = ko
+    if isinstance(q.get("term"), str) and q["term"].strip():
+        key = q["term"].strip().lower()
+        ko = uniques_map.get(key) or bases_map.get(key)
+        if ko:
+            q["term"] = ko
+    return out
+
+
 def build_trade_site_url(league: str, query_payload: dict[str, Any]) -> str:
-    """Süresi dolmayan resmi Trade2 tarayıcı arama bağlantısını (?q=...) döndürür."""
-    q_json = json.dumps(query_payload, separators=(",", ":"), ensure_ascii=False)
-    return f"https://pathofexile2.com/trade/search/poe2/{quote(league)}?q={quote(q_json)}"
+    """PoE 2 1.0 공식 Trade 브라우저 검색 URL (gzip+base64url 토큰)을 생성합니다."""
+    host = get_trade_host()
+    localized = localize_trade_query_for_host(query_payload, host=host)
+    inner = (
+        localized.get("query")
+        if isinstance(localized, dict) and isinstance(localized.get("query"), dict)
+        else localized
+    )
+    if isinstance(inner, dict):
+        inner = dict(inner)
+        inner.setdefault("stats", [{"type": "and", "filters": []}])
+    q_json = json.dumps(inner, separators=(",", ":"), ensure_ascii=False)
+    token = (
+        base64.urlsafe_b64encode(gzip.compress(q_json.encode("utf-8"), mtime=0))
+        .decode("ascii")
+        .rstrip("=")
+    )
+    return f"https://{host}/trade/search/poe2/{quote(league)}/{token}"
 
 
 def to_live_trade_url(url: str) -> str:
@@ -2058,10 +2135,10 @@ def to_live_trade_url(url: str) -> str:
     else:
         suffix = f"?{query}"
 
-    # Upgrade legacy pathofexile.com/trade2 -> pathofexile2.com/trade (1.0 live-search host)
+    # Upgrade legacy pathofexile.com/trade2 -> active trade host /trade (1.0 live-search host)
     normalized = re.sub(
         r"^https?://(?:www\.)?pathofexile\.com/trade2/search/",
-        "https://pathofexile2.com/trade/search/",
+        f"https://{get_trade_host()}/trade/search/",
         base,
         flags=re.IGNORECASE,
     )

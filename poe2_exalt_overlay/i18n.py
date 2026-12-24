@@ -12,6 +12,7 @@ SUPPORTED_LANGUAGES: tuple[tuple[str, str], ...] = (
     ("tr", "Türkçe"),
     ("en", "English"),
     ("zh", "简体中文"),
+    ("ko", "한국어"),
 )
 
 _CURRENT_LANGUAGE: str = DEFAULT_LANGUAGE
@@ -25,6 +26,8 @@ def normalize_language(lang: str | None) -> str:
         return "en"
     if raw == "tr" or raw.startswith("tr-"):
         return "tr"
+    if raw in ("ko", "kr") or raw.startswith("ko-"):
+        return "ko"
     return DEFAULT_LANGUAGE
 
 

@@ -41,6 +41,38 @@ _VALID_BUILD_PRESETS = (
     "invoker_crit",
     "custom",
 )
+
+DEFAULT_TRADE_HOST = "pathofexile2.com"
+SUPPORTED_TRADE_HOSTS: tuple[tuple[str, str], ...] = (
+    ("pathofexile2.com", "Global (pathofexile2.com)"),
+    ("poe2.kakaogames.com", "Korea Kakao (poe2.kakaogames.com)"),
+)
+_VALID_TRADE_HOSTS = {h for h, _ in SUPPORTED_TRADE_HOSTS}
+_CURRENT_TRADE_HOST: str = DEFAULT_TRADE_HOST
+
+
+def normalize_trade_host(host: str | None) -> str:
+    raw = str(host or "").strip().lower()
+    if raw.startswith("https://"):
+        raw = raw[8:]
+    elif raw.startswith("http://"):
+        raw = raw[7:]
+    raw = raw.split("/", 1)[0].strip()
+    if raw in _VALID_TRADE_HOSTS:
+        return raw
+    if "kakao" in raw or raw in ("kr", "ko"):
+        return "poe2.kakaogames.com"
+    return DEFAULT_TRADE_HOST
+
+
+def get_trade_host() -> str:
+    return _CURRENT_TRADE_HOST
+
+
+def set_trade_host(host: str | None) -> str:
+    global _CURRENT_TRADE_HOST
+    _CURRENT_TRADE_HOST = normalize_trade_host(host)
+    return _CURRENT_TRADE_HOST
 _HOTKEY_FIELDS = (
     "hotkey_price_check",
     "hotkey_open_trade",
@@ -145,6 +177,7 @@ class AppConfig:
     instant_buyout_only: bool = True
     min_roll_ratio: float = 0.85
     poesessid: str = ""
+    trade_host: str = DEFAULT_TRADE_HOST
     account_name: str = ""
     character_level: int = 0
     upgrade_budget: float = 20.0
@@ -212,6 +245,8 @@ class AppConfig:
                     val = "zh"
                 elif raw_lang in ("tr", "en"):
                     val = raw_lang
+                elif raw_lang in ("ko", "kr", "ko-kr", "ko_kr"):
+                    val = "ko"
                 else:
                     val = "tr"
             elif k == "overlay_opacity":
@@ -229,6 +264,8 @@ class AppConfig:
                     val = default_val
             elif k in ("league", "poesessid", "account_name"):
                 val = val if isinstance(val, str) else default_val
+            elif k == "trade_host":
+                val = normalize_trade_host(val if isinstance(val, str) else default_val)
             elif k == "client_log_path":
                 val = val.strip() if isinstance(val, str) else default_val
             elif k == "active_build_preset":

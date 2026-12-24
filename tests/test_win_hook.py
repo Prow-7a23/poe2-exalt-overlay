@@ -48,6 +48,7 @@ def test_parse_hotkey_and_poe2_title() -> None:
 
     assert is_poe2_title("Path of Exile 2") is True
     assert is_poe2_title("Path of Exile 2 - DirectX 12") is True
+    assert is_poe2_title("패스 오브 엑자일 2") is True
     assert is_poe2_title("Notepad") is False
 
     # HWND=0 / Linux no-op safety checks

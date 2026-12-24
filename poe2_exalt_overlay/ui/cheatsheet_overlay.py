@@ -40,6 +40,7 @@ _EMPTY_TEXT: dict[str, str] = {
     "tr": "Bu sekmede aramayla eşleşen kayıt yok.",
     "en": "No entries match this search in this tab.",
     "zh": "此标签页中没有匹配搜索的条目。",
+    "ko": "이 탭에서 검색어와 일치하는 항목이 없습니다.",
 }
 
 _CACHE: dict[str, Any] = {"path": None, "mtime_ns": None, "data": None}

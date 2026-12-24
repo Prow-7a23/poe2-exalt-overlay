@@ -33,7 +33,7 @@ from ..build_profile import (
 )
 from ..client_log import ClientLogTailer, get_current_zone_status
 from ..client_normalizer import load_client_lang_map
-from ..config import AppConfig, get_config_dir
+from ..config import AppConfig, get_config_dir, get_trade_host, normalize_trade_host, set_trade_host
 from ..craft_advisor import CraftAdvisor, load_craft_pools
 from ..data_updater import DataUpdateInfo, HotDataUpdater
 from ..dump_triage import triage_items, triage_map_by_id
@@ -83,6 +83,7 @@ from ..win_hook import (
     get_foreground_window_info,
     is_poe2_title,
     parse_hotkey,
+    relaunch_as_admin,
     restore_window_focus,
     send_poe2_chat_command,
     send_poe2_key,
@@ -235,6 +236,7 @@ class PoE2OverlayController(QObject):
 
         self.config = config or AppConfig.load()
         set_language(self.config.language)
+        set_trade_host(self.config.trade_host)
         self.economy = EconomyClient()
         self.matcher = StatMatcher()
         self.trade = Trade2Client(poesessid=self.config.poesessid)
@@ -417,6 +419,7 @@ class PoE2OverlayController(QObject):
         )
         self.dashboard.open_live_market_requested.connect(self._open_live_market_studio)
         self.dashboard.settings_saved.connect(self._apply_settings)
+        self.dashboard.relaunch_admin_requested.connect(self._relaunch_as_admin)
         self.dashboard.layout_changed.connect(self._save_ui_layout)
         self.dashboard.overlay_mode_toggled.connect(self._on_dashboard_overlay_mode_toggled)
         self.dashboard.hidden_to_game_requested.connect(self._on_dashboard_hidden_to_game)
@@ -1660,7 +1663,7 @@ class PoE2OverlayController(QObject):
         if acct:
             url = build_trade_site_url(league, build_account_shop_query(acct, status="any"))
         else:
-            url = f"https://pathofexile2.com/trade/search/poe2/{league}"
+            url = f"https://{get_trade_host()}/trade/search/poe2/{league}"
         self._open_url(url)
 
     def _load_equipped_gear_into_ui(self, selected_slot: str = "") -> None:
@@ -2546,6 +2549,9 @@ class PoE2OverlayController(QObject):
         self.config.upgrade_budget_currency = cur if cur in ("exalted_eq", "exalted", "divine", "chaos") else "exalted_eq"
         self.config.account_name = str(payload.get("account_name", ""))
         self.config.poesessid = str(payload.get("poesessid", ""))
+        if "trade_host" in payload:
+            self.config.trade_host = normalize_trade_host(str(payload.get("trade_host", "")))
+            set_trade_host(self.config.trade_host)
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
         prev_ticker = bool(self.config.show_news_ticker)
         prev_maint = bool(self.config.maintenance_alerts_enabled)
@@ -3102,3 +3108,14 @@ class PoE2OverlayController(QObject):
                 client.close()
             except Exception as exc:
                 logger.warning("Error closing %s client: %s", client_name, exc)
+
+    def _relaunch_as_admin(self) -> None:
+        if relaunch_as_admin():
+            try:
+                from ..__main__ import _release_single_instance_mutex
+
+                _release_single_instance_mutex()
+            except Exception:
+                pass
+            self._cleanup()
+            self.app.quit()

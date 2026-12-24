@@ -51,7 +51,8 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
-from ..config import AppConfig
+from ..config import AppConfig, SUPPORTED_TRADE_HOSTS, get_trade_host, set_trade_host
+from ..win_hook import IS_WINDOWS, is_running_as_admin
 from ..news_client import NewsFeedSnapshot, ServerNotice
 from .news_ticker import NewsTickerBar
 from ..economy_client import (
@@ -327,6 +328,7 @@ class DashboardWindow(QMainWindow):
     market_hideout_requested = Signal(object)  # TradeListing
     open_live_market_requested = Signal()
     settings_saved = Signal(dict)
+    relaunch_admin_requested = Signal()
     layout_changed = Signal(dict)
 
     shop_scan_requested = Signal(str)
@@ -578,6 +580,15 @@ class DashboardWindow(QMainWindow):
         self.reset_layout_btn.setToolTip(t("dash.tip.reset_layout"))
         self.reset_layout_btn.clicked.connect(self.reset_ui_layout)
         hdr_lay.addWidget(self.reset_layout_btn)
+
+        self.relaunch_admin_btn = QPushButton(t("dash.hdr.relaunch_admin"))
+        self.relaunch_admin_btn.setObjectName("GoldOutlineBtn")
+        self.relaunch_admin_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.relaunch_admin_btn.setToolTip(t("dash.hdr.relaunch_admin_tip"))
+        self.relaunch_admin_btn.clicked.connect(self.relaunch_admin_requested.emit)
+        if not IS_WINDOWS or is_running_as_admin():
+            self.relaunch_admin_btn.hide()
+        hdr_lay.addWidget(self.relaunch_admin_btn)
 
         self.btn_cheat = QPushButton(t("dock.btn.cheat"))
         self.btn_cheat.setObjectName("ChipButton")
@@ -2090,6 +2101,35 @@ class DashboardWindow(QMainWindow):
         self.lang_combo.currentIndexChanged.connect(self._on_language_combo_changed)
         _add_form_row("dash.set.lbl.language", self.lang_combo)
 
+        self.trade_host_combo = QComboBox()
+        for host_code, host_disp in SUPPORTED_TRADE_HOSTS:
+            self.trade_host_combo.addItem(host_disp, host_code)
+        self.trade_host_combo.currentIndexChanged.connect(
+            lambda: set_trade_host(str(self.trade_host_combo.currentData() or "pathofexile2.com"))
+        )
+        _add_form_row("dash.set.lbl.trade_host", self.trade_host_combo)
+
+        admin_row = QHBoxLayout()
+        admin_row.setSpacing(8)
+        _is_admin = is_running_as_admin()
+        self.admin_status_lbl = QLabel(
+            t("dash.set.admin_ok") if _is_admin else t("dash.set.admin_warn")
+        )
+        self.admin_status_lbl.setStyleSheet(
+            "color:#6EE7A8;font-weight:600;background:transparent;"
+            if _is_admin
+            else "color:#F3CA63;font-weight:600;background:transparent;"
+        )
+        admin_row.addWidget(self.admin_status_lbl, 1)
+        self.settings_relaunch_admin_btn = QPushButton(t("dash.set.relaunch_admin_btn"))
+        self.settings_relaunch_admin_btn.setObjectName("GoldButton")
+        self.settings_relaunch_admin_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_relaunch_admin_btn.clicked.connect(self.relaunch_admin_requested.emit)
+        if not IS_WINDOWS or _is_admin:
+            self.settings_relaunch_admin_btn.hide()
+        admin_row.addWidget(self.settings_relaunch_admin_btn)
+        _add_form_row("dash.set.lbl.admin", admin_row)
+
         self.league_combo = QComboBox()
         self.league_combo.addItem(t("dash.set.league_auto"), "auto")
         _add_form_row("dash.set.lbl.league", self.league_combo)
@@ -2258,7 +2298,7 @@ class DashboardWindow(QMainWindow):
         self.poesessid_open_site_btn.setObjectName("GoldOutlineBtn")
         self.poesessid_open_site_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_open_site_btn.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl("https://pathofexile2.com"))
+            lambda: QDesktopServices.openUrl(QUrl(f"https://{get_trade_host()}"))
         )
         pg_hdr_row.addWidget(self.poesessid_open_site_btn)
         pg_lay.addLayout(pg_hdr_row)
@@ -2916,6 +2956,14 @@ class DashboardWindow(QMainWindow):
             self.poesessid_help_btn.setText(
                 t("dash.set.poesessid_help_hide") if is_open else t("dash.set.poesessid_help_show")
             )
+        if hasattr(self, "relaunch_admin_btn"):
+            self.relaunch_admin_btn.setText(t("dash.hdr.relaunch_admin"))
+            self.relaunch_admin_btn.setToolTip(t("dash.hdr.relaunch_admin_tip"))
+        if hasattr(self, "admin_status_lbl"):
+            _is_adm = is_running_as_admin()
+            self.admin_status_lbl.setText(t("dash.set.admin_ok") if _is_adm else t("dash.set.admin_warn"))
+        if hasattr(self, "settings_relaunch_admin_btn"):
+            self.settings_relaunch_admin_btn.setText(t("dash.set.relaunch_admin_btn"))
         if hasattr(self, "poesessid_open_site_btn"):
             self.poesessid_open_site_btn.setText(t("dash.set.poesessid_open_site"))
             self.poesessid_guide_title_lbl.setText(t("dash.set.poesessid_guide_title"))
@@ -5229,6 +5277,13 @@ class DashboardWindow(QMainWindow):
             self.lang_combo.setCurrentIndex(lang_idx)
         self.lang_combo.blockSignals(False)
         set_language(cfg.language)
+        if hasattr(self, "trade_host_combo"):
+            host_idx = self.trade_host_combo.findData(cfg.trade_host)
+            self.trade_host_combo.blockSignals(True)
+            if host_idx >= 0:
+                self.trade_host_combo.setCurrentIndex(host_idx)
+            self.trade_host_combo.blockSignals(False)
+        set_trade_host(cfg.trade_host)
 
         self.hk_check_edit.setText(cfg.hotkey_price_check)
         self.hk_trade_edit.setText(cfg.hotkey_open_trade)
@@ -6024,6 +6079,7 @@ class DashboardWindow(QMainWindow):
     def _save_settings(self) -> None:
         payload = {
             "language": str(self.lang_combo.currentData() or "tr"),
+            "trade_host": str(self.trade_host_combo.currentData() or "pathofexile2.com") if hasattr(self, "trade_host_combo") else "pathofexile2.com",
             "league": self.league_combo.currentData() or "auto",
             "hotkey_price_check": self.hk_check_edit.text().strip() or "Ctrl+D",
             "hotkey_open_trade": self.hk_trade_edit.text().strip() or "Ctrl+Alt+D",

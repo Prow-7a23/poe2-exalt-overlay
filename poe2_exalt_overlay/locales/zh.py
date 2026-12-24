@@ -1677,4 +1677,11 @@ STRINGS: dict[str, str] = {
     "dash.set.show_news_ticker": "在顶部栏显示滚动 PoE 2 资讯与补丁条",
     "dash.set.maint_alerts": "显示服务器维护与重启提醒",
     "live.alert.sound_tip": "发现新挂单时播放 3 秒提示音（打开窗口后立即静音）：{state}",
+    "dash.hdr.relaunch_admin": "🛡 管理员重启",
+    "dash.hdr.relaunch_admin_tip": "如果 PoE 2 以管理员权限运行，快捷键（F5/Ctrl+D）可能会被拦截。点击以管理员权限重新启动。",
+    "dash.set.lbl.trade_host": "交易服务器",
+    "dash.set.lbl.admin": "运行权限",
+    "dash.set.admin_ok": "🛡 正以管理员权限运行",
+    "dash.set.admin_warn": "⚠ 普通权限（若游戏以管理员运行，快捷键可能被拦截）",
+    "dash.set.relaunch_admin_btn": "🛡 以管理员权限重启",
 }

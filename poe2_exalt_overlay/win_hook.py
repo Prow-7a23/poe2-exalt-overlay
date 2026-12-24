@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
+import subprocess
 import sys
 import time
 from typing import Callable
@@ -131,7 +133,39 @@ def parse_hotkey(hotkey: str) -> tuple[int, int] | None:
 
 def is_poe2_title(title: str) -> bool:
     t = title.strip().lower()
-    return "path of exile 2" in t
+    return "path of exile 2" in t or "패스 오브 엑자일 2" in t
+
+
+def is_running_as_admin() -> bool:
+    """Windows에서 현재 프로세스가 관리자 권한(UAC 상승)으로 실행 중인지 확인합니다."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def relaunch_as_admin() -> bool:
+    """Windows UAC 프롬프트를 띄워 현재 앱을 관리자 권한으로 재실행합니다."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        exe = sys.executable
+        if getattr(sys, "frozen", False):
+            args = [a for a in sys.argv[1:] if a != "--relaunch-admin"]
+        else:
+            args = [a for a in sys.argv if a != "--relaunch-admin"]
+            if args and not os.path.isabs(args[0]) and os.path.exists(args[0]):
+                args[0] = os.path.abspath(args[0])
+        args.append("--relaunch-admin")
+        params = subprocess.list2cmdline(args)
+        cwd = os.getcwd()
+        ret = int(ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, cwd, 1))
+        return ret > 32
+    except Exception as exc:
+        logger.warning("Failed to relaunch as admin: %s", exc)
+        return False
 
 
 if IS_WINDOWS:

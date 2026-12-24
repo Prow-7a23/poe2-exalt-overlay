@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..config import get_trade_host
 from ..i18n import category_label, t
 from ..item_grader import (
     ItemGradeResult,
@@ -2058,21 +2059,30 @@ class OverlayWindow(QWidget):
     def set_economy_quote_preview(self, quote_obj: EconomyQuote, rates: CurrencyRates) -> None:
         """Hızlı arama veya Piyasa Gezgininden seçilen eşyayı overlay'de gösterir."""
         from ..models import ParsedItem
+        from ..stat_matcher import build_trade_site_url
 
+        is_unique = quote_obj.category.startswith("Unique")
         fake_item = ParsedItem(
             raw_text=quote_obj.name,
             item_class=quote_obj.category,
-            rarity="Unique" if quote_obj.category.startswith("Unique") else "Currency",
+            rarity="Unique" if is_unique else "Currency",
             name=quote_obj.name,
             base_type=quote_obj.base_type,
             corrupted=quote_obj.corrupted,
         )
+        q_inner: dict[str, object] = {"status": {"option": "securable"}}
+        if is_unique:
+            q_inner["name"] = quote_obj.name
+            if quote_obj.base_type and quote_obj.base_type != quote_obj.name:
+                q_inner["type"] = quote_obj.base_type
+        elif quote_obj.base_type or quote_obj.name:
+            q_inner["type"] = quote_obj.base_type or quote_obj.name
         ctx = PriceCheckContext(
             item=fake_item,
             league=rates.league,
             rates=rates,
             economy_quote=quote_obj,
-            trade_url=f"https://pathofexile2.com/trade/search/poe2/{rates.league}",
+            trade_url=build_trade_site_url(rates.league, {"query": q_inner, "sort": {"price": "asc"}}),
             mode="economy",
         )
         self.set_context(ctx)

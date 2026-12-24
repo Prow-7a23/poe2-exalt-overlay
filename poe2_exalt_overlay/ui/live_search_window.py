@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from ..alerts import play_live_drop_alert, stop_live_drop_alert
+from ..config import get_trade_host
 from ..i18n import t
 from ..models import CurrencyRates, TradeListing
 from ..smart_search_presets import (
@@ -266,7 +267,7 @@ class LiveWatchSession:
 
 def build_live_ws_url(league: str, query_id: str) -> str:
     """PoE 2 1.0 resmi WebSocket Anlık Arama adresini üretir."""
-    return f"wss://pathofexile2.com/api/trade/live/poe2/{quote(league.strip(), safe='')}/{quote(query_id.strip(), safe='')}"
+    return f"wss://{get_trade_host()}/api/trade/live/poe2/{quote(league.strip(), safe='')}/{quote(query_id.strip(), safe='')}"
 
 
 def _convert_price_to_exalted(amount: float, currency: str, rates: CurrencyRates | None) -> float:
@@ -3158,7 +3159,7 @@ class LiveSearchWindow(QDialog):
             sess.ws = self._create_watch_socket(sess.watch_id)
         url = build_live_ws_url(sess.league, sess.query_id)
         req = QNetworkRequest(QUrl(url))
-        req.setRawHeader(b"Origin", b"https://pathofexile2.com")
+        req.setRawHeader(b"Origin", f"https://{get_trade_host()}".encode("ascii", "ignore"))
         req.setRawHeader(b"User-Agent", f"poe2-exalt-overlay/{__version__}".encode("ascii", "ignore"))
         if self._poesessid:
             req.setRawHeader(b"Cookie", f"POESESSID={self._poesessid}".encode("utf-8", "ignore"))
