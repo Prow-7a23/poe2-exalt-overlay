@@ -1402,3 +1402,80 @@ def test_v1491_ws_504_transient_friendly_error_and_auto_reconnect() -> None:
     win.stop_session()
     win.close()
     set_language("tr")
+
+
+def test_v1492_live_search_window_minimize_maximize_flags_and_slug_open() -> None:
+    """v1.49.2: Minimize/maximize hints, topmost off by default, minimize keeps watches active, H4sI slug decoded."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import Qt
+
+    from poe2_exalt_overlay.stat_matcher import build_trade_site_url
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
+
+    _app = QApplication.instance() or QApplication([])
+    win = LiveSearchWindow()
+    flags = win.windowFlags()
+    assert bool(flags & Qt.WindowType.WindowMinimizeButtonHint)
+    assert bool(flags & Qt.WindowType.WindowMaximizeButtonHint)
+    assert bool(flags & Qt.WindowType.WindowCloseButtonHint)
+    assert not bool(flags & Qt.WindowType.WindowStaysOnTopHint)
+
+    # Pin toggle turns StayOnTop on/off without losing minimize/maximize hints
+    win.pin_btn.setChecked(True)
+    flags_pinned = win.windowFlags()
+    assert bool(flags_pinned & Qt.WindowType.WindowStaysOnTopHint)
+    assert bool(flags_pinned & Qt.WindowType.WindowMinimizeButtonHint)
+    assert bool(flags_pinned & Qt.WindowType.WindowMaximizeButtonHint)
+    win.pin_btn.setChecked(False)
+    flags_unpinned = win.windowFlags()
+    assert not bool(flags_unpinned & Qt.WindowType.WindowStaysOnTopHint)
+    assert bool(flags_unpinned & Qt.WindowType.WindowMinimizeButtonHint)
+    assert bool(flags_unpinned & Qt.WindowType.WindowMaximizeButtonHint)
+
+    # Minimizing must not stop active watches
+    wid = win.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_MIN",
+        "https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_MIN/live",
+        "sess_v1492",
+        label="Agnar",
+        auto_open=False,
+    )
+    win._on_ws_message('{"auth": true}', watch_id=wid)
+    assert win.active_watch_count() == 1
+    win.show()
+    win.showMinimized()
+    _app.processEvents()
+    assert win.active_watch_count() == 1
+
+    # _open_overlay_live_search decodes H4sI... slug and registers server query_id via _open_live_query_url
+    routed: list[tuple[str, dict, str]] = []
+    payload = {
+        "query": {
+            "status": {"option": "securable"},
+            "name": "Agnar",
+            "stats": [{"type": "and", "filters": []}],
+        },
+        "sort": {"price": "asc"},
+    }
+    slug_url = build_trade_site_url("Fate of the Vaal", payload)
+    fake_ctrl = SimpleNamespace(
+        live_search_win=win,
+        config=SimpleNamespace(poesessid="sess_v1492"),
+        _open_live_query_url=lambda lg, pl, label="": routed.append((lg, pl, label)),
+        _open_url=lambda _u: (_ for _ in ()).throw(AssertionError("should not fall back to browser")),
+        _present_live_search_window=lambda: None,
+    )
+    PoE2OverlayController._open_overlay_live_search(fake_ctrl, slug_url)
+    assert len(routed) == 1
+    lg, pl, lbl = routed[0]
+    assert lg == "Fate of the Vaal"
+    assert pl["query"]["name"] == "Agnar"
+    assert pl["sort"] == {"price": "asc"}
+    assert lbl == "Agnar"
+
+    win.stop_session()
+    win.close()
+

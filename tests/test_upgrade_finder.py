@@ -11,7 +11,7 @@ from poe2_exalt_overlay.economy_client import EconomyClient
 from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
 from poe2_exalt_overlay.models import CurrencyRates, ModOrigin, UpgradeSearchOptions
 from poe2_exalt_overlay.samples import SAMPLE_LEVELING_SWORD, SAMPLE_RARE_BODY_ARMOUR
-from poe2_exalt_overlay.stat_matcher import StatMatcher, build_seller_trade_url
+from poe2_exalt_overlay.stat_matcher import StatMatcher, build_seller_trade_url, decode_trade_query_slug
 from poe2_exalt_overlay.trade_client import Trade2Client
 from poe2_exalt_overlay.upgrade_finder import EquippedGearStore, UpgradeFinder
 
@@ -117,11 +117,14 @@ def test_upgrade_filter_rows_and_query_building(tmp_path: Path) -> None:
         assert q_all["query"]["filters"]["type_filters"]["filters"]["category"] == {"option": "weapon.twosword"}
         parry_row.enabled = True
 
-        # build_seller_trade_url mevcut price bütçesini ezmemeli
+        # build_seller_trade_url mevcut price bütçesini ezmemeli (PoE 2 1.0 gzip slug)
         seller_url = build_seller_trade_url("Standard", q1, "FastSeller#999")
-        qs = parse_qs(urlparse(seller_url).query)
-        embedded_q = json.loads(unquote(qs["q"][0]))
-        tf_trade = embedded_q["query"]["filters"]["trade_filters"]["filters"]
+        assert seller_url.startswith("https://pathofexile2.com/trade/search/poe2/Standard/H4sI")
+        assert "?q=" not in seller_url
+        slug = urlparse(seller_url).path.rstrip("/").rsplit("/", 1)[-1]
+        embedded_query = decode_trade_query_slug(slug)
+        assert isinstance(embedded_query, dict)
+        tf_trade = embedded_query["filters"]["trade_filters"]["filters"]
         assert tf_trade["price"] == {"max": 25.0}
         assert tf_trade["account"] == {"input": "FastSeller#999"}
 

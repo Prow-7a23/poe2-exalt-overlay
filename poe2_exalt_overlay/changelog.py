@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.49.2",
+        date="2026-12-24",
+        title={
+            "tr": "PoE 2 1.0 Trade Link Düzeltmesi & Anlık Arama Penceresi Küçültme/Büyütme",
+            "en": "PoE 2 1.0 Trade URL Fix & Minimizable Live Search Window",
+            "zh": "PoE 2 1.0 交易链接修复与实时搜索窗口最小化/最大化",
+        },
+        fixes={
+            "tr": [
+                "Trade ↗ bağlantıları PoE 2 1.0'ın yok saydığı eski ?q= parametresi yerine gzip + base64url (H4sI...) yol formatında üretilir; tarayıcıda boş sayfa yerine filtreli ve satıcıya özel arama doğrudan açılır.",
+                "Sorgu gövdesi bulunamadığında pathofexile2.com bağlantısına eklenen desteklenmeyen ?account= eki kaldırıldı.",
+                "Canlı Arama penceresi başlık çubuğuna Küçültme (—) ve Büyütme (□) butonları eklendi; 'Üstte Tut' kapalıyken pencere artık zorla en üstte sabitlenmez.",
+                "H4sI... biçimli bağlantılardan Canlı Arama açıldığında sorgu otomatik çözülüp sunucudan gerçek WebSocket query_id alınır; pencere küçültüldüğünde canlı takipler kapanmaz ve bildirimler doğru tetiklenir.",
+            ],
+            "en": [
+                "Trade ↗ links now encode queries as PoE 2 1.0 gzip + base64url (H4sI...) path slugs instead of the ignored legacy ?q= parameter, so the browser opens with filters and seller intact.",
+                "Removed the unsupported ?account= suffix from pathofexile2.com fallback seller URLs when query_payload is unavailable.",
+                "Added Minimize and Maximize buttons to the Live Search window title bar and respected the 'Keep on Top' toggle instead of forcing Win32 topmost state.",
+                "Opening a H4sI... trade link in Live Search now decodes the query and registers a real server query_id for WebSocket; minimizing keeps watches running and preserves unread alert notifications.",
+            ],
+            "zh": [
+                "Trade ↗ 链接现已使用 PoE 2 1.0 的 gzip + base64url（H4sI...）路径编码，替代会被忽略的旧版 ?q= 参数，打开浏览器后可正确加载筛选条件与卖家过滤。",
+                "移除了缺少 query_payload 时附加在 pathofexile2.com 备用卖家链接上的无效 ?account= 参数。",
+                "实时搜索窗口标题栏新增最小化与最大化按钮，且仅在勾选“置顶”时才强制窗口置顶。",
+                "从 H4sI... 链接打开实时搜索时会自动解码查询并向服务器注册真实 WebSocket query_id；最小化窗口不会中断监控且未读提醒正常触发。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.49.1",
         date="2026-12-24",
         title={

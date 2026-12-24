@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import copy
+import gzip
 import json
 import os
 import re
@@ -10,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -2034,10 +2037,48 @@ class StatMatcher:
         }
 
 
+def encode_trade_query_slug(query_payload: dict[str, Any]) -> str:
+    """PoE 2 1.0 ``pathofexile2.com/trade/search/poe2/{league}/{slug}`` yol parçasını üretir.
+
+    Yalnızca iç ``query`` nesnesi sıkıştırılır (dış ``sort`` sarmalayıcısı değil):
+    ``base64url(gzip(json, mtime=0))`` (dolgu ``=`` olmadan, ``H4sI`` ile başlar).
+    """
+    if isinstance(query_payload, dict) and isinstance(query_payload.get("query"), dict):
+        inner = query_payload["query"]
+    elif isinstance(query_payload, dict):
+        inner = query_payload
+    else:
+        inner = {}
+    raw = json.dumps(inner, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    gz = gzip.compress(raw, mtime=0)
+    return base64.urlsafe_b64encode(gz).decode("ascii").rstrip("=")
+
+
+def decode_trade_query_slug(slug: str, *, max_bytes: int = 256 * 1024) -> dict[str, Any] | None:
+    """``H4sI...`` biçimli gzip+base64url Trade2 sorgu yol parçasını güvenli biçimde çözer."""
+    clean = (slug or "").strip()
+    if not clean.startswith("H4sI") or max_bytes <= 0:
+        return None
+    try:
+        padded = clean + "=" * ((4 - (len(clean) % 4)) % 4)
+        compressed = base64.urlsafe_b64decode(padded.encode("ascii"))
+        decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        out = decomp.decompress(compressed, max_bytes + 1)
+        if len(out) > max_bytes or decomp.unconsumed_tail:
+            return None
+        out += decomp.flush()
+        if len(out) > max_bytes or not decomp.eof:
+            return None
+        data = json.loads(out.decode("utf-8"))
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def build_trade_site_url(league: str, query_payload: dict[str, Any]) -> str:
-    """Süresi dolmayan resmi Trade2 tarayıcı arama bağlantısını (?q=...) döndürür."""
-    q_json = json.dumps(query_payload, separators=(",", ":"), ensure_ascii=False)
-    return f"https://pathofexile2.com/trade/search/poe2/{quote(league)}?q={quote(q_json)}"
+    """PoE 2 1.0 uyumlu, süresi dolmayan resmi Trade tarayıcı bağlantısını (gzip slug) döndürür."""
+    slug = encode_trade_query_slug(query_payload)
+    return f"https://pathofexile2.com/trade/search/poe2/{quote(league, safe='')}/{slug}"
 
 
 def to_live_trade_url(url: str) -> str:

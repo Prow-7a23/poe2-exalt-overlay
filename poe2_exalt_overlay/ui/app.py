@@ -68,7 +68,12 @@ from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
 from ..shop_tracker import ShopTracker, compute_profit_ledger
 from ..smart_search_presets import apply_extra_filters_to_payload, extract_unique_stat_options
-from ..stat_matcher import StatMatcher, build_trade_site_url, to_live_trade_url
+from ..stat_matcher import (
+    StatMatcher,
+    build_trade_site_url,
+    decode_trade_query_slug,
+    to_live_trade_url,
+)
 from ..trade_client import Trade2Client, build_account_shop_query, localize_trade_api_error
 from ..tr_item_normalizer import is_poe2_item_text
 from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder, infer_gear_slot
@@ -1315,6 +1320,7 @@ class PoE2OverlayController(QObject):
         live_visible_active = (
             hasattr(self, "live_search_win")
             and self.live_search_win.isVisible()
+            and not self.live_search_win.isMinimized()
             and self.live_search_win.isActiveWindow()
         )
         if not live_visible_active:
@@ -1864,6 +1870,23 @@ class PoE2OverlayController(QObject):
 
         self._spawn(_task, _done, _err)
 
+    def _present_live_search_window(self) -> None:
+        """Anlık Arama penceresini küçültülmüşse geri yükler ve yalnızca Üstte Tut açıksa topmost yapar."""
+        if not hasattr(self, "live_search_win"):
+            return
+        if self.live_search_win.isMinimized():
+            self.live_search_win.showNormal()
+        else:
+            self.live_search_win.show()
+        self.live_search_win.raise_()
+        self.live_search_win.activateWindow()
+        if IS_WINDOWS and self.live_search_win.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+            is_pinned = bool(
+                hasattr(self.live_search_win, "pin_btn")
+                and self.live_search_win.pin_btn.isChecked()
+            )
+            bring_window_to_front(int(self.live_search_win.winId()), topmost=is_pinned)
+
     def _open_live_market_studio(self) -> None:
         """Piyasa Gezgini'nden veya uyarı butonundan Canlı Market Arama penceresini açar."""
         if not hasattr(self, "live_search_win"):
@@ -1878,11 +1901,7 @@ class PoE2OverlayController(QObject):
             self.live_search_win.set_filters_visible(True)
         if not self.live_search_win.active_league:
             self.live_search_win._league = active
-        self.live_search_win.show()
-        self.live_search_win.raise_()
-        self.live_search_win.activateWindow()
-        if IS_WINDOWS and self.live_search_win.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
-            bring_window_to_front(int(self.live_search_win.winId()))
+        self._present_live_search_window()
         if has_unread and hasattr(self.live_search_win, "mark_all_read"):
             self.live_search_win.mark_all_read()
 
@@ -1967,9 +1986,7 @@ class PoE2OverlayController(QObject):
                     )
                 if err and not qid:
                     self.live_search_win.show_error_banner(err, show_settings=(not self.config.poesessid))
-                self.live_search_win.show()
-                self.live_search_win.raise_()
-                self.live_search_win.activateWindow()
+                self._present_live_search_window()
                 if notify_fn is not None:
                     notify_fn(t("app.live.started"), "success")
                 return
@@ -1990,7 +2007,22 @@ class PoE2OverlayController(QObject):
         if m and hasattr(self, "live_search_win"):
             league = unquote(m.group(1))
             query_id = unquote(m.group(2))
-            if query_id.lower() != "live":
+            if query_id.startswith("H4sI"):
+                decoded = decode_trade_query_slug(query_id)
+                if isinstance(decoded, dict):
+                    label = str(
+                        decoded.get("name")
+                        or decoded.get("type")
+                        or decoded.get("term")
+                        or league
+                    ).strip()
+                    self._open_live_query_url(
+                        league,
+                        {"query": decoded, "sort": {"price": "asc"}},
+                        label=label,
+                    )
+                    return
+            elif query_id.lower() != "live":
                 if hasattr(self.live_search_win, "add_or_update_watch"):
                     self.live_search_win.add_or_update_watch(
                         league=league,
@@ -2007,9 +2039,7 @@ class PoE2OverlayController(QObject):
                         poesessid=self.config.poesessid,
                         label=league,
                     )
-                self.live_search_win.show()
-                self.live_search_win.raise_()
-                self.live_search_win.activateWindow()
+                self._present_live_search_window()
                 return
         self._open_url(live_url)
 

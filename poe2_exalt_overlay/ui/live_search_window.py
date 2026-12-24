@@ -746,6 +746,14 @@ class LiveSearchWindow(QDialog):
         self.setObjectName("LiveSearchWindow")
         self.setStyleSheet(DARK_QSS)
         self.setModal(False)
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.WindowTitleHint
+            | Qt.WindowType.WindowSystemMenuHint
+            | Qt.WindowType.WindowMinimizeButtonHint
+            | Qt.WindowType.WindowMaximizeButtonHint
+            | Qt.WindowType.WindowCloseButtonHint
+        )
         self.setMinimumSize(780, 480)
         self.resize(960, 620)
 
@@ -3814,9 +3822,13 @@ class LiveSearchWindow(QDialog):
     def _on_pin_toggled(self, checked: bool) -> None:
         self._apply_toggle_button_styles()
         was_visible = self.isVisible()
+        was_minimized = self.isMinimized()
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, checked)
         if was_visible:
-            self.show()
+            if was_minimized:
+                self.showMinimized()
+            else:
+                self.show()
 
     def _on_sound_toggled(self, checked: bool) -> None:
         self._sound_enabled = bool(checked)
@@ -3839,7 +3851,7 @@ class LiveSearchWindow(QDialog):
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
-        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and not self.isMinimized():
             if time.monotonic() >= self._suppress_activate_ack_until and self.total_unread_count() > 0:
                 self.mark_all_read()
 
