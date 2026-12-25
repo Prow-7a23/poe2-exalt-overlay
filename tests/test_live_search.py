@@ -1251,6 +1251,409 @@ def test_v149_live_drop_3s_audio_flashing_and_ack() -> None:
     set_language("tr")
 
 
+def test_v1491_ws_504_transient_friendly_error_and_auto_reconnect() -> None:
+    """v1.49.1: HTTP 504/5xx/429 friendly localized warnings, backoff auto-reconnect, 401/403 no retry, 503 signal."""
+    from PySide6.QtNetwork import QAbstractSocket
 
+    from poe2_exalt_overlay.i18n import set_language, t
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
+
+    _app = QApplication.instance() or QApplication([])
+
+    class _FakeWS:
+        def __init__(self) -> None:
+            self._err = ""
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+            self.open_calls = 0
+            self.close_calls = 0
+
+        def errorString(self) -> str:
+            return self._err
+
+        def state(self) -> QAbstractSocket.SocketState:
+            return self._state
+
+        def open(self, _req) -> None:
+            self.open_calls += 1
+            self._state = QAbstractSocket.SocketState.ConnectingState
+
+        def close(self) -> None:
+            self.close_calls += 1
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+
+        def deleteLater(self) -> None:
+            pass
+
+    set_language("tr")
+    win = LiveSearchWindow()
+    win._poesessid = "sess_v1491"
+    emitted_errors: list[tuple[str, int]] = []
+    win.ws_error_occurred.connect(lambda msg, code: emitted_errors.append((msg, code)))
+
+    wid1 = win.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_LIVE_OK",
+        "https://pathofexile2.com/trade2/search/poe2/Fate%20of%20the%20Vaal/Q_LIVE_OK/live",
+        "sess_v1491",
+        label="Agnar (chaos)",
+        auto_open=False,
+    )
+    wid2 = win.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_504",
+        "https://pathofexile2.com/trade2/search/poe2/Fate%20of%20the%20Vaal/Q_504/live",
+        "sess_v1491",
+        label="Agnar (exalted)",
+        auto_open=False,
+    )
+    sess1 = win._watches[wid1]
+    sess2 = win._watches[wid2]
+    sess1.ws = _FakeWS()
+    sess2.ws = _FakeWS()
+
+    # Watch 1 becomes authenticated live
+    win._on_ws_message('{"auth": true}', watch_id=wid1)
+    assert sess1.auth_ok is True
+    assert win.status_pill.text() == t("live.status.live")
+
+    # Watch 2 receives raw Qt HTTP 504 handshake error
+    raw_504 = "QWebSocketPrivate::processHandshake: Unhandled http status code: 504 (Gateway Timeout)."
+    sess2.ws._err = raw_504
+    win._on_watch_error(wid2, None)
+
+    assert "QWebSocketPrivate" not in win.banner_lbl.text()
+    assert "504" in win.banner_lbl.text()
+    assert win.banner_frame.objectName() == "WarningBanner"
+    assert not win.banner_frame.isHidden()
+    assert sess2.reconnect_timer is not None and sess2.reconnect_timer.isActive() is True
+    assert sess2.reconnect_attempts == 1
+    assert sess2.reconnect_next_sec == 5
+    assert sess2.status_text == t("live.status.reconnecting")
+    assert win._is_watch_active(sess2) is True
+    # Global status pill keeps LIVE priority while watch 1 is live
+    assert win.status_pill.text() == t("live.status.live")
+    assert t("live.diag.reconnecting", sec=5, attempt=1, max_attempts=5) in sess2.diag_lbl.text()
+    assert emitted_errors[-1] == (raw_504, 504)
+
+    # HTTP 401 and HTTP 403 must never schedule auto-reconnect
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 401 (Unauthorized)."
+    win._on_watch_error(wid2, None)
+    assert sess2.status_text == "HTTP 401"
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.objectName() == "ErrorBanner"
+
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 403 (Forbidden)."
+    win._on_watch_error(wid2, None)
+    assert sess2.status_text == "HTTP 403"
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.objectName() == "ErrorBanner"
+
+    # Successful reconnect (auth: True) clears retry state and banner
+    win.start_watch(wid2)
+    sess2.ws._err = raw_504
+    win._on_watch_error(wid2, None)
+    assert sess2.reconnect_attempts == 1
+    win._on_ws_message('{"auth": true}', watch_id=wid2)
+    assert sess2.reconnect_attempts == 0
+    assert sess2.last_ws_error == ""
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.isHidden() is True
+
+    # Exhausting all 5 transient retries stops retrying and shows ErrorBanner
+    sess2.ws._err = raw_504
+    for expected_attempt in range(1, 6):
+        win._on_watch_error(wid2, None)
+        assert sess2.reconnect_attempts == expected_attempt
+        assert sess2.reconnect_timer.isActive() is True
+    win._on_watch_error(wid2, None)
+    assert sess2.reconnect_timer.isActive() is False
+    assert win.banner_frame.objectName() == "ErrorBanner"
+    assert win.banner_lbl.text() == t("live.err.transient_exhausted", code="HTTP 504 (Gateway Timeout)")
+    assert sess2.status_text == t("live.status.error")
+
+    # HTTP 429 uses rate-limit backoff starting at 15s
+    win.start_watch(wid2)
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 429 (Too Many Requests)."
+    win._on_watch_error(wid2, None)
+    assert sess2.reconnect_timer.isActive() is True
+    assert sess2.reconnect_next_sec == 15
+    assert win.banner_frame.objectName() == "WarningBanner"
+
+    # HTTP 503 emits ws_error_occurred with status 503 for maintenance detection
+    sess2.ws._err = "QWebSocketPrivate::processHandshake: Unhandled http status code: 503 (Service Unavailable)."
+    win._on_watch_error(wid2, None)
+    assert emitted_errors[-1][1] == 503
+
+    # Manual stop_watch while reconnecting cancels timer and sets manual_stop
+    assert sess2.reconnect_timer.isActive() is True
+    win.stop_watch(wid2)
+    assert sess2.manual_stop is True
+    assert sess2.reconnect_timer.isActive() is False
+    assert sess2.last_ws_error == ""
+    assert win.banner_frame.isHidden() is True
+
+    # While watch 2 is live -> unexpected disconnect should schedule reconnect automatically
+    win.start_watch(wid2)
+    win._on_ws_message('{"auth": true}', watch_id=wid2)
+    win._on_watch_disconnected(wid2)
+    assert sess2.reconnect_timer.isActive() is True
+    assert sess2.status_text == t("live.status.reconnecting")
+
+    win.stop_session()
+    win.close()
+    set_language("tr")
+
+
+def test_v1492_live_search_window_minimize_maximize_flags_and_slug_open() -> None:
+    """v1.49.2: Minimize/maximize hints, topmost off by default, minimize keeps watches active, H4sI slug decoded."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import Qt
+
+    from poe2_exalt_overlay.stat_matcher import build_trade_site_url
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
+
+    _app = QApplication.instance() or QApplication([])
+    win = LiveSearchWindow()
+    flags = win.windowFlags()
+    assert bool(flags & Qt.WindowType.WindowMinimizeButtonHint)
+    assert bool(flags & Qt.WindowType.WindowMaximizeButtonHint)
+    assert bool(flags & Qt.WindowType.WindowCloseButtonHint)
+    assert not bool(flags & Qt.WindowType.WindowStaysOnTopHint)
+
+    # Pin toggle turns StayOnTop on/off without losing minimize/maximize hints
+    win.pin_btn.setChecked(True)
+    flags_pinned = win.windowFlags()
+    assert bool(flags_pinned & Qt.WindowType.WindowStaysOnTopHint)
+    assert bool(flags_pinned & Qt.WindowType.WindowMinimizeButtonHint)
+    assert bool(flags_pinned & Qt.WindowType.WindowMaximizeButtonHint)
+    win.pin_btn.setChecked(False)
+    flags_unpinned = win.windowFlags()
+    assert not bool(flags_unpinned & Qt.WindowType.WindowStaysOnTopHint)
+    assert bool(flags_unpinned & Qt.WindowType.WindowMinimizeButtonHint)
+    assert bool(flags_unpinned & Qt.WindowType.WindowMaximizeButtonHint)
+
+    # Minimizing must not stop active watches
+    wid = win.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_MIN",
+        "https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_MIN/live",
+        "sess_v1492",
+        label="Agnar",
+        auto_open=False,
+    )
+    win._on_ws_message('{"auth": true}', watch_id=wid)
+    assert win.active_watch_count() == 1
+    win.show()
+    win.showMinimized()
+    _app.processEvents()
+    assert win.active_watch_count() == 1
+
+    # _open_overlay_live_search decodes H4sI... slug and registers server query_id via _open_live_query_url
+    routed: list[tuple[str, dict, str]] = []
+    payload = {
+        "query": {
+            "status": {"option": "securable"},
+            "name": "Agnar",
+            "stats": [{"type": "and", "filters": []}],
+        },
+        "sort": {"price": "asc"},
+    }
+    slug_url = build_trade_site_url("Fate of the Vaal", payload)
+    fake_ctrl = SimpleNamespace(
+        live_search_win=win,
+        config=SimpleNamespace(poesessid="sess_v1492"),
+        _open_live_query_url=lambda lg, pl, label="": routed.append((lg, pl, label)),
+        _open_url=lambda _u: (_ for _ in ()).throw(AssertionError("should not fall back to browser")),
+        _present_live_search_window=lambda: None,
+    )
+    PoE2OverlayController._open_overlay_live_search(fake_ctrl, slug_url)
+    assert len(routed) == 1
+    lg, pl, lbl = routed[0]
+    assert lg == "Fate of the Vaal"
+    assert pl["query"]["name"] == "Agnar"
+    assert pl["sort"] == {"price": "asc"}
+    assert lbl == "Agnar"
+
+    win.stop_session()
+    win.close()
+
+
+def test_v150_saved_live_watches_store_restore_paused_and_manual_start(tmp_path) -> None:
+    """v1.50.0: LiveWatchStore atomic persistence, paused restore, fresh query registration on ▶, and close preservation."""
+    from PySide6.QtNetwork import QAbstractSocket
+
+    from poe2_exalt_overlay.i18n import set_language, t
+    from poe2_exalt_overlay.live_watches_store import LiveWatchStore, SavedLiveWatch
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
+
+    class _FakeWS:
+        def __init__(self) -> None:
+            self.open_calls = 0
+            self.close_calls = 0
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+
+        def state(self) -> QAbstractSocket.SocketState:
+            return self._state
+
+        def open(self, _req) -> None:
+            self.open_calls += 1
+            self._state = QAbstractSocket.SocketState.ConnectingState
+
+        def close(self) -> None:
+            self.close_calls += 1
+            self._state = QAbstractSocket.SocketState.UnconnectedState
+
+        def errorString(self) -> str:
+            return ""
+
+        def deleteLater(self) -> None:
+            pass
+
+    _app = QApplication.instance() or QApplication([])
+    set_language("tr")
+
+    # 1. Missing and corrupt JSON handled safely
+    store = LiveWatchStore(tmp_path / "live_watches.json")
+    assert store.load() == []
+    store.path.write_text("{corrupt json", encoding="utf-8")
+    assert store.load() == []
+
+    # 2. Export from win1 (without leaking poesessid)
+    payload_a = {
+        "query": {"status": {"option": "securable"}, "name": "Agnar", "stats": [{"type": "and", "filters": []}]},
+        "sort": {"price": "asc"},
+    }
+    payload_b = {
+        "query": {"status": {"option": "securable"}, "name": "Painter's Servant", "stats": [{"type": "and", "filters": []}]},
+        "sort": {"price": "asc"},
+    }
+    win1 = LiveSearchWindow()
+    wid_a = win1.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_A",
+        "https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_A/live",
+        "sess_secret_999",
+        label="Agnar",
+        query_payload=payload_a,
+        hide_above_cap=True,
+        auto_open=False,
+    )
+    win1._toggle_watch_expanded(wid_a)  # collapsed
+    wid_b = win1.add_or_update_watch(
+        "Fate of the Vaal",
+        "Q_B",
+        "https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_B/live",
+        "sess_secret_999",
+        label="Painter's Servant",
+        query_payload=payload_b,
+        hide_above_cap=False,
+        auto_open=False,
+    )
+    exported = win1.export_saved_watches()
+    store.save(exported)
+    raw_json = store.path.read_text(encoding="utf-8")
+    assert "sess_secret_999" not in raw_json
+    assert "poesessid" not in raw_json.lower()
+
+    # Duplicate + invalid rows dropped cleanly on load
+    raw_obj = json.loads(raw_json)
+    raw_obj["watches"].append(raw_obj["watches"][0])
+    raw_obj["watches"].append({"watch_id": "bad:empty", "league": "", "query_id": "", "payload": None})
+    store.path.write_text(json.dumps(raw_obj), encoding="utf-8")
+    loaded = store.load()
+    assert len(loaded) == 2
+    assert all(isinstance(w, SavedLiveWatch) for w in loaded)
+    win1.close()
+
+    # 3. Restore into win2 strictly paused with identical visual order
+    win2 = LiveSearchWindow()
+    win2.set_external_watch_starter(True)
+    changed_count = 0
+    start_requests: list[tuple[str, str, dict, str]] = []
+
+    def _on_changed() -> None:
+        nonlocal changed_count
+        changed_count += 1
+
+    win2.watches_changed.connect(_on_changed)
+    win2.watch_start_requested.connect(lambda wid, lg, pl, lbl: start_requests.append((wid, lg, pl, lbl)))
+
+    restored = win2.restore_saved_watches(loaded, poesessid="sess_v150")
+    assert restored == 2
+    assert win2.watch_count() == 2
+    assert win2.active_watch_count() == 0
+    assert changed_count == 0
+    assert list(win2._watches.keys()) == [wid_a, wid_b]
+    # insertWidget(0, card) puts newest (wid_b) visually on top
+    assert win2.watch_list_lay.itemAt(0).widget() is win2._watches[wid_b].card_frame
+    assert win2.watch_list_lay.itemAt(1).widget() is win2._watches[wid_a].card_frame
+
+    sess_a = win2._watches[wid_a]
+    sess_b = win2._watches[wid_b]
+    sess_a.ws = _FakeWS()
+    sess_b.ws = _FakeWS()
+    assert sess_a.expanded is False and sess_a.hide_above_cap is True
+    assert sess_b.expanded is True and sess_b.hide_above_cap is False
+    assert sess_a.manual_stop is True and sess_a.needs_registration is True
+    assert sess_b.manual_stop is True and sess_b.needs_registration is True
+    assert sess_b.status_text == t("live.status.stopped")
+    assert sess_b.waiting_lbl.text() == t("live.watch.waiting_stopped")
+    assert sess_a.ws.open_calls == 0 and sess_b.ws.open_calls == 0
+
+    # 4. Manual ▶ triggers deferred registration once and completes cleanly
+    win2.start_watch(wid_b)
+    assert len(start_requests) == 1
+    assert start_requests[0][0] == wid_b
+    assert sess_b.registering is True
+    assert win2.active_watch_count() == 1
+    # Duplicate click ignored while registering
+    win2.start_watch(wid_b)
+    assert len(start_requests) == 1
+
+    win2.complete_watch_registration(
+        wid_b,
+        league="Fate of the Vaal",
+        query_id="Q_B_FRESH",
+        live_url="https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_B_FRESH/live",
+        poesessid="sess_v150",
+    )
+    assert sess_b.query_id == "Q_B_FRESH"
+    assert sess_b.needs_registration is False
+    assert sess_b.registering is False
+    assert changed_count == 1
+    assert sess_b.ws.open_calls == 1
+
+    # 5. Stopping while registering prevents auto-open when callback returns
+    win2.start_watch(wid_a)
+    assert sess_a.registering is True
+    win2.stop_watch(wid_a)
+    assert sess_a.manual_stop is True and sess_a.registering is False
+    win2.complete_watch_registration(
+        wid_a,
+        league="Fate of the Vaal",
+        query_id="Q_A_FRESH",
+        live_url="https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Q_A_FRESH/live",
+        poesessid="sess_v150",
+    )
+    assert sess_a.query_id == "Q_A_FRESH"
+    assert sess_a.ws.open_calls == 0
+
+    # 6. Top-bar Start button restarts stopped watches
+    win2.stop_session()
+    prev_open_b = sess_b.ws.open_calls
+    win2._on_toggle_clicked()
+    assert sess_b.ws.open_calls == prev_open_b + 1
+
+    # 7. Removing a watch emits watches_changed; closing window preserves remaining watches
+    prev_changed = changed_count
+    win2.remove_watch(wid_a)
+    assert changed_count == prev_changed + 1
+    assert [w.watch_id for w in win2.export_saved_watches()] == [wid_b]
+
+    win2.close()
+    assert [w.watch_id for w in win2.export_saved_watches()] == [wid_b]
+    set_language("tr")
 
 

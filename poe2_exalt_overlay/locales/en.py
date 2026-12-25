@@ -1684,4 +1684,12 @@ STRINGS: dict[str, str] = {
     "dash.set.admin_ok": "🛡 Running as Administrator",
     "dash.set.admin_warn": "⚠ Standard user (hotkeys may be blocked if PoE 2 runs as admin)",
     "dash.set.relaunch_admin_btn": "🛡 Relaunch as Administrator",
+    "live.status.reconnecting": "RECONNECTING…",
+    "live.diag.reconnecting": "WS: reconnecting in {sec}s ({attempt}/{max_attempts})",
+    "live.err.transient_retry": "GGG Trade server temporarily failed to respond ({code}) — auto-reconnecting in {sec}s ({attempt}/{max_attempts}). Fallback polling remains active.",
+    "live.err.transient_exhausted": "Could not establish GGG Trade WebSocket connection ({code}). Servers may be busy or under maintenance — click ▶ on the watch card to retry.",
+    "live.err.http_429_retry": "GGG rate limit (HTTP 429) — auto-reconnecting in {sec}s ({attempt}/{max_attempts}). Close unused concurrent watches if many are active.",
+    "live.err.http_429": "GGG rate limit exceeded (HTTP 429). Wait a moment and click ▶ on the watch card to retry.",
+    "live.watch.waiting_stopped": "Paused — click ▶ to start this watch",
+    "live.saved.restored": "{count} saved live watch(es) restored — click ▶ to start any watch.",
 }

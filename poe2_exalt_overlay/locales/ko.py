@@ -1684,4 +1684,12 @@ STRINGS: dict[str, str] = {
     "dash.set.admin_ok": "🛡 관리자 권한으로 실행 중",
     "dash.set.admin_warn": "⚠ 일반 권한 (관리자 실행 게임에서 단축키가 차단될 수 있음)",
     "dash.set.relaunch_admin_btn": "🛡 관리자 권한으로 재실행",
+    "live.status.reconnecting": "재연결 중…",
+    "live.diag.reconnecting": "WS: {sec}초 후 재연결 ({attempt}/{max_attempts})",
+    "live.err.transient_retry": "GGG 거래소 서버가 일시적으로 응답하지 않습니다 ({code}) — {sec}초 후 자동 재연결합니다 ({attempt}/{max_attempts}). 보조 폴링은 계속 작동합니다.",
+    "live.err.transient_exhausted": "GGG 거래소 WebSocket 연결을 수립할 수 없습니다 ({code}). 서버가 혼잡하거나 점검 중일 수 있습니다 — 감시 카드의 ▶ 버튼을 눌러 다시 시도하세요.",
+    "live.err.http_429_retry": "GGG 요청 제한(HTTP 429) — {sec}초 후 자동 재연결합니다 ({attempt}/{max_attempts}). 동시 감시 항목이 많다면 사용하지 않는 항목을 닫으세요.",
+    "live.err.http_429": "GGG 요청 제한을 초과했습니다 (HTTP 429). 잠시 후 감시 카드의 ▶ 버튼을 눌러 다시 시도하세요.",
+    "live.watch.waiting_stopped": "일시 중지됨 — ▶ 버튼을 눌러 이 감시를 시작하세요",
+    "live.saved.restored": "저장된 실시간 감시 {count}개를 복원했습니다 — ▶ 버튼을 눌러 시작할 수 있습니다.",
 }

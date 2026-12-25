@@ -42,6 +42,7 @@ from ..i18n import set_language, slot_label, t
 from ..icon_resolver import get_icon_resolver
 from ..item_parser import parse_item_text, reset_base_item_class_cache
 from ..live_watcher import LiveSearchWatcher, WatchRule, clamp_poll_interval
+from ..live_watches_store import LiveWatchStore
 from ..models import (
     CraftPlanResult,
     CurrencyRates,
@@ -68,7 +69,12 @@ from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
 from ..shop_tracker import ShopTracker, compute_profit_ledger
 from ..smart_search_presets import apply_extra_filters_to_payload, extract_unique_stat_options
-from ..stat_matcher import StatMatcher, build_trade_site_url, to_live_trade_url
+from ..stat_matcher import (
+    StatMatcher,
+    build_trade_site_url,
+    decode_trade_query_slug,
+    to_live_trade_url,
+)
 from ..trade_client import Trade2Client, build_account_shop_query, localize_trade_api_error
 from ..tr_item_normalizer import is_poe2_item_text
 from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder, infer_gear_slot
@@ -286,6 +292,15 @@ class PoE2OverlayController(QObject):
         )
         self.live_search_win.open_url_requested.connect(self._open_url)
         self.live_search_win.open_settings_requested.connect(self._open_settings_from_live_search)
+        self._live_watches_store = LiveWatchStore(get_config_dir() / "live_watches.json")
+        self.live_search_win.set_poesessid(self.config.poesessid)
+        self.live_search_win.set_external_watch_starter(True)
+        self.live_search_win.watches_changed.connect(self._persist_live_watches)
+        self.live_search_win.watch_start_requested.connect(self._on_live_watch_start_requested)
+        self.live_search_win.restore_saved_watches(
+            self._live_watches_store.load(),
+            poesessid=self.config.poesessid,
+        )
         self.overlay.apply_ui_layout((self.config.ui_layout or {}).get("overlay"))
         self.overlay.url_builder = self.pricer.build_trade_url
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
@@ -446,6 +461,10 @@ class PoE2OverlayController(QObject):
             self.live_search_win.watch_summary_changed.connect(self._on_live_watch_summary_changed)
         if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "drop_alert_triggered"):
             self.live_search_win.drop_alert_triggered.connect(self._on_live_drop_alert_triggered)
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "ws_error_occurred"):
+            self.live_search_win.ws_error_occurred.connect(
+                lambda msg, code: self._maybe_flag_api_maintenance(msg, http_status=code)
+            )
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
         self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)
@@ -1314,6 +1333,7 @@ class PoE2OverlayController(QObject):
         live_visible_active = (
             hasattr(self, "live_search_win")
             and self.live_search_win.isVisible()
+            and not self.live_search_win.isMinimized()
             and self.live_search_win.isActiveWindow()
         )
         if not live_visible_active:
@@ -1863,6 +1883,70 @@ class PoE2OverlayController(QObject):
 
         self._spawn(_task, _done, _err)
 
+    def _present_live_search_window(self) -> None:
+        """Anlık Arama penceresini küçültülmüşse geri yükler ve yalnızca Üstte Tut açıksa topmost yapar."""
+        if not hasattr(self, "live_search_win"):
+            return
+        if self.live_search_win.isMinimized():
+            self.live_search_win.showNormal()
+        else:
+            self.live_search_win.show()
+        self.live_search_win.raise_()
+        self.live_search_win.activateWindow()
+        if IS_WINDOWS and self.live_search_win.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+            is_pinned = bool(
+                hasattr(self.live_search_win, "pin_btn")
+                and self.live_search_win.pin_btn.isChecked()
+            )
+            bring_window_to_front(int(self.live_search_win.winId()), topmost=is_pinned)
+
+    def _persist_live_watches(self) -> None:
+        if not hasattr(self, "_live_watches_store") or not hasattr(self, "live_search_win"):
+            return
+        try:
+            self._live_watches_store.save(self.live_search_win.export_saved_watches())
+        except Exception as exc:
+            logger.debug("Could not persist live search watches: %s", exc)
+
+    def _on_live_watch_start_requested(
+        self,
+        watch_id: str,
+        saved_league: str,
+        payload: Any,
+        _label: str,
+    ) -> None:
+        if not isinstance(payload, dict) or not hasattr(self, "live_search_win"):
+            return
+        active = self.economy.resolve_league(self.config.league)
+        effective_league = active or saved_league
+
+        def _task() -> tuple[str, str, str]:
+            if hasattr(self.trade, "create_trade_search"):
+                return self.trade.create_trade_search(effective_league, payload, live=True)
+            url = to_live_trade_url(build_trade_site_url(effective_league, payload))
+            return "", url, ""
+
+        def _done(res: tuple[str, str, str]) -> None:
+            qid, live_url, err = res
+            if err:
+                self._maybe_flag_api_maintenance(err)
+            if hasattr(self, "live_search_win"):
+                self.live_search_win.complete_watch_registration(
+                    watch_id,
+                    league=effective_league,
+                    query_id=qid,
+                    live_url=live_url,
+                    poesessid=self.config.poesessid,
+                    error=err,
+                )
+
+        def _err(msg: str) -> None:
+            self._maybe_flag_api_maintenance(msg)
+            if hasattr(self, "live_search_win"):
+                self.live_search_win.fail_watch_registration(watch_id, msg)
+
+        self._spawn(_task, _done, _err)
+
     def _open_live_market_studio(self) -> None:
         """Piyasa Gezgini'nden veya uyarı butonundan Canlı Market Arama penceresini açar."""
         if not hasattr(self, "live_search_win"):
@@ -1873,15 +1957,17 @@ class PoE2OverlayController(QObject):
             hasattr(self.live_search_win, "total_unread_count")
             and self.live_search_win.total_unread_count() > 0
         )
-        if not has_unread:
+        has_saved = (
+            hasattr(self.live_search_win, "watch_count")
+            and self.live_search_win.watch_count() > 0
+        )
+        if not has_unread and not has_saved:
             self.live_search_win.set_filters_visible(True)
+        elif has_saved and not has_unread:
+            self.live_search_win.set_filters_visible(False)
         if not self.live_search_win.active_league:
             self.live_search_win._league = active
-        self.live_search_win.show()
-        self.live_search_win.raise_()
-        self.live_search_win.activateWindow()
-        if IS_WINDOWS and self.live_search_win.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
-            bring_window_to_front(int(self.live_search_win.winId()))
+        self._present_live_search_window()
         if has_unread and hasattr(self.live_search_win, "mark_all_read"):
             self.live_search_win.mark_all_read()
 
@@ -1966,9 +2052,7 @@ class PoE2OverlayController(QObject):
                     )
                 if err and not qid:
                     self.live_search_win.show_error_banner(err, show_settings=(not self.config.poesessid))
-                self.live_search_win.show()
-                self.live_search_win.raise_()
-                self.live_search_win.activateWindow()
+                self._present_live_search_window()
                 if notify_fn is not None:
                     notify_fn(t("app.live.started"), "success")
                 return
@@ -1989,7 +2073,22 @@ class PoE2OverlayController(QObject):
         if m and hasattr(self, "live_search_win"):
             league = unquote(m.group(1))
             query_id = unquote(m.group(2))
-            if query_id.lower() != "live":
+            if query_id.startswith("H4sI"):
+                decoded = decode_trade_query_slug(query_id)
+                if isinstance(decoded, dict):
+                    label = str(
+                        decoded.get("name")
+                        or decoded.get("type")
+                        or decoded.get("term")
+                        or league
+                    ).strip()
+                    self._open_live_query_url(
+                        league,
+                        {"query": decoded, "sort": {"price": "asc"}},
+                        label=label,
+                    )
+                    return
+            elif query_id.lower() != "live":
                 if hasattr(self.live_search_win, "add_or_update_watch"):
                     self.live_search_win.add_or_update_watch(
                         league=league,
@@ -2006,9 +2105,7 @@ class PoE2OverlayController(QObject):
                         poesessid=self.config.poesessid,
                         label=league,
                     )
-                self.live_search_win.show()
-                self.live_search_win.raise_()
-                self.live_search_win.activateWindow()
+                self._present_live_search_window()
                 return
         self._open_url(live_url)
 
@@ -2636,6 +2733,8 @@ class PoE2OverlayController(QObject):
             self._act_ingame_dock.blockSignals(False)
         self.overlay.setWindowOpacity(self.config.overlay_opacity)
         self.trade.set_poesessid(self.config.poesessid)
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "set_poesessid"):
+            self.live_search_win.set_poesessid(self.config.poesessid)
         if prev_lang != self.config.language:
             idx = self.dashboard.lang_combo.findData(self.config.language)
             if idx >= 0 and self.dashboard.lang_combo.currentIndex() != idx:
@@ -3086,6 +3185,10 @@ class PoE2OverlayController(QObject):
         if hasattr(self, "live_search_win"):
             if hasattr(self.live_search_win, "stop_drop_alert_feedback"):
                 self.live_search_win.stop_drop_alert_feedback()
+            try:
+                self._persist_live_watches()
+            except Exception as exc:
+                logger.debug("Could not persist live search watches on cleanup: %s", exc)
             self.live_search_win.stop_session()
             self.live_search_win.hide()
         self.dashboard.flush_ui_layout()

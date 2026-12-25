@@ -21,6 +21,93 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.50.0",
+        date="2026-12-24",
+        title={
+            "tr": "Kalıcı Canlı Arama Kayıtları (Kapatma & Güncelleme Sonrası Koruma)",
+            "en": "Persistent Saved Live Searches (Survives Restarts & Updates)",
+            "zh": "持久化保存实时搜索（重启与更新后保留）",
+        },
+        features={
+            "tr": [
+                "Canlı Arama penceresine eklediğiniz tüm takipler (filtreler, etiket, aralık dışı gizleme ve daraltma durumu) atomik olarak %APPDATA%\\PoE2ExaltOverlay\\live_watches.json dosyasına kaydedilir; POESESSID veya geçici ilanlar kaydedilmez.",
+                "Uygulama yeniden başlatıldığında veya güncelleme aldığında kayıtlı aramalarınız otomatik olarak durdurulmuş/pasif halde listeye yüklenir; istediklerinizi ▶ butonuyla veya üstteki Başlat ile kendiniz başlatabilirsiniz.",
+                "Kayıtlı bir arama ▶ ile başlatıldığında sunucudan taze bir WebSocket query_id otomatik oluşturulur ve bağlantı doğrudan açılır; kart kapatıldığında veya silindiğinde kayıtlı liste güncellenir.",
+                "Kayıtlı aramalar varken Canlı Arama penceresi açıldığında filtre paneli listeyi kapatmayacak şekilde kompakt başlar.",
+            ],
+            "en": [
+                "All Live Search watches (filters, label, hide-outside-range flag, and expanded state) are atomically saved to %APPDATA%\\PoE2ExaltOverlay\\live_watches.json — never storing POESESSID or transient listings.",
+                "After restarts or app updates, saved watches are restored in a paused state so you can choose which ones to start with ▶ or the top Start button.",
+                "Starting a restored watch with ▶ automatically registers a fresh server query_id for WebSocket before connecting; editing, collapsing, or removing a watch updates the saved list immediately.",
+                "When saved watches are present, opening Live Search keeps the filter panel collapsed so your restored watch cards are immediately visible.",
+            ],
+            "zh": [
+                "所有实时搜索监控（筛选条件、标签、隐藏超范围选项与展开状态）均会原子保存至 %APPDATA%\\PoE2ExaltOverlay\\live_watches.json，不会保存 POESESSID 或临时商品。",
+                "应用重启或更新后，已保存的监控会以暂停状态自动恢复，可随时点击 ▶ 或顶部启动按钮手动开启。",
+                "点击 ▶ 启动已恢复的监控时，会自动向服务器注册新的 WebSocket query_id 再建立连接；编辑、折叠或删除监控会实时同步保存列表。",
+                "存在已保存的监控时，打开实时搜索窗口默认收起筛选面板，方便直接查看恢复的监控卡片。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.49.2",
+        date="2026-12-24",
+        title={
+            "tr": "PoE 2 1.0 Trade Link Düzeltmesi & Anlık Arama Penceresi Küçültme/Büyütme",
+            "en": "PoE 2 1.0 Trade URL Fix & Minimizable Live Search Window",
+            "zh": "PoE 2 1.0 交易链接修复与实时搜索窗口最小化/最大化",
+        },
+        fixes={
+            "tr": [
+                "Trade ↗ bağlantıları PoE 2 1.0'ın yok saydığı eski ?q= parametresi yerine gzip + base64url (H4sI...) yol formatında üretilir; tarayıcıda boş sayfa yerine filtreli ve satıcıya özel arama doğrudan açılır.",
+                "Sorgu gövdesi bulunamadığında pathofexile2.com bağlantısına eklenen desteklenmeyen ?account= eki kaldırıldı.",
+                "Canlı Arama penceresi başlık çubuğuna Küçültme (—) ve Büyütme (□) butonları eklendi; 'Üstte Tut' kapalıyken pencere artık zorla en üstte sabitlenmez.",
+                "H4sI... biçimli bağlantılardan Canlı Arama açıldığında sorgu otomatik çözülüp sunucudan gerçek WebSocket query_id alınır; pencere küçültüldüğünde canlı takipler kapanmaz ve bildirimler doğru tetiklenir.",
+            ],
+            "en": [
+                "Trade ↗ links now encode queries as PoE 2 1.0 gzip + base64url (H4sI...) path slugs instead of the ignored legacy ?q= parameter, so the browser opens with filters and seller intact.",
+                "Removed the unsupported ?account= suffix from pathofexile2.com fallback seller URLs when query_payload is unavailable.",
+                "Added Minimize and Maximize buttons to the Live Search window title bar and respected the 'Keep on Top' toggle instead of forcing Win32 topmost state.",
+                "Opening a H4sI... trade link in Live Search now decodes the query and registers a real server query_id for WebSocket; minimizing keeps watches running and preserves unread alert notifications.",
+            ],
+            "zh": [
+                "Trade ↗ 链接现已使用 PoE 2 1.0 的 gzip + base64url（H4sI...）路径编码，替代会被忽略的旧版 ?q= 参数，打开浏览器后可正确加载筛选条件与卖家过滤。",
+                "移除了缺少 query_payload 时附加在 pathofexile2.com 备用卖家链接上的无效 ?account= 参数。",
+                "实时搜索窗口标题栏新增最小化与最大化按钮，且仅在勾选“置顶”时才强制窗口置顶。",
+                "从 H4sI... 链接打开实时搜索时会自动解码查询并向服务器注册真实 WebSocket query_id；最小化窗口不会中断监控且未读提醒正常触发。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.49.1",
+        date="2026-12-24",
+        title={
+            "tr": "Canlı Arama WebSocket 504/5xx Otomatik Yeniden Bağlanma & Anlaşılır Hata Mesajları",
+            "en": "Live Search WebSocket 504/5xx Auto-Reconnect & Friendly Error Messages",
+            "zh": "实时搜索 WebSocket 504/5xx 自动重连与友好错误提示",
+        },
+        fixes={
+            "tr": [
+                "Canlı Arama WebSocket el sıkışmasında alınan ham Qt hatası (örn. QWebSocketPrivate HTTP 504 Gateway Timeout) yerine anlaşılır TR/EN/ZH uyarı mesajı gösterilir.",
+                "Geçici sunucu/ağ hatalarında (HTTP 408/5xx, 504, timeout, bağlantı kopması) üstel geri çekilmeyle otomatik yeniden bağlanma (5sn → 10sn → 20sn → 30sn → 60sn) ve HTTP 429 için özel bekleme (15sn → 30sn → 60sn) eklendi; bu sırada Yedek Kontrol çalışmaya devam eder.",
+                "HTTP 401/403 yetkilendirme hatalarında sonsuz yeniden deneme yapılmaz; kullanıcı ayarlara yönlendirilir.",
+                "WebSocket HTTP 503 hataları artık üst bardaki sunucu bakımı uyarı sistemine otomatik bildirilir.",
+            ],
+            "en": [
+                "Replaced raw Qt handshake errors (e.g. QWebSocketPrivate HTTP 504 Gateway Timeout) in Live Search with clear localized warning messages.",
+                "Added exponential-backoff auto-reconnect for transient server/network errors (5s → 10s → 20s → 30s → 60s) and rate-limit backoff for HTTP 429 (15s → 30s → 60s) while keeping fallback HTTP polling active.",
+                "Auth errors (HTTP 401/403) do not retry automatically and continue guiding users to update POESESSID.",
+                "WebSocket HTTP 503 responses now feed into the top-bar server maintenance alert banner.",
+            ],
+            "zh": [
+                "将实时搜索中原始的 Qt 握手报错（如 QWebSocketPrivate HTTP 504 Gateway Timeout）替换为清晰的本地化提示信息。",
+                "针对临时服务器/网络错误（HTTP 408/5xx、504、超时、断线）新增指数退避自动重连（5s → 10s → 20s → 30s → 60s），并对 HTTP 429 使用专属退避（15s → 30s → 60s），期间备用轮询保持运行。",
+                "HTTP 401/403 认证错误不会无限重试，继续引导用户检查 POESESSID。",
+                "WebSocket HTTP 503 错误现已自动联动顶部栏服务器维护提醒横幅。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.49.0",
         date="2026-12-23",
         title={

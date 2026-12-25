@@ -1684,4 +1684,12 @@ STRINGS: dict[str, str] = {
     "dash.set.admin_ok": "🛡 Yönetici olarak çalışıyor",
     "dash.set.admin_warn": "⚠ Standart kullanıcı (yönetici oyunda kısayollar engellenebilir)",
     "dash.set.relaunch_admin_btn": "🛡 Yönetici Olarak Yeniden Başlat",
+    "live.status.reconnecting": "YENİDEN BAĞLANIYOR…",
+    "live.diag.reconnecting": "WS: {sec}sn sonra yeniden bağlanacak ({attempt}/{max_attempts})",
+    "live.err.transient_retry": "GGG Trade sunucusu geçici olarak yanıt vermedi ({code}) — {sec} sn sonra otomatik yeniden bağlanılacak ({attempt}/{max_attempts}). Bu sırada Yedek Kontrol çalışmaya devam eder.",
+    "live.err.transient_exhausted": "GGG Trade WebSocket bağlantısı kurulamadı ({code}). Sunucu yoğun veya bakımda olabilir — tekrar denemek için takip kartındaki ▶ butonuna basın.",
+    "live.err.http_429_retry": "GGG hız limiti (HTTP 429) — {sec} sn sonra otomatik yeniden bağlanılacak ({attempt}/{max_attempts}). Çok fazla eşzamanlı takip açıksa gereksiz olanları kapatın.",
+    "live.err.http_429": "GGG hız limiti aşıldı (HTTP 429). Bir süre bekleyip takip kartındaki ▶ butonuna basın.",
+    "live.watch.waiting_stopped": "Durduruldu — başlatmak için ▶ butonuna basın",
+    "live.saved.restored": "{count} kayıtlı canlı arama yüklendi — istediklerinizi ▶ ile başlatabilirsiniz.",
 }

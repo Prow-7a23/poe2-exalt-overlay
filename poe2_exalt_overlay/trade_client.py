@@ -592,7 +592,7 @@ class Trade2Client:
             if query_payload is not None:
                 s_url = build_seller_trade_url(league, query_payload, seller)
             elif direct_base:
-                s_url = f"{direct_base}?account={quote(seller, safe='')}"
+                s_url = direct_base
             else:
                 s_url = ""
 

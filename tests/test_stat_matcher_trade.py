@@ -909,4 +909,62 @@ def test_refresh_from_trade2_api_multigroup_preserve_and_negate(tmp_path) -> Non
     assert matcher.match_mod(rar_mod, "Waystones")[0] == "explicit.stat_2306002879"
 
 
+def test_build_trade_site_url_and_seller_url_use_gzip_slug() -> None:
+    """PoE 2 1.0: build_trade_site_url and build_seller_trade_url emit H4sI... gzip path slugs."""
+    from urllib.parse import urlparse
+
+    from poe2_exalt_overlay.stat_matcher import (
+        build_seller_trade_url,
+        build_trade_site_url,
+        decode_trade_query_slug,
+        encode_trade_query_slug,
+        to_live_trade_url,
+    )
+
+    payload = {
+        "query": {
+            "status": {"option": "securable"},
+            "name": "Agnar",
+            "stats": [{"type": "and", "filters": []}],
+            "filters": {
+                "trade_filters": {
+                    "filters": {"price": {"max": 100.0, "option": "exalted"}}
+                }
+            },
+        },
+        "sort": {"price": "asc"},
+    }
+    slug = encode_trade_query_slug(payload)
+    assert slug.startswith("H4sI")
+    assert "=" not in slug
+    decoded = decode_trade_query_slug(slug)
+    # Only inner query object is compressed (no outer "sort" wrapper)
+    assert decoded == payload["query"]
+    assert "sort" not in decoded
+
+    url = build_trade_site_url("Fate of the Vaal", payload)
+    assert url == f"https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/{slug}"
+    assert "?q=" not in url
+
+    seller_url = build_seller_trade_url("Fate of the Vaal", payload, "M3rcylessMaui#2212")
+    assert seller_url.startswith("https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/H4sI")
+    assert "?q=" not in seller_url
+    seller_slug = urlparse(seller_url).path.rstrip("/").rsplit("/", 1)[-1]
+    seller_decoded = decode_trade_query_slug(seller_slug)
+    assert seller_decoded is not None
+    tf = seller_decoded["filters"]["trade_filters"]["filters"]
+    assert tf["account"] == {"input": "M3rcylessMaui#2212"}
+    assert tf["price"] == {"max": 100.0, "option": "exalted"}
+
+    live_url = to_live_trade_url(url)
+    assert live_url == f"{url}/live"
+
+    # Reject non-H4sI, corrupt, or oversized slugs
+    assert decode_trade_query_slug("") is None
+    assert decode_trade_query_slug("abc123") is None
+    assert decode_trade_query_slug("H4sI_invalid_base64!!!") is None
+    assert decode_trade_query_slug(slug, max_bytes=10) is None
+
+
+
 
