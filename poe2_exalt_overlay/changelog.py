@@ -21,6 +21,38 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.56.0",
+        date="2026-12-26",
+        title={
+            "tr": "Yeni Oyun Sonu (Endgame) Sekmesi — 7 Atlas Ağacı, Balance of Power ve Atlas Ustaları",
+            "en": "New Endgame Tab — 7 Atlas Trees, Balance of Power & Atlas Masters",
+            "zh": "新增终局标签页 — 7棵异界天赋树、力量平衡与异界大师",
+        },
+        features={
+            "tr": [
+                "**Yeni `Oyun Sonu` Sekmesi (`EndgameTabWidget`)**: PoE 2 1.0.1 (`Conquerors of Wraeclast`) için tamamen çevrimdışı, sıcak veri güncellenebilir (`data/endgame_guide.json`) 4 alt sekmeli kapsamlı rehber eklendi.",
+                "**7 Atlas Ağacı Rehberi**: Ana Atlas (`75+5`), Breach (`0/32`), Expedition (`0/24`), Delirium (`0/31`), Ritual (`0/36`), Abyss (`0/35`) ve Atziri's Temple (`0/36`) — puan kazanma, aşamalı düğüm önerileri, Build DNA / Hedef uyumlu `★ ÖNERİLEN` rozetleri ve tuzak uyarıları.",
+                "**Abyss `Balance of Power` & Vaal Temple**: `Amanamu` (duman dışı `Omen of Light` uyarısı), `Kurgal`, `Ulaman` (`Currency` sandığı & `+1 All Skills`) ve `Any Faction` karşılaştırması; Build DNA'ya göre **Haritada** ve **Craft/Omen** önerisi, Well of Souls 3 adım ve Atziri's Temple (1.0.1 Hotfix 5 notu dahil).",
+                "**Etkileşimli 4×3 Atlas Ustaları & 10 NPC**: `Doryani's Science`, `Hilda's Hunting` ve `Jado's Spycraft` (36 glifin tamamı tıklanabilir 4×3 taş ızgarada!), 4 puan görev hatları, tek Usta kuralı ve Varric/Alva/Ange/Farrow/lig NPC'leri.",
+                "**Kurallar, Canlı Hazırlık & Kalıcı Kontrol Listesi**: Build sekmesindeki `-60%` direnç/Spirit/seviye kontrolü, Waystone Mod → Revive & Tablet tablosu, 6 tek-ölümlü harita uyarısı, 9 Pinnacle Boss özeti ve `endgame_checklist.json`'da kalıcı ilerleme takibi.",
+            ],
+            "en": [
+                "**New `Endgame` Tab (`EndgameTabWidget`)**: Added a hot-updatable offline PoE 2 1.0.1 (`Conquerors of Wraeclast`) endgame hub (`data/endgame_guide.json`) with 4 scannable sub-tabs.",
+                "**7 Atlas Passive Trees Guide**: Core Atlas (`75+5`), Breach (`0/32`), Expedition (`0/24`), Delirium (`0/31`), Ritual (`0/36`), Abyss (`0/35`), and Atziri's Temple (`0/36`) with earn rules, staged node roadmaps, Build DNA / Goal `★ RECOMMENDED` badges, and traps.",
+                "**Abyss `Balance of Power` & Vaal Temple**: Side-by-side comparison of `Amanamu` (outside-cloud `Omen of Light` tip!), `Kurgal`, `Ulaman` (Currency chests & `+1 All Skills`), and `Any Faction`, with Build DNA-driven In-Map & Craft verdicts, Well of Souls 3 steps, and Atziri's Temple loop (1.0.1 Hotfix 5 note included).",
+                "**Interactive 4×3 Atlas Masters & 10 NPCs**: Clickable 4×3 glyph boards for `Doryani's Science`, `Hilda's Hunting`, and `Jado's Spycraft` (all 36 PoE 2 1.0 glyphs!), unlock questlines, loadouts, and categorized Endgame NPC cards with quick jumps to Exchange / My Shop.",
+                "**Rules, Live Readiness & Persistent Checklist**: Auto-evaluates `-60%` endgame resists, Spirit & level breakpoints from `BuildProfile`, plus Waystone Revives/Tablet table, 6 fail-on-death maps, 9 Pinnacle bosses, and persistent `endgame_checklist.json` progress.",
+            ],
+            "zh": [
+                "**新增 `终局` 标签页（`EndgameTabWidget`）**：内置支持热更新的 PoE 2 1.0.1 离线终局数据库（`data/endgame_guide.json`）与4个子标签。",
+                "**7棵异界天赋树指南**：核心异界（`75+5`）、裂痕（`0/32`）、先祖秘藏（`0/24`）、谵妄（`0/31`）、仪式（`0/36`）、深渊（`0/35`）与阿兹里神庙（`0/36`），含点数获取、分阶段路线、构筑 DNA 推荐与常见陷阱。",
+                "**深渊“力量平衡”与瓦尔神庙**：对比 `Amanamu`（拉出黑雾掉光之预兆提醒）、`Kurgal`、`Ulaman` 与 `任意阵营`，提供局内/制作双结论、灵魂之井3步及神庙速刷流程（含 1.0.1 Hotfix 5 说明）。",
+                "**交互式 4×3 异界大师与10位 NPC**：完整收录多里亚尼、希尔达与 Jado 的36枚符文、解锁任务线、推荐组合与可直达兑换/商店的 NPC 卡片。",
+                "**规则速查、实时准备检查与持久清单**：联动构筑 DNA 检查 -60% 抗性/精魂/等级，附引路石复活与碑槽表、6张一死失败图、9位终极首领及持久化检查清单。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.55.2",
         date="2026-12-26",
         title={

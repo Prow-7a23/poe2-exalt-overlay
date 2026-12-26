@@ -1,0 +1,2703 @@
+{
+  "schema_version": 1,
+  "game_version": "PoE 2 1.0.1 (Conquerors of Wraeclast)",
+  "atlas_trees": [
+    {
+      "id": "core",
+      "order": 1,
+      "accent": "#F3CA63",
+      "cap": "75 (+5)",
+      "market_query": "Precursor Tablet",
+      "regex_chips": [],
+      "tags": ["all", "sustain", "tablets", "boss", "xp_safe"],
+      "name": {
+        "tr": "Ana Atlas Ağacı (Precursor Fortress)",
+        "en": "Core Atlas Tree (Precursor Fortress)",
+        "zh": "核心异界天赋树（先驱堡垒）"
+      },
+      "short_name": {
+        "tr": "Ana Atlas",
+        "en": "Core Atlas",
+        "zh": "核心异界"
+      },
+      "hub": {
+        "tr": "Precursor Fortress (Ziggurat Refuge kuzeyi)",
+        "en": "Precursor Fortress (North of Ziggurat Refuge)",
+        "zh": "先驱堡垒（齐格拉特避难所北侧）"
+      },
+      "boss": {
+        "tr": "Arbiter of Ash / Divinity (+3 puan / kesim)",
+        "en": "Arbiter of Ash / Divinity (+3 pts / kill)",
+        "zh": "灰烬 / 神性仲裁者（每次击杀 +3 点）"
+      },
+      "summary": {
+        "tr": "Waystone devamlılığını (sustain), Rare Precursor Tablet (4 mod), Ancient Modifier kümelerini ve tüm haritalardaki temel ödülleri güçlendirir. Lig ağaçlarına geçmeden önce ilk önceliğin burasıdır.",
+        "en": "Powers Waystone sustain, Rare Precursor Tablets (up to 4 mods), Ancient Modifier clusters, and core map extras. Finish this foundation before committing heavily to league mechanics.",
+        "zh": "强化引路石续航、稀有先驱碑（最多4词缀）、远古词缀集群以及所有地图的基础奖励。在专精赛季机制前应优先推进此树。"
+      },
+      "how_to_earn": {
+        "tr": "Precursor Fortress içindeki Ancient Modifier ikonlu haritalar (+1), Fortress duvarındaki Precursor Tower'lar (~+2), görevlerden düşen Crystalline Core of Knowledge (+5 — envanterden sağ tıkla!) ve Arbiter kesimleri (+3). Düz haritalar ve açık Atlas Tower'ları 0 puan verir.",
+        "en": "Ancient Modifier icon maps inside the Precursor Fortress (+1), Fortress-wall Precursor Towers (~+2), quest Crystalline Cores of Knowledge (+5 — right-click in inventory!), and Arbiter kills (+3). Plain maps & open-Atlas Towers grant 0 core points.",
+        "zh": "先驱堡垒内的远古词缀图标图（+1）、堡垒城墙上的先驱塔（约+2）、任务奖励的知识结晶核心（+5——请在背包右键使用！）及仲裁者击杀（+3）。普通图与开放异界塔不给核心点数。"
+      },
+      "rules_note": {
+        "tr": "1.0 Kuralı: Normal düğümler sıfırlanamaz (75 düğümün tamamı zamanla doldurulur), ancak 47 çoktan seçmeli Keystone istediğin zaman ÜCRETSİZ değiştirilir. 48/80 düğüm Fortress aşamalarına (Lv70+ / Lv75+) bağlıdır. 5 Unique Map düğümü (Untainted Paradise, Silent Cave, Fractured Lake, Ezomyte Megaliths, Moment of Zen) bedavadır.",
+        "en": "1.0 Rule: Normal nodes cannot be refunded (all 75 are filled over time), while all 47 multi-choice Keystones switch FREE anytime. 48/80 nodes gate behind Fortress milestones (Lv70+ / Lv75+). 5 Unique Map nodes unlock free upon entry.",
+        "zh": "1.0 规则：普通节点不可洗点（最终会点满全部75点），但47个多选基石可随时免费切换。48/80节点受堡垒里程碑（Lv70+/Lv75+）解锁限制。5张暗金图节点进入即可免费解锁。"
+      },
+      "stages": [
+        {
+          "range": "0–20",
+          "title": {
+            "tr": "Erken İlerleme & Waystone Sustain",
+            "en": "Early Climb & Waystone Sustain",
+            "zh": "前期冲层与引路石续航"
+          },
+          "nodes": [
+            {
+              "name": "Eons of Escalation / Contamination / Domination",
+              "desc": {
+                "tr": "Her biri +%10 Waystone düşüşü verir; Irradiated (+1 alan lv) ve Overseer Tablet düşüşünü Lv70+ haritalarda açar.",
+                "en": "Each grants +10% Waystones and unlocks Irradiated (+1 area lv) and Overseer Tablet drops at Lv70+.",
+                "zh": "各提供 +10% 引路石掉落，并在 Lv70+ 地图解锁辐照（+1区域等级）与督军碑掉落。"
+              }
+            },
+            {
+              "name": "Fellow Outcasts · Serle's Legacy",
+              "desc": {
+                "tr": "Rogue Exile ve Summoning Circle (boss'u Powerful'a yükseltir) ile ekstra Waystone düşüşü sağlar.",
+                "en": "Adds Rogue Exiles & Summoning Circles (upgrade bosses to Powerful) for guaranteed tier climbing.",
+                "zh": "加入流亡者与召唤法阵（将首领强化为强力首领），稳定提升引路石阶级。"
+              }
+            },
+            {
+              "name": "Scattered Relics · Seasonal Blessing",
+              "desc": {
+                "tr": "Shrine güçlendirmeleriyle erken T1–T11 temizleme hızı ve güvenliğini artırır.",
+                "en": "Shrine buffs that boost early T1–T11 clear speed and survivability.",
+                "zh": "强化神殿增益，大幅提升前期 T1–T11 刷图速度与安全性。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "20–45",
+          "title": {
+            "tr": "Gateway (Lv70+) & Enigma Aşaması",
+            "en": "Gateway (Lv70+) & Enigma Phase",
+            "zh": "门户（Lv70+）与谜团阶段"
+          },
+          "nodes": [
+            {
+              "name": "Mutating Monsters · Adaptive Biology",
+              "desc": {
+                "tr": "Rare canavarlara +1 mod ve mod başına yüksek nadirlik verir; +%10 daha fazla Tablet ve Waystone sağlar.",
+                "en": "+1 max Rare mod, strong rarity per mod, and +10% more Tablets & Waystones.",
+                "zh": "稀有怪额外+1词缀并按词缀提升掉落稀有度，同时 +10% 更多先驱碑与引路石。"
+              }
+            },
+            {
+              "name": "The Journey Ahead · Nemesis Rising",
+              "desc": {
+                "tr": "Çoktan seçmeli: erken aşamada Pack Size / Rarity seç; build güçlenince Effectiveness / +%75 Rare'e geç.",
+                "en": "Multi-choice: pick Pack Size / Rarity early; swap to Effectiveness / +75% Rares once geared.",
+                "zh": "多选基石：前期选怪群规模/稀有度，成型后再切换为怪物强度/+75%稀有怪。"
+              }
+            },
+            {
+              "name": "The Chosen Path · On the Wind (1.0.1)",
+              "desc": {
+                "tr": "Favori ekstra içeriğine +%300 şans (Essence / Shrine). On the Wind 1.0.1'de 3. seçenek (Brambles) kazandı.",
+                "en": "+300% chance of your favorite extra content (Essences/Shrines). On the Wind gained 3rd Brambles option in 1.0.1.",
+                "zh": "为你偏好的额外内容提供 +300% 出现概率；On the Wind 在 1.0.1 新增第3选项。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "45–75",
+          "title": {
+            "tr": "Burning Monolith (Lv75+) & Final",
+            "en": "Burning Monolith (Lv75+) & Endgame",
+            "zh": "燃烧巨石（Lv75+）与终局"
+          },
+          "nodes": [
+            {
+              "name": "Environment of the Exceptional · Divine Power",
+              "desc": {
+                "tr": "Exceptional eşya düşüşünü açar ve Rare Precursor Tablet'leri 4 modlu hale getirir (%8 kullanım yememe şansı).",
+                "en": "Unlocks Exceptional gear drops and enables 4-mod Rare Tablets (8% chance not to consume a use).",
+                "zh": "解锁卓越装备掉落，并可制作4词缀稀有先驱碑（8%概率不消耗使用次数）。"
+              }
+            },
+            {
+              "name": "Spires of the Precursors · Precursor Influence",
+              "desc": {
+                "tr": "Tower'lar 3 Ancient Modifier ekler; Ancient haritalar %50 şansla etrafa yayılır — 75 puanı hızla bitirmenin anahtarı!",
+                "en": "Towers add 3 Ancient Modifiers; Ancient maps have 50% chance to spread — key to finishing all 75 points fast!",
+                "zh": "先驱塔添加3个远古词缀且远古图有50%概率扩散——快速拿满75点的核心！"
+              }
+            },
+            {
+              "name": "Biome Masteries · Matriarch's / Patriarch's Power",
+              "desc": {
+                "tr": "Forest (Lineage Gems), Water (Currency), Swamp (Chaos/Exalted), Mountain (Tablets). City haritalarında +1 Tablet slotu.",
+                "en": "Forest (Lineage Gems), Water (Currency), Swamp (Chaos/Exalted), Mountain (Tablets). Cartography gives +1 slot on City maps.",
+                "zh": "森林（血脉宝石）、水域（通货）、沼泽（混沌/崇高）、山脉（碑）。城市图可额外获得 +1 碑槽。"
+              }
+            }
+          ]
+        }
+      ],
+      "traps": {
+        "tr": [
+          "Düz haritalar ve Fortress dışındaki Tower'lar Ana Atlas puanı vermez.",
+          "Envanterdeki Crystalline Core of Knowledge nesnelerini sağ tıklayıp kullanmayı unutma (+5 puan!).",
+          "Build T15'te rahat değilken çoktan seçmeli düğümlerde 'Monster Effectiveness' seçme; Rarity / Pack Size seç.",
+          "Eski rehberlerdeki 'Desert Adept tuzağı' 1.0.0c yamasında düzeltildi; artık güvenle alınabilir."
+        ],
+        "en": [
+          "Plain maps and open-Atlas Towers outside the Fortress give 0 Core Atlas points.",
+          "Don't forget to right-click Crystalline Cores of Knowledge in your inventory (+5 pts each!).",
+          "Avoid Monster Effectiveness choice options until T15 feels comfortable; pick Rarity / Pack Size.",
+          "The Day-1 'Desert Adept' trap was fixed in Patch 1.0.0c and is now safe."
+        ],
+        "zh": [
+          "普通图及堡垒外侧先驱塔不提供核心异界点数。",
+          "切记右键使用背包里的知识结晶核心（每个 +5 点！）。",
+          "在T15尚未轻松碾压前，多选节点不要选怪物强度，优先稀有度/怪群规模。",
+          "开服初的“Desert Adept 陷阱”已在 1.0.0c 修复，现可安全点出。"
+        ]
+      }
+    },
+    {
+      "id": "breach",
+      "order": 2,
+      "accent": "#B56BFF",
+      "cap": "0/32",
+      "market_query": "Breachstone",
+      "regex_chips": [],
+      "tags": ["clear", "fast", "currency_fast", "catalyst", "projectile", "lightning", "cold", "fire", "attack"],
+      "name": {
+        "tr": "Breach (Keepers of the Flame)",
+        "en": "Breach (Keepers of the Flame)",
+        "zh": "裂痕（烈焰守望者）"
+      },
+      "short_name": {
+        "tr": "Breach (0/32)",
+        "en": "Breach (0/32)",
+        "zh": "裂痕 (0/32)"
+      },
+      "hub": {
+        "tr": "Monastery of the Keepers (Başlangıcın Güneyi)",
+        "en": "Monastery of the Keepers (South of start)",
+        "zh": "守望者修道院（起点南侧）"
+      },
+      "boss": {
+        "tr": "Xesht, We That Are One (+3 puan / kesim)",
+        "en": "Xesht, We That Are One (+3 pts / kill)",
+        "zh": "Xesht，万物归一（每次击杀 +3 点）"
+      },
+      "summary": {
+        "tr": "Hızlı temizleme (clear) build'leri için en rahat ve bütçe dostu mekanik. Mor elleri (Unstable Breach) açarak Hiveblood, Wombgift ve Breach Splinter topla; Genesis Tree'de Catalyst, takı ve Breachstone üret.",
+        "en": "Easiest, beginner-friendly loop for fast screen-wide clear builds. Farm Hiveblood, Wombgifts, and Splinters from Unstable Breaches, then birth Catalysts, jewellery, and Breachstones at the Genesis Tree.",
+        "zh": "最适合清图快、大范围流派的新手友好机制。通过不稳定裂痕刷取蜂血、育胎与裂痕碎片，在创生树免费洗点并培育催化剂、首饰和裂痕石。"
+      },
+      "how_to_earn": {
+        "tr": "Monastery çevresindeki '+' ikonlu Breach haritaları (+1), Breach Stronghold içindeki haritalar (+1), Keepers of the Flame görev hattı ve Xesht kesimi (+3; 1.0'da 6'dan 3'e indirildi).",
+        "en": "Marked '+' Breach maps around Monastery (+1), maps inside Breach Strongholds (+1), Keepers questline, and Xesht kills (+3; reduced from 6 in 1.0).",
+        "zh": "修道院周边“+”号裂痕图（+1）、裂痕要塞内部图（+1）、任务线以及击杀 Xesht（+3；1.0 从6下调至3）。"
+      },
+      "rules_note": {
+        "tr": "Genesis Tree sıfırlaması tamamen ÜCRETSİZDİR. 300 Breach Splinter = Revelatory Wombgift → Breachstone → Breach Stronghold (Tul & Esh → Xesht).",
+        "en": "Genesis Tree respecs are 100% FREE. 300 Breach Splinters = Revelatory Wombgift → Breachstone → Breach Stronghold (Tul & Esh → Xesht).",
+        "zh": "创生树可免费重置。300裂痕碎片 = 启示育胎 → 裂痕石 → 裂痕要塞（Tul 与 Esh → Xesht）。"
+      },
+      "stages": [
+        {
+          "range": "0–12",
+          "title": {
+            "tr": "Başlangıç Hiveblood Döngüsü",
+            "en": "Starter Hiveblood Loop",
+            "zh": "前期蜂血循环"
+          },
+          "nodes": [
+            {
+              "name": "Breeding Program (Choice)",
+              "desc": {
+                "tr": "Varsayılan olarak 'Lavish Fruit' seç (Catalyst ve Currency). Takı arıyorsan Ornate/Signet/Banded seçebilirsin.",
+                "en": "Default to 'Lavish Fruit' (Catalysts/Currency). Swap to Ornate/Signet/Banded for target jewellery.",
+                "zh": "默认选择“Lavish Fruit”（催化剂/通货）；刷首饰可切至 Ornate/Signet/Banded。"
+              }
+            },
+            {
+              "name": "Shape the Chains (Choice)",
+              "desc": {
+                "tr": "Unstable Breach'te 'Empower Rares' (+%30 Rare), erken/XP için 'Grow Quantity' (+%15 Pack Size).",
+                "en": "'Empower Rares' (+30% Rare) for Unstable Breaches; 'Grow Quantity' (+15% Pack Size) early/XP.",
+                "zh": "不稳定裂痕选“Empower Rares”（+30%稀有）；前期经验选“Grow Quantity”。"
+              }
+            },
+            {
+              "name": "Reality Wound + Hiveblood Smalls",
+              "desc": {
+                "tr": "Kapanmadan önce +10 sn ekstra süre ve 8× Hiveblood miktar bonusu verir.",
+                "en": "+10s before collapse (great for moderate clear) plus Hiveblood quantity small nodes.",
+                "zh": "延长10秒坍缩时间，并叠加蜂血数量小点。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "12–24",
+          "title": {
+            "tr": "Genesis Tree & Womb Güçlendirme",
+            "en": "Genesis Tree & Womb Scaling",
+            "zh": "创生树与育胎强化"
+          },
+          "nodes": [
+            {
+              "name": "Moment of Risk",
+              "desc": {
+                "tr": "Unstable Breach kapanırken +2 Rare ekler; Wombgift'ler +%5/mod şansla +1 seviye yüksek düşer.",
+                "en": "+2 Rares on Breach stabilization; Wombgifts have 5%/mod chance to drop +1 level higher.",
+                "zh": "裂痕稳定时额外+2稀有怪，育胎按地图词缀每条5%概率提高1级掉落。"
+              }
+            },
+            {
+              "name": "Diverse Control · Growing Wealth · Exquisite Design",
+              "desc": {
+                "tr": "Her womb'a +2, Currency womb'a +5, Amulet womb'a +5 Genesis puanı ekler.",
+                "en": "+2 Genesis pts per womb, +5 Currency womb pts, +5 Amulet womb pts.",
+                "zh": "所有育胎+2创生点，通货育胎+5点，项链育胎+5点。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "24–32",
+          "title": {
+            "tr": "Xesht Sonrası & Stronghold",
+            "en": "Post-Xesht & Strongholds",
+            "zh": "Xesht 后与裂痕要塞"
+          },
+          "nodes": [
+            {
+              "name": "Tear Open the Rift (Choice)",
+              "desc": {
+                "tr": "'Major Breach' 2. Breachstone tüketerek tüm Stronghold haritalarını güçlendirir.",
+                "en": "'Major Breach' consumes a 2nd Breachstone to heavily juice all Stronghold maps.",
+                "zh": "“Major Breach”消耗第二颗裂痕石，大幅强化所有要塞图。"
+              }
+            },
+            {
+              "name": "Frantic Invasion · Study the Chains · Flesh Flower",
+              "desc": {
+                "tr": "Vruun spawn'ları, Lineage Support ve Grasping Mail açılımı sağlar.",
+                "en": "Enables Vruun spawns, Lineage Supports, and Grasping Mail drops.",
+                "zh": "解锁 Vruun 刷新、血脉辅助与 Grasping Mail 掉落。"
+              }
+            }
+          ]
+        }
+      ],
+      "traps": {
+        "tr": [
+          "Unstable Breach farmında 'Reactive Hiveseeding' ALMA — yavaş Hive'lar ekleyip döngüyü bozar!",
+          "Hiveblood 100.000 sınırına ulaşmadan Genesis Tree'de harca.",
+          "Hiveblood farmında sadece 'of the Flow' (+%30–60 Hiveblood) Tablet'ler etki eder; pahalı Pack Size Tablet alma.",
+          "Stronghold haritalarında Breach Tablet kullanma (Hive yanında çakışma hatası olabilir)."
+        ],
+        "en": [
+          "SKIP 'Reactive Hiveseeding' for Unstable Breach loops — spawns slow Hives that kill tempo!",
+          "Spend Hiveblood before hitting the 100,000 cap.",
+          "Only 'of the Flow' (+30–60% Hiveblood) Tablets scale Hiveblood drops.",
+          "Do not slot Breach Tablets inside Stronghold maps (Unstable Breaches can bug next to Hives)."
+        ],
+        "zh": [
+          "刷不稳定裂痕时切勿点“Reactive Hiveseeding”——慢速蜂巢会拖垮节奏！",
+          "在蜂血达到100,000上限前及时到创生树消耗。",
+          "只有“of the Flow”词缀碑（+30–60%蜂血）缩放蜂血掉落。",
+          "不要在要塞图中使用裂痕碑（可能与蜂巢冲突导致异常）。"
+        ]
+      }
+    },
+    {
+      "id": "expedition",
+      "order": 3,
+      "accent": "#5CB8FF",
+      "cap": "0/24",
+      "market_query": "Expedition Logbook",
+      "regex_chips": [],
+      "tags": ["currency_fast", "xp_safe", "sustain", "league_start", "craft_desecrate", "all"],
+      "name": {
+        "tr": "Expedition (Grand Expeditions)",
+        "en": "Expedition (Grand Expeditions)",
+        "zh": "先祖秘藏（大型远征）"
+      },
+      "short_name": {
+        "tr": "Expedition (0/24)",
+        "en": "Expedition (0/24)",
+        "zh": "秘藏 (0/24)"
+      },
+      "hub": {
+        "tr": "Ruins of Kingsmarch (Güneydoğu Okyanus)",
+        "en": "Ruins of Kingsmarch (SE Ocean)",
+        "zh": "金司马区废墟（东南海域）"
+      },
+      "boss": {
+        "tr": "The Aberration (+6 puan — en hızlı ağaç!)",
+        "en": "The Aberration (+6 pts — fastest tree!)",
+        "zh": "畸变体（+6点——最速点满！）"
+      },
+      "summary": {
+        "tr": "1.0'da lig başı ve düşük bütçeyle en yüksek ham Divine/Exalted getiren farm! Tablet gerektirmeden alch'lı T15 Grand Expedition sarı para sandıklarını açıp çık.",
+        "en": "#1 league-start & low-budget raw Divine/Exalted farm in 1.0! Run alched T15 Grand Expeditions with zero tablets, blasting yellow currency chests and high-value Verisium Remnants.",
+        "zh": "1.0 开荒与低成本最稳的裸通货神殿！零先驱碑直接用点金 T15 跑大型远征，狂开黄色通货箱并只打高价值残骸。"
+      },
+      "how_to_earn": {
+        "tr": "4 görev Logbook'u (Makoru → Vorana → Uhtred → Olroth) → Shattered Triskelion'ı Verisium Anvil'da birleştir → The Aberration kes (+6 puan/kesim; 1.0'da 3'e düşürülmeyen tek pinnacle!).",
+        "en": "4 quest Logbooks (Makoru → Vorana → Uhtred → Olroth) → reforge Shattered Triskelion at Verisium Anvil → defeat The Aberration (+6 pts/kill; only pinnacle NOT nerfed to 3 in 1.0!).",
+        "zh": "依次完成4本任务日志（Makoru→Vorana→Uhtred→Olroth）→ 在真银铁砧重铸破碎三曲腿 → 击杀畸变体（+6点/次，1.0唯一未削弱至3点的终极首领！）。"
+      },
+      "rules_note": {
+        "tr": "Makoru'yu takip et; Rog, Gwennen, Dannig ve Tujen 0.5.0'dan beri sadece Hideout dekorasyonudur. Verisium / Alloy'ları Farrow'un Runeforging örsünde kullan.",
+        "en": "Follow Makoru; Rog, Gwennen, Dannig, and Tujen are Hideout decorations since 0.5.0. Spend Verisium/Alloys at Farrow's Runeforging anvil.",
+        "zh": "请跟进 Makoru；Rog/Gwennen/Dannig/Tujen 自 0.5.0 起仅作藏身处装饰。真银/合金用于 Farrow 的符文锻造砧。"
+      },
+      "stages": [
+        {
+          "range": "0–8",
+          "title": {
+            "tr": "Logbook & Başlangıç Sandıkları",
+            "en": "Logbooks & Starter Chests",
+            "zh": "日志与开荒宝箱"
+          },
+          "nodes": [
+            {
+              "name": "Expanding Territory (Choice)",
+              "desc": {
+                "tr": "Erken aşamada 'Expeditions' (+%25 şans) seç; sonra 'Remnants' (+%10 Verisium Remnant) geçilebilir.",
+                "en": "Pick 'Expeditions' (+25% chance) early; optionally swap to 'Remnants' later.",
+                "zh": "前期选“Expeditions”（+25%概率），后期可切至“Remnants”。"
+              }
+            },
+            {
+              "name": "Steady Development · Sown Seeds",
+              "desc": {
+                "tr": "+1 Patlayıcı (sonra +1 Verisium Remnant'a çevir) ve Runic mod başına +%50 Logbook düşüşü.",
+                "en": "+1 Explosive (swap to +1 Verisium Remnant later) and +50% Logbook chance per Runic mod.",
+                "zh": "+1爆破物（后期换+1真银残骸），且每个符文词缀 +50% 日志掉落。"
+              }
+            },
+            {
+              "name": "Strategic Advantage (Choice)",
+              "desc": {
+                "tr": "Sandık koşuları ve zayıf build'ler için 'Impact' (canavarlar -%20 eksik canla doğar); hızlı zincir için 'Speed'.",
+                "en": "'Impact' (Runic monsters spawn at 80% HP) for chest runs; 'Speed' for fast chain pops.",
+                "zh": "宝箱流选“Impact”（怪物以80%血量生成）；速刷链条选“Speed”。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "8–16",
+          "title": {
+            "tr": "Grand Expedition Güvenli / Juiced",
+            "en": "Grand Expedition Safe / Juiced",
+            "zh": "大型远征稳健与增幅"
+          },
+          "nodes": [
+            {
+              "name": "Double or Nothing (Choice)",
+              "desc": {
+                "tr": "Ekipman dizene kadar 'Nothing' (miras mod yok, çok güvenli); build güçlenince 'Double' (+%25 ekstra mod).",
+                "en": "Pick 'Nothing' (no inherited mods, super safe) early; swap to 'Double' for juiced chains.",
+                "zh": "前期选“Nothing”（不继承词缀，极其安全）；成型后换“Double”。"
+              }
+            },
+            {
+              "name": "Calculated Investment · Gaining Traction",
+              "desc": {
+                "tr": "Erken 'Power' → uzun zincirlerde 'Quantity' (+%1 Quant/Runic mod); Remnant başına +%50 nadirlik.",
+                "en": "'Power' early → 'Quantity' (+1% Quant per Runic mod) on long chains; +50% rarity per Remnant.",
+                "zh": "前期“Power”，长链换“Quantity”；每个完成残骸 +50% 怪物稀有度。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "16–24",
+          "title": {
+            "tr": "T15 Okyanus & Sıvı Verisium",
+            "en": "T15 Ocean & Liquid Verisium",
+            "zh": "T15 海域与液态真银"
+          },
+          "nodes": [
+            {
+              "name": "The Quest Continues · Face the Past",
+              "desc": {
+                "tr": "Grand Expedition'lara 3 mod + +1 alan seviyesi ekler; Styrn garantili Logbook düşürür.",
+                "en": "Grand Expeditions roll up to 3 mods & +1 area level; Styrn always drops a Logbook.",
+                "zh": "大型远征最多3词缀且区域等级+1；Styrn 必掉日志。"
+              }
+            },
+            {
+              "name": "Feeling Lucky? · Cultivate the Sea (Choice)",
+              "desc": {
+                "tr": "Farrow'da kötü Remnant'ları reroll için Liquid Verisium satışı açar; okyanusu favori biome saydırır.",
+                "en": "Unlocks Liquid Verisium at Farrow to reroll bad Remnants; counts Ocean as your best core biome.",
+                "zh": "解锁 Farrow 出售液态真银用于重洗坏残骸；将海域视为最佳核心地形。"
+              }
+            }
+          ]
+        }
+      ],
+      "traps": {
+        "tr": [
+          "Patlayıcı koymadan önce Remnant'ların hasar bağışıklığı (immunity) modunu oku — tek bağışıklık tüm zinciri kilitler!",
+          "1 Exalt'lık ucuz Remnant'lara zaman harcama; sadece ~1+ Div değerli Remnant ve sarı para sandıklarına odaklan.",
+          "Sandık koşularında Pack Size değil, Global Item Rarity kas; erken Grand Expedition'larda 6-mod Waystone yerine Doryani 'Stitch the Flesh' (+1 revive) kullan.",
+          "1.0'da Jado'nun eski Remnant reroll yeteneği kaldırıldı."
+        ],
+        "en": [
+          "NEVER blindly chain Remnants without checking damage immunities — one immunity bricks the run!",
+          "Skip cheap 1-Exalt Remnants; prioritize ~1+ Div Remnants and yellow currency chests.",
+          "Scale Global Item Rarity (not Pack Size) for chest runs; pair with Doryani's 'Stitch the Flesh' (+1 revive).",
+          "Jado's old Remnant reroll was removed in 1.0."
+        ],
+        "zh": [
+          "引爆前务必检查残骸的伤害免疫词缀——一个免疫就能废掉整条链！",
+          "跳过1崇高石的廉价残骸，只打高价值残骸和黄色通货箱。",
+          "宝箱流优先全局稀有度而非怪群规模，并搭配 Doryani 的“缝合血肉”（+1复活）。",
+          "Jado 旧版的残骸重洗功能在 1.0 已移除。"
+        ]
+      }
+    },
+    {
+      "id": "delirium",
+      "order": 4,
+      "accent": "#9AA9C8",
+      "cap": "0/31",
+      "market_query": "Simulacrum",
+      "regex_chips": [],
+      "tags": ["juice", "currency_fast", "boss_rush", "anoint", "crit", "spell"],
+      "name": {
+        "tr": "Delirium (Fog Banks & Simulacrum)",
+        "en": "Delirium (Fog Banks & Simulacrum)",
+        "zh": "谵妄（迷雾带与幻象）"
+      },
+      "short_name": {
+        "tr": "Delirium (0/31)",
+        "en": "Delirium (0/31)",
+        "zh": "谵妄 (0/31)"
+      },
+      "hub": {
+        "tr": "The Withered Willow (Güneybatı)",
+        "en": "The Withered Willow (Southwest)",
+        "zh": "枯萎柳树（西南侧）"
+      },
+      "boss": {
+        "tr": "Tangmazu, The Raven Trickster (+3 puan)",
+        "en": "Tangmazu, The Raven Trickster (+3 pts)",
+        "zh": "渡鸦诡术师 Tangmazu（+3点）"
+      },
+      "summary": {
+        "tr": "Diğer mekanikleri çarpanla büyüten orta/geç oyun motoru. Mirror of Delirium sisinde boss keserek Grand Mirror / Fog Bank oluştur (%200 Delirious!); Liquid/Potent/Ancient Emotion ve Simulacrum Splinter topla.",
+        "en": "Mid/late-game juice multiplier that stacks atop Breach/Abyss/Ritual. Kill bosses under Mirror fog to build persistent Fog Banks (up to 200% Delirious), farming Emotions (amulet anoints) and Simulacrum Splinters.",
+        "zh": "中后期最强增幅器，可叠加在裂痕/深渊/仪式之上。在迷雾内击杀首领生成持续迷雾带（最高200%谵妄），产出情感药剂（项链涂油）与幻象碎片。"
+      },
+      "how_to_earn": {
+        "tr": "Withered Willow çevresindeki Mirror ikonlu haritalarda boss'u SİS İÇİNDE kes (+1 puan), Deranging Book of Knowledge görevleri ve Tangmazu kesimi (+3 puan).",
+        "en": "Marked Mirror maps around Withered Willow — kill the map boss INSIDE the fog (+1 pt), questline, and Tangmazu kills (+3 pts).",
+        "zh": "枯萎柳树周边镜子图标图——必须在迷雾内击杀首领（+1点）、任务线及 Tangmazu（+3点）。"
+      },
+      "rules_note": {
+        "tr": "Delirium tek başına 1. gün başlangıcı değildir; güçlü Rare kesme DPS'i ister. 1 Delirium Tablet diğer lig mekanikleriyle harika çalışır.",
+        "en": "Not a Day-1 starter — requires high Rare DPS. Use 1 Delirium Tablet alongside Breach/Abyss/Ritual (3 blocks other leagues!).",
+        "zh": "不适合第一天开荒，需要高稀有怪DPS。搭配其他机制时只需放1张谵妄碑（放3张会屏蔽其他赛季机制！）。"
+      },
+      "stages": [
+        {
+          "range": "0–10",
+          "title": {
+            "tr": "Emotion & Sis Süresi",
+            "en": "Emotions & Fog Duration",
+            "zh": "情感掉落与迷雾时长"
+          },
+          "nodes": [
+            {
+              "name": "I know your childhood fears...",
+              "desc": {
+                "tr": "+%25 Liquid Emotions; %20'si değerli Ancient Emotion olarak düşer.",
+                "en": "+25% Liquid Emotions; 20% drop upgraded as Ancient Emotions.",
+                "zh": "+25% 液态情感，20% 升阶为远古情感掉落。"
+              }
+            },
+            {
+              "name": "The mirrors... the mirrors! · You can't just wake up...",
+              "desc": {
+                "tr": "+%50 Fracturing Mirror ve %30 daha yavaş dağılan sis.",
+                "en": "+50% Fracturing Mirrors and 30% slower fog dissipation.",
+                "zh": "+50% 分裂镜子且迷雾消散速度减慢30%。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "10–22",
+          "title": {
+            "tr": "ZORUNLU Splinter Kilidi",
+            "en": "MANDATORY Splinter Unlock",
+            "zh": "必点碎片解锁"
+          },
+          "nodes": [
+            {
+              "name": "Is this about me... or you?",
+              "desc": {
+                "tr": "ZORUNLU (Simulacrum sonrası açılır): Lv75+ haritalarda Simulacrum Splinter düşüşünü açar + %10 Megalomaniac 3 notable.",
+                "en": "MANDATORY (post-Simulacrum): enables Splinter drops in Lv75+ maps + 10% 3-notable Megalomaniac.",
+                "zh": "必点（完成幻象后解锁）：允许 Lv75+ 地图掉落幻象碎片，并有10%概率使妄想症带3大点。"
+              }
+            },
+            {
+              "name": "You can't scare me anymore!",
+              "desc": {
+                "tr": "Unique canavarlara %5 değerli Potent Emotion (Melancholy / Ferocity / Contempt) düşüşü ekler.",
+                "en": "Uniques in fog gain 5% chance to drop high-value Potent Emotions.",
+                "zh": "迷雾中暗金怪有5%概率掉落高价值强效情感。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "22–31",
+          "title": {
+            "tr": "%200 Fog Bank & Tangmazu",
+            "en": "200% Fog Banks & Tangmazu",
+            "zh": "200% 迷雾带与 Tangmazu"
+          },
+          "nodes": [
+            {
+              "name": "Recurring Nightmares (Choice)",
+              "desc": {
+                "tr": "'Always the Same' (+4 ekstra harita — istikrarlı Fog Bank için en iyisi!) veya 'Always Different' (+%30 Deliriousness).",
+                "en": "'Always the Same' (+4 extra maps — best steady Fog Banks!) vs 'Always Different' (+30% Deliriousness).",
+                "zh": "推荐“Always the Same”（额外+4张图，最稳迷雾带）对比“Always Different”。"
+              }
+            },
+            {
+              "name": "I'm not afraid of you! · Come on! Face me!",
+              "desc": {
+                "tr": "Delirium boss'larından +%100 Splinter; Unique öldürmek sisi 10 sn durdurur.",
+                "en": "+100% Splinters from Delirium bosses; killing Uniques pauses fog for 10s.",
+                "zh": "谵妄首领碎片+100%；击杀暗金怪暂停迷雾10秒。"
+              }
+            }
+          ]
+        }
+      ],
+      "traps": {
+        "tr": [
+          "'Is this about me... or you?' + Lv75+ harita OLMADAN Simulacrum Splinter düşmez!",
+          "Taze/düşük %'li Fog Bank'a en pahalı Waystone'unu harcama; önce ucuz haritalarla %200'e çıkar.",
+          "3 adet Delirium Tablet takarsan Breach / Abyss / Expedition / Ritual engellenir!",
+          "Sis içinde boss'u kesemeyeceksen 'Isn't it tempting?' ALMA (boss tüm Delirium ödülünü siler)."
+        ],
+        "en": [
+          "Splinters will NOT drop without BOTH 'Is this about me... or you?' AND Area Level 75+!",
+          "Don't waste juiced Waystones in a fresh Fog Bank — push it to 200% with cheap maps first.",
+          "Slotting 3 Delirium Tablets blocks Breach, Abyss, Expedition, and Ritual spawns!",
+          "Avoid 'Isn't it tempting?' if you can fail killing the boss inside fog (deletes all loot)."
+        ],
+        "zh": [
+          "没有同时满足“Is this about me... or you?”与 Lv75+ 地图，不会掉落幻象碎片！",
+          "不要在低浓度迷雾带里浪费顶级引路石——先用便宜图叠到200%。",
+          "放满3张谵妄碑会屏蔽裂痕/深渊/先祖秘藏/仪式！",
+          "若无法确保迷雾内击杀首领，切勿点“Isn't it tempting?”（会吞掉全部谵妄奖励）。"
+        ]
+      }
+    },
+    {
+      "id": "ritual",
+      "order": 5,
+      "accent": "#E85C68",
+      "cap": "0/36",
+      "market_query": "Omen of Sanctification",
+      "regex_chips": [],
+      "tags": ["currency_fast", "craft_desecrate", "boss_rush", "tanky", "armour", "es"],
+      "name": {
+        "tr": "Ritual (Legacy of the Maji)",
+        "en": "Ritual (Legacy of the Maji)",
+        "zh": "驱灵仪式（玛吉遗产）"
+      },
+      "short_name": {
+        "tr": "Ritual (0/36)",
+        "en": "Ritual (0/36)",
+        "zh": "仪式 (0/36)"
+      },
+      "hub": {
+        "tr": "Caer Tarth (Batı)",
+        "en": "Caer Tarth (West)",
+        "zh": "凯尔塔斯（西侧）"
+      },
+      "boss": {
+        "tr": "King in the Mists → The Bodach (+3 puan)",
+        "en": "King in the Mists → The Bodach (+3 pts)",
+        "zh": "迷雾之王 → The Bodach（+3点）"
+      },
+      "summary": {
+        "tr": "Oyun sonu en pahalı Crafting Omen'ları (Omen of Sanctification, Whittling, Annulment, Chance) ve Headhunter/Mageblood kovalamanın adresi. 3. günden itibaren crafter'lar fiyatları uçurdukça parlar.",
+        "en": "Home of high-value Crafting Omens (Sanctification, Whittling, Annulment, Chance) and chase belts (Headhunter/Mageblood). Shines brightest from Day 3 onward in trade leagues.",
+        "zh": "高价制作预兆（圣化、削切、剥离、机会）与猎首/法血的核心来源。第三天后随着制作需求上涨收益爆发。"
+      },
+      "how_to_earn": {
+        "tr": "Caer Tarth çevresindeki işaretli haritalar (+1), Legacy of the Maji görevleri (Ritual Tablet takmadan 5 Rite haritası!) ve The Bodach (+3 puan).",
+        "en": "Marked maps around Caer Tarth (+1), Legacy of the Maji questline (avoid Ritual Tablets during the 5 Rite maps!), and The Bodach (+3 pts).",
+        "zh": "凯尔塔斯周边标记图（+1）、玛吉遗产任务（做5张仪式链图时别放仪式碑！）以及 The Bodach（+3点）。"
+      },
+      "rules_note": {
+        "tr": "Tribute miktarı Item Rarity değil, Pack Size (canavar sayısı) ile büyür. En nadir Omen'lar için Alan Seviyesi 79+ şarttır.",
+        "en": "Tribute scales with Pack Size (NOT Item Rarity!). Top-tier Omens require Area Level 79+.",
+        "zh": "祭礼贡品随怪群规模（而非物品稀有度！）提升。顶级预兆需区域等级79+。"
+      },
+      "stages": [
+        {
+          "range": "0–12",
+          "title": {
+            "tr": "Çekirdek Tribute & Defer Motoru",
+            "en": "Core Tribute & Defer Engine",
+            "zh": "核心贡品与延后机制"
+          },
+          "nodes": [
+            {
+              "name": "Patient Devotion",
+              "desc": {
+                "tr": "ZORUNLU: Defer (erteleme) ücretini %50 ucuzlatır ve eşyaları %50 daha hızlı geri getirir.",
+                "en": "MANDATORY: 50% cheaper deferrals and 50% faster reappearances.",
+                "zh": "必点：延后费用减半且再现速度提升50%。"
+              }
+            },
+            {
+              "name": "Tempting Offers · Reborn in Shadow",
+              "desc": {
+                "tr": "Harita başına +1 reroll ve +%40 Magic / Rare dirilen canavar = çok daha fazla Tribute.",
+                "en": "+1 reroll/map and +40% Magic/Rare revived monsters for huge Tribute.",
+                "zh": "每图+1重洗，并增加40%魔法/稀有复活怪以大幅提高贡品。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "12–24",
+          "title": {
+            "tr": "Queen's Ritual & Kemer Hedefleme",
+            "en": "Queen's Ritual & Belt Targeting",
+            "zh": "女王仪式与腰带定向"
+          },
+          "nodes": [
+            {
+              "name": "Mysterious Rites",
+              "desc": {
+                "tr": "%8 ihtimalle Queen's Ritual (1. sayfada +10 ekstra Omen + Idol) — saf kâr!",
+                "en": "8% Queen's Ritual (+10 extra Omens on page 1 + Idol) — pure jackpot profit!",
+                "zh": "8%概率触发女王仪式（首页额外+10预兆+神像）——暴利来源！"
+              }
+            },
+            {
+              "name": "Traveller's Woe (Choice) · Bring Forth the Unseen",
+              "desc": {
+                "tr": "'Tainted' seçerek Headhunter / Mageblood için Kemer (Belt) havuzunu hedefle! %15 ekstra boss altar.",
+                "en": "Pick 'Tainted' to target Belts (Headhunter/Mageblood)! +15% extra boss altars.",
+                "zh": "选择“Tainted”定向腰带（猎首/法血）；15%概率生成额外首领祭坛。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "24–36",
+          "title": {
+            "tr": "Rite of the Nameless & Bodach",
+            "en": "Rite of the Nameless & Bodach",
+            "zh": "无名仪式与 Bodach"
+          },
+          "nodes": [
+            {
+              "name": "Hour of the Nameless · Ongoing Chants",
+              "desc": {
+                "tr": "Rite zinciri Mageblood gibi nadir unique'leri sunabilir; zinciri +1 harita uzatır.",
+                "en": "Rite chains can offer Mageblood and last +1 extra map (richest map in chain).",
+                "zh": "无名仪式链可刷新法血，并额外延长1张最高收益地图。"
+              }
+            },
+            {
+              "name": "Invigorated Sacrifices (Choice)",
+              "desc": {
+                "tr": "Varsayılan 'Contrition' (+%10 Favours). Pahalı defer eşyaların varken 'Attrition'a geç.",
+                "en": "Default 'Contrition' (+10% Favours). Swap to 'Attrition' on late Rite maps with big deferrals.",
+                "zh": "默认“Contrition”（+10%祭品）；拥有高价延后物品时切“Attrition”。"
+              }
+            }
+          ]
+        }
+      ],
+      "traps": {
+        "tr": [
+          "'Royal Lenience' KESİNLİKLE ALMA — Krala sunulan Tribute'ta acımasız %500 ceza uygular!",
+          "Boss arenasındaki / Summoning Circle altar'ını ÖNCE yap ki boss sonraki tüm altarlarda yeniden dirilsin.",
+          "Büyük bir Omen/Unique çıkınca erteleyebilmek için her zaman ~2.000 Tribute yedek tut.",
+          "Aoife görevindeki 5 Rite haritasında Ritual Tablet kullanma!"
+        ],
+        "en": [
+          "NEVER allocate 'Royal Lenience' — brutal 500% Tribute penalty!",
+          "Always activate the boss-arena / Summoning Circle altar FIRST so bosses revive in every subsequent altar.",
+          "Always keep ~2,000 Tribute reserve to defer surprise jackpots.",
+          "Do not use Ritual Tablets during Aoife's 5 Rite quest maps."
+        ],
+        "zh": [
+          "绝对不要点“Royal Lenience”——残酷的500%贡品惩罚！",
+          "务必优先开启首领房/召唤阵祭坛，让首领在后续所有祭坛复活。",
+          "常备约2,000贡品，以免刷出大奖无法延后。",
+          "做 Aoife 的5张仪式链任务图期间不要放仪式碑。"
+        ]
+      }
+    },
+    {
+      "id": "abyss",
+      "order": 6,
+      "accent": "#5CE09A",
+      "cap": "0/35",
+      "market_query": "Omen of Light",
+      "regex_chips": [],
+      "tags": ["currency_fast", "craft_desecrate", "boss_rush", "all", "minion", "chaos", "melee", "attack", "spell", "league_start"],
+      "name": {
+        "tr": "Abyss (Well of Souls)",
+        "en": "Abyss (Well of Souls)",
+        "zh": "深渊（灵魂之井）"
+      },
+      "short_name": {
+        "tr": "Abyss (0/35)",
+        "en": "Abyss (0/35)",
+        "zh": "深渊 (0/35)"
+      },
+      "hub": {
+        "tr": "The Well of Souls (Doğu)",
+        "en": "The Well of Souls (East)",
+        "zh": "灵魂之井（东侧）"
+      },
+      "boss": {
+        "tr": "Tasgul / Vandroth → Vessel of Kulemak (+3 puan)",
+        "en": "Tasgul / Vandroth → Vessel of Kulemak (+3 pts)",
+        "zh": "Tasgul/Vandroth → Kulemak 容器（+3点）"
+      },
+      "summary": {
+        "tr": "En yüksek solo Omen kârı (Amanamu), istikrarlı ham Currency (Ulaman) ve Desecration craft kemikleri! Balance of Power ile haritada hangi Lich fraksiyonu çıkacağını ücretsiz değiştirebilirsin.",
+        "en": "Highest solo Omen profit (Amanamu), steady raw Currency (Ulaman), and Desecration crafting Bones! Use Balance of Power to freely switch your in-map Abyss faction anytime.",
+        "zh": "最高单刷预兆收益（Amanamu）、最稳裸通货（Ulaman）以及亵渎制作骨头来源！通过“力量平衡”可随时免费切换局内深渊阵营。"
+      },
+      "how_to_earn": {
+        "tr": "Well of Souls'tan uzanan Abyss Ravine haritaları (+1), Abyssal Power görev hattı, Lightless Book of Knowledge (+2) ve Vessel of Kulemak (+3 puan).",
+        "en": "Maps along Abyss Ravines from Well of Souls (+1), Abyssal Power questline, Lightless Book (+2), and Vessel of Kulemak (+3 pts).",
+        "zh": "灵魂之井延伸出的深渊裂谷图（+1）、任务线、无光之书（+2）以及 Kulemak 容器（+3点）。"
+      },
+      "rules_note": {
+        "tr": "Balance of Power SADECE haritadaki canavar/Lichborn mod/sandık tipini değiştirir! Well of Souls Desecration havuzunu kısıtlamaz (bunun için Faction Omen gerekir). 1.0.1'de Armaments of Evil çoktan seçmeli oldu.",
+        "en": "Balance of Power ONLY changes in-map monsters, Lichborn mods, and Strange Aversions chests — it does NOT restrict Well of Souls mods (use Faction Omens for that). Armaments of Evil became multi-choice in 1.0.1.",
+        "zh": "“力量平衡”仅改变局内怪物、巫妖词缀与宝箱类型，不限制灵魂之井词缀池（定向词缀需使用阵营预兆）。1.0.1 中 Armaments of Evil 已改为多选。"
+      },
+      "stages": [
+        {
+          "range": "0–14",
+          "title": {
+            "tr": "Çekirdek Faction & Omen Motoru",
+            "en": "Core Faction & Omen Engine",
+            "zh": "核心阵营与预兆引擎"
+          },
+          "nodes": [
+            {
+              "name": "Balance of Power (Choice) · From Below",
+              "desc": {
+                "tr": "Maksimum Omen kârı → Amanamu (duman DIŞINDA öldür!). Güvenli ham Currency → Ulaman. +1 Pit ekler.",
+                "en": "Max Omen profit → Amanamu (kill OUTSIDE cloud!). Steady raw Currency → Ulaman. Adds +1 Pit.",
+                "zh": "最高预兆收益→Amanamu（拉出黑雾击杀！）；稳健裸通货→Ulaman。额外+1深渊坑。"
+              }
+            },
+            {
+              "name": "Vile Treasures (Choice) · Sprawling Rupture",
+              "desc": {
+                "tr": "+%50 Göz / Omen / Lineage şansı — kâr için 'Omens' seç! +%25 daha fazla canavar.",
+                "en": "+50% Eyes/Omens/Lineage — pick 'Omens' for profit! +25% monsters.",
+                "zh": "+50%深渊眼/预兆/血脉——赚钱必选“Omens”！+25%怪物数量。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "14–24",
+          "title": {
+            "tr": "Sandık Tipi & 1.0.1 Armaments",
+            "en": "Faction Chests & 1.0.1 Armaments",
+            "zh": "阵营宝箱与 1.0.1 军械"
+          },
+          "nodes": [
+            {
+              "name": "Lord of the Pit (Choice) · Strange Aversions",
+              "desc": {
+                "tr": "Omen için 'Agitation', sandık için 'Extension'. Strange Aversions: Ulaman=Currency, Amanamu=Armour, Kurgal=Weapon.",
+                "en": "'Agitation' for Omens, 'Extension' for chests. Strange Aversions: Ulaman=Currency, Amanamu=Armour, Kurgal=Weapon.",
+                "zh": "预兆选“Agitation”，宝箱选“Extension”。Strange Aversions：Ulaman=通货、Amanamu=防具、Kurgal=武器。"
+              }
+            },
+            {
+              "name": "Ghastly Relics · Rotting Bones · Armaments of Evil (1.0.1)",
+              "desc": {
+                "tr": "Büyük sandıklar → Abyssal Strongbox; +%25 Ancient Bone; 1.0.1 çoktan seçmeli Desecrated/Max Socket eşya düşüşü.",
+                "en": "Large Troves → Abyssal Strongboxes; +25% Ancient Bones; 1.0.1 multi-choice Desecrated/Max Sockets drops.",
+                "zh": "大型宝箱升为深渊保险箱；+25%远古骨；1.0.1 多选亵渎/满孔装备。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "24–35",
+          "title": {
+            "tr": "Abyssal Depths & Kulemak",
+            "en": "Abyssal Depths & Kulemak",
+            "zh": "深渊深处与 Kulemak"
+          },
+          "nodes": [
+            {
+              "name": "Unholy Influence · Dark Bloodlines · Close to the Surface",
+              "desc": {
+                "tr": "+%100 Abyssal/Lichborn mod; Waystone & Abyss Tablet modları Depths içinde de işler!",
+                "en": "+100% Abyssal/Lichborn mods; Waystone & Abyss Tablets apply inside Depths!",
+                "zh": "+100% 深渊/巫妖词缀；引路石与深渊碑在深处内部同样生效！"
+              }
+            },
+            {
+              "name": "Shadow of Undeath · Blessing of the Source · Abyssal Ire",
+              "desc": {
+                "tr": "Exile'lardan Heart of the Well (+%5 5. mod şansı); Lv78+ Depths'te %25 boss ve Ulaman'da %25 Igrulog.",
+                "en": "Influenced Exiles → Heart of the Well (5% 5th mod); 25% Depths boss & 25% Igrulog on Ulaman.",
+                "zh": "受影响流亡者掉井之心（5%第5词缀）；Lv78+深处25%首领，Ulaman额外25% Igrulog。"
+              }
+            }
+          ]
+        }
+      ],
+      "traps": {
+        "tr": [
+          "Amanamu's Void (kara dumanlı Rare) canavarı DUMANIN İÇİNDE öldürürsen sadece ucuz Omen of the Liege düşer! DIŞINA çekip kes!",
+          "Abyssal Depths'te 1 kez ölürsen kapı kalıcı olarak kapanır.",
+          "Faction Omen'ları (Liege / Blackblooded / Sovereign) ZIRHLARDA çalışmaz (sadece Silah & Takı).",
+          "Fissure'lara dışarıdan canavar çekmek işe yaramaz; sadece yanında doğal doğan sürüler besler."
+        ],
+        "en": [
+          "Killing Amanamu's Void INSIDE the black cloud drops only cheap Omen of the Liege — pull it OUTSIDE for Omen of Light!",
+          "Abyssal Depths locks out permanently after 1 death.",
+          "Faction Omens (Liege / Blackblooded / Sovereign) do NOT work on Armour (Weapons & Jewellery only).",
+          "Dragging outside monsters to fissures does nothing; only naturally adjacent packs feed them."
+        ],
+        "zh": [
+          "在黑雾内击杀 Amanamu's Void 只会掉廉价的 Liege 预兆——务必拉出黑雾击杀以掉光之预兆！",
+          "深渊深处死亡1次即永久锁门。",
+          "阵营预兆对防具无效（仅限武器与首饰）。",
+          "从远处拉怪到裂缝无效，只有自然生成的相邻怪群才能强化深渊。"
+        ]
+      }
+    },
+    {
+      "id": "temple",
+      "order": 7,
+      "accent": "#E8A84C",
+      "cap": "0/36",
+      "market_query": "Architect's Orb",
+      "regex_chips": [],
+      "tags": ["craft_desecrate", "boss_rush", "corrupt", "vaals"],
+      "name": {
+        "tr": "Atziri's Temple (Fate of the Vaal)",
+        "en": "Atziri's Temple (Fate of the Vaal)",
+        "zh": "阿兹里神庙（瓦尔之命运）"
+      },
+      "short_name": {
+        "tr": "Temple (0/36)",
+        "en": "Temple (0/36)",
+        "zh": "神庙 (0/36)"
+      },
+      "hub": {
+        "tr": "Vaal Ruins / Lira Vaal (Kuzeydoğu)",
+        "en": "Vaal Ruins / Lira Vaal (Northeast)",
+        "zh": "瓦尔遗迹 / Lira Vaal（东北侧）"
+      },
+      "boss": {
+        "tr": "Xipocado (Lv75+) → Atziri (+3 puan)",
+        "en": "Xipocado (Lv75+) → Atziri (+3 pts)",
+        "zh": "Xipocado (Lv75+) → 阿兹里（+3点）"
+      },
+      "summary": {
+        "tr": "9×9 tapınak inşa edip odaları Tier 4'e yükseltme, Architect ve Atziri kesme sistemi. Tesis (Jiquani's/Guatelitzi's/Quipolatl's Thesis) ve çifte-corrupt Currency'ler 2. haftadan sonra çok değerlenir.",
+        "en": "9×9 room-building dungeon leading to Architect Xipocado (Lv75+) and Atziri's Vault. Drops endgame Theses, double-corrupt orbs, and Atziri Uniques that surge in Week 2+.",
+        "zh": "9×9 地牢拼图系统，挑战建筑师 Xipocado（Lv75+）与阿兹里金库。第二周起论文（Thesis）与双瓦通货价值飙升。"
+      },
+      "how_to_earn": {
+        "tr": "Vaal Ruins çevresindeki işaretli haritalar (+1), Temple görev hattı ve Atziri kesimi (+3; 1.0'da 6'dan 3'e indirildi).",
+        "en": "Marked maps around Vaal Ruins (+1), Temple questline, and Atziri kills (+3; reduced from 6 in 1.0).",
+        "zh": "瓦尔遗迹周边标记图（+1）、神庙任务线及击杀阿兹里（+3；1.0从6下调至3）。"
+      },
+      "rules_note": {
+        "tr": "1 Tapınak = 6 Energised Crystal (maks 60 = 10 koşu; maks 6 Medallion). 1.0.1 Hotfix 5 Notu: Secrets of the Ancients ekstra Restricted Room bonusu geçici olarak devre dışıdır.",
+        "en": "1 Temple = 6 Energised Crystals (cap 60 = 10 runs; 6 Medallion cap). 1.0.1 Hotfix 5 note: Secrets of the Ancients extra Restricted Room bonus is temporarily disabled.",
+        "zh": "1座神庙=6充能水晶（上限60；奖章上限6）。1.0.1 Hotfix 5 提示：Secrets of the Ancients 额外受限房间加成暂已禁用。"
+      },
+      "stages": [
+        {
+          "range": "0–12",
+          "title": {
+            "tr": "Oda Seviyesi & Tier 4",
+            "en": "Room Scaling & Tier 4",
+            "zh": "房间缩放与 T4 升级"
+          },
+          "nodes": [
+            {
+              "name": "Stolen Authority · Training and Preparation",
+              "desc": {
+                "tr": "+%35 Medallion düşüşü ve +1 Temple Alan Seviyesi.",
+                "en": "+35% Medallions and +1 Temple Area Level.",
+                "zh": "+35% 奖章掉落及神庙区域等级+1。"
+              }
+            },
+            {
+              "name": "Transcendent Progress",
+              "desc": {
+                "tr": "ZORUNLU: Odalar Tier 3 yerine Tier 4'e yükselebilir!",
+                "en": "MANDATORY: Rooms can upgrade all the way to Tier 4!",
+                "zh": "必点：房间可升级至 T4！"
+              }
+            }
+          ]
+        },
+        {
+          "range": "12–24",
+          "title": {
+            "tr": "Restricted Room & Komşuluk",
+            "en": "Restricted Rooms & Adjacency",
+            "zh": "受限房间与相邻强化"
+          },
+          "nodes": [
+            {
+              "name": "Power Relays · Efficient Arteries · Xipocado's Machinations",
+              "desc": {
+                "tr": "Tüm oda etkilerini ve 4 komşulu odaları güçlendirir.",
+                "en": "Scales room mods and gives +15% effect to rooms with 4 adjacent rooms.",
+                "zh": "提升房间词缀效果，4面相邻房间额外+15%。"
+              }
+            },
+            {
+              "name": "Protected Treasures · Expanded Designs · Royal Prerogative",
+              "desc": {
+                "tr": "Restricted Room ödüllerini +%50 artırır ve %15 Destabilisation'dan korur.",
+                "en": "+50% Restricted Room loot, +1 room after Architect, 15% decay protection.",
+                "zh": "受限房间掉落+50%，建筑师后+1受限房，15%概率抵抗衰变。"
+              }
+            }
+          ]
+        },
+        {
+          "range": "24–36",
+          "title": {
+            "tr": "Atziri's Vault Ödemesi",
+            "en": "Atziri's Vault Payoff",
+            "zh": "阿兹里金库回报"
+          },
+          "nodes": [
+            {
+              "name": "Atziri's Assets (Choice)",
+              "desc": {
+                "tr": "En istikrarlı kâr için 'Wealth' (Temple Currency). Diğerleri: Offerings (Unique), Designs (Medallion), Heirlooms.",
+                "en": "Pick 'Wealth' (Temple Currency) for the most consistent profit!",
+                "zh": "稳定盈利首选“Wealth”（神庙通货）！"
+              }
+            },
+            {
+              "name": "Riches of the Empire · Bloodrite Vestments · The Lost Architect",
+              "desc": {
+                "tr": "%15 Temple Currency kopyalama, Sacrificial Regalia ve Zantipi's Medallion düşüşü.",
+                "en": "15% duplicate Temple Currency, Sacrificial Regalia, and Zantipi's Medallion drops.",
+                "zh": "15%双倍神庙通货，掉落祭礼法袍与 Zantipi 奖章。"
+              }
+            }
+          ]
+        }
+      ],
+      "traps": {
+        "tr": [
+          "Architect ödüllerine Biome ekleyen Temple düğümünü ALMA — değerli Unique/Lineage odalarını seyreltir ve sıfırlanamaz!",
+          "Ana koridoru düz ('sosis') kur; yan odalarla arada 1 kare boşluk bırak ki Destabilisation ana hattını değil yan odaları yesin.",
+          "Architect'i Alan Seviyesi 75+ altında kesersen Atziri için Royal Access Chamber açılmaz.",
+          "Secrets of the Ancients ekstra Restricted Room bonusu 1.0.1 Hotfix 5'te geçici kapalıdır."
+        ],
+        "en": [
+          "Do NOT take the Temple node adding Biomes to Architect rewards — it dilutes Unique/Lineage rooms permanently!",
+          "Build a straight spine path to Architect/Atziri and leave 1-tile spacing so destabilization eats side bait instead of your main chain.",
+          "Kill Xipocado at Area Level 75+ to unlock the Royal Access Chamber for Atziri.",
+          "Secrets of the Ancients' extra Restricted Room bonus is temporarily disabled (1.0.1 Hotfix 5)."
+        ],
+        "zh": [
+          "切勿点将地形加入建筑师奖励的节点——会永久稀释暗金/血脉房！",
+          "用直线主干道连接建筑师与阿兹里，并与支线保持1格间距，让衰变吞噬废房而非主干。",
+          "必须在区域等级75+击杀 Xipocado 才能解锁阿兹里入口。",
+          "Secrets of the Ancients 额外受限房间加成在 1.0.1 Hotfix 5 暂已禁用。"
+        ]
+      }
+    }
+  ],
+  "abyss_factions": [
+    {
+      "id": "amanamu",
+      "slot_num": 1,
+      "accent": "#F28D4B",
+      "market_query": "Omen of the Liege",
+      "dna_tags": ["fire", "ignite", "chaos", "minion", "armour", "spirit", "slam", "grenade", "companion", "curse"],
+      "name": {
+        "tr": "Amanamu (Liege of the Lightless)",
+        "en": "Amanamu (Liege of the Lightless)",
+        "zh": "Amanamu（无光领主）"
+      },
+      "title_short": {
+        "tr": "1 · Amanamu",
+        "en": "1 · Amanamu",
+        "zh": "1 · Amanamu"
+      },
+      "role_badge": {
+        "tr": "Maks. Omen Kârı · Minion / Chaos / Fire",
+        "en": "Top Omen Profit · Minion / Chaos / Fire",
+        "zh": "最高预兆收益 · 召唤 / 混沌 / 火焰"
+      },
+      "monsters": {
+        "tr": "The Lightless: Yer altına giren yılan/moraylar (kısa ölümsüzlük fazı). Tehlike: Orta.",
+        "en": "The Lightless: Burrowing serpents/morays (brief invulnerability phases). Danger: Medium.",
+        "zh": "无光族：钻地蛇怪/海鳗（短暂无敌阶段）。危险度：中。"
+      },
+      "lichborn": {
+        "tr": "Amanamu's Void (Kara duman bulutu): İki taraf da dışarıda veya içeride olmalı. KRİTİK: Dumanın DIŞINDA öldür → Omen of Light, Abyssal Echoes, Necromancy! İÇİNDE öldürürsen sadece ucuz Omen of the Liege düşer!",
+        "en": "Amanamu's Void (black smoke cloud): CRITICAL — pull & kill OUTSIDE the cloud for Omen of Light, Abyssal Echoes & Necromancy! Killing INSIDE drops only cheap Omen of the Liege!",
+        "zh": "Amanamu's Void（黑雾领域）：关键技巧——务必拉出黑雾击杀以掉落光之预兆、回响与死灵预兆！在雾内击杀只掉廉价的 Liege 预兆！"
+      },
+      "chest": {
+        "tr": "Zırh Sandıkları (Abyssal Armoury: Zırh + Rib kemikleri)",
+        "en": "Armour Chests (Abyssal Armoury: Armour bases + Ribs)",
+        "zh": "防具宝箱（深渊军械库：护甲底材 + 肋骨）"
+      },
+      "omen": {
+        "tr": "Omen of the Liege (Silah & Takı; zırhta çalışmaz)",
+        "en": "Omen of the Liege (Weapons & Jewellery only)",
+        "zh": "Omen of the Liege（仅限武器与首饰）"
+      },
+      "mod_pool": {
+        "tr": "Focus +1 Minion · Staff %40–50 Extra Chaos · Staff +35–50 Spirit · Wand Spell+Minion · Fire Pen · Life-cost Spell · Amulet % Armour from Body · Shield +1% Max Res · Amanamu's Gaze",
+        "en": "Focus +1 Minion · Staff 40–50% Extra Chaos · Staff +35–50 Spirit · Wand Spell+Minion · Fire Pen · Life-cost Spells · Amulet % Armour from Body · Shield +1% Max Res · Amanamu's Gaze",
+        "zh": "法器+1召唤 · 长杖40–50%额外混沌 · 长杖+35–50精魂 · 魔杖法伤+召唤 · 火穿 · 耗血法术 · 项链身体护甲% · 盾+1%上限抗 · Amanamu之凝视"
+      },
+      "verdict": {
+        "tr": "İyi DPS'in varsa en yüksek tavan kârı Amanamu'dur (Omen of Light). Duman mekaniğiyle uğraşmak istemiyorsan Ulaman seç.",
+        "en": "Highest profit ceiling in Abyss if you pull Void rares out of clouds. For zero-hassle raw currency, pick Ulaman.",
+        "zh": "愿意拉怪出黑雾则收益天花板最高；想省心刷裸通货请选 Ulaman。"
+      }
+    },
+    {
+      "id": "kurgal",
+      "slot_num": 2,
+      "accent": "#6EB4FF",
+      "market_query": "Omen of the Blackblooded",
+      "dna_tags": ["cold", "freeze", "es", "mana", "spell", "crit", "bow", "crossbow", "warcry", "channel", "dagger"],
+      "name": {
+        "tr": "Kurgal (the Blackblooded)",
+        "en": "Kurgal (the Blackblooded)",
+        "zh": "Kurgal（黑血者）"
+      },
+      "title_short": {
+        "tr": "2 · Kurgal",
+        "en": "2 · Kurgal",
+        "zh": "2 · Kurgal"
+      },
+      "role_badge": {
+        "tr": "Silah / Jawbone · Cold / ES / Mana / Crit",
+        "en": "Weapon / Jawbone · Cold / ES / Mana / Crit",
+        "zh": "武器 / 颚骨 · 冰冷 / 护盾 / 魔力 / 暴击"
+      },
+      "monsters": {
+        "tr": "The Blackblooded: Ağır elitler + ölünce Living Blood havuzuna patlayan Blisterboil'lar. Tehlike: Yüksek (yakın dövüşte ölümcül!).",
+        "en": "The Blackblooded: Heavy elites + Blisterboils exploding into Living Blood pools. Danger: High (deadly for melee!).",
+        "zh": "黑血族：重甲精英 + 死亡爆出活血池的 Blisterboil。危险度：高（近战极易暴毙！）。"
+      },
+      "lichborn": {
+        "tr": "Kurgal's Final Gasp: Güçlenmiş şekilde 1 kez tam canla dirilir; XP, ganimet ve Omen havuzunu İKİ KEZ döndürür + Omen of the Blackblooded.",
+        "en": "Kurgal's Final Gasp: Revives once at full HP empowered; rolls XP, loot & Omens TWICE + Omen of the Blackblooded.",
+        "zh": "Kurgal's Final Gasp：强化后满血复活一次；经验、掉落与预兆池翻倍结算 + Blackblooded 预兆。"
+      },
+      "chest": {
+        "tr": "Silah Sandıkları (Abyssal Arsenal: Silah + Jawbone kemikleri)",
+        "en": "Weapon Chests (Abyssal Arsenal: Weapons + Jawbones)",
+        "zh": "武器宝箱（深渊兵工厂：武器底材 + 颚骨）"
+      },
+      "omen": {
+        "tr": "Omen of the Blackblooded (Silah & Takı; zırhta çalışmaz)",
+        "en": "Omen of the Blackblooded (Weapons & Jewellery only)",
+        "zh": "Omen of the Blackblooded（仅限武器与首饰）"
+      },
+      "mod_pool": {
+        "tr": "Wand/Focus Invocated Spells %45–55 more · Staff Spell Dmg/100 Mana · Bow %30–40 Quiver bonuses · +1–4 Buried Blade · Cold Pen · +%3–5 Skill Quality · MoM %8–16 · CDR %8–12 · Amulet % ES from Body · Kurgal's Gaze",
+        "en": "Invocated Spells 45–55% more · Spell Dmg/100 Mana · Bow 30–40% Quiver bonuses · +1–4 Buried Blade · Cold Pen · +3–5% Skill Quality · MoM 8–16% · CDR 8–12% · Amulet % ES from Body · Kurgal's Gaze",
+        "zh": "唤灵法术45–55%更多 · 每百魔力法伤 · 弓30–40%箭袋加成 · +1–4埋葬之刃 · 冰穿 · +3–5%技能品质 · 8–16%魔力承伤 · 8–12%冷却 · 项链身体ES% · Kurgal之凝视"
+      },
+      "verdict": {
+        "tr": "Genel para kasmak için önerilmez (daha tehlikeli + zayıf sandık); sadece SSF Silah/Jawbone veya Cold/ES/Mana craft'ı için seç.",
+        "en": "Skip for general profit (deadlier + weaker chests); pick only for SSF weapons/Jawbones or Cold/ES/Mana Omen crafting.",
+        "zh": "不建议用于常规打宝（危险且箱子弱）；仅在自强刷武器/颚骨或做冰冷/ES/魔力预兆词缀时使用。"
+      }
+    },
+    {
+      "id": "ulaman",
+      "slot_num": 3,
+      "accent": "#5CE09A",
+      "market_query": "Omen of the Sovereign",
+      "dna_tags": ["lightning", "shock", "phys", "attack", "melee", "evasion", "deflection", "life", "dot", "bleed", "poison", "totem", "trap", "projectile", "crit_dmg"],
+      "name": {
+        "tr": "Ulaman (Sovereign of the Well)",
+        "en": "Ulaman (Sovereign of the Well)",
+        "zh": "Ulaman（井之主宰）"
+      },
+      "title_short": {
+        "tr": "3 · Ulaman",
+        "en": "3 · Ulaman",
+        "zh": "3 · Ulaman"
+      },
+      "role_badge": {
+        "tr": "En Rahat Ham Currency · +1 All Skills",
+        "en": "Best Steady Currency · +1 All Skills",
+        "zh": "最稳裸通货 · +1 全技能"
+      },
+      "monsters": {
+        "tr": "Legion of the Pit: Hızlı tazılar/strider'lar; ölümsüzlük fazı yok, çok akıcı temizlenir. Tehlike: Orta.",
+        "en": "Legion of the Pit: Fast hounds/striders, zero invuln delays, super smooth clear. Danger: Medium.",
+        "zh": "深坑军团：高速猎犬/行者，无无敌拖节奏，刷图丝滑。危险度：中。"
+      },
+      "lichborn": {
+        "tr": "Ulaman's Legion: Rare'in 1–2 kopyasını doğurur; her kopya ekstra Currency + genel Omen + Omen of the Sovereign düşürür. Abyssal Ire ile boss yanında %25 Igrulog.",
+        "en": "Ulaman's Legion: Spawns 1–2 Rare copies dropping extra currency + Omens + Omen of the Sovereign. Boss pits have 25% Igrulog chance with Abyssal Ire.",
+        "zh": "Ulaman's Legion：复制1–2个稀有怪，各额外掉落通货与预兆 + Sovereign 预兆；配合 Abyssal Ire 25%出 Igrulog。"
+      },
+      "chest": {
+        "tr": "Currency Sandıkları (Abyssal Coffer: Doğrudan ham Currency!)",
+        "en": "Currency Chests (Abyssal Coffer: Raw Currency!)",
+        "zh": "通货宝箱（深渊金库：直接掉落裸通货！）"
+      },
+      "omen": {
+        "tr": "Omen of the Sovereign (Silah & Takı; zırhta çalışmaz)",
+        "en": "Omen of the Sovereign (Weapons & Jewellery only)",
+        "zh": "Omen of the Sovereign（仅限武器与首饰）"
+      },
+      "mod_pool": {
+        "tr": "Amulet +1 to Level of all Skills (S-tier!) · Attacks Chain +1 · Wand %21–25 Extra Phys · Wand %74–89 DoT · +1 Totem/Trap · Lightning Pen · Proj Speed → Bow Dmg · %13–20 Crit Dmg Bonus · Corrupted Blood Immunity · Ulaman's Gaze",
+        "en": "Amulet +1 to Level of all Skills (S-tier!) · Attacks Chain +1 · Wand 21–25% Extra Phys · Wand 74–89% DoT · +1 Totem/Trap · Lightning Pen · Proj Speed → Bow Dmg · 13–20% Crit Dmg Bonus · Corrupted Blood Immunity · Ulaman's Gaze",
+        "zh": "项链+1全技能(S级!) · 攻击额外连锁+1 · 魔杖21–25%额外物理 · 魔杖74–89%持续伤 · +1图腾/陷阱 · 雷穿 · 投射速度转弓伤 · 13–20%暴伤 · 腐化之血免疫 · Ulaman之凝视"
+      },
+      "verdict": {
+        "tr": "Çoğu oyuncu için EN İYİ güvenli seçim! Ham Currency sandıkları hızlı ve dertsizdir; Lightning / Attack / Melee / +1 All Skills Amulet için bir numara.",
+        "en": "Best all-around safe pick for most players! Effortless Currency Coffers + S-tier for Lightning, Attacks, Melee & +1 All Skills Amulets.",
+        "zh": "绝大多数玩家最省心的首选！轻松开裸通货箱，且是闪电/攻击/近战与+1全技能项链的绝对首选。"
+      }
+    },
+    {
+      "id": "anarchy",
+      "slot_num": 4,
+      "accent": "#9AA5BF",
+      "market_query": "Omen of Abyssal Echoes",
+      "dna_tags": ["jewellery", "mixed"],
+      "name": {
+        "tr": "Any Faction (Anarchy / Karışık)",
+        "en": "Any Faction (Anarchy / Random)",
+        "zh": "任意阵营（混乱 / 随机）"
+      },
+      "title_short": {
+        "tr": "4 · Any Faction",
+        "en": "4 · Any Faction",
+        "zh": "4 · 任意阵营"
+      },
+      "role_badge": {
+        "tr": "Takı Sandığı · Çeşitlilik",
+        "en": "Jewellery Chests · Variety",
+        "zh": "首饰宝箱 · 混合掉落"
+      },
+      "monsters": {
+        "tr": "Her haritada 3 aileden rastgele karışım.",
+        "en": "Random mix of all 3 Abyss monster families per map.",
+        "zh": "每张图随机混合三大深渊怪族。"
+      },
+      "lichborn": {
+        "tr": "3 Lichborn modundan herhangi biri çıkabilir (Void / Final Gasp / Legion).",
+        "en": "Any of the 3 Lichborn modifiers may spawn.",
+        "zh": "随机出现三种巫妖词缀之一。"
+      },
+      "chest": {
+        "tr": "Temel & Takı Sandıkları (Jewellery Chests)",
+        "en": "Basic & Jewellery Chests + mixed variety",
+        "zh": "基础与首饰宝箱（混合）"
+      },
+      "omen": {
+        "tr": "3 fraksiyon Omen'ı da rastgele düşer.",
+        "en": "Drops all 3 faction Omens randomly.",
+        "zh": "随机掉落全部三种阵营预兆。"
+      },
+      "mod_pool": {
+        "tr": "Well of Souls zaten tüm havuzu açar; bu seçenek yalnızca haritadaki canavar/sandık havuzunu rastgele tutar.",
+        "en": "Well of Souls already grants access to all pools; this simply keeps map spawns & chests random.",
+        "zh": "灵魂之井本身即可出全部词缀；此选项仅让局内刷怪与宝箱随机。"
+      },
+      "verdict": {
+        "tr": "SSF'de Takı sandığı (Jewellery) arıyorsan seç; normal kâr için Ulaman veya Amanamu her zaman daha verimlidir.",
+        "en": "Only pick for SSF Jewellery chests; specialized Ulaman or Amanamu beats it for profit.",
+        "zh": "仅自强缺首饰箱时考虑；打宝效率远不如专精 Ulaman 或 Amanamu。"
+      }
+    }
+  ],
+  "well_of_souls_steps": [
+    {
+      "num": "1",
+      "title": {
+        "tr": "Kemik (Abyssal Bone) Uygula",
+        "en": "Apply Abyssal Bone",
+        "zh": "施加深渊骨"
+      },
+      "desc": {
+        "tr": "Rare eşyaya Jawbone (Silah), Rib (Zırh), Collarbone (Takı/Kemer) veya Cranium (Jewel) bas. Gnawed (≤ilvl 64), Preserved (tümü), Ancient (mod lv 40+).",
+        "en": "Use Jawbone (Weapon), Rib (Armour), Collarbone (Jewellery/Belt), or Cranium (Jewel) on a Rare. Gnawed ≤ilvl 64, Preserved any, Ancient mod lv 40+.",
+        "zh": "对稀有装备使用颚骨(武器)/肋骨(防具)/锁骨(首饰/腰带)/颅骨(珠宝)。"
+      }
+    },
+    {
+      "num": "2",
+      "title": {
+        "tr": "Omen'ları Önce Sağ Tıkla",
+        "en": "Activate Omens First",
+        "zh": "提前右键激活预兆"
+      },
+      "desc": {
+        "tr": "Dextral (Suffix) / Sinistral Necromancy (Prefix) · Faction Omen (sadece Silah/Takı) · Omen of Abyssal Echoes (3 seçimi 1 kez yeniler).",
+        "en": "Dextral (Suffix) / Sinistral Necromancy (Prefix) · Faction Omen (Weapon/Jewellery only) · Abyssal Echoes (reroll 3 choices once).",
+        "zh": "右旋(后缀)/左旋死灵(前缀) · 阵营预兆(仅武器/首饰) · 回响预兆(重洗3选1一次)。"
+      }
+    },
+    {
+      "num": "3",
+      "title": {
+        "tr": "Well of Souls'ta Aç · Beğenmezsen Light",
+        "en": "Reveal at Well · Retry with Light",
+        "zh": "灵魂之井揭晓 · 光之预兆重来"
+      },
+      "desc": {
+        "tr": "3 seçenekten birini seç. Kötü gelirse Omen of Light + Annulment Orb SADECE Desecrated modu siler; tekrar deneyebilirsin. Desecrated mod Fracture edilemez!",
+        "en": "Pick 1 of 3. If it bricks, Omen of Light + Annul removes ONLY the Desecrated mod safely! Desecrated mods cannot be fractured.",
+        "zh": "3选1；不满意时用光之预兆+剥离石安全移除亵渎词缀重试。亵渎词缀不可分裂！"
+      }
+    }
+  ],
+  "temple_guide": {
+    "title": {
+      "tr": "Atziri's Temple (Fate of the Vaal) — Hızlı Döngü",
+      "en": "Atziri's Temple (Fate of the Vaal) — Fast Loop",
+      "zh": "阿兹里神庙（瓦尔之命运）— 速刷流程"
+    },
+    "cost_badge": {
+      "tr": "6 Kristal / Koşu · Maks 60 · Maks 6 Medallion",
+      "en": "6 Crystals / Run · Cap 60 · Cap 6 Medallions",
+      "zh": "6水晶/次 · 上限60 · 奖章上限6"
+    },
+    "bullets": {
+      "tr": [
+        "Vaal Beacon'lardan 6 Energised Crystal topla (3× ekstra kristal suffix'li Temple Tablet ≈ harita başına 1 Temple).",
+        "9×9 ızgarada Architect Xipocado'ya DÜZ ('sosis') bir koridor çek; köşe döşemeler yan odalara otomatik bağlanmaz.",
+        "Yan odaları (Smithy+Golem+Generator / Garrison) ana hattan 1 kare uzak tut ki Destabilisation yem odaları yesin.",
+        "Architect'i ALAN SEVİYESİ 75+ olarak kes → Royal Access Chamber koy → Atziri → Atziri's Vault + 6 Royal Trove.",
+        "Önemli Medallion'lar: Juatalotli's (Decay kilidi — ana hattın sonuna koy!), Quipolatl's (+1 oda tier), Uromoti's (+1 kart)."
+      ],
+      "en": [
+        "Collect 6 Energised Crystals from Vaal Beacons (3× '+additional crystal' Temple Tablets ≈ 1 Temple/map).",
+        "Build a STRAIGHT spine path to Architect Xipocado; corner tiles no longer auto-connect to side rooms.",
+        "Keep side chains 1 tile off the main spine so Destabilisation eats throwaway rooms instead of your path.",
+        "Kill Xipocado at Area Level 75+ → place Royal Access Chamber → Atziri → Atziri's Vault + 6 Royal Troves.",
+        "Key Medallions: Juatalotli's (lock from decay), Quipolatl's (+1 Room Tier), Uromoti's (+1 Room Card)."
+      ],
+      "zh": [
+        "从瓦尔信标收集6颗充能水晶（3张“+额外水晶”神庙碑约每图1座神庙）。",
+        "用直线主干道直通建筑师 Xipocado；转角格不再自动连接支线房间。",
+        "支线与主干保持1格间距，让衰变优先吞噬废房。",
+        "必须在区域等级75+击杀建筑师 → 放置皇家通道 → 阿兹里 → 金库与6个皇家宝库。",
+        "核心奖章：Juatalotli's（防衰变锁定）、Quipolatl's（+1阶）、Uromoti's（+1卡牌）。"
+      ]
+    },
+    "hotfix_note": {
+      "tr": "1.0.1 Hotfix 5 Notu: Secrets of the Ancients düğümünün ekstra Restricted Room bonusu geçici olarak devre dışıdır. Architect ödüllerine Biome ekleyen düğümü ASLA alma.",
+      "en": "1.0.1 Hotfix 5: Secrets of the Ancients' extra Restricted Room bonus is temporarily disabled. NEVER take the Architect Biome reward trap.",
+      "zh": "1.0.1 Hotfix 5：Secrets of the Ancients 额外受限房加成暂已禁用；切勿点建筑师地形奖励陷阱节点。"
+    }
+  },
+  "atlas_masters": [
+    {
+      "id": "doryani",
+      "accent": "#E85C5C",
+      "name": {
+        "tr": "Doryani's Science",
+        "en": "Doryani's Science",
+        "zh": "多里亚尼的科学"
+      },
+      "role": {
+        "tr": "Güvenlik (+1 Revive), Irradiated, Waystone Dükkanı & Toplu Tanımlama (ID)",
+        "en": "Safety (+1 Revive), Auto-Irradiated, Waystone Shop & Bulk ID",
+        "zh": "生存（+1复活）、自动辐照、引路石商店与批量鉴定"
+      },
+      "shop_note": {
+        "tr": "Tek dükkanı olan Atlas Ustası! Her level atladığında yenilenir (10 Waystone; T15 bitince kalıcı T14 satar). Hideout'ta Hooded One yerine toplu ID yapar.",
+        "en": "ONLY Atlas Master with a shop! Restocks every level-up (10 Waystones; permanently sells T14 after T15). Replaces Hooded One for bulk ID in Hideout.",
+        "zh": "唯一带商店的异界大师！每次升级补货（10张引路石，通T15后常驻T14）。藏身处代替兜帽人批量鉴定。"
+      },
+      "priority_badge": {
+        "tr": "2. Öncelik (1. puanı erken al!)",
+        "en": "2nd Priority (Grab Pt 1 early!)",
+        "zh": "第2优先（尽早拿第1点！）"
+      },
+      "unlock_steps": [
+        {
+          "pt": "1",
+          "text": {
+            "tr": "Ziggurat yakınındaki kırmızı Corrupted Nexus'a EN AZ 4 modlu Waystone ile gir → Boss + Source of Corruption'ı kes → Doryani ile konuş (Tahta + 1. satır açılır).",
+            "en": "Open a red Corrupted Nexus near Ziggurat with a ≥4-mod Waystone → kill boss + Source of Corruption → talk to Doryani.",
+            "zh": "用至少4词缀引路石开启齐格拉特附近的腐化枢纽 → 击杀首领与腐化之源 → 对话多里亚尼。"
+          }
+        },
+        {
+          "pt": "2",
+          "text": {
+            "tr": "2. Corrupted Nexus'u temizle → Doryani ile konuş (2. puan + 2. satır + Cleansed haritalar + Crystalline Core!).",
+            "en": "Cleanse a 2nd Corrupted Nexus → talk to Doryani (Row 2 + Cleansed maps + Crystalline Core!).",
+            "zh": "净化第2个腐化枢纽 → 对话多里亚尼（解锁第2行与结晶核心！）。"
+          }
+        },
+        {
+          "pt": "3",
+          "text": {
+            "tr": "3. Corrupted Nexus'u temizle → Doryani ile konuş (3. puan + 3. satır).",
+            "en": "Cleanse a 3rd Corrupted Nexus → talk to Doryani (Row 3).",
+            "zh": "净化第3个腐化枢纽 → 对话多里亚尼（解锁第3行）。"
+          }
+        },
+        {
+          "pt": "4",
+          "text": {
+            "tr": "Atlas aramasına 'fury' yaz → işaretli Cleansed haritada The Immured Fury'yi HARİTA BOSS'UNDAN ÖNCE uyandırıp öldür!",
+            "en": "Type 'fury' in Atlas search → awaken & kill The Immured Fury BEFORE killing the map boss!",
+            "zh": "在异界搜索“fury”→ 在击杀地图首领之前先唤醒并击杀 The Immured Fury！"
+          }
+        }
+      ],
+      "loadouts": [
+        {
+          "title": {
+            "tr": "Erken / Güvenli (Ekran görüntündeki 1. puan!)",
+            "en": "Early / Safety (Your glowing Pt 1!)",
+            "zh": "前期 / 安全（你截图中已点的第1点！）"
+          },
+          "glyphs": ["Stitch the Flesh", "Disengaged Safeties"]
+        },
+        {
+          "title": {
+            "tr": "6-Mod Juiced Farm (4 puan)",
+            "en": "6-Mod Juiced Farm (4 pts)",
+            "zh": "6词缀高收益刷图（4点）"
+          },
+          "glyphs": ["Stitch the Flesh", "Evolutionary Pressure", "Improved Calibration", "Disengaged Safeties"]
+        },
+        {
+          "title": {
+            "tr": "Boss / Citadel Rush (Dikkat: Pinnacle'da revive yok!)",
+            "en": "Boss / Citadel Rush (No Pinnacle revives!)",
+            "zh": "首领/堡垒速冲（注意：终极首领禁复活！）"
+          },
+          "glyphs": ["Head of the Snake", "Hidden Patterns", "Stitch the Flesh", "Disengaged Safeties"]
+        }
+      ],
+      "glyphs": [
+        {
+          "row": 1, "col": 1, "id": "stitch_the_flesh", "recommended": true,
+          "name": "Stitch the Flesh",
+          "effect": {
+            "tr": "Haritalarda +1 ekstra Revive verir (maksimum 6). 6-mod Waystone'da normalde 0 olan hakkı 1 yapar!",
+            "en": "Your Maps have an additional Revival, up to 6. Turns 6-mod Waystones from 0 revives into 1!",
+            "zh": "地图额外 +1 复活次数（上限6）。将6词缀引路石从0复活变为1复活！"
+          },
+          "tip": {
+            "tr": "★ Tüm Masters sisteminin en iyi güvenlik glifi! Grand Expedition ve zor haritalarda hep açık tut.",
+            "en": "★ Best safety glyph across all Masters! Always keep on for Grand Expeditions and rippy maps.",
+            "zh": "★ 全体大师中最强保命符文！大型远征与高危图必开。"
+          }
+        },
+        {
+          "row": 1, "col": 2, "id": "archaic_corruption", "recommended": false,
+          "name": "Archaic Corruption",
+          "effect": {
+            "tr": "Essence'leri Corrupt ederken %13 şansla 1 kez daha Corrupt eder; çıkan canavarlar Corrupted olur.",
+            "en": "13% chance when Corrupting Essences to Corrupt them an additional time; Essence monsters are Corrupted.",
+            "zh": "腐化精华时13%概率额外再腐化一次；释放的怪物视为已腐化。"
+          },
+          "tip": {
+            "tr": "Sadece Essence kasıyorsan tak.",
+            "en": "Swap in only when target-farming Essences.",
+            "zh": "仅专刷精华时切换。"
+          }
+        },
+        {
+          "row": 1, "col": 3, "id": "evolutionary_pressure", "recommended": true,
+          "name": "Evolutionary Pressure",
+          "effect": {
+            "tr": "Haritadaki her Explicit Mod başına: +%1 Rarity, +%2 Monster Effectiveness, Rare canavarlara +%3 mod şansı.",
+            "en": "Per Explicit Modifier on Map: +1% Rarity, +2% Monster Effectiveness, +3% Rare mod chance.",
+            "zh": "每条地图显性词缀：+1%稀有度、+2%怪物强度、稀有怪额外词缀概率+3%。"
+          },
+          "tip": {
+            "tr": "6–8 modlu Waystone'larda ücretsiz MF ve yoğunluk sağlar.",
+            "en": "Great scaling on 6–8 mod juiced Waystones.",
+            "zh": "6–8词缀高配引路石收益显著。"
+          }
+        },
+        {
+          "row": 2, "col": 1, "id": "improved_calibration", "recommended": true,
+          "name": "Improved Calibration",
+          "effect": {
+            "tr": "Harita açarken Waystone Prefix VEYA Suffix modlarının etkisini %25 daha fazla uygular.",
+            "en": "Waystones have 25% more effect of Prefix OR Suffix modifiers when opening Maps.",
+            "zh": "开启地图时，引路石前缀或后缀词缀效果提升25%。"
+          },
+          "tip": {
+            "tr": "Ölümcül Suffix modlarında tehlikelidir; build zayıfsa kapat.",
+            "en": "Amplifies lethal suffixes too — turn off if struggling.",
+            "zh": "同样会放大致命后缀，练度不足时慎开。"
+          }
+        },
+        {
+          "row": 2, "col": 2, "id": "disengaged_safeties", "recommended": true,
+          "name": "Disengaged Safeties",
+          "effect": {
+            "tr": "Haritalar otomatik olarak Irradiated (+1 alan seviyesi) olur; Irradiated Tablet gerekmez!",
+            "en": "Map Areas are automatically Irradiated (+1 area level, no Irradiated Tablet needed).",
+            "zh": "地图区域自动获得辐照（+1区域等级，无需辐照碑）。"
+          },
+          "tip": {
+            "tr": "★ Çok güçlü! Tablet slotunu tamamen lig mekaniğine ayırmanı sağlar.",
+            "en": "★ Huge QOL — frees up your Tablet slot for pure league juice.",
+            "zh": "★ 极大解放碑槽，可将全部槽位留给赛季机制！"
+          }
+        },
+        {
+          "row": 2, "col": 3, "id": "careful_procurement", "recommended": false,
+          "name": "Careful Procurement",
+          "effect": {
+            "tr": "Magic canavar sürülerinin %35 şansla +1 ekstra modifikasyon almasını sağlar.",
+            "en": "Magic Monster Packs have 35% chance to have an additional Modifier.",
+            "zh": "魔法怪群有35%概率获得额外1条词缀。"
+          },
+          "tip": {
+            "tr": "XP/Pack density destekleyici; çoğu zaman Disengaged Safeties daha iyidir.",
+            "en": "Solid XP filler, usually beaten by Disengaged Safeties.",
+            "zh": "经验补强，多数情况不如自动辐照。"
+          }
+        },
+        {
+          "row": 3, "col": 1, "id": "volatile_connection", "recommended": false,
+          "name": "Volatile Connection",
+          "effect": {
+            "tr": "Alanların %15 ihtimalle Cleansed veya Corrupted olarak açılmasını sağlar.",
+            "en": "15% chance for areas to be Cleansed or Corrupted.",
+            "zh": "区域有15%概率变为已净化或已腐化。"
+          },
+          "tip": {
+            "tr": "Fracturing Orb ararken Cleansed harita kovalamak için niş tercih.",
+            "en": "Niche pick when chasing Cleansed maps for Fracturing Orbs.",
+            "zh": "适合专刷净化图找分裂石。"
+          }
+        },
+        {
+          "row": 3, "col": 2, "id": "mechanical_guardians", "recommended": false,
+          "name": "Mechanical Guardians",
+          "effect": {
+            "tr": "Unique olmayan Strongbox'lar uyuyan Construct ile korunur; mod başına +%2 Item Quantity verir.",
+            "en": "Non-Unique Strongboxes are guarded by a dormant Construct; +2% Item Quantity per modifier.",
+            "zh": "非暗金保险箱由沉睡构装体守卫，每词缀 +2% 物品数量。"
+          },
+          "tip": {
+            "tr": "Strongbox farmında genellikle Jado daha güçlüdür.",
+            "en": "Jado generally outperforms Doryani for pure Strongbox farms.",
+            "zh": "纯保险箱流通常 Jado 更强。"
+          }
+        },
+        {
+          "row": 3, "col": 3, "id": "hidden_patterns", "recommended": true,
+          "name": "Hidden Patterns",
+          "effect": {
+            "tr": "Harita bitince %10 şansla yakındaki erişilemeyen haritaları açığa çıkarır.",
+            "en": "10% chance when completing a Map to make nearby Maps accessible.",
+            "zh": "完成地图时10%概率解锁附近地图。"
+          },
+          "tip": {
+            "tr": "Citadel, Anomaly veya Atlas keşfi yaparken çok hızlandırır.",
+            "en": "Great for hunting Citadels and exploring the Atlas faster.",
+            "zh": "寻找堡垒与探索异界时提速明显。"
+          }
+        },
+        {
+          "row": 4, "col": 1, "id": "dam_the_river", "recommended": false,
+          "name": "Dam the River",
+          "effect": {
+            "tr": "Azmeri Spirit'ler sadece maksimum güçlenmede ele geçirir ve Rare canavarları etkileyebilir.",
+            "en": "Azmeri Spirits only Possess at maximum empowerment and may Influence Rare monsters.",
+            "zh": "阿兹梅里之灵仅在满充能时附身，并可影响稀有怪。"
+          },
+          "tip": {
+            "tr": "Özel Spirit / Wisp farmı için niş.",
+            "en": "Niche pick for Azmeri Spirit setups.",
+            "zh": "适合专刷之灵组合。"
+          }
+        },
+        {
+          "row": 4, "col": 2, "id": "remnants_of_greatness", "recommended": false,
+          "name": "Remnants of Greatness",
+          "effect": {
+            "tr": "Map Boss'ların %20 şansla yakındaki harita biome'unu değiştiren Precursor Terraformer korumasını sağlar.",
+            "en": "Map Bosses have 20% chance to guard a Precursor Terraformer (changes biome of nearby maps).",
+            "zh": "首领20%概率守卫先驱地形改造器（改变周边地图生态）。"
+          },
+          "tip": {
+            "tr": "Forest / Water gibi değerli biome kümesi kurarken kullanılır.",
+            "en": "Useful for shaping high-value biome clusters.",
+            "zh": "用于定制高价值地形集群。"
+          }
+        },
+        {
+          "row": 4, "col": 3, "id": "head_of_the_snake", "recommended": false,
+          "name": "Head of the Snake",
+          "effect": {
+            "tr": "Pinnacle Boss'larda +%25 ekstra Unique şansı; Powerful Boss'larda %5 yakındaki Citadel'i açığa çıkarır. UYARI: Pinnacle Boss'larda Revive YAPILAMAZ!",
+            "en": "Pinnacle Bosses: +25% extra Unique chance; Powerful Bosses: 5% reveal nearby Citadel. WARNING: Disables revives in Pinnacle Boss fights!",
+            "zh": "终极首领 +25% 额外暗金；强力首领 5% 显露堡垒。警告：终极首领战禁止复活！"
+          },
+          "tip": {
+            "tr": "Sadece Boss/Citadel rush'ta ve boss'ları tek denemede rahat kesiyorsan aç!",
+            "en": "Only toggle on when you confidently deathless-clear Pinnacle bosses!",
+            "zh": "仅在你稳过无伤终极首领时开启！"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hilda",
+      "accent": "#E8A84C",
+      "name": {
+        "tr": "Hilda's Hunting",
+        "en": "Hilda's Hunting",
+        "zh": "希尔达的狩猎"
+      },
+      "role": {
+        "tr": "En Hızlı Açılan Usta · Waystone Tırmanışı, Boss & Karışık Tablet",
+        "en": "Fastest Unlock · Waystone Climb, Bossing & Mixed Tablets",
+        "zh": "最快解锁 · 引路石冲阶、首领与混搭碑"
+      },
+      "shop_note": {
+        "tr": "Dükkanı yoktur. Great Beast kesimleri Powerful Boss olduğundan her biri garantili +1 tier Waystone düşürür.",
+        "en": "No shop. Every Great Beast is a Powerful Map Boss that guarantees +1 tier Waystone drops.",
+        "zh": "无商店。每只巨兽都是强力首领，必掉 +1 阶引路石。"
+      },
+      "priority_badge": {
+        "tr": "1. Öncelik (İlk bunu aç!)",
+        "en": "1st Priority (Unlock FIRST!)",
+        "zh": "第1优先（最先解锁！）"
+      },
+      "unlock_steps": [
+        {
+          "pt": "1",
+          "text": {
+            "tr": "İlk haritadan sonra güneybatıdaki Hilda's Campsite'a git → 1. Great Beast (herhangi bir tier).",
+            "en": "Path SW to Hilda's Campsite → slay 1st Great Beast (any tier).",
+            "zh": "向西南前往希尔达营地 → 击杀第1只巨兽（任意阶级）。"
+          }
+        },
+        {
+          "pt": "2",
+          "text": {
+            "tr": "2. Great Beast (EN AZ T5 Waystone!) → Hilda ile konuş.",
+            "en": "Slay 2nd Great Beast with a Tier 5+ Waystone.",
+            "zh": "用 T5+ 引路石击杀第2只巨兽。"
+          }
+        },
+        {
+          "pt": "3",
+          "text": {
+            "tr": "3. Great Beast (EN AZ T10 Waystone!) → Hilda ile konuş.",
+            "en": "Slay 3rd Great Beast with a Tier 10+ Waystone.",
+            "zh": "用 T10+ 引路石击杀第3只巨兽。"
+          }
+        },
+        {
+          "pt": "4",
+          "text": {
+            "tr": "4. Great Beast (EN AZ T15 Waystone!) → Hilda ile konuş.",
+            "en": "Slay 4th Great Beast with a Tier 15+ Waystone.",
+            "zh": "用 T15+ 引路石击杀第4只巨兽。"
+          }
+        }
+      ],
+      "loadouts": [
+        {
+          "title": {
+            "tr": "Lig Başı Tier Tırmanışı",
+            "en": "League-Start Tier Climb",
+            "zh": "开荒冲阶"
+          },
+          "glyphs": ["Mighty Prey", "Breeding Season", "Dangerous Game"]
+        },
+        {
+          "title": {
+            "tr": "Karışık Tablet (3 farklı tip = +%24!) & Bossing",
+            "en": "Mixed Tablets (3 types = +24%!) & Bossing",
+            "zh": "混搭碑（3种=+24%！）与首领"
+          },
+          "glyphs": ["Breeding Season", "Mighty Prey", "Ancient Inscriptions", "Patient Battue"]
+        }
+      ],
+      "glyphs": [
+        {
+          "row": 1, "col": 1, "id": "breeding_season", "recommended": true,
+          "name": "Breeding Season",
+          "effect": {
+            "tr": "+%15 Rare canavar ve Rare canavarlara +%25 modifikasyon şansı.",
+            "en": "15% increased Rare Monsters; Rare Monsters have 25% increased chance of Modifiers.",
+            "zh": "稀有怪+15%，且额外词缀概率+25%。"
+          },
+          "tip": {
+            "tr": "Haritadaki genel loot ve XP için temel güçlü node.",
+            "en": "Strong staple node for general loot & XP.",
+            "zh": "泛用高收益常驻节点。"
+          }
+        },
+        {
+          "row": 1, "col": 2, "id": "mighty_prey", "recommended": true,
+          "name": "Mighty Prey",
+          "effect": {
+            "tr": "Map Boss'ların %25 şansla Powerful Map Boss'a dönüşmesini sağlar.",
+            "en": "25% chance to upgrade Map Bosses to Powerful Map Bosses.",
+            "zh": "25%概率将地图首领强化为强力首领。"
+          },
+          "tip": {
+            "tr": "★ Erken Waystone tier tırmanışı için EN İYİ node (+1 tier düşüşü!).",
+            "en": "★ #1 early progression glyph (+1 tier Waystone drops!).",
+            "zh": "★ 前期冲阶最强节点（必掉+1阶引路石！）。"
+          }
+        },
+        {
+          "row": 1, "col": 3, "id": "contagious_carrion", "recommended": false,
+          "name": "Contagious Carrion",
+          "effect": {
+            "tr": "Essence canavarı ölünce %25 şansla Essence rastgele bir Unique canavara geçer.",
+            "en": "25% chance for Essences to transfer to a random Unique Monster on kill.",
+            "zh": "击杀精华怪时25%概率将精华转移给随机暗金怪。"
+          },
+          "tip": {
+            "tr": "Essence odaklı niş tercih.",
+            "en": "Niche Essence option.",
+            "zh": "精华专精向。"
+          }
+        },
+        {
+          "row": 2, "col": 1, "id": "dangerous_game", "recommended": true,
+          "name": "Dangerous Game",
+          "effect": {
+            "tr": "Rogue Exile'lar %20 şansla bitişik haritaya kaçar ve ekipmanını yükseltir.",
+            "en": "Rogue Exiles have 20% chance to flee to an adjacent Map and upgrade gear.",
+            "zh": "流亡者20%概率逃至邻图并强化装备。"
+          },
+          "tip": {
+            "tr": "Exile / Heart of the Well kovalamak için eğlenceli ve kârlı.",
+            "en": "Fun loot ramp for Exile farming.",
+            "zh": "适合刷流亡者。"
+          }
+        },
+        {
+          "row": 2, "col": 2, "id": "soul_eaters", "recommended": false,
+          "name": "Soul Eaters",
+          "effect": {
+            "tr": "Alanda öldürülen her 100 Power başına Map Boss +%2 Effectiveness kazanır.",
+            "en": "Map Bosses gain 2% Effectiveness per 100 Power of monsters slain in Area.",
+            "zh": "每击杀100强度怪物，首领强度+2%。"
+          },
+          "tip": {
+            "tr": "Zorlu boss'larda hasar/riski gereksiz artırabilir.",
+            "en": "Can make map bosses significantly deadlier.",
+            "zh": "会显著提升首领危险度。"
+          }
+        },
+        {
+          "row": 2, "col": 3, "id": "will_of_the_draiocht", "recommended": false,
+          "name": "Will of the Draíocht",
+          "effect": {
+            "tr": "Azmeri Spirit'ler Rare canavarları ele geçiremez (Unique / Boss'lara yönlendirir).",
+            "en": "Azmeri Spirits cannot Possess Rare Monsters (forces them into Uniques/Bosses).",
+            "zh": "阿兹梅里之灵无法附身稀有怪（强制进入暗金/首领）。"
+          },
+          "tip": {
+            "tr": "Spirit boss stack'leme için.",
+            "en": "For Spirit-juiced boss strategies.",
+            "zh": "用于之灵强化首领。"
+          }
+        },
+        {
+          "row": 3, "col": 1, "id": "call_of_the_spirits", "recommended": false,
+          "name": "Call of the Spirits",
+          "effect": {
+            "tr": "Ele geçirilmiş Unique'ler ölünce empowerment başına %0.5 şansla yeni Spirit salar.",
+            "en": "Possessed Uniques have 0.5% chance per empowerment to release Spirits on death.",
+            "zh": "被附身的暗金怪死亡时按充能释放新之灵。"
+          },
+          "tip": {
+            "tr": "Will of the Draíocht ile sinerji kurar.",
+            "en": "Pairs with Will of the Draíocht.",
+            "zh": "与 Will of the Draíocht 联动。"
+          }
+        },
+        {
+          "row": 3, "col": 2, "id": "ancient_inscriptions", "recommended": true,
+          "name": "Ancient Inscriptions",
+          "effect": {
+            "tr": "Haritayı etkileyen HER FARKLI Tablet türü başına Tablet Explicit etkisini +%8 artırır (3 farklı tür = net +%24!).",
+            "en": "+8% effect of Explicit Modifiers on Tablets per DIFFERENT Tablet type (+24% flat with 3 types!).",
+            "zh": "每多1种不同类型的先驱碑，碑显性词缀效果+8%（3种不同碑固定+24%！）。"
+          },
+          "tip": {
+            "tr": "★ 3 FARKLI lig Tableti kullanıyorsan Hilda en iyisi! (3 AYNI Tablet için Jado 'Partial Translations' kullan.)",
+            "en": "★ Best when mixing 3 DIFFERENT Tablet types! (For 3× SAME Tablet, use Jado's Partial Translations.)",
+            "zh": "★ 混搭3种不同碑时首选希尔达！（3张同种碑请选 Jado。）"
+          }
+        },
+        {
+          "row": 3, "col": 3, "id": "lethal_adaptation", "recommended": false,
+          "name": "Lethal Adaptation",
+          "effect": {
+            "tr": "Modifikasyonlu Unique canavarların Effectiveness'ını +%40 artırır.",
+            "en": "40% increased Effectiveness of Unique Monsters with Modifiers.",
+            "zh": "带词缀暗金怪强度+40%。"
+          },
+          "tip": {
+            "tr": "Çok yüksek risk/ödül — sadece çok güçlü build'lerle.",
+            "en": "High risk/reward — geared builds only.",
+            "zh": "高风险高回报，成型后开启。"
+          }
+        },
+        {
+          "row": 4, "col": 1, "id": "patient_battue", "recommended": true,
+          "name": "Patient Battue",
+          "effect": {
+            "tr": "%25 şansla 1 Rare, %5 şansla 3 ekstra Rare rastgele Map Boss'a dönüşür!",
+            "en": "25% chance 1 Rare is replaced by a random Map Boss; 5% chance 3 additional Rares become Map Bosses!",
+            "zh": "25%概率将1只稀有怪替换为随机首领；5%概率额外替换3只！"
+          },
+          "tip": {
+            "tr": "★ Boss kesebilen build'ler için devasa loot; zayıf build'lerde tek atar!",
+            "en": "★ Massive loot for strong bossers; lethal on squishy builds!",
+            "zh": "★ 强力攻坚流派巨量掉落，脆皮慎点！"
+          }
+        },
+        {
+          "row": 4, "col": 2, "id": "gutting_and_skinning", "recommended": false,
+          "name": "Gutting and Skinning",
+          "effect": {
+            "tr": "Pinnacle Boss'larda %5, Unique canavarlarda %1 ekstra Unique eşya düşürme/soyma şansı.",
+            "en": "5% chance on Pinnacle Bosses / 1% on Uniques to scavenge an additional Unique item.",
+            "zh": "终极首领5% / 暗金怪1%概率额外剥取一件暗金。"
+          },
+          "tip": {
+            "tr": "Unique koleksiyonu ve bossing için.",
+            "en": "Nice extra roll for bossing.",
+            "zh": "适合专刷暗金。"
+          }
+        },
+        {
+          "row": 4, "col": 3, "id": "claimed_territories", "recommended": false,
+          "name": "Claimed Territories",
+          "effect": {
+            "tr": "Overlord's Influence ve Overlord's Domain düğümleri %45 şansla 2 kat içerik ekler.",
+            "en": "Overlord's Influence & Domain Atlas passives have 45% chance to add twice as much content.",
+            "zh": "Overlord's Influence/Domain 有45%概率翻倍增加内容。"
+          },
+          "tip": {
+            "tr": "Powerful Boss zincirleriyle güzel çalışır.",
+            "en": "Synergizes with Powerful Boss farming.",
+            "zh": "与强力首领刷法联动。"
+          }
+        }
+      ]
+    },
+    {
+      "id": "jado",
+      "accent": "#6E8BFF",
+      "name": {
+        "tr": "Jado's Spycraft",
+        "en": "Jado's Spycraft",
+        "zh": "Jado 的谍术"
+      },
+      "role": {
+        "tr": "En Yüksek Doğrudan Loot · Strongbox, Lineage Support & 3× Aynı Tablet",
+        "en": "Highest Direct Loot · Strongboxes, Lineage Supports & 3× Same Tablet",
+        "zh": "最高直掉收益 · 保险箱、血脉辅助与3同种碑"
+      },
+      "shop_note": {
+        "tr": "UYARI: 4 Anomaly Map'in tamamı T6+ ister ve TEK ÖLÜMDE KALICI BAŞARISIZ OLUR! 1.0'da eski Eastern Knowledge yerine 'Secrets of the Azmeri' geldi.",
+        "en": "WARNING: All 4 Anomaly Maps require T6+ and FAIL ON 1 DEATH! In 1.0, 'Secrets of the Azmeri' replaced Eastern Knowledge.",
+        "zh": "警告：4张异常图均需 T6+ 且死亡1次即永久失败！1.0 中旧节点已替换为“Secrets of the Azmeri”。"
+      },
+      "priority_badge": {
+        "tr": "3. Öncelik (T11–T15'te hazır olunca!)",
+        "en": "3rd Priority (Once T11–T15 ready!)",
+        "zh": "第3优先（T11–T15 成型后再打！）"
+      },
+      "unlock_steps": [
+        {
+          "pt": "1",
+          "text": {
+            "tr": "Sealed Vault (1 ölüm = iptal!): Bağlı haritada Vessel of Estazunti'yi aç → Ytzara & Maztli'yi öldür (Jado açılır).",
+            "en": "Sealed Vault (1-death fail!): Activate Vessel of Estazunti in connected map → kill Ytzara & Maztli.",
+            "zh": "Sealed Vault（一死失败！）：在邻图激活容器 → 击杀 Ytzara & Maztli。"
+          }
+        },
+        {
+          "pt": "2",
+          "text": {
+            "tr": "The Jade Isles (Su biome, 1 ölüm = iptal!): Karui Beacon'ı aç → Manoki'yi öldür.",
+            "en": "The Jade Isles (Water biome, 1-death fail!): Activate Karui Beacon → kill Manoki.",
+            "zh": "The Jade Isles（水域，一死失败！）：激活卡鲁信标 → 击杀 Manoki。"
+          }
+        },
+        {
+          "pt": "3",
+          "text": {
+            "tr": "Sacred Reservoir (Çöl biome, 1 ölüm = iptal!): Temporal Tether'ları aç → Zahmir'i öldür.",
+            "en": "Sacred Reservoir (Desert biome, 1-death fail!): Activate Temporal Tethers → kill Zahmir.",
+            "zh": "Sacred Reservoir（沙漠，一死失败！）：激活时空锚 → 击杀 Zahmir。"
+          }
+        },
+        {
+          "pt": "4",
+          "text": {
+            "tr": "Derelict Mansion (Orman/Bataklık, 1 ölüm = iptal!): Draíocht Wisp'leri malikaneye çek → Varloch & Avelyne'i öldür.",
+            "en": "Derelict Mansion (Forest/Swamp, 1-death fail!): Lure Draíocht Wisps → kill Varloch & Avelyne.",
+            "zh": "Derelict Mansion（森林/沼泽，一死失败！）：引导鬼火至宅邸 → 击杀 Varloch & Avelyne。"
+          }
+        }
+      ],
+      "loadouts": [
+        {
+          "title": {
+            "tr": "Strongbox & Reliquary Key Farmı",
+            "en": "Strongbox & Reliquary Key Farm",
+            "zh": "保险箱与圣物匣钥匙流"
+          },
+          "glyphs": ["Trove Seekers", "Mysterious Gifts", "Stolen Relics", "Keen Appraisal"]
+        },
+        {
+          "title": {
+            "tr": "3× AYNI Tablet Yığınlama (örn. 3× Breach / Ritual)",
+            "en": "3× SAME Tablet Stack (e.g. 3× Breach/Ritual)",
+            "zh": "3张同种碑叠加（如3×裂痕/仪式）"
+          },
+          "glyphs": ["Partial Translations", "In The Wrong Hands", "Long Days", "Keen Appraisal"]
+        },
+        {
+          "title": {
+            "tr": "Lineage Support & Anomaly Avı",
+            "en": "Lineage Support & Anomaly Hunt",
+            "zh": "血脉辅助与异常图狩猎"
+          },
+          "glyphs": ["Untold Histories", "Unforeseen Threats", "In The Wrong Hands", "Keen Appraisal"]
+        }
+      ],
+      "glyphs": [
+        {
+          "row": 1, "col": 1, "id": "trove_seekers", "recommended": true,
+          "name": "Trove Seekers",
+          "effect": {
+            "tr": "+%100 Rare Sandık miktarı ve Unique Strongbox çıkma şansı.",
+            "en": "100% increased Rare Chests and Unique Strongbox chance.",
+            "zh": "稀有宝箱数量与暗金保险箱概率均+100%。"
+          },
+          "tip": {
+            "tr": "Strongbox farmının temel taşı.",
+            "en": "Cornerstone for Strongbox farming.",
+            "zh": "保险箱流核心。"
+          }
+        },
+        {
+          "row": 1, "col": 2, "id": "in_the_wrong_hands", "recommended": true,
+          "name": "In The Wrong Hands",
+          "effect": {
+            "tr": "Powerful Map Boss'lar ekstra 1 Unique eşya düşürür.",
+            "en": "Powerful Map Bosses drop an additional Unique item.",
+            "zh": "强力首领额外掉落一件暗金。"
+          },
+          "tip": {
+            "tr": "Overseer Tablet veya bosslu haritalarda çok rahat değer üretir.",
+            "en": "Easy consistent value on boss-focused loops.",
+            "zh": "首领速刷稳定加值。"
+          }
+        },
+        {
+          "row": 1, "col": 3, "id": "unexpected_missions", "recommended": false,
+          "name": "Unexpected Missions",
+          "effect": {
+            "tr": "Corrupted Waystone'lar rastgele bir harita açar ve +1 ekstra rastgele mod ekler.",
+            "en": "Corrupted Waystones open a random Map Area with 1 additional random Modifier.",
+            "zh": "已腐化引路石开启随机地图并额外+1随机词缀。"
+          },
+          "tip": {
+            "tr": "Rastgele harita açması hedef odaklı farmı bozabilir.",
+            "en": "Random map target can disrupt focused routes.",
+            "zh": "随机开图可能打乱定向路线。"
+          }
+        },
+        {
+          "row": 2, "col": 1, "id": "unforeseen_threats", "recommended": true,
+          "name": "Unforeseen Threats",
+          "effect": {
+            "tr": "Harita tamamlanınca %5 şansla yakındaki Anomaly Map'i ortaya çıkarır.",
+            "en": "5% chance on Map completion to reveal a nearby Anomaly Map.",
+            "zh": "完成地图5%概率显露附近异常图。"
+          },
+          "tip": {
+            "tr": "Lineage Support ve Anomaly kovalamak için ideal.",
+            "en": "Great for hunting Anomaly Maps & Lineage Gems.",
+            "zh": "专找异常图与血脉宝石利器。"
+          }
+        },
+        {
+          "row": 2, "col": 2, "id": "mysterious_gifts", "recommended": true,
+          "name": "Mysterious Gifts",
+          "effect": {
+            "tr": "Rare Strongbox canavarları %5, Unique'ler %1 şansla Cryptic Key düşürür (sandığı tekrar açmanı sağlar!).",
+            "en": "Rare Strongbox monsters 5% / Uniques 1% chance to drop a Cryptic Key (reopen a Strongbox).",
+            "zh": "稀有保险箱怪5%/暗金1%掉落神秘钥匙（可重开保险箱！）。"
+          },
+          "tip": {
+            "tr": "Trove Seekers ve Stolen Relics ile muhteşem kombo.",
+            "en": "Combos brilliantly with Trove Seekers & Stolen Relics.",
+            "zh": "与保险箱双天赋绝配。"
+          }
+        },
+        {
+          "row": 2, "col": 3, "id": "secrets_of_the_azmeri", "recommended": false,
+          "name": "Secrets of the Azmeri (1.0)",
+          "effect": {
+            "tr": "1.0 YENİ: Possessed canavar öldürmek seni 1 Spirit ile ele geçirir (her 10 empowerment = 2 sn); maks empowerment -%50.",
+            "en": "NEW in 1.0: Killing a Possessed monster possesses you with a Spirit (2s per 10 empowerment); 50% reduced max Spirit empowerment.",
+            "zh": "1.0新增：击杀被附身怪使自身获得之灵增益；最大充能降低50%。"
+          },
+          "tip": {
+            "tr": "Eski Expedition Remnant reroll düğümünün yerine geldi.",
+            "en": "Replaced old Eastern Knowledge (Remnant reroll) in 1.0.",
+            "zh": "1.0中替代了旧版残骸重洗节点。"
+          }
+        },
+        {
+          "row": 3, "col": 1, "id": "partial_translations", "recommended": true,
+          "name": "Partial Translations",
+          "effect": {
+            "tr": "Tablet Explicit etkisini rastgele %0–40 (ortalama +%20!) artırır.",
+            "en": "Randomly gain 0–40% increased effect of Explicit Modifiers on Tablets (avg +20%!).",
+            "zh": "先驱碑显性词缀效果随机+0–40%（均值+20%！）。"
+          },
+          "tip": {
+            "tr": "★ 3× AYNI lig Tabletini (ör. 3× Breach veya 3× Ritual) yığınlıyorsan Hilda'dan ÜSTÜNDÜR!",
+            "en": "★ Beats Hilda whenever stacking 3× IDENTICAL Tablets (e.g., 3× Breach/Ritual)!",
+            "zh": "★ 叠3张相同碑时强于希尔达！"
+          }
+        },
+        {
+          "row": 3, "col": 2, "id": "stolen_relics", "recommended": true,
+          "name": "Stolen Relics",
+          "effect": {
+            "tr": "Unique Strongbox'lar Twilight Reliquary Key düşüren 'Legacy of the Order' olabilir.",
+            "en": "Unique Strongboxes may spawn as Legacy of the Order, dropping a Twilight Reliquary Key.",
+            "zh": "暗金保险箱可能刷出 Legacy of the Order，掉落暮光圣物匣钥匙。"
+          },
+          "tip": {
+            "tr": "Büyük ikramiye Strongbox avı için.",
+            "en": "Jackpot multiplier for Strongbox farms.",
+            "zh": "保险箱大奖来源。"
+          }
+        },
+        {
+          "row": 3, "col": 3, "id": "long_days", "recommended": true,
+          "name": "Long Days",
+          "effect": {
+            "tr": "Haritalarda +%20 daha fazla Rastgele Ekstra İçerik şansı.",
+            "en": "20% more chance of Random Extra Content.",
+            "zh": "随机额外内容出现概率20%更多。"
+          },
+          "tip": {
+            "tr": "Boş Tablet slotu bıraktığında değerini katlar.",
+            "en": "Great passive value whenever leaving empty Tablet slots.",
+            "zh": "留空碑槽时收益极佳。"
+          }
+        },
+        {
+          "row": 4, "col": 1, "id": "keen_appraisal", "recommended": true,
+          "name": "Keen Appraisal",
+          "effect": {
+            "tr": "Bulunan Exceptional eşya miktarını +%50 artırır.",
+            "en": "50% increased Exceptional Items found.",
+            "zh": "卓越物品掉落+50%。"
+          },
+          "tip": {
+            "tr": "★ Oyun sonu yüksek kaliteli taban (base) eşya farmında en değerli satırlardan.",
+            "en": "★ Top-tier endgame multiplier for high-value bases.",
+            "zh": "★ 终局高价值底材顶级加成。"
+          }
+        },
+        {
+          "row": 4, "col": 2, "id": "untold_histories", "recommended": false,
+          "name": "Untold Histories",
+          "effect": {
+            "tr": "Lineage Support bulma şansı +%35; Pinnacle Boss'lar %35 daha az hasar alır ama +%50 Lineage şansı verir.",
+            "en": "+35% Lineage Supports; Pinnacle Bosses take 35% less damage & drop +50% Lineage Supports.",
+            "zh": "血脉辅助掉落+35%；终极首领减伤35%但血脉掉落+50%。"
+          },
+          "tip": {
+            "tr": "Sadece çok yüksek DPS'li bossing build'leri açsın!",
+            "en": "Toggle on only if your boss DPS easily absorbs 35% DR.",
+            "zh": "仅在首领DPS溢出时开启！"
+          }
+        },
+        {
+          "row": 4, "col": 3, "id": "ancient_activations", "recommended": false,
+          "name": "Ancient Activations",
+          "effect": {
+            "tr": "Powerful Map Boss'ların %5 şansla yakındaki bir haritaya Ancient Modifier eklemesini sağlar.",
+            "en": "Powerful Map Bosses have 5% chance to add an Ancient Modifier to a nearby Map.",
+            "zh": "强力首领5%概率给邻图添加远古词缀。"
+          },
+          "tip": {
+            "tr": "75 Core Atlas puanını kasmaya yardımcı olabilir.",
+            "en": "Helps generate extra Ancient Modifier maps.",
+            "zh": "协助补充远古词缀图。"
+          }
+        }
+      ]
+    }
+  ],
+  "endgame_npcs": [
+    {
+      "id": "varric",
+      "category": "conquerors",
+      "jump": "",
+      "name": "Varric",
+      "role": {
+        "tr": "Conquerors of Wraeclast (1.0 Lig Komutanı)",
+        "en": "Conquerors of Wraeclast (1.0 League Commander)",
+        "zh": "瓦尔克拉斯征服者（1.0 赛季指挥官）"
+      },
+      "location": {
+        "tr": "Act 1 → The Bastion (Stronghold) & Atlas",
+        "en": "Act 1 → The Bastion (Stronghold) & Atlas",
+        "zh": "第一幕 → 堡垒（据点）与异界"
+      },
+      "bullets": {
+        "tr": [
+          "Ordu alımı, Varric's Reforging Bench (Forgemark / Bloodmark) ve Ezomyte / Maraketh / Karui fraksiyon seçimi.",
+          "The Blood Lord's Promise → Sevira, Sovereign of Silas (Lv80, 1.0.1'de sınırsız revive!) kesince 2–3. Komutan & 100+ Ortak Kale savaşı açılır.",
+          "Kendi kalen büyük Rarity bonusu + fraksiyonunun tuttuğu her kale için +%1 Rarity verir. Çıkmadan 3 komutana Waystone yükle!"
+        ],
+        "en": [
+          "Army recruitment, Varric's Reforging Bench (Forgemarks/Bloodmarks), and Faction choice (Ezomyte / Maraketh / Karui).",
+          "Finish 'The Blood Lord's Promise' → defeat Sevira (Lv80, unlimited revives in 1.0.1) to unlock Commanders #2–3 & 100+ Shared Castles.",
+          "Holding a castle gives big personal Rarity + 1% per faction castle. Load all 3 offline Commanders with Waystones before logging off!"
+        ],
+        "zh": [
+          "招募军队、Varric 重铸台（锻印/血瓶）以及三大阵营选择（Ezomyte / Maraketh / Karui）。",
+          "完成血领主任务击杀 Sevira（Lv80，1.0.1无限复活）解锁2–3号离线指挥官与100+共享城堡战。",
+          "占领城堡享高额稀有度 + 阵营每城+1%稀有度。下线前务必给3名指挥官装满引路石！"
+        ]
+      }
+    },
+    {
+      "id": "alva",
+      "category": "trade_craft",
+      "jump": "exchange",
+      "name": "Alva",
+      "role": {
+        "tr": "Currency Exchange · Altın Kumar · Hideout",
+        "en": "Currency Exchange · Gambling · Hideouts",
+        "zh": "通货交易 · 金币赌博 · 藏身处"
+      },
+      "location": {
+        "tr": "Ziggurat Refuge & Hideout",
+        "en": "Ziggurat Refuge & Hideout",
+        "zh": "齐格拉特避难所与藏身处"
+      },
+      "bullets": {
+        "tr": [
+          "Oyun içi anlık Currency Exchange (Alva Borsası), altınla eşya çekilişi ve Hideout / Guild Hideout değişimi.",
+          "Hideout değiştirirsen açık olan tüm harita portalların yok olur — boşken değiştir!",
+          "Döviz oranlarını uygulamadaki 'Piyasa Gezgini → Döviz' alt sekmesinden takip edebilirsin."
+        ],
+        "en": [
+          "In-game instant Currency Exchange, gold gambling, and Hideout / Guild Hideout switching.",
+          "Switching hideouts destroys open map portals — switch only when idle!",
+          "Check live exchange spreads in Market Explorer → Exchange inside this app."
+        ],
+        "zh": [
+          "游戏内即时通货交易、金币赌博及藏身处切换。",
+          "切换藏身处会摧毁当前开启的地图传送门，请在空闲时操作！",
+          "可在本应用的“市集浏览 → 兑换”子标签查看实时汇率。"
+        ]
+      }
+    },
+    {
+      "id": "ange",
+      "category": "trade_craft",
+      "jump": "shop",
+      "name": "Ange",
+      "role": {
+        "tr": "Merchant Shop · Çevrimdışı Satış & Shoreline Hideout",
+        "en": "Merchant Shop · Offline Sales & Shoreline Hideout",
+        "zh": "商人商店 · 离线售卖与海岸藏身处"
+      },
+      "location": {
+        "tr": "Act 4 Kingsmarch → Hideout",
+        "en": "Act 4 Kingsmarch → Hideout",
+        "zh": "第四幕金司马区 → 藏身处"
+      },
+      "bullets": {
+        "tr": [
+          "Merchant's Tab üzerinden çevrimdışı ticaret ('Manage Shop' / Kazançlar) sağlar.",
+          "Act 4 'Hostile Takeover' (Singing Caverns → Diamora) göreviyle ilk ücretsiz Shoreline Hideout'u açar.",
+          "Satıştaki eşyalarını uygulamadaki 'Dükkanım' sekmesinde takip edip yeniden fiyatlayabilirsin."
+        ],
+        "en": [
+          "Handles offline Merchant's Tab sales ('Manage Shop' / Earnings).",
+          "Unlocks your first free Shoreline Hideout via Act 4 'Hostile Takeover' (kill Diamora).",
+          "Audit & reprice listed items in the 'My Shop' tab of this app."
+        ],
+        "zh": [
+          "管理商人仓库页的离线售卖与收益领取。",
+          "通过第四幕“Hostile Takeover”击杀 Diamora 解锁首个免费海岸藏身处。",
+          "可在“我的商店”标签追踪并重新定价在售物品。"
+        ]
+      }
+    },
+    {
+      "id": "farrow",
+      "category": "trade_craft",
+      "jump": "",
+      "name": "Farrow",
+      "role": {
+        "tr": "Verisium Anvil (Runeforging & Liquid Verisium)",
+        "en": "Verisium Anvil (Runeforging & Liquid Verisium)",
+        "zh": "真银铁砧（符文锻造与液态真银）"
+      },
+      "location": {
+        "tr": "Act 4 → Ziggurat Refuge / Hideout",
+        "en": "Act 4 → Ziggurat Refuge / Hideout",
+        "zh": "第四幕 → 齐格拉特避难所 / 藏身处"
+      },
+      "bullets": {
+        "tr": [
+          "Act 4 'The Runeseeker' göreviyle açılır; eski Expedition craft NPC'lerinin yerini aldı.",
+          "Verisium kullanarak zırhlara Runic Ward ekler; Shattered Triskelion'ı burada birleştirirsin.",
+          "Expedition ağacındaki 'Feeling Lucky?' ile kötü Remnant'ları reroll etmek için Liquid Verisium satar."
+        ],
+        "en": [
+          "Unlocked via Act 4 'The Runeseeker'; replaced old Expedition crafters in hideouts.",
+          "Adds Runic Ward to armour with Verisium and reforges Shattered Triskelion.",
+          "Sells Liquid Verisium for rerolling bad Remnants once 'Feeling Lucky?' is allocated."
+        ],
+        "zh": [
+          "通过第四幕任务解锁，取代了旧版先祖秘藏制作NPC。",
+          "消耗真银为护甲添加符文护盾，并用于重铸破碎三曲腿。",
+          "点出“Feeling Lucky?”后出售液态真银以重洗坏残骸。"
+        ]
+      }
+    },
+    {
+      "id": "makoru",
+      "category": "league",
+      "jump": "",
+      "name": "Makoru (Expedition)",
+      "role": {
+        "tr": "Okyanus Keşfi & Grand Expeditions",
+        "en": "Ocean Exploration & Grand Expeditions",
+        "zh": "海域探索与大型远征"
+      },
+      "location": {
+        "tr": "Ruins of Kingsmarch (Güneydoğu Atlas)",
+        "en": "Ruins of Kingsmarch (SE Atlas)",
+        "zh": "金司马区废墟（东南异界）"
+      },
+      "bullets": {
+        "tr": [
+          "4 görev Logbook'unu sırayla aç: Makoru → Vorana → Uhtred → Olroth.",
+          "Shattered Triskelion'ı Farrow'da birleştirip Makoru ile Verisium Crater → The Aberration (+6 puan!).",
+          "Not: Rog, Gwennen, Dannig ve Tujen 0.5.0'dan beri yalnızca Hideout dekorasyonudur."
+        ],
+        "en": [
+          "Clear 4 quest Logbooks in order: Makoru → Vorana → Uhtred → Olroth.",
+          "Reforge Shattered Triskelion at Farrow → sail with Makoru to Verisium Crater → The Aberration (+6 pts!).",
+          "Note: Rog, Gwennen, Dannig & Tujen are purely Hideout decorations since 0.5.0."
+        ],
+        "zh": [
+          "依次完成4本任务日志：Makoru → Vorana → Uhtred → Olroth。",
+          "重铸破碎三曲腿后随 Makoru 前往真银陨坑击杀畸变体（+6点！）。",
+          "注意：Rog/Gwennen/Dannig/Tujen 自 0.5.0 起仅作装饰。"
+        ]
+      }
+    },
+    {
+      "id": "ailith",
+      "category": "league",
+      "jump": "",
+      "name": "Ailith (Breach)",
+      "role": {
+        "tr": "Genesis Tree & Wombgift Üretimi",
+        "en": "Genesis Tree & Wombgift Crafting",
+        "zh": "创生树与育胎培育"
+      },
+      "location": {
+        "tr": "Monastery of the Keepers (Güney Atlas)",
+        "en": "Monastery of the Keepers (S Atlas)",
+        "zh": "守望者修道院（南侧异界）"
+      },
+      "bullets": {
+        "tr": [
+          "İlk Breach sonrası Ailith ile konuşarak Genesis Tree'yi aç (respec ücretsiz!).",
+          "Hiveblood + Wombgift → Catalyst, yüzük, kolye, kemer veya 300 Splinter ile Breachstone.",
+          "Stronghold içinde Tul & Esh sonrası gizli geçitten Xesht'e (+3 puan) ulaşılır."
+        ],
+        "en": [
+          "Speak to Ailith after your first Breach to unlock the Genesis Tree (free respecs!).",
+          "Spend Hiveblood + Wombgifts for Catalysts, jewellery, or Breachstones (300 Splinters).",
+          "Inside Breach Stronghold, kill Tul & Esh → secret path to Xesht (+3 pts)."
+        ],
+        "zh": [
+          "首场裂痕后对话 Ailith 解锁创生树（免费洗点！）。",
+          "消耗蜂血与育胎产出催化剂、首饰或300碎片换裂痕石。",
+          "要塞内击杀 Tul 与 Esh 后经密道挑战 Xesht（+3点）。"
+        ]
+      }
+    },
+    {
+      "id": "aoife",
+      "category": "league",
+      "jump": "",
+      "name": "Aoife (Ritual)",
+      "role": {
+        "tr": "Legacy of the Maji & Rite of the Nameless",
+        "en": "Legacy of the Maji & Rite of the Nameless",
+        "zh": "玛吉遗产与无名仪式"
+      },
+      "location": {
+        "tr": "Caer Tarth (Batı Atlas)",
+        "en": "Caer Tarth (W Atlas)",
+        "zh": "凯尔塔斯（西侧异界）"
+      },
+      "bullets": {
+        "tr": [
+          "Ritual altarlarında harcanmayan Tribute'u Krala sun → 'An Audience with the King' al.",
+          "King in the Mists başını Caer Tarth Effigy'ye götür → 5 bağlantılı Rite haritası koş (Ritual Tablet TAKMA!).",
+          "Zincir sonunda The Bodach kesilir (+3 Ritual puanı)."
+        ],
+        "en": [
+          "Offer unspent Tribute to the King → get 'An Audience with the King' → reveal Crux of Nothingness.",
+          "Bring Head of the King to Caer Tarth Effigy → run 5 connected Rite maps (no Ritual Tablets!).",
+          "Defeat The Bodach at the end (+3 Ritual pts)."
+        ],
+        "zh": [
+          "向国王献祭未用贡品获取觐见券 → 击败迷雾之王。",
+          "将国王头颅带至凯尔塔斯塑像 → 完成5张相连仪式图（期间别放仪式碑！）。",
+          "终点击杀 The Bodach（+3仪式点）。"
+        ]
+      }
+    },
+    {
+      "id": "lurking_creature",
+      "category": "league",
+      "jump": "",
+      "name": "Lurking Creature (Abyss)",
+      "role": {
+        "tr": "Well of Souls & Desecrated Mod Açma",
+        "en": "Well of Souls & Desecration Reveal",
+        "zh": "灵魂之井与亵渎词缀揭晓"
+      },
+      "location": {
+        "tr": "Well of Souls (Doğu Atlas) & Act 2",
+        "en": "Well of Souls (E Atlas) & Act 2",
+        "zh": "灵魂之井（东侧异界）与第二幕"
+      },
+      "bullets": {
+        "tr": [
+          "Abyssal Bone uygulanan eşyalardaki gizli Desecrated modları 3 seçenekten biri olarak açar.",
+          "Kulemak's Invitation ile 'Jump In' yaparak Vessel of Kulemak boss'una (+3 puan) gidilir.",
+          "Her Kulemak kesiminde bir Lich gücü seçerek Grip of Kulemak'a gizli mod eklersin."
+        ],
+        "en": [
+          "Reveals Desecrated modifiers (choose 1 of 3) on items hit with Abyssal Bones.",
+          "Use Kulemak's Invitation to jump in and fight Vessel of Kulemak (+3 pts).",
+          "Each defeat lets you steal a Lich's power (Amanamu/Kurgal/Ulaman) for Grip of Kulemak."
+        ],
+        "zh": [
+          "在施加深渊骨的物品上揭晓亵渎词缀（3选1）。",
+          "使用 Kulemak 邀请函跃入井中挑战容器首领（+3点）。",
+          "每次击败可窃取一位巫妖之力以附加隐藏词缀。"
+        ]
+      }
+    },
+    {
+      "id": "tangmazu_willow",
+      "category": "league",
+      "jump": "",
+      "name": "Tangmazu / Willow (Delirium)",
+      "role": {
+        "tr": "Grand Mirrors, Simulacrum & Paracosm",
+        "en": "Grand Mirrors, Simulacrum & Paracosm",
+        "zh": "巨镜、幻象与异境"
+      },
+      "location": {
+        "tr": "The Withered Willow (Güneybatı Atlas)",
+        "en": "The Withered Willow (SW Atlas)",
+        "zh": "枯萎柳树（西南异界）"
+      },
+      "bullets": {
+        "tr": [
+          "Grand Mirror'da Strange Fruit yiyerek kopyalanmış boss'ları kes → Fog Bank'i %100 Delirious yap.",
+          "7 dalgalı Simulacrum'u temizle → 'Is this about me... or you?' ile Splinter düşüşünü aç.",
+          "Raven's Reflection ile Withered Willow'da Tangmazu kes (+3 puan)."
+        ],
+        "en": [
+          "Clear Grand Mirror bosses → push Fog Bank to 100% Deliriousness.",
+          "Clear 7-wave Simulacrum → allocate 'Is this about me... or you?' for Splinters.",
+          "Bring Raven's Reflection to Withered Willow → defeat Tangmazu (+3 pts)."
+        ],
+        "zh": [
+          "完成巨镜挑战并将迷雾带推至100%谵妄。",
+          "通关7波幻象 → 点出碎片解锁大点。",
+          "携带渡鸦倒影前往枯萎柳树击杀 Tangmazu（+3点）。"
+        ]
+      }
+    },
+    {
+      "id": "doryani_temple",
+      "category": "league",
+      "jump": "",
+      "name": "Doryani — Temple Console",
+      "role": {
+        "tr": "Fate of the Vaal & Atziri's Temple",
+        "en": "Fate of the Vaal & Atziri's Temple",
+        "zh": "瓦尔之命运与阿兹里神庙"
+      },
+      "location": {
+        "tr": "Vaal Ruins / Lira Vaal (Kuzeydoğu Atlas)",
+        "en": "Vaal Ruins / Lira Vaal (NE Atlas)",
+        "zh": "瓦尔遗迹 / Lira Vaal（东北异界）"
+      },
+      "bullets": {
+        "tr": [
+          "6 Energised Crystal ile 9×9 tapınak kur (maks 60 kristal stoğu).",
+          "Xipocado'yu Alan Seviyesi 75+ olarak keserek Royal Access Chamber kilidini aç.",
+          "Atziri kesilince (+3 puan) Atziri's Vault ve 6 Royal Trove açılır."
+        ],
+        "en": [
+          "Spend 6 Energised Crystals to build a 9×9 Temple (60 crystal cap).",
+          "Beat Architect Xipocado at Area Level 75+ to unlock Royal Access Chamber.",
+          "Defeat Atziri (+3 pts) to unlock Atziri's Vault + 6 Royal Troves."
+        ],
+        "zh": [
+          "消耗6充能水晶构筑9×9神庙（上限60）。",
+          "在区域等级75+击败建筑师解锁皇家通道。",
+          "击败阿兹里（+3点）开启金库与6个皇家宝库。"
+        ]
+      }
+    }
+  ],
+  "waystone_table": [
+    {"mods": "0 (Normal)", "base_revives": "5", "doryani_revives": "6 (maks)", "tablet_slots": "1"},
+    {"mods": "1 (Magic)", "base_revives": "5", "doryani_revives": "6 (maks)", "tablet_slots": "1"},
+    {"mods": "2 (Magic)", "base_revives": "4", "doryani_revives": "5", "tablet_slots": "1"},
+    {"mods": "3 (Rare)", "base_revives": "3", "doryani_revives": "4", "tablet_slots": "2"},
+    {"mods": "4 (Rare)", "base_revives": "2", "doryani_revives": "3", "tablet_slots": "2"},
+    {"mods": "5 (Rare)", "base_revives": "1", "doryani_revives": "2", "tablet_slots": "2"},
+    {"mods": "6+ (Rare / 8-mod)", "base_revives": "0 (!)", "doryani_revives": "1", "tablet_slots": "3 (City: 4)"}
+  ],
+  "pinnacle_bosses": [
+    {"name": "Arbiter of Ash", "hub": "Burning Monolith", "key": "3 Crisis Fragments (Iron / Copper / Stone Citadel)", "pts": "+3 Core"},
+    {"name": "Arbiter of Divinity", "hub": "Origin Tower", "key": "Origin Spark + Origin Cradle → Origin Core", "pts": "+3 Core"},
+    {"name": "Vessel of Kulemak", "hub": "Well of Souls", "key": "Kulemak's Invitation (Abyssal Depths Lv79+)", "pts": "+3 Abyss"},
+    {"name": "Xesht, We That Are One", "hub": "Breach Stronghold", "key": "Breachstone (300 Splinters → Revelatory Wombgift)", "pts": "+3 Breach"},
+    {"name": "Tangmazu (Simulacrum)", "hub": "Withered Willow", "key": "300 Splinters / 100% Fog Bank → Raven's Reflection", "pts": "+3 Delirium"},
+    {"name": "King in the Mists → The Bodach", "hub": "Caer Tarth", "key": "An Audience with the King → Head + 5 Rite maps", "pts": "+3 Ritual"},
+    {"name": "The Aberration", "hub": "Verisium Crater (Makoru)", "key": "The Triskelion Reforged (Olroth)", "pts": "+6 Expedition"},
+    {"name": "Atziri, the Red Queen", "hub": "Vaal Temple", "key": "Architect kill (Lv75+) → Royal Access Chamber", "pts": "+3 Temple"},
+    {"name": "Sevira, Sovereign of Silas", "hub": "Sanguar Sanctuary (Lv80)", "key": "3 Sevira Signets (Castle Warlords, T15+)", "pts": "Commanders #2–3"}
+  ],
+  "fail_on_death_maps": [
+    "The Patriarch Halls (T15+)",
+    "The Matriarch Halls (T15+)",
+    "Sealed Vault (Jado #1, T6+)",
+    "The Jade Isles (Jado #2, T6+)",
+    "Sacred Reservoir (Jado #3, T6+)",
+    "Derelict Mansion (Jado #4, T6+)"
+  ],
+  "quick_rules": [
+    {
+      "id": "towers_tablets",
+      "title": {
+        "tr": "Precursor Tower & Tablet Kuralları (1.0)",
+        "en": "Precursor Towers & Tablets (1.0 Rules)",
+        "zh": "先驱塔与先驱碑规则（1.0）"
+      },
+      "bullets": {
+        "tr": [
+          "Tablet'ler artık Tower'a DEĞİL, doğrudan Map Device'a Waystone ile konur!",
+          "Tower boss'unu kestikten sonra arkasındaki Precursor Beacon'a tıklamayı unutma.",
+          "Normal Tablet 10 kullanım, Unique Tablet 5 kullanım. Vaal Orb işlemez → Ancient Infuser kullan!",
+          "3× AYNI lig Tabletini yığınlamak → Jado 'Partial Translations'. 3× FARKLI Tablet → Hilda 'Ancient Inscriptions'."
+        ],
+        "en": [
+          "Tablets go directly in the Map Device with your Waystone — NOT into Towers!",
+          "Always click the Precursor Beacon behind the Tower boss to finish clearing it.",
+          "Normal Tablets = 10 uses, Unique = 5 uses. Vaal Orbs don't work → use an Ancient Infuser!",
+          "3× SAME mechanic Tablet → Jado 'Partial Translations'. 3× DIFFERENT → Hilda 'Ancient Inscriptions'."
+        ],
+        "zh": [
+          "先驱碑直接与引路石一起放入地图仪——不再塞进先驱塔！",
+          "击败塔首领后别忘了点击后方的先驱信标！",
+          "普通碑10次、暗金碑5次。瓦尔宝珠对碑无效，须用远古注能器！",
+          "3张同种碑→Jado；3张不同种碑→希尔达。"
+        ]
+      }
+    },
+    {
+      "id": "conquerors",
+      "title": {
+        "tr": "Conquerors & 3 Çevrimdışı Komutan (1.0.1)",
+        "en": "Conquerors & 3 Offline Commanders (1.0.1)",
+        "zh": "征服者与3名离线指挥官（1.0.1）"
+      },
+      "bullets": {
+        "tr": [
+          "Oyundan çıkmadan önce 3 komutanına Waystone (+opsiyonel Tablet) yükle; çevrimdışı harita ve Tower temizleyip loot getirirler!",
+          "1.0.0c: Asker altın maliyeti yarıya indi. 1.0.1: Ordu kaybedersen 'Reattempt Battle' ile askerlerin yanmadan yeniden dene.",
+          "Sevira savaşı 1.0.1'de sınırsız revive veriyor; Warlord'lar yalnızca T15+ haritalarda çağrılır.",
+          "Site of the Chosen'a (Origin Tower altı) uğrayıp ücretsiz +1 karakter pasif puanını al!"
+        ],
+        "en": [
+          "Load your 3 Commanders with Waystones before logging off — they clear maps & Towers passively!",
+          "1.0.0c halved troop gold costs. 1.0.1 added 'Reattempt Battle' on wipes so you keep your army intact.",
+          "Sevira (1.0.1) has unlimited revives; Warlords can only be beckoned in T15+ maps.",
+          "Visit Site of the Chosen (foot of Origin Tower) in Trade SC for a free +1 character passive point!"
+        ],
+        "zh": [
+          "下线前给3名指挥官装满引路石，离线自动刷图和先驱塔并带回战利品！",
+          "1.0.0c 军队金币减半；1.0.1 新增“Reattempt Battle”战败无损重打。",
+          "1.0.1 的 Sevira 无限复活；军阀仅限 T15+ 地图召唤。",
+          "交易软核别忘了去起源塔脚下的 Site of the Chosen 领免费 +1 天赋点！"
+        ]
+      }
+    },
+    {
+      "id": "crafting_rules",
+      "title": {
+        "tr": "Forgemark · Bloodmark · Sanctification · Catalyst",
+        "en": "Forgemark · Bloodmark · Sanctification · Catalyst",
+        "zh": "锻印 · 血瓶 · 圣化 · 催化剂"
+      },
+      "bullets": {
+        "tr": [
+          "Forgemark (Varric's Reforging Bench): Eşya başına ÖMÜR BOYU 1 reforge! Önce TÜM kötü modları + 1 Bloodmark'ı işaretle.",
+          "Bloodvial (Suffix, mod lv 65+, maks 1): Komaki (Silah), Eldra (Zırh+Kalkan), Rithva (Takı), Sevira (Amulet/Kemer chase!).",
+          "Sanctification (Omen + Divine): Sadece Uncorrupted Rare! Tüm modları 0.78×–1.22× çarpar ama eşyayı KALICI KİLİTLER.",
+          "Catalyst: 13 normal (Yüzük/Kolye) + 13 Refined (Jewel). Farklı tip üstüne yazılır; Omen of Catalysing Exaltation ile birleştir."
+        ],
+        "en": [
+          "Forgemark (Varric's Bench): ONE reforge per item EVER! Mark ALL bad mods + 1 Bloodmark before clicking Reforge.",
+          "Bloodvials (Suffix, mod lv 65+, max 1): Komaki (Weapons), Eldra (Armour+Shields), Rithva (Jewellery), Sevira (chase Amulet/Belt!).",
+          "Sanctification (Omen + Divine): Uncorrupted Rare ONLY! Multiplies all mods 0.78×–1.22× & PERMANENTLY locks the item.",
+          "Catalysts: 13 standard (Rings/Amulets) + 13 Refined (Jewels). Different types overwrite; pair with Catalysing Exaltation."
+        ],
+        "zh": [
+          "锻印（Varric 重铸台）：每件装备一生仅限重铸一次！点击前务必同时标记全部废词缀 + 1个血瓶。",
+          "血瓶（仅后缀，65+，限1）：Komaki(武器)、Eldra(护甲+盾)、Rithva(首饰)、Sevira(项链/腰带极品)。",
+          "圣化（预兆+神圣）：仅限未腐化稀有，所有词缀×0.78–1.22并永久锁定。",
+          "催化剂：13种普通(戒指/项链)+13种精炼(珠宝)；换种会覆盖。"
+        ]
+      }
+    },
+    {
+      "id": "citadels_t16",
+      "title": {
+        "tr": "Citadel · T16 & Direnç Kuralları",
+        "en": "Citadels · T16 & Resistance Rules",
+        "zh": "堡垒 · T16 与抗性规则"
+      },
+      "bullets": {
+        "tr": [
+          "Oyun sonu direnç cezası -%60'tır (Act 6'da -%50). T1+ haritalara girmeden Fire/Cold/Lightning %75'i yeniden tamamla!",
+          "T16 (Lv80) YALNIZCA bir T15 Waystone'a Vaal Orb basarak elde edilir. Tier atlamak için en yüksek Waystone'u Powerful Boss'a koy.",
+          "3 Citadel (T15+, 1 deneme): Iron (Ancient), Copper (Faded), Stone (Weathered). Tablet 'Waystone Chance' artık fragment artırmaz!",
+          "Omen'ları craft yapmıyorken Stash'te sakla; yanlış bir orb tıklaması pahalı Omen'ını harcamasın."
+        ],
+        "en": [
+          "Endgame applies a -60% resistance penalty (Act 6 is -50%). Re-cap Fire/Cold/Lightning at 75% before pushing tiers!",
+          "T16 (Lv80) is ONLY obtained by Vaal-corrupting a T15 Waystone. Run your highest Waystone on Powerful Map Bosses.",
+          "3 Citadels (T15+, 1 try): Iron (Ancient), Copper (Faded), Stone (Weathered). Tablet Waystone Chance no longer scales fragments!",
+          "Stash Omens when not actively crafting so stray clicks never waste them."
+        ],
+        "zh": [
+          "终局抗性惩罚为 -60%（第六幕为 -50%），冲层前务必重新补满75%元素抗！",
+          "T16（Lv80）只能通过对 T15 引路石使用瓦尔宝珠获得。",
+          "三座堡垒（T15+，仅1次）：铁/铜/石。先驱碑“引路石概率”不再缩放碎片掉落！",
+          "非制作时将预兆存回仓库，防误触消耗。"
+        ]
+      }
+    }
+  ],
+  "checklist_items": [
+    {
+      "id": "fix_ele_res_60",
+      "group": "basics",
+      "text": {
+        "tr": "-60% harita cezası sonrası Fire / Cold / Lightning dirençlerini %75 yap",
+        "en": "Re-cap Fire / Cold / Lightning resistances at 75% after -60% map penalty",
+        "zh": "扣除 -60% 终局惩罚后补满火/冰/雷 75% 抗性"
+      }
+    },
+    {
+      "id": "claim_book_spec",
+      "group": "basics",
+      "text": {
+        "tr": "Doryani'den Book of Specialisation (+2 weapon set puanı) ve ilk Waystone'u al",
+        "en": "Claim Book of Specialisation (+2 weapon set pts) & free Waystone from Doryani",
+        "zh": "向多里亚尼领取专精之书（+2武器套装点）与初始引路石"
+      }
+    },
+    {
+      "id": "setup_hideout_npcs",
+      "group": "basics",
+      "text": {
+        "tr": "Hideout'ta Doryani (ID + shop), Alva (Exchange), Ange (Shop), Farrow (Anvil) ve Forgemaster's Bench yerleştir",
+        "en": "Place Doryani (ID/shop), Alva, Ange, Farrow, and Forgemaster's Bench next to Stash",
+        "zh": "在藏身处仓库旁摆放多里亚尼、Alva、Ange、Farrow 与锻造台"
+      }
+    },
+    {
+      "id": "stash_omens",
+      "group": "basics",
+      "text": {
+        "tr": "Kullanmadığın değerli Omen'ları çantandan çıkarıp Stash'e koy",
+        "en": "Move unused valuable Omens out of inventory into Stash",
+        "zh": "将暂时不用的高价值预兆存回仓库防误消耗"
+      }
+    },
+    {
+      "id": "first_tower_beacon",
+      "group": "fortress_atlas",
+      "text": {
+        "tr": "İlk Precursor Tower'ı temizleyip boss arkasındaki Beacon'a tıkla (Fortress yükselir)",
+        "en": "Clear first Precursor Tower & click the Precursor Beacon behind the boss",
+        "zh": "清理首座先驱塔并点击首领后方的先驱信标（升起堡垒）"
+      }
+    },
+    {
+      "id": "click_crystalline_cores",
+      "group": "fortress_atlas",
+      "text": {
+        "tr": "Envanterdeki Crystalline Core of Knowledge'ları sağ tıkla (+5 Core Atlas puanı!)",
+        "en": "Right-click all Crystalline Cores of Knowledge in inventory (+5 Core pts each!)",
+        "zh": "右键使用背包中的知识结晶核心（每个+5核心点！）"
+      }
+    },
+    {
+      "id": "arbiter_of_ash",
+      "group": "fortress_atlas",
+      "text": {
+        "tr": "Gateways → Enigma Chambers (T11+) → Burning Monolith → Arbiter of Ash kes",
+        "en": "Complete Gateways → Enigma Chambers (T11+) → defeat Arbiter of Ash",
+        "zh": "完成门户 → 谜团密室（T11+）→ 击败灰烬仲裁者"
+      }
+    },
+    {
+      "id": "site_of_the_chosen",
+      "group": "fortress_atlas",
+      "text": {
+        "tr": "Arbiter of Divinity sonrası Origin Tower altındaki Site of the Chosen (+1 pasif puan!) ziyaret et",
+        "en": "After Arbiter of Divinity, visit Site of the Chosen for +1 free passive point",
+        "zh": "击败神性仲裁者后前往起源塔下方的 Site of the Chosen 领免费+1天赋点"
+      }
+    },
+    {
+      "id": "hilda_pt1",
+      "group": "masters",
+      "text": {
+        "tr": "Hilda Point 1–2 aç (Mighty Prey + Breeding Season — hızlı tier tırmanışı)",
+        "en": "Unlock Hilda Points 1–2 (Mighty Prey + Breeding Season for tier climbing)",
+        "zh": "解锁希尔达1–2点（Mighty Prey + Breeding Season 冲阶）"
+      }
+    },
+    {
+      "id": "doryani_stitch",
+      "group": "masters",
+      "text": {
+        "tr": "1. Corrupted Nexus'u 4+ modlu Waystone ile temizleyip Doryani 'Stitch the Flesh' (+1 revive) al",
+        "en": "Cleanse 1st Corrupted Nexus (4+ mod Waystone) for Doryani 'Stitch the Flesh'",
+        "zh": "用4+词缀引路石净化首个腐化枢纽，点出“缝合血肉”（+1复活）"
+      }
+    },
+    {
+      "id": "jado_unlock",
+      "group": "masters",
+      "text": {
+        "tr": "T11–T15 rahatlayınca Jado'nun 4 Anomaly Map'ini tamamla (1 ölüm = iptal!)",
+        "en": "Once T11–T15 ready, clear Jado's 4 Anomaly Maps (1-death fail!)",
+        "zh": "T11–T15成型后挑战 Jado 的4张异常图（一死失败！）"
+      }
+    },
+    {
+      "id": "pick_one_league",
+      "group": "leagues_conquerors",
+      "text": {
+        "tr": "İlk etapta 1 lig mekaniği seç (Expedition / Abyss / Breach) ve ağacını doldur",
+        "en": "Focus on 1 league mechanic first (Expedition / Abyss / Breach) and max its tree",
+        "zh": "前期专精1个赛季机制（秘藏/深渊/裂痕）并优先点满该树"
+      }
+    },
+    {
+      "id": "conquerors_sevira",
+      "group": "leagues_conquerors",
+      "text": {
+        "tr": "Varric görevini bitir (Sevira, Lv80) → 2–3. çevrimdışı komutanı aç",
+        "en": "Finish Varric's questline (Sevira, Lv80) to unlock Commanders #2–3",
+        "zh": "完成 Varric 任务线击杀 Sevira（Lv80）解锁2–3号离线指挥官"
+      }
+    },
+    {
+      "id": "load_commanders_logout",
+      "group": "leagues_conquerors",
+      "text": {
+        "tr": "Oyundan çıkmadan önce 3 komutana Waystone yüklemeyi unutma!",
+        "en": "Load all 3 Conquerors Commanders with Waystones before logging off!",
+        "zh": "下线前记得给3名征服者指挥官装满引路石！"
+      }
+    }
+  ]
+}

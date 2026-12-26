@@ -38,6 +38,7 @@ from ..craft_advisor import CraftAdvisor, load_craft_pools
 from ..data_updater import DataUpdateInfo, HotDataUpdater
 from ..dump_triage import triage_items, triage_map_by_id
 from ..economy_client import EconomyClient
+from ..endgame_guide import clear_endgame_cache
 from ..i18n import get_language, set_language, slot_label, t
 from ..icon_resolver import get_icon_resolver
 from ..item_details import ItemDetailsClient
@@ -319,6 +320,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.set_data_pack_version(self.data_updater.local_data_version())
         self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
         self.dashboard.set_craft_build_profile(self._build_profile)
+        self.dashboard.set_endgame_build_profile(self._build_profile)
         self.dashboard.filter_tab.set_preset_key(self.config.active_build_preset)
         self.cheatsheet = CheatSheetOverlay()
         self._last_market_quotes: list[EconomyQuote] = []
@@ -448,6 +450,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.check_data_update_requested.connect(self.check_and_install_data_pack)
         self.dashboard.reset_data_pack_requested.connect(self.reset_hot_data_pack)
         self.dashboard.cheatsheet_requested.connect(self._open_cheatsheet)
+        self.dashboard.endgame_cheatsheet_requested.connect(self._open_cheatsheet)
         self.dashboard.news_refresh_requested.connect(lambda: self.refresh_news(force=True))
         self.dashboard.news_url_requested.connect(self._open_url)
         self.dashboard.maintenance_notice_dismissed.connect(self._on_maintenance_notice_dismissed)
@@ -755,6 +758,7 @@ class PoE2OverlayController(QObject):
         save_build_profile(self._build_profile)
         self.overlay.set_build_profile(self._build_profile)
         self.dashboard.set_craft_build_profile(self._build_profile)
+        self.dashboard.set_endgame_build_profile(self._build_profile)
         self.dashboard.filter_tab.set_preset_key(key)
         if preset is not None and preset.regex_chips:
             self.dashboard.regex_tab.set_selected_keys(list(preset.regex_chips))
@@ -770,6 +774,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
         self.overlay.set_build_profile(self._build_profile)
         self.dashboard.set_craft_build_profile(self._build_profile)
+        self.dashboard.set_endgame_build_profile(self._build_profile)
         self._push_session_ui()
         if self._current_craft_item is not None and self.dashboard.current_craft_direction_mode() == "build":
             self._recompute_craft_plan(self._current_craft_item, *self.dashboard.current_craft_options())
@@ -784,6 +789,7 @@ class PoE2OverlayController(QObject):
         save_build_profile(profile)
         self.overlay.set_build_profile(profile)
         self.dashboard.set_craft_build_profile(profile)
+        self.dashboard.set_endgame_build_profile(profile)
         self.dashboard.filter_tab.set_preset_key(profile.preset_key)
         self._push_session_ui()
         if self._current_craft_item is not None and self.dashboard.current_craft_direction_mode() == "build":
@@ -3103,9 +3109,11 @@ class PoE2OverlayController(QObject):
         reset_base_item_class_cache()
         get_icon_resolver().reload_bundled()
         load_craft_pools.cache_clear()
+        clear_endgame_cache()
         load_client_lang_map.cache_clear()
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
         self.dashboard.set_stat_catalog_provider(self.matcher)
+        self.dashboard.reload_endgame_data()
         if hasattr(self, "live_search_win"):
             self.live_search_win.set_catalog_provider(self.matcher)
         if hasattr(self, "cheatsheet"):

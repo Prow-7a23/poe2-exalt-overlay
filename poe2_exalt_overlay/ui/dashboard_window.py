@@ -115,6 +115,7 @@ from .sparkline import PriceHistoryChartWidget
 from .tabs.ascendancy_tab import AscendancyTabWidget, DEFAULT_RESULTS_COL_WIDTHS
 from .tabs.socketables_panel import SocketablesPanel
 from .tabs.build_tab import BuildTabWidget
+from .tabs.endgame_tab import EndgameTabWidget
 from .tabs.exchange_tab import ExchangeTabWidget
 from .tabs.filter_tab import FilterTabWidget
 from .tabs.ledger_tab import LedgerTabWidget
@@ -323,6 +324,7 @@ class DashboardWindow(QMainWindow):
         "craft_h": [295, 733],
         "craft_v": [335, 165],
         "ascendancy_main": [820, 360],
+        "endgame_atlas": [285, 875],
     }
     _DEFAULT_TABLE_WIDTHS: dict[str, list[int]] = {
         "market": [310, 140, 105, 95, 95, 78, 140],
@@ -399,6 +401,7 @@ class DashboardWindow(QMainWindow):
     reset_data_pack_requested = Signal()
     whats_new_requested = Signal()
     cheatsheet_requested = Signal()
+    endgame_cheatsheet_requested = Signal(str, str)
     news_refresh_requested = Signal()
     news_url_requested = Signal(str)
     maintenance_notice_dismissed = Signal(str)
@@ -2221,7 +2224,20 @@ class DashboardWindow(QMainWindow):
         self._register_splitter("ascendancy_main", self.ascendancy_tab.main_splitter)
         self.tabs.addTab(self.ascendancy_tab, t("dash.tab.ascendancy"))
 
-        # --- Sekme 9: Test & Pano Sorgula ---
+        # --- Sekme 9: Oyun Sonu (Endgame) Rehberi ---
+        self.endgame_tab = EndgameTabWidget()
+        self.endgame_tab.open_cheatsheet_requested.connect(self.endgame_cheatsheet_requested.emit)
+        self.endgame_tab.open_market_search_requested.connect(self.open_market_search_for)
+        self.endgame_tab.open_regex_chips_requested.connect(self._open_regex_with_chips)
+        self.endgame_tab.open_build_tab_requested.connect(self.open_build_tab)
+        self.endgame_tab.open_ascendancy_tab_requested.connect(self.open_ascendancy_tab)
+        self.endgame_tab.open_craft_tab_requested.connect(self.open_craft_tab)
+        self.endgame_tab.open_shop_tab_requested.connect(self.open_shop_tab)
+        self.endgame_tab.open_exchange_subtab_requested.connect(self._open_exchange_subtab)
+        self._register_splitter("endgame_atlas", self.endgame_tab.atlas_splitter)
+        self.tabs.addTab(self.endgame_tab, t("dash.tab.endgame"))
+
+        # --- Sekme 10: Test & Pano Sorgula ---
         test_tab = QWidget()
         t_lay = QVBoxLayout(test_tab)
         t_lay.setContentsMargins(10, 10, 10, 10)
@@ -2723,6 +2739,7 @@ class DashboardWindow(QMainWindow):
             "dash.tab.session",
             "dash.tab.build",
             "dash.tab.ascendancy",
+            "dash.tab.endgame",
             "dash.tab.test",
             "dash.tab.history",
             "dash.tab.settings",
@@ -3141,6 +3158,8 @@ class DashboardWindow(QMainWindow):
             self.build_tab.retranslate_ui()
         if hasattr(self, "ascendancy_tab"):
             self.ascendancy_tab.retranslate()
+        if hasattr(self, "endgame_tab"):
+            self.endgame_tab.retranslate_ui()
 
         # Test & History tabs
         self.test_sample_info_lbl.setText(t("dash.test.info"))
@@ -3310,6 +3329,39 @@ class DashboardWindow(QMainWindow):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def open_endgame_tab(self, sub_index: int | None = None) -> None:
+        if hasattr(self, "endgame_tab"):
+            idx = self.tabs.indexOf(self.endgame_tab)
+            if idx >= 0:
+                self.tabs.setCurrentIndex(idx)
+            if sub_index is not None:
+                self.endgame_tab.set_sub_tab(sub_index)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def set_endgame_build_profile(self, profile: Any | None) -> None:
+        if hasattr(self, "endgame_tab"):
+            self.endgame_tab.set_build_profile(profile)
+
+    def reload_endgame_data(self) -> None:
+        if hasattr(self, "endgame_tab"):
+            self.endgame_tab.reload_data()
+
+    def _open_exchange_subtab(self) -> None:
+        self.tabs.setCurrentIndex(0)
+        if hasattr(self, "market_sub_exchange_btn") and hasattr(self, "market_sub_stack"):
+            self.market_sub_exchange_btn.setChecked(True)
+            self.market_sub_stack.setCurrentIndex(1)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _open_regex_with_chips(self, chips: list[str]) -> None:
+        if chips and hasattr(self, "regex_tab"):
+            self.regex_tab.set_selected_keys(list(chips))
+        self.open_regex_tab()
 
     def set_ascendancy_busy(self, busy: bool) -> None:
         if hasattr(self, "ascendancy_tab"):
