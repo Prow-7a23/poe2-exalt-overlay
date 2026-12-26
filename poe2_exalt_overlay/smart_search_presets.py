@@ -671,6 +671,90 @@ _VERIFIED_CHIPS: dict[str, SmartPresetChip] = {
         stat_id="explicit.stat_387439868",
         min_val=25.0,
     ),
+    "barya_asc2": SmartPresetChip(
+        key="barya_asc2",
+        label_key="studio.chip.barya_asc2",
+        fallback_label="2. Asc (iLvl 45–59)",
+        tip_key="studio.chip.barya_asc2_tip",
+        fallback_tip="2. Ascendancy / 2 Trial Djinn Barya (Alan Sv 45–59)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=45.0,
+        max_val=59.0,
+    ),
+    "barya_asc3_cheap": SmartPresetChip(
+        key="barya_asc3_cheap",
+        label_key="studio.chip.barya_asc3_cheap",
+        fallback_label="3. Asc Ucuz (60–69)",
+        tip_key="studio.chip.barya_asc3_cheap_tip",
+        fallback_tip="Daha uygun fiyatlı 3 Trial Djinn Barya (Alan Sv 60–69)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=60.0,
+        max_val=69.0,
+    ),
+    "barya_asc3": SmartPresetChip(
+        key="barya_asc3",
+        label_key="studio.chip.barya_asc3",
+        fallback_label="3. Asc / 3 Trial (60–74)",
+        tip_key="studio.chip.barya_asc3_tip",
+        fallback_tip="3. Ascendancy / 3 Trial Djinn Barya (Alan Sv 60–74)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=60.0,
+        max_val=74.0,
+    ),
+    "barya_asc4": SmartPresetChip(
+        key="barya_asc4",
+        label_key="studio.chip.barya_asc4",
+        fallback_label="4. Asc / 4 Trial (75+)",
+        tip_key="studio.chip.barya_asc4_tip",
+        fallback_tip="4. Ascendancy / 4 Trial Djinn Barya (Alan Sv 75+)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=75.0,
+        max_val=None,
+    ),
+    "ult_asc2": SmartPresetChip(
+        key="ult_asc2",
+        label_key="studio.chip.ult_asc2",
+        fallback_label="2. Asc (iLvl 38–59)",
+        tip_key="studio.chip.ult_asc2_tip",
+        fallback_tip="2. Ascendancy / 4 Oda Inscribed Ultimatum (Alan Sv 38–59)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=38.0,
+        max_val=59.0,
+    ),
+    "ult_asc3": SmartPresetChip(
+        key="ult_asc3",
+        label_key="studio.chip.ult_asc3",
+        fallback_label="3. Asc / 7 Oda (60–74)",
+        tip_key="studio.chip.ult_asc3_tip",
+        fallback_tip="3. Ascendancy / 7 Oda Inscribed Ultimatum (Alan Sv 60–74)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=60.0,
+        max_val=74.0,
+    ),
+    "ult_asc4": SmartPresetChip(
+        key="ult_asc4",
+        label_key="studio.chip.ult_asc4",
+        fallback_label="4. Asc / 10 Oda (75+)",
+        tip_key="studio.chip.ult_asc4_tip",
+        fallback_tip="4. Ascendancy / 10 Oda Inscribed Ultimatum (Alan Sv 75+)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=75.0,
+        max_val=None,
+    ),
 }
 
 
@@ -782,6 +866,10 @@ def get_smart_presets(
             if u_low == known_name or u_low.startswith(known_name + " ") or u_low.startswith(known_name + "("):
                 keys.extend(r_keys)
                 break
+        if "barya" in u_low:
+            return [_VERIFIED_CHIPS[k] for k in ("barya_asc2", "barya_asc3_cheap", "barya_asc3", "barya_asc4")]
+        if "ultimatum" in u_low:
+            return [_VERIFIED_CHIPS[k] for k in ("ult_asc2", "ult_asc3", "ult_asc4")]
 
     # 2. Genel Unique modu -> sabit statlar yerine yüksek değer getiren Vaal / Soket / Kalite avı!
     if rar == "unique":

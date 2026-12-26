@@ -326,6 +326,7 @@ class LiveSearchFilterSpec:
     instant_only: bool = False
     hide_above_cap: bool = False
     min_ilvl: int = 0
+    max_ilvl: int = 0
     max_req_level: int = 0
     min_dps: float = 0.0
     corrupt_state: str = ""  # "" | "true" | "false"
@@ -487,6 +488,147 @@ def _shorten_stat_label(stat_id: str, stat_labels: dict[str, str] | None = None)
     return tail[:18]
 
 
+_NO_REQ_LEVEL_CLASSES: frozenset[str] = frozenset({
+    "Maps",
+    "Waystones",
+    "Precursor Tablets",
+    "Pinnacle Keys",
+    "Sanctum Relics",
+})
+
+_NO_REQ_LEVEL_CATEGORIES: frozenset[str] = frozenset({
+    "map",
+    "map.waystone",
+    "map.tablet",
+    "map.barya",
+    "map.ultimatum",
+    "map.fragment",
+    "map.logbook",
+    "map.bosskey",
+    "sanctum.relic",
+})
+
+_NO_REQ_LEVEL_TOKENS: tuple[str, ...] = (
+    "djinn barya",
+    "barya",
+    "inscribed ultimatum",
+    "waystone",
+    "precursor tablet",
+    "expedition logbook",
+    "simulacrum",
+    "breachstone",
+    "audience with the king",
+    "kulemak's invitation",
+    "crisis fragment",
+)
+
+
+def _matches_no_req_level_text(text: str) -> bool:
+    low = (text or "").strip().lower()
+    if not low:
+        return False
+    if any(tok in low for tok in _NO_REQ_LEVEL_TOKENS):
+        return True
+    if low == "tablet" or low.endswith(" tablet"):
+        return True
+    if low == "relic" or low.endswith(" relic"):
+        return True
+    return False
+
+
+def is_no_req_level_item(
+    *,
+    query_text: str = "",
+    item_class: str = "",
+    payload: dict[str, Any] | None = None,
+) -> bool:
+    """PoE 2'de karakter seviye gereksinimi (Requires Level) olmayan trial/map/relic eşyası mı?"""
+    if (item_class or "").strip() in _NO_REQ_LEVEL_CLASSES:
+        return True
+    if _matches_no_req_level_text(query_text):
+        return True
+    if isinstance(payload, dict):
+        q_obj = payload.get("query") or {}
+        if isinstance(q_obj, dict):
+            tf = (((q_obj.get("filters") or {}).get("type_filters") or {}).get("filters")) or {}
+            cat_opt = ""
+            if isinstance(tf.get("category"), dict):
+                cat_opt = str(tf["category"].get("option") or "").strip().lower()
+            if cat_opt in _NO_REQ_LEVEL_CATEGORIES:
+                return True
+            for key in ("type", "term", "name"):
+                if _matches_no_req_level_text(str(q_obj.get(key) or "")):
+                    return True
+    return False
+
+
+def sanitize_live_query_payload(
+    payload: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, bool]:
+    """Barya/Ultimatum/Waystone/Tablet sorgularındaki hatalı req_filters.lvl'yi type_filters.ilvl'ye taşır."""
+    if not isinstance(payload, dict):
+        return payload, False
+    out = copy.deepcopy(payload)
+    if not is_no_req_level_item(payload=out):
+        return out, False
+    q_obj = out.get("query")
+    if not isinstance(q_obj, dict):
+        return out, False
+    q_filters = q_obj.get("filters")
+    if not isinstance(q_filters, dict):
+        return out, False
+    rf_wrap = q_filters.get("req_filters")
+    rf = rf_wrap.get("filters") if isinstance(rf_wrap, dict) else None
+    if not isinstance(rf, dict) or not isinstance(rf.get("lvl"), dict):
+        return out, False
+
+    lvl_obj = rf["lvl"]
+    lvl_min = lvl_obj.get("min")
+    lvl_max = lvl_obj.get("max")
+    if lvl_min is None and lvl_max is None:
+        return out, False
+
+    tf_wrap = q_filters.setdefault("type_filters", {})
+    if not isinstance(tf_wrap, dict):
+        tf_wrap = {}
+        q_filters["type_filters"] = tf_wrap
+    tf = tf_wrap.setdefault("filters", {})
+    if not isinstance(tf, dict):
+        tf = {}
+        tf_wrap["filters"] = tf
+    mf_filters = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
+    existing_ilvl = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf_filters.get("ilvl") if isinstance(mf_filters.get("ilvl"), dict) else {})
+    ilvl_obj: dict[str, Any] = dict(existing_ilvl) if isinstance(existing_ilvl, dict) else {}
+
+    if lvl_min is not None and ilvl_obj.get("min") is None:
+        try:
+            v = int(lvl_min)
+            if v > 0:
+                ilvl_obj["min"] = v
+        except (TypeError, ValueError):
+            pass
+    if lvl_max is not None and ilvl_obj.get("max") is None:
+        try:
+            v = int(lvl_max)
+            if v > 0:
+                ilvl_obj["max"] = v
+        except (TypeError, ValueError):
+            pass
+    if ilvl_obj.get("min") is not None and ilvl_obj.get("max") is not None:
+        try:
+            if int(ilvl_obj["min"]) > int(ilvl_obj["max"]):
+                ilvl_obj["min"], ilvl_obj["max"] = ilvl_obj["max"], ilvl_obj["min"]
+        except (TypeError, ValueError):
+            pass
+    if ilvl_obj:
+        tf["ilvl"] = ilvl_obj
+
+    rf.pop("lvl", None)
+    if not rf:
+        q_filters.pop("req_filters", None)
+    return out, True
+
+
 def format_payload_conditions(
     payload: dict[str, Any] | None,
     *,
@@ -531,18 +673,24 @@ def format_payload_conditions(
     mf = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
     ilvl = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf.get("ilvl") if isinstance(mf.get("ilvl"), dict) else None)
     if isinstance(ilvl, dict):
-        if ilvl.get("min") is not None:
-            chips.append(f"iLvl ≥ {_fmt_num(ilvl['min'])}")
-        elif ilvl.get("max") is not None:
-            chips.append(f"iLvl ≤ {_fmt_num(ilvl['max'])}")
+        i_min, i_max = ilvl.get("min"), ilvl.get("max")
+        if i_min is not None and i_max is not None:
+            chips.append(f"iLvl {_fmt_num(i_min)}–{_fmt_num(i_max)}")
+        elif i_min is not None:
+            chips.append(f"iLvl ≥ {_fmt_num(i_min)}")
+        elif i_max is not None:
+            chips.append(f"iLvl ≤ {_fmt_num(i_max)}")
 
     rf = ((q_filters.get("req_filters") or {}).get("filters")) or {}
     if isinstance(rf.get("lvl"), dict):
         lvl = rf["lvl"]
-        if lvl.get("max") is not None:
-            chips.append(f"Lvl ≤ {_fmt_num(lvl['max'])}")
-        elif lvl.get("min") is not None:
-            chips.append(f"Lvl ≥ {_fmt_num(lvl['min'])}")
+        l_min, l_max = lvl.get("min"), lvl.get("max")
+        if l_min is not None and l_max is not None:
+            chips.append(f"Lvl {_fmt_num(l_min)}–{_fmt_num(l_max)}")
+        elif l_max is not None:
+            chips.append(f"Lvl ≤ {_fmt_num(l_max)}")
+        elif l_min is not None:
+            chips.append(f"Lvl ≥ {_fmt_num(l_min)}")
 
     ef = ((q_filters.get("equipment_filters") or {}).get("filters")) or {}
     if isinstance(ef.get("dps"), dict):
@@ -695,10 +843,28 @@ def build_live_search_payload(
     if price_obj:
         trade_filters["price"] = price_obj
 
+    ilvl_obj: dict[str, int] = {}
     if spec.min_ilvl and spec.min_ilvl > 0:
-        type_filters["ilvl"] = {"min": int(spec.min_ilvl)}
-    if spec.max_req_level and spec.max_req_level > 0:
+        ilvl_obj["min"] = int(spec.min_ilvl)
+    if spec.max_ilvl and spec.max_ilvl > 0:
+        ilvl_obj["max"] = int(spec.max_ilvl)
+
+    no_req = is_no_req_level_item(
+        query_text=raw_name,
+        item_class=cls,
+        payload={"query": {**q_obj, "filters": {"type_filters": {"filters": type_filters}}}},
+    )
+    if no_req:
+        if spec.max_req_level and spec.max_req_level > 0 and "max" not in ilvl_obj:
+            ilvl_obj["max"] = int(spec.max_req_level)
+        req_filters.pop("lvl", None)
+    elif spec.max_req_level and spec.max_req_level > 0:
         req_filters["lvl"] = {"max": int(spec.max_req_level)}
+
+    if "min" in ilvl_obj and "max" in ilvl_obj and ilvl_obj["min"] > ilvl_obj["max"]:
+        ilvl_obj["min"], ilvl_obj["max"] = ilvl_obj["max"], ilvl_obj["min"]
+    if ilvl_obj:
+        type_filters["ilvl"] = ilvl_obj
     if spec.min_dps and spec.min_dps > 0:
         equip_filters["dps"] = {"min": float(spec.min_dps)}
     corr_opt = (spec.corrupt_state or "").strip().lower()
@@ -1063,7 +1229,7 @@ class LiveSearchWindow(QDialog):
         row1.addWidget(self.flt_rarity_combo)
         fc_lay.addLayout(row1)
 
-        # Row 2: Buyout Price (Min – Max + Currency) & Item/Req/DPS bounds
+        # Row 2: Buyout Price (Min – Max + Currency) & iLvl / Area Level (Min – Max)
         row2 = QHBoxLayout()
         row2.setSpacing(6)
         self.flt_max_price_lbl = QLabel()
@@ -1074,7 +1240,7 @@ class LiveSearchWindow(QDialog):
         self.flt_min_price_spin.setRange(0.0, 99999.0)
         self.flt_min_price_spin.setDecimals(1)
         self.flt_min_price_spin.setSingleStep(5.0)
-        self.flt_min_price_spin.setFixedSize(96, 26)
+        self.flt_min_price_spin.setFixedSize(86, 26)
         self.flt_min_price_spin.valueChanged.connect(lambda _v: (self._sync_cap_exalted(), self._refresh_query_preview()))
         row2.addWidget(self.flt_min_price_spin)
 
@@ -1086,7 +1252,7 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_spin.setRange(0.0, 99999.0)
         self.flt_max_price_spin.setDecimals(1)
         self.flt_max_price_spin.setSingleStep(5.0)
-        self.flt_max_price_spin.setFixedSize(96, 26)
+        self.flt_max_price_spin.setFixedSize(86, 26)
         self.flt_max_price_spin.valueChanged.connect(lambda _v: (self._sync_cap_exalted(), self._refresh_query_preview()))
         row2.addWidget(self.flt_max_price_spin)
 
@@ -1104,35 +1270,45 @@ class LiveSearchWindow(QDialog):
         row2.addWidget(self.flt_ilvl_lbl)
         self.flt_ilvl_spin = DarkSpinBox()
         self.flt_ilvl_spin.setRange(0, 100)
-        self.flt_ilvl_spin.setFixedSize(80, 26)
+        self.flt_ilvl_spin.setFixedSize(72, 26)
         self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_ilvl_spin)
 
+        ilvl_sep = QLabel("–")
+        ilvl_sep.setStyleSheet("color:#7D879E;font-size:12px;font-weight:700;background:transparent;")
+        row2.addWidget(ilvl_sep)
+
+        self.flt_ilvl_max_spin = DarkSpinBox()
+        self.flt_ilvl_max_spin.setRange(0, 100)
+        self.flt_ilvl_max_spin.setFixedSize(72, 26)
+        self.flt_ilvl_max_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
+        row2.addWidget(self.flt_ilvl_max_spin)
+        row2.addStretch(1)
+        fc_lay.addLayout(row2)
+
+        # Row 2b: Req Lvl / DPS + Corrupt / Instant / Hide Outside Range toggles
+        row2b = QHBoxLayout()
+        row2b.setSpacing(8)
         self.flt_req_lvl_lbl = QLabel()
         self.flt_req_lvl_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
-        row2.addWidget(self.flt_req_lvl_lbl)
+        row2b.addWidget(self.flt_req_lvl_lbl)
         self.flt_req_lvl_spin = DarkSpinBox()
         self.flt_req_lvl_spin.setRange(0, 100)
-        self.flt_req_lvl_spin.setFixedSize(80, 26)
+        self.flt_req_lvl_spin.setFixedSize(70, 26)
         self.flt_req_lvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
-        row2.addWidget(self.flt_req_lvl_spin)
+        row2b.addWidget(self.flt_req_lvl_spin)
 
         self.flt_dps_lbl = QLabel()
         self.flt_dps_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
-        row2.addWidget(self.flt_dps_lbl)
+        row2b.addWidget(self.flt_dps_lbl)
         self.flt_dps_spin = DarkDoubleSpinBox()
         self.flt_dps_spin.setRange(0.0, 9999.0)
         self.flt_dps_spin.setDecimals(0)
         self.flt_dps_spin.setSingleStep(25.0)
-        self.flt_dps_spin.setFixedSize(86, 26)
+        self.flt_dps_spin.setFixedSize(78, 26)
         self.flt_dps_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
-        row2.addWidget(self.flt_dps_spin)
-        row2.addStretch(1)
-        fc_lay.addLayout(row2)
+        row2b.addWidget(self.flt_dps_spin)
 
-        # Row 3: Corrupt / Instant / Hide Outside Range toggles (clean breathing room at 900px)
-        row2b = QHBoxLayout()
-        row2b.setSpacing(10)
         self.corrupt_toggle = SharedCorruptToggle()
         self.corrupt_toggle.state_changed.connect(lambda _s: self._refresh_query_preview())
         row2b.addWidget(self.corrupt_toggle)
@@ -1426,6 +1602,7 @@ class LiveSearchWindow(QDialog):
         if poesessid is not None:
             self.set_poesessid(poesessid)
         restored = 0
+        any_migrated = False
         self._suppress_watch_persist = True
         try:
             for item in saved or []:
@@ -1436,18 +1613,26 @@ class LiveSearchWindow(QDialog):
                 has_payload = isinstance(item.payload, dict)
                 if not has_payload and not (item.league and item.query_id):
                     continue
-                norm_url = self._normalized_watch_live_url(item.league, item.live_url, item.payload)
+                clean_payload = None
+                migrated = False
+                if has_payload:
+                    clean_payload, migrated = sanitize_live_query_payload(item.payload)
+                effective_qid = "" if migrated else item.query_id
+                effective_url = "" if migrated else item.live_url
+                if migrated:
+                    any_migrated = True
+                norm_url = self._normalized_watch_live_url(item.league, effective_url, clean_payload)
                 label = (item.label or "").strip() or _derive_watch_label(
-                    item.payload,
-                    fallback=item.query_id or item.league,
+                    clean_payload,
+                    fallback=effective_qid or item.league,
                 )
                 conditions = (
-                    format_payload_conditions(item.payload, stat_labels=self._stat_label_map)
+                    format_payload_conditions(clean_payload, stat_labels=self._stat_label_map)
                     if has_payload
                     else []
                 )
                 min_ex, cap_ex = (
-                    _extract_price_bounds(item.payload, self._rates)
+                    _extract_price_bounds(clean_payload, self._rates)
                     if has_payload
                     else (0.0, 0.0)
                 )
@@ -1455,9 +1640,9 @@ class LiveSearchWindow(QDialog):
                 sess = LiveWatchSession(
                     watch_id=item.watch_id,
                     league=item.league,
-                    query_id=item.query_id,
+                    query_id=effective_qid,
                     live_url=norm_url,
-                    payload=copy.deepcopy(item.payload) if has_payload else None,
+                    payload=clean_payload if has_payload else None,
                     label=label,
                     conditions=conditions,
                     min_exalted=min_ex,
@@ -1478,6 +1663,9 @@ class LiveSearchWindow(QDialog):
         finally:
             self._suppress_watch_persist = False
 
+        if any_migrated:
+            self.watches_changed.emit()
+
         if restored > 0:
             self._update_empty_state()
             prim = self._primary_watch()
@@ -1495,6 +1683,7 @@ class LiveSearchWindow(QDialog):
         live_url: str,
         poesessid: str,
         error: str = "",
+        initial_total: int | None = None,
     ) -> None:
         """Geri yüklenen bir takibin taze query_id kaydı tamamlandığında çağrılır."""
         sess = self._watches.get(watch_id)
@@ -1516,6 +1705,7 @@ class LiveSearchWindow(QDialog):
         sess.league = (league or "").strip() or sess.league
         sess.query_id = (query_id or "").strip()
         sess.live_url = (live_url or "").strip() or sess.live_url
+        sess.poll_total = int(initial_total) if initial_total is not None else None
         sess.needs_registration = False
         sess.last_ws_error = ""
         sess.ws_error_is_retry = False
@@ -1609,6 +1799,7 @@ class LiveSearchWindow(QDialog):
             instant_only=self.flt_instant_chk.isChecked(),
             hide_above_cap=self.flt_hide_over_chk.isChecked(),
             min_ilvl=int(self.flt_ilvl_spin.value()),
+            max_ilvl=int(self.flt_ilvl_max_spin.value()),
             max_req_level=int(self.flt_req_lvl_spin.value()),
             min_dps=float(self.flt_dps_spin.value()),
             corrupt_state=self.corrupt_toggle.corrupt_state(),
@@ -1627,6 +1818,7 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_spin.setValue(0.0)
         self.flt_currency_combo.setCurrentIndex(0)
         self.flt_ilvl_spin.setValue(0)
+        self.flt_ilvl_max_spin.setValue(0)
         self.flt_req_lvl_spin.setValue(0)
         self.flt_dps_spin.setValue(0.0)
         self.corrupt_toggle.set_corrupt_state("")
@@ -1646,6 +1838,9 @@ class LiveSearchWindow(QDialog):
 
     def prefill_from_payload(self, payload: dict[str, Any] | None, *, label: str = "") -> None:
         """Mevcut Trade2 sorgusunu Filtre Stüdyosu alanlarına yükler."""
+        if not isinstance(payload, dict):
+            return
+        payload, _migrated = sanitize_live_query_payload(payload)
         if not isinstance(payload, dict):
             return
         q_obj = payload.get("query") or {}
@@ -1707,11 +1902,17 @@ class LiveSearchWindow(QDialog):
 
         mf = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
         ilvl_obj = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf.get("ilvl") if isinstance(mf.get("ilvl"), dict) else None)
-        if isinstance(ilvl_obj, dict) and ilvl_obj.get("min") is not None:
-            try:
-                self.flt_ilvl_spin.setValue(int(ilvl_obj["min"]))
-            except (TypeError, ValueError):
-                pass
+        if isinstance(ilvl_obj, dict):
+            if ilvl_obj.get("min") is not None:
+                try:
+                    self.flt_ilvl_spin.setValue(int(ilvl_obj["min"]))
+                except (TypeError, ValueError):
+                    pass
+            if ilvl_obj.get("max") is not None:
+                try:
+                    self.flt_ilvl_max_spin.setValue(int(ilvl_obj["max"]))
+                except (TypeError, ValueError):
+                    pass
         if isinstance(mf.get("corrupted"), dict):
             corr_opt = str(mf["corrupted"].get("option") or "").lower()
             self.corrupt_toggle.set_corrupt_state(corr_opt)
@@ -1797,11 +1998,14 @@ class LiveSearchWindow(QDialog):
         watch_id: str | None = None,
         hide_above_cap: bool = False,
         auto_open: bool = True,
+        initial_total: int | None = None,
     ) -> str:
         """Yeni bir eşzamanlı canlı takip ekler veya mevcut olanı günceller."""
         lg = (league or "").strip()
         qid = (query_id or "").strip()
         url = (live_url or "").strip()
+        if isinstance(query_payload, dict):
+            query_payload, _migrated = sanitize_live_query_payload(query_payload)
         self._poesessid = (poesessid or "").strip()
         self._sync_cap_exalted()
 
@@ -1846,6 +2050,7 @@ class LiveSearchWindow(QDialog):
                 status_text=t("live.status.stopped"),
                 status_color="#8E97AD",
                 ws=ws,
+                poll_total=int(initial_total) if initial_total is not None else None,
                 needs_registration=not bool(qid),
                 registering=False,
             )
@@ -1867,6 +2072,10 @@ class LiveSearchWindow(QDialog):
             if label or (editing_in_place and query_payload is not None):
                 sess.label = effective_label
             sess.hide_above_cap = bool(hide_above_cap)
+            if initial_total is not None:
+                sess.poll_total = int(initial_total)
+            elif needs_reconnect:
+                sess.poll_total = None
             if needs_reconnect:
                 self._stop_watch_socket(sess)
                 sess.listings.clear()
@@ -2784,8 +2993,12 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_lbl.setText(t("live.flt.price_lbl"))
         self.flt_min_price_spin.setToolTip(t("live.flt.min_price_tip"))
         self.flt_max_price_spin.setToolTip(t("live.flt.max_price_tip"))
-        self.flt_ilvl_lbl.setText(t("live.flt.ilvl_min"))
+        self.flt_ilvl_lbl.setText(t("live.flt.ilvl_lbl"))
+        self.flt_ilvl_spin.setToolTip(t("live.flt.ilvl_min_tip"))
+        self.flt_ilvl_max_spin.setToolTip(t("live.flt.ilvl_max_tip"))
         self.flt_req_lvl_lbl.setText(t("live.flt.req_lvl_max"))
+        self.flt_req_lvl_lbl.setToolTip(t("live.flt.req_lvl_max_tip"))
+        self.flt_req_lvl_spin.setToolTip(t("live.flt.req_lvl_max_tip"))
         self.flt_dps_lbl.setText(t("live.flt.dps_min"))
         self.flt_instant_chk.setText(t("live.flt.instant"))
         self.flt_hide_over_chk.setText(t("live.flt.hide_over"))
@@ -2935,8 +3148,9 @@ class LiveSearchWindow(QDialog):
     def _on_smart_chip_clicked(self, chip: SmartPresetChip) -> None:
         if chip.kind == "corrupt":
             self.corrupt_toggle.set_corrupt_state(chip.corrupt_opt)
-        elif chip.kind == "ilvl" and chip.min_val is not None:
-            self.flt_ilvl_spin.setValue(int(chip.min_val))
+        elif chip.kind == "ilvl":
+            self.flt_ilvl_spin.setValue(int(chip.min_val) if chip.min_val is not None else 0)
+            self.flt_ilvl_max_spin.setValue(int(chip.max_val) if chip.max_val is not None else 0)
         elif chip.kind == "quality" and chip.min_val is not None:
             tf_extra = dict(self._preserved_filters.get("type_filters") or {})
             tf_extra["quality"] = {"min": int(chip.min_val)}
@@ -2973,6 +3187,15 @@ class LiveSearchWindow(QDialog):
         cls = str(self.flt_cat_combo.currentData() or "")
         rar = str(self.flt_rarity_combo.currentData() or "any")
         raw_name = self.flt_name_edit.text().strip()
+        if hasattr(self, "flt_req_lvl_spin"):
+            no_req = is_no_req_level_item(
+                query_text=strip_suggestion_suffix(raw_name),
+                item_class=cls,
+            )
+            self.flt_req_lvl_spin.setEnabled(not no_req)
+            tip = t("live.flt.req_lvl_disabled_tip") if no_req else t("live.flt.req_lvl_max_tip")
+            self.flt_req_lvl_spin.setToolTip(tip)
+            self.flt_req_lvl_lbl.setToolTip(tip)
         if hasattr(self, "flt_name_edit"):
             self.flt_name_edit.set_scope(cls, rar)
         if hasattr(self, "smart_chips_bar"):
@@ -3447,11 +3670,23 @@ class LiveSearchWindow(QDialog):
             parts.append(f"ID: {sess.ws_ids_received}")
             if sess.last_ws_event:
                 parts.append(sess.last_ws_event)
+            is_zero_match = (
+                sess.poll_total == 0
+                and sess.ws_ids_received == 0
+                and not sess.listings
+            )
             if sess.poll_in_flight or sess.expiry_check_in_flight:
                 parts.append(_tr("live.diag.polling", "Kontrol ediliyor…"))
             elif sess.last_poll_time:
                 tot_txt = f" · {sess.poll_total}" if sess.poll_total is not None else ""
                 parts.append(_tr("live.diag.last_poll", "Yedek: {ts}{tot}", ts=sess.last_poll_time, tot=tot_txt))
+                if is_zero_match:
+                    parts.append(t("live.diag.zero_matches"))
+            elif sess.poll_total is not None:
+                if is_zero_match:
+                    parts.append(t("live.diag.zero_matches"))
+                else:
+                    parts.append(t("live.diag.market_total", total=sess.poll_total))
             if sess.last_fetch_error:
                 parts.append(f"⚠ {sess.last_fetch_error}")
                 sess.diag_lbl.setStyleSheet("color:#F48B8B;font-size:10px;padding:0px 8px;background:transparent;")
@@ -3461,6 +3696,8 @@ class LiveSearchWindow(QDialog):
                 sess.diag_lbl.setStyleSheet(f"color:{color};font-size:10px;padding:0px 8px;background:transparent;")
             elif sess.poll_error:
                 parts.append(f"⚠ {sess.poll_error}")
+                sess.diag_lbl.setStyleSheet("color:#F3CA63;font-size:10px;padding:0px 8px;background:transparent;")
+            elif is_zero_match:
                 sess.diag_lbl.setStyleSheet("color:#F3CA63;font-size:10px;padding:0px 8px;background:transparent;")
             else:
                 sess.diag_lbl.setStyleSheet("color:#7D88A1;font-size:10px;padding:0px 8px;background:transparent;")

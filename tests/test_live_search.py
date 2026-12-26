@@ -1934,3 +1934,295 @@ def test_v1503_tls_ssl_closed_auto_reconnects_and_401_does_not() -> None:
     win.close()
     set_language("tr")
 
+
+def test_v1561_barya_ilvl_minmax_and_req_lvl_auto_protection() -> None:
+    """Djinn Barya / Ultimatum / Waystone / Tablet never emit req_filters.lvl; gear still does."""
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+    from poe2_exalt_overlay.ui.live_search_window import (
+        LiveSearchFilterSpec,
+        build_live_search_payload,
+        format_payload_conditions,
+        is_no_req_level_item,
+        sanitize_live_query_payload,
+    )
+
+    set_language("tr")
+    matcher = StatMatcher()
+
+    assert is_no_req_level_item(query_text="Djinn Barya") is True
+    assert is_no_req_level_item(query_text="Inscribed Ultimatum") is True
+    assert is_no_req_level_item(query_text="Waystone (Tier 15)") is True
+    assert is_no_req_level_item(query_text="Breach Tablet") is True
+    assert is_no_req_level_item(query_text="Painter's Servant") is False
+    assert is_no_req_level_item(item_class="Gloves") is False
+    assert is_no_req_level_item(item_class="Two Hand Swords") is False
+
+    # 1. Explicit iLvl min-max on Djinn Barya -> type_filters.ilvl {"min": 57, "max": 70}, no req_filters
+    barya_payload = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Djinn Barya",
+            min_ilvl=57,
+            max_ilvl=70,
+            instant_only=True,
+        ),
+        matcher,
+    )
+    bq = barya_payload["query"]
+    assert bq["type"] == "Djinn Barya"
+    assert bq["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in bq["filters"]
+
+    # 2. User accidentally enters 70 in max_req_level on Djinn Barya -> auto-routed to ilvl.max!
+    routed_payload = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Djinn Barya",
+            min_ilvl=57,
+            max_req_level=70,
+            instant_only=True,
+        ),
+        matcher,
+    )
+    rq = routed_payload["query"]
+    assert rq["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in rq["filters"]
+
+    # 3. Reversed iLvl bounds auto-swap cleanly
+    swapped_payload = build_live_search_payload(
+        LiveSearchFilterSpec(query_text="Djinn Barya", min_ilvl=74, max_ilvl=60),
+        matcher,
+    )
+    assert swapped_payload["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {
+        "min": 60,
+        "max": 74,
+    }
+
+    # 4. Normal gear STILL sends req_filters.lvl untouched
+    gear_payload = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Painter's Servant",
+            item_class="Gloves",
+            min_ilvl=57,
+            max_req_level=70,
+        ),
+        matcher,
+    )
+    assert gear_payload["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57}
+    assert gear_payload["query"]["filters"]["req_filters"]["filters"]["lvl"] == {"max": 70}
+
+    # 5. Range chip formatting keeps both min and max
+    chips_range = format_payload_conditions(barya_payload)
+    assert "iLvl 57–70" in chips_range
+    assert "Instant" in chips_range
+    assert not any(c.startswith("Lvl") for c in chips_range)
+
+    chips_min_only = format_payload_conditions(
+        {"query": {"filters": {"type_filters": {"filters": {"ilvl": {"min": 57}}}}}}
+    )
+    assert "iLvl ≥ 57" in chips_min_only
+    chips_max_only = format_payload_conditions(
+        {"query": {"filters": {"type_filters": {"filters": {"ilvl": {"max": 70}}}}}}
+    )
+    assert "iLvl ≤ 70" in chips_max_only
+
+    # 6. Sanitizer migrates broken payload without mutating original
+    broken = {
+        "query": {
+            "type": "Djinn Barya",
+            "filters": {
+                "type_filters": {"filters": {"ilvl": {"min": 57}}},
+                "req_filters": {"filters": {"lvl": {"max": 70}}},
+            },
+        },
+        "sort": {"price": "asc"},
+    }
+    cleaned, migrated = sanitize_live_query_payload(broken)
+    assert migrated is True
+    assert cleaned is not None
+    assert cleaned["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in cleaned["query"]["filters"]
+    assert "req_filters" in broken["query"]["filters"]
+
+
+def test_v1561_prefill_roundtrip_and_saved_watch_migration() -> None:
+    """Ascendancy trial ilvl.max survives Edit roundtrip; legacy saved Barya watch auto-migrates."""
+    from poe2_exalt_overlay.live_watches_store import SavedLiveWatch
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+    matcher = StatMatcher()
+
+    win = LiveSearchWindow()
+    win.set_catalog_provider(matcher)
+
+    # Ascendancy trial payload keeps min + max ilvl across prefill -> rebuild
+    trial_payload = matcher.build_trial_trade_query(
+        "barya",
+        min_area_level=60,
+        max_area_level=74,
+        instant_only=True,
+    )
+    win.prefill_from_payload(trial_payload, label="Djinn Barya")
+    assert win.flt_ilvl_spin.value() == 60
+    assert win.flt_ilvl_max_spin.value() == 74
+    rebuilt = win.build_current_payload()
+    assert rebuilt["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 60, "max": 74}
+
+    # Saved broken Barya watch auto-migrates on restore, clears dead query_id, emits watches_changed
+    changed_events: list[int] = []
+    win.watches_changed.connect(lambda: changed_events.append(1))
+    broken_saved = SavedLiveWatch(
+        watch_id="saved_barya_1",
+        league="Conquerors of Wraeclast",
+        query_id="DEAD_QID",
+        live_url="https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/DEAD_QID/live",
+        label="Djinn Barya",
+        payload={
+            "query": {
+                "type": "Djinn Barya",
+                "status": {"option": "securable"},
+                "filters": {
+                    "type_filters": {"filters": {"ilvl": {"min": 57}}},
+                    "req_filters": {"filters": {"lvl": {"max": 70}}},
+                },
+            },
+            "sort": {"price": "asc"},
+        },
+    )
+    restored = win.restore_saved_watches([broken_saved], poesessid="dummy_sess")
+    assert restored == 1
+    assert len(changed_events) == 1
+    sess = win._watches["saved_barya_1"]
+    assert sess.query_id == ""
+    assert sess.needs_registration is True
+    assert sess.payload is not None
+    assert sess.payload["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in sess.payload["query"]["filters"]
+    assert "iLvl 57–70" in sess.conditions
+    assert not any(c.startswith("Lvl") for c in sess.conditions)
+    win.close()
+
+
+def test_v1561_barya_smart_chips_req_lvl_disable_and_layout() -> None:
+    """Typing Djinn Barya disables Req Lvl, shows Ascendancy iLvl chips, and avoids overlaps."""
+    from pathlib import Path
+    from poe2_exalt_overlay.smart_search_presets import get_smart_presets
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    win = LiveSearchWindow()
+    win.set_catalog_provider(StatMatcher())
+    win.show()
+
+    # Check presets directly
+    barya_chips = get_smart_presets(unique_name="Djinn Barya")
+    assert [c.key for c in barya_chips] == ["barya_asc2", "barya_asc3_cheap", "barya_asc3", "barya_asc4"]
+    ult_chips = get_smart_presets(unique_name="Inscribed Ultimatum")
+    assert [c.key for c in ult_chips] == ["ult_asc2", "ult_asc3", "ult_asc4"]
+
+    # UI reacts to Djinn Barya -> disables flt_req_lvl_spin & populates chip click min/max
+    win.flt_name_edit.setText("Djinn Barya")
+    app.processEvents()
+    assert win.flt_req_lvl_spin.isEnabled() is False
+    chip_cheap = next(c for c in barya_chips if c.key == "barya_asc3_cheap")
+    win._on_smart_chip_clicked(chip_cheap)
+    assert win.flt_ilvl_spin.value() == 60
+    assert win.flt_ilvl_max_spin.value() == 69
+
+    # Switching back to normal gear re-enables flt_req_lvl_spin
+    win.flt_name_edit.setText("Painter's Servant")
+    app.processEvents()
+    assert win.flt_req_lvl_spin.isEnabled() is True
+
+    # Reset to Djinn Barya for layout overlap checks at both 920px and 780px
+    win.flt_name_edit.setText("Djinn Barya")
+    for w, h in ((920, 560), (780, 520)):
+        win.resize(w, h)
+        app.processEvents()
+        geos = [
+            win.flt_max_price_spin.geometry(),
+            win.flt_ilvl_spin.geometry(),
+            win.flt_ilvl_max_spin.geometry(),
+            win.flt_req_lvl_spin.geometry(),
+            win.flt_dps_spin.geometry(),
+        ]
+        for i in range(len(geos)):
+            for j in range(i + 1, len(geos)):
+                assert not geos[i].intersects(geos[j]), f"Overlap at {w}x{h}: {i} vs {j}"
+
+    out_dir = Path(
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+        "ca523889-718d-48fe-929e-f06a9b1f1e25"
+    )
+    if out_dir.is_dir():
+        win.resize(920, 560)
+        app.processEvents()
+        win.grab().save(str(out_dir / "live_search_barya_fix_preview.png"))
+    win.close()
+
+
+def test_v1561_create_trade_search_detailed_and_zero_match_warning() -> None:
+    """create_trade_search_detailed surfaces initial total and watch cards warn on 0 matches."""
+    import httpx
+    from poe2_exalt_overlay.trade_client import Trade2Client
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"id": "QZERO", "total": 0, "result": []})
+
+    http_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    client = Trade2Client(http_client=http_client)
+    qid, live_url, err, total = client.create_trade_search_detailed(
+        "Conquerors of Wraeclast", {"query": {}}, live=True
+    )
+    assert qid == "QZERO"
+    assert live_url.endswith("/QZERO/live")
+    assert err == ""
+    assert total == 0
+
+    # Legacy 3-tuple API preserved unchanged
+    qid3, url3, err3 = client.create_trade_search(
+        "Conquerors of Wraeclast", {"query": {}}, live=True
+    )
+    assert (qid3, url3, err3) == (qid, live_url, err)
+    http_client.close()
+
+    # Watch card displays amber 0-match warning when initial_total == 0, normal Market count when > 0
+    win = LiveSearchWindow()
+    wid0 = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QZERO",
+        live_url,
+        "sess_1",
+        label="Djinn Barya",
+        query_payload={"query": {"type": "Djinn Barya", "status": {"option": "securable"}}},
+        auto_open=False,
+        initial_total=0,
+    )
+    sess0 = win._watches[wid0]
+    assert "0 eşleşme" in sess0.diag_lbl.text()
+    assert "#F3CA63" in sess0.diag_lbl.styleSheet()
+
+    wid_ok = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QOK",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/QOK/live",
+        "sess_1",
+        label="Djinn Barya",
+        query_payload={"query": {"type": "Djinn Barya", "status": {"option": "securable"}}},
+        auto_open=False,
+        initial_total=1406,
+    )
+    sess_ok = win._watches[wid_ok]
+    assert "Piyasa: 1406" in sess_ok.diag_lbl.text()
+    assert "0 eşleşme" not in sess_ok.diag_lbl.text()
+    win.close()
+
+

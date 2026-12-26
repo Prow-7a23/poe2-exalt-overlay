@@ -479,14 +479,14 @@ class Trade2Client:
             headers["Cookie"] = f"POESESSID={sess}"
         return headers
 
-    def create_trade_search(
+    def create_trade_search_detailed(
         self,
         league: str,
         query_payload: dict[str, Any],
         *,
         live: bool = False,
-    ) -> tuple[str, str, str]:
-        """Sorguyu Trade2'ye kaydedip (query_id, url, error) üçlüsünü döndürür."""
+    ) -> tuple[str, str, str, int | None]:
+        """Sorguyu Trade2'ye kaydedip (query_id, url, error, total) dörtlüsünü döndürür."""
         from .stat_matcher import to_live_trade_url
 
         fallback = build_trade_site_url(league, query_payload)
@@ -501,14 +501,28 @@ class Trade2Client:
             if resp.status_code == 200:
                 body = resp.json()
                 query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
+                total = _safe_int(body.get("total")) if isinstance(body, dict) else None
                 if query_id:
                     base = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
-                    return query_id, (f"{base}/live" if live else base), ""
-            return "", fallback, _format_http_error(resp, "trade.search_err")
+                    return query_id, (f"{base}/live" if live else base), "", total
+            return "", fallback, _format_http_error(resp, "trade.search_err"), None
         except RateLimitWaitError as exc:
-            return "", fallback, str(exc)
+            return "", fallback, str(exc), None
         except Exception as exc:
-            return "", fallback, t("trade.conn_err", err=exc)
+            return "", fallback, t("trade.conn_err", err=exc), None
+
+    def create_trade_search(
+        self,
+        league: str,
+        query_payload: dict[str, Any],
+        *,
+        live: bool = False,
+    ) -> tuple[str, str, str]:
+        """Sorguyu Trade2'ye kaydedip (query_id, url, error) üçlüsünü döndürür."""
+        qid, url, err, _total = self.create_trade_search_detailed(
+            league, query_payload, live=live
+        )
+        return qid, url, err
 
     def create_trade_search_url(
         self,

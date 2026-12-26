@@ -21,6 +21,46 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.56.1",
+        date="2026-12-26",
+        title={
+            "tr": "Canlı Arama Djinn Barya Düzeltmesi — iLvl Min–Maks, Otomatik Göç ve 0 Eşleşme Uyarısı",
+            "en": "Live Search Djinn Barya Fix — iLvl Min–Max, Auto-Migration & Zero-Match Warning",
+            "zh": "实时搜索灯神巴雅修复 — 物等最小/最大区间、自动迁移与0匹配提醒",
+        },
+        fixes={
+            "tr": [
+                "**`Djinn Barya` / `Ultimatum` / `Waystone` Canlı Arama Düzeltildi (`live_search_window.py`)**: Bu eşyalarda karakter seviyesi gereksinimi (`Requires Level`) olmadığından `Seviye≤` kutusuna girilen değerin `req_filters.lvl` gönderip **0 eşleşme** üretmesi sorunu giderildi. Bu eşyalarda `Seviye≤` devre dışı bırakıldı ve eski/hatalı sorgular otomatik olarak `type_filters.ilvl` alanına taşındı.",
+                "**Kayıtlı Eski Takipler Otomatik Onarılıyor**: `live_watches.json` içindeki `req_filters.lvl` barındıran `Djinn Barya` vb. kayıtlar açılışta otomatik düzeltilir ve eski ölü `query_id` temizlenerek `▶` ile taze canlı sorgu başlatılır.",
+                "**`iLvl` Min–Maks & Ascendancy Düzenleme Koruması**: Filtre Stüdyosu'na `iLvl` üst sınırı (`Min–Maks`) eklendi; Ascendancy sekmesinden gelen `ilvl.max` değeri artık çip etiketlerinde (`iLvl 57–70`) ve **Düzenle** akışında kaybolmuyor.",
+                "**0 Eşleşme Uyarısı (`trade_client.py`, `app.py`)**: `create_trade_search_detailed` eklendi; Trade2 kayıt yanıtındaki toplam ilan sayısı (`Piyasa: 1406`) takip kartında gösteriliyor ve **0 eşleşme** durumunda kehribar uyarı veriliyor.",
+            ],
+            "en": [
+                "**Fixed Live Search for `Djinn Barya` / `Ultimatum` / `Waystone` (`live_search_window.py`)**: Items without `Requires Level` no longer emit `req_filters.lvl` (which returned 0 matches on Trade2). The `Lvl≤` box is disabled on those items and legacy/accidental values automatically route to `type_filters.ilvl`.",
+                "**Auto-Migration of Saved Watches**: Persisted `live_watches.json` watches containing `req_filters.lvl` on no-req-level items are repaired automatically on startup, clearing stale `query_id` so clicking `▶` registers a fresh live query.",
+                "**`iLvl` Min–Max & Ascendancy Edit Roundtrip**: Added an `iLvl` upper-bound spinbox to the Filter Studio; `ilvl.max` from the Ascendancy tab is now preserved in condition chips (`iLvl 57–70`) and when clicking **Edit**.",
+                "**Zero-Match Diagnostics (`trade_client.py`, `app.py`)**: Added `create_trade_search_detailed` to surface Trade2's initial match count (`Market: 1406`) on watch cards and warn in amber when a query matches **0 listings**.",
+            ],
+            "zh": [
+                "**修复 `灯神巴雅` / `铭刻通牒` / `引路石` 实时搜索（`live_search_window.py`）**：此类无角色需求等级的物品不再发送 `req_filters.lvl`（此前会导致市集0匹配）；输入时自动禁用 `需求等级≤` 并自动迁移至 `type_filters.ilvl`。",
+                "**已保存监控自动修复**：启动时自动修复 `live_watches.json` 中包含错误 `req_filters.lvl` 的监控并清除失效 `query_id`，点击 `▶` 即可注册新查询。",
+                "**`物等` 最小–最大区间与升华编辑保留**：筛选器新增物等上限输入框；来自升华标签页的 `ilvl.max` 在条件标签（`iLvl 57–70`）与**编辑**往返中完整保留。",
+                "**0 匹配诊断提醒（`trade_client.py`、`app.py`）**：新增 `create_trade_search_detailed`，在监控卡片上显示初始市集数量（`市集: 1406`），0 匹配时显示琥珀色警告。",
+            ],
+        },
+        features={
+            "tr": [
+                "**Tek Tık Barya / Ultimatum Akıllı Çipleri (`smart_search_presets.py`)**: Canlı aramada `Djinn Barya` veya `Inscribed Ultimatum` yazıldığında `2. Asc`, `3. Asc Ucuz (60–69)`, `3. Asc / 3 Trial (60–74)` ve `4. Asc (75+)` kısayolları otomatik gelir.",
+            ],
+            "en": [
+                "**1-Click Barya / Ultimatum Smart Chips (`smart_search_presets.py`)**: Typing `Djinn Barya` or `Inscribed Ultimatum` shows quick `iLvl` range chips (`2nd Asc`, `3rd Asc Budget (60–69)`, `3rd Asc / 3-Trial (60–74)`, `4th Asc (75+)`).",
+            ],
+            "zh": [
+                "**一键巴雅 / 通牒快捷标签（`smart_search_presets.py`）**：输入 `Djinn Barya` 或 `Inscribed Ultimatum` 时自动显示对应物等区间快捷键（二升、三升低价 60–69、三升 60–74、四升 75+）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.56.0",
         date="2026-12-26",
         title={

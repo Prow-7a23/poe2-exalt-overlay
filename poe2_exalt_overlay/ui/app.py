@@ -101,7 +101,7 @@ from ..win_hook import (
 from .cheatsheet_overlay import CheatSheetOverlay
 from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
-from .live_search_window import LiveSearchWindow
+from .live_search_window import LiveSearchWindow, sanitize_live_query_payload
 from .overlay_window import OverlayWindow
 from .stash_highlight_overlay import StashHighlightOverlay
 from .theme import DARK_QSS, create_exalt_icon, format_exalted
@@ -1972,17 +1972,23 @@ class PoE2OverlayController(QObject):
     ) -> None:
         if not isinstance(payload, dict) or not hasattr(self, "live_search_win"):
             return
+        clean_payload, _migrated = sanitize_live_query_payload(payload)
+        if not isinstance(clean_payload, dict):
+            return
         active = self.economy.resolve_league(self.config.league)
         effective_league = active or saved_league
 
-        def _task() -> tuple[str, str, str]:
+        def _task() -> tuple[str, str, str, int | None]:
+            if hasattr(self.trade, "create_trade_search_detailed"):
+                return self.trade.create_trade_search_detailed(effective_league, clean_payload, live=True)
             if hasattr(self.trade, "create_trade_search"):
-                return self.trade.create_trade_search(effective_league, payload, live=True)
-            url = to_live_trade_url(build_trade_site_url(effective_league, payload))
-            return "", url, ""
+                qid, live_url, err = self.trade.create_trade_search(effective_league, clean_payload, live=True)
+                return qid, live_url, err, None
+            url = to_live_trade_url(build_trade_site_url(effective_league, clean_payload))
+            return "", url, "", None
 
-        def _done(res: tuple[str, str, str]) -> None:
-            qid, live_url, err = res
+        def _done(res: tuple[str, str, str, int | None]) -> None:
+            qid, live_url, err, total = res
             if err:
                 self._maybe_flag_api_maintenance(err)
             if hasattr(self, "live_search_win"):
@@ -1993,6 +1999,7 @@ class PoE2OverlayController(QObject):
                     live_url=live_url,
                     poesessid=self.config.poesessid,
                     error=err,
+                    initial_total=total,
                 )
 
         def _err(msg: str) -> None:
@@ -2066,17 +2073,23 @@ class PoE2OverlayController(QObject):
         prefill: bool = True,
     ) -> None:
         """Sorguyu uygulama içi gerçek zamanlı WebSocket Anlık Arama penceresinde başlatır."""
+        clean_payload, _migrated = sanitize_live_query_payload(payload)
+        if isinstance(clean_payload, dict):
+            payload = clean_payload
         if notify_fn is not None:
             notify_fn(t("app.live.opening"), "info")
 
-        def _task() -> tuple[str, str, str]:
+        def _task() -> tuple[str, str, str, int | None]:
+            if hasattr(self.trade, "create_trade_search_detailed"):
+                return self.trade.create_trade_search_detailed(league, payload, live=True)
             if hasattr(self.trade, "create_trade_search"):
-                return self.trade.create_trade_search(league, payload, live=True)
+                qid, live_url, err = self.trade.create_trade_search(league, payload, live=True)
+                return qid, live_url, err, None
             url = to_live_trade_url(build_trade_site_url(league, payload))
-            return "", url, ""
+            return "", url, "", None
 
-        def _done(res: tuple[str, str, str]) -> None:
-            qid, live_url, err = res
+        def _done(res: tuple[str, str, str, int | None]) -> None:
+            qid, live_url, err, total = res
             if hasattr(self, "live_search_win"):
                 self.live_search_win.set_rates(self._shop_rates)
                 if prefill:
@@ -2095,6 +2108,7 @@ class PoE2OverlayController(QObject):
                         label=label,
                         query_payload=payload,
                         hide_above_cap=hide_over,
+                        initial_total=total,
                     )
                 else:
                     self.live_search_win.start_session(
