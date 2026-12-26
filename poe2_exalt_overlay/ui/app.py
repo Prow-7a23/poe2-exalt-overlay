@@ -611,7 +611,7 @@ class PoE2OverlayController(QObject):
         if hasattr(self, "live_search_win"):
             self.live_search_win.retranslate_ui()
         self._retranslate_tray()
-        if hasattr(self, "news_client") and self.config.show_news_ticker and normalized.startswith("zh"):
+        if hasattr(self, "news_client") and self.config.show_news_ticker:
             self.refresh_news(force=False)
         if self._current_craft_item is not None:
             budget, goal = self.dashboard.current_craft_options()
@@ -2343,8 +2343,12 @@ class PoE2OverlayController(QObject):
         self.dashboard.show()
         self.dashboard.raise_()
         self.dashboard.activateWindow()
+        if hasattr(self.dashboard, "open_settings_tab"):
+            self.dashboard.open_settings_tab()
+            return
+        settings_lbl = t("dash.tab.settings")
         for i in range(self.dashboard.tabs.count()):
-            if "Ayar" in self.dashboard.tabs.tabText(i) or "Setting" in self.dashboard.tabs.tabText(i) or "设置" in self.dashboard.tabs.tabText(i):
+            if self.dashboard.tabs.tabText(i) == settings_lbl:
                 self.dashboard.tabs.setCurrentIndex(i)
                 break
 

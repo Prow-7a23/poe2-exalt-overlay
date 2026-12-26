@@ -62,11 +62,29 @@ _VOID_TAGS = frozenset({"br", "img", "hr", "input", "meta", "link", "source", "a
 
 
 def poe2db_lang_code(lang: str | None) -> str:
-    low = (lang or "").strip().lower()
+    low = (lang or "").strip().lower().replace("_", "-")
     if low.startswith("tr"):
         return "tr"
+    if low in ("zh-tw", "zh-hant", "zh-hk", "zh-mo", "tw") or low.startswith(("zh-tw", "zh-hant", "zh-hk", "zh-mo")):
+        return "tw"
     if low.startswith("zh") or low.startswith("cn"):
         return "cn"
+    if low.startswith("fr"):
+        return "fr"
+    if low.startswith("de"):
+        return "de"
+    if low.startswith("pt"):
+        return "pt"
+    if low.startswith("ru"):
+        return "ru"
+    if low.startswith("th"):
+        return "th"
+    if low.startswith("es") or low == "sp":
+        return "sp"
+    if low.startswith("ko") or low == "kr":
+        return "kr"
+    if low.startswith("ja") or low == "jp":
+        return "jp"
     return "us"
 
 

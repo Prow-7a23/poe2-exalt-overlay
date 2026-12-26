@@ -2304,6 +2304,7 @@ class DashboardWindow(QMainWindow):
 
         # --- Sekme 7: Ayarlar ---
         settings_tab = QWidget()
+        self._settings_tab = settings_tab
         st_outer = QVBoxLayout(settings_tab)
         st_outer.setContentsMargins(0, 0, 0, 0)
 
@@ -3341,6 +3342,15 @@ class DashboardWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
+    def open_settings_tab(self) -> None:
+        if hasattr(self, "_settings_tab"):
+            idx = self.tabs.indexOf(self._settings_tab)
+            if idx >= 0:
+                self.tabs.setCurrentIndex(idx)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
     def set_endgame_build_profile(self, profile: Any | None) -> None:
         if hasattr(self, "endgame_tab"):
             self.endgame_tab.set_build_profile(profile)
@@ -4270,7 +4280,7 @@ class DashboardWindow(QMainWindow):
         self._upg_anoint_by_display.clear()
         items: list[str] = []
         low_q = text.strip().lower()
-        if not low_q or any(k in low_q for k in ("any", "herhangi", "tümü", "tumu", "任意")):
+        if not low_q or any(k in low_q for k in ("any", "herhangi", "tümü", "tumu", "任意", "tous", "n'importe", "beliebig", "alle", "qualquer", "любой", "ทั้งหมด", "cualquier", "아무", "すべて", "いずれか")):
             items.append(t("dash.upg.anoint_any_opt"))
         for nb in hits:
             disp = format_notable_display(nb, lang)

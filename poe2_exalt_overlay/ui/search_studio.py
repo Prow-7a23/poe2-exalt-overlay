@@ -509,7 +509,7 @@ class SharedStatFilterRow(QWidget):
         items: list[str] = []
         any_lbl = t("dash.upg.anoint_any_opt")
         low_q = raw_q.lower()
-        if not low_q or any(k in low_q for k in ("any", "herhangi", "tümü", "tumu", "任意")):
+        if not low_q or any(k in low_q for k in ("any", "herhangi", "tümü", "tumu", "任意", "tous", "n'importe", "beliebig", "alle", "qualquer", "любой", "ทั้งหมด", "cualquier", "아무", "すべて", "いずれか")):
             items.append(any_lbl)
         for nb in hits:
             disp = format_notable_display(nb, lang)

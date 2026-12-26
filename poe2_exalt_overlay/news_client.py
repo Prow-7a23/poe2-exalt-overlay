@@ -39,6 +39,16 @@ _STEAM_NEWS_URL = (
 _GGG_TRACKER_RSS_URL = "https://www.gggtracker.com/rss"
 _POE2DB_NEWS_URL_EN = "https://poe2db.tw/us/news"
 _POE2DB_NEWS_URL_ZH = "https://poe2db.tw/cn/news"
+_POE2DB_NEWS_URL_TW = "https://poe2db.tw/tw/news"
+
+
+def _news_lang_bucket(lang: str | None) -> str:
+    low = (lang or "").strip().lower().replace("_", "-")
+    if low in ("zh-tw", "zh-hant", "zh-hk", "zh-mo", "tw") or low.startswith(("zh-tw", "zh-hant", "zh-hk", "zh-mo")):
+        return "tw"
+    if low.startswith("zh") or low.startswith("cn"):
+        return "zh"
+    return "en"
 
 _MAX_FEED_ITEMS = 15
 _URGENT_TTL_SECONDS = 6 * 3600
@@ -340,7 +350,7 @@ class NewsClient:
                 pass
 
     def _cache_path(self, lang: str) -> Path:
-        safe_lang = "zh" if (lang or "").lower().startswith("zh") else "en"
+        safe_lang = _news_lang_bucket(lang)
         return self.cache_dir / f"news_feed_{safe_lang}.json"
 
     def _is_source_blocked(self, source: str, now: float) -> bool:
@@ -495,7 +505,12 @@ class NewsClient:
     def _fetch_poe2db_fallback(self, *, lang: str, now: float) -> list[NewsItem]:
         if self._is_source_blocked("poe2db", now):
             return []
-        url = _POE2DB_NEWS_URL_ZH if (lang or "").lower().startswith("zh") else _POE2DB_NEWS_URL_EN
+        bucket = _news_lang_bucket(lang)
+        url = (
+            _POE2DB_NEWS_URL_TW
+            if bucket == "tw"
+            else (_POE2DB_NEWS_URL_ZH if bucket == "zh" else _POE2DB_NEWS_URL_EN)
+        )
         try:
             resp = self.http.get(url)
         except Exception:
@@ -687,7 +702,7 @@ class NewsClient:
     def fetch_feed(self, *, lang: str = "tr", force: bool = False) -> NewsFeedSnapshot:
         """Fetch latest PoE 2 news & maintenance notices across sources with caching."""
         now = time.time()
-        cache_key = "zh" if (lang or "").lower().startswith("zh") else "en"
+        cache_key = _news_lang_bucket(lang)
 
         if not force:
             with self._lock:

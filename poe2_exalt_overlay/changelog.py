@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.57.0",
+        date="2026-12-26",
+        title={
+            "tr": "Tüm Resmi PoE 2 Dilleri Desteği — 12 Arayüz Dili (TR, EN, FR, DE, PT-BR, RU, TH, 繁體中文, 简体中文, ES, KO, JA)",
+            "en": "All Official PoE 2 Languages — 12 UI Languages (TR, EN, FR, DE, PT-BR, RU, TH, 繁體中文, 简体中文, ES, KO, JA)",
+            "zh": "完整支持所有 PoE 2 官方语言 — 12 种界面语言（含繁体/简体中文、英、法、德、葡、俄、泰、西、韩、日、土）",
+        },
+        features={
+            "tr": [
+                "**12 Arayüz Dili (`locales/*.py`, `i18n.py`)**: Oyundaki 11 resmi Path of Exile 2 istemci dilinin tamamı (`English`, `Français`, `Deutsch`, `Português (Brasil)`, `Русский`, `ไทย`, `繁體中文`, `Español`, `한국어`, `日本語`, `Türkçe`) + mevcut `简体中文` için `1.830` arayüz anahtarının tamamı çevrildi ve `{placeholder}` bütünlüğü doğrulandı.",
+                "**Çoklu Script Font ve Sistem Entegrasyonu**: CJK (`繁體/简体/日本語/한국어`), Tayca (`ไทย`), Kiril (`Русский`) ve Latin dilleri için Windows/Linux font yığını (`theme.py`, `changelog.py`), `poe2db.tw` dil ön ekleri (`item_details.py`), haber kaynağı (`news_client.py`: `tw/cn/us`), bekleme süresi biçimlendirme (`trade_client.py`), `cheatsheets` ve `endgame_guide` yedekleme zincirleri güncellendi.",
+                "**12 Dilde Stat Arama & Anoint Desteği (`stat_matcher.py`, `search_studio.py`)**: Affix / stat aramasına ve Anoint `herhangi / any` anahtar kelimelerine tüm yeni diller eklendi; `open_settings_tab()` ile Ayarlar sekmesine geçiş dilden bağımsız hale getirildi.",
+            ],
+            "en": [
+                "**12 UI Languages (`locales/*.py`, `i18n.py`)**: Added full 1,830-key UI catalogs for all 11 official Path of Exile 2 client languages (`English`, `Français`, `Deutsch`, `Português (Brasil)`, `Русский`, `ไทย`, `繁體中文`, `Español`, `한국어`, `日本語`, `Türkçe`) alongside existing `简体中文`, with verified `{placeholder}` parity.",
+                "**Multi-Script Font Stack & Supporting Modules**: Updated Windows/Linux multi-script fonts (`theme.py`, `changelog.py`), `poe2db.tw` locale prefixes (`item_details.py`), news feed routing (`news_client.py`: `tw/cn/us`), localized rate-limit durations (`trade_client.py`), and `zh-tw → zh → en` fallbacks across `cheatsheets`, `changelog`, and `endgame_guide`.",
+                "**12-Language Stat Search & Settings Routing (`stat_matcher.py`, `dashboard_window.py`)**: Expanded stat search aliases and anoint `any` keywords for all 12 languages, and replaced hardcoded Settings tab matching with language-independent `open_settings_tab()`.",
+            ],
+            "zh": [
+                "**12 种界面语言（`locales/*.py`、`i18n.py`）**：完整新增 PoE 2 官方客户端全部 11 种语言界面词库（含 `繁體中文`、英、法、德、葡、俄、泰、西、韩、日、土）及原有 `简体中文`，全部 `1,830` 个键通过占位符一致性校验。",
+                "**多文字字体与生态模块适配**：更新 Windows/Linux 多语言字体栈（`theme.py`、`changelog.py`）、`poe2db.tw` 地区前缀（`item_details.py`）、新闻源（`news_client.py`：`tw/cn/us`）、限流时长本地化（`trade_client.py`）及 `zh-tw → zh → en` 回退链。",
+                "**12 语言词缀搜索与设置页直达**：扩展词缀别名与涂油“任意”关键词至全部 12 种语言，并新增语言无关的 `open_settings_tab()`。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**`zh-tw` Öncelik Düzeltmesi**: `normalize_language()` ve `poe2db_lang_code()` içinde `zh-tw / zh-hant / tw` kontrolü `zh` öncesine alındı; böylece Geleneksel Çince (`繁體中文`) yanlışlıkla Basitleştirilmiş Çince'ye düşmez.",
+            ],
+            "en": [
+                "**`zh-tw` Normalization Order**: Checked `zh-tw / zh-hant / tw` before `zh` in `normalize_language()` and `poe2db_lang_code()` so Traditional Chinese is never swallowed by Simplified Chinese.",
+            ],
+            "zh": [
+                "**`zh-tw` 语言解析顺序修复**：在 `normalize_language()` 与 `poe2db_lang_code()` 中优先匹配 `zh-tw / zh-hant / tw`，防止繁体中文被误判为简体中文。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.56.1",
         date="2026-12-26",
         title={
@@ -2117,27 +2154,41 @@ def get_entry_for_version(version: str) -> ChangelogEntry | None:
 
 
 def _pick_lang_text(mapping: dict[str, str], lang: str) -> str:
+    if lang == "zh-tw" and mapping.get("zh"):
+        return mapping["zh"]
     return mapping.get(lang) or mapping.get("en") or mapping.get("tr") or ""
 
 
 def _pick_lang_list(mapping: dict[str, list[str]], lang: str) -> list[str]:
+    if lang == "zh-tw" and not mapping.get(lang) and mapping.get("zh"):
+        return list(mapping["zh"])
     return list(mapping.get(lang) or mapping.get("en") or mapping.get("tr") or [])
 
 
+_CHANGELOG_SECTION_HEADERS: dict[str, tuple[str, str, str]] = {
+    "tr": ("✨ Yenilikler", "🛠️ Düzeltmeler & İyileştirmeler", "🛡️ Kurulum & Güvenlik"),
+    "en": ("✨ New Features", "🛠️ Fixes & Improvements", "🛡️ Installer & Security"),
+    "fr": ("✨ Nouveautés", "🛠️ Corrections & Améliorations", "🛡️ Installation & Sécurité"),
+    "de": ("✨ Neue Funktionen", "🛠️ Fehlerbehebungen & Verbesserungen", "🛡️ Installation & Sicherheit"),
+    "pt": ("✨ Novidades", "🛠️ Correções e Melhorias", "🛡️ Instalador e Segurança"),
+    "ru": ("✨ Новые функции", "🛠️ Исправления и улучшения", "🛡️ Установка и безопасность"),
+    "th": ("✨ ฟีเจอร์ใหม่", "🛠️ การแก้ไขและปรับปรุง", "🛡️ ตัวติดตั้งและความปลอดภัย"),
+    "zh-tw": ("✨ 新增功能", "🛠️ 修復與改進", "🛡️ 安裝與安全"),
+    "zh": ("✨ 新增功能", "🛠️ 修复与改进", "🛡️ 安装与安全"),
+    "es": ("✨ Novedades", "🛠️ Correcciones y mejoras", "🛡️ Instalador y seguridad"),
+    "ko": ("✨ 새 기능", "🛠️ 수정 및 개선", "🛡️ 설치 및 보안"),
+    "ja": ("✨ 新機能", "🛠️ 修正と改善", "🛡️ インストーラーとセキュリティ"),
+}
+
+
 def _section_headers(lang: str) -> tuple[str, str, str]:
-    if lang == "en":
-        return ("✨ New Features", "🛠️ Fixes & Improvements", "🛡️ Installer & Security")
-    if lang == "zh":
-        return ("✨ 新增功能", "🛠️ 修复与改进", "🛡️ 安装与安全")
-    return ("✨ Yenilikler", "🛠️ Düzeltmeler & İyileştirmeler", "🛡️ Kurulum & Güvenlik")
+    return _CHANGELOG_SECTION_HEADERS.get(lang, _CHANGELOG_SECTION_HEADERS["en"])
 
 
 def render_entry_html(entry: ChangelogEntry, lang: str | None = None, is_current: bool = True) -> str:
-    active_lang = (lang or get_language() or "tr").lower()
-    if active_lang.startswith("zh"):
-        active_lang = "zh"
-    elif active_lang not in ("tr", "en"):
-        active_lang = "tr"
+    from .i18n import normalize_language
+
+    active_lang = normalize_language(lang) if lang is not None else get_language()
 
     h_feat, h_fix, h_sec = _section_headers(active_lang)
     title = html.escape(_pick_lang_text(entry.title, active_lang))
@@ -2171,6 +2222,13 @@ def render_entry_html(entry: ChangelogEntry, lang: str | None = None, is_current
     return "".join(parts)
 
 
+_HTML_FONT_FAMILY = (
+    "\"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft JhengHei UI\",\"Malgun Gothic\","
+    "\"Yu Gothic UI\",\"Leelawadee UI\",\"Noto Sans CJK TC\",\"Noto Sans CJK SC\","
+    "\"Noto Sans CJK KR\",\"Noto Sans CJK JP\",\"Noto Sans Thai\",\"Noto Sans\",sans-serif"
+)
+
+
 def render_all_changelog_html(lang: str | None = None, highlight_version: str | None = None) -> str:
     blocks = []
     hl = (highlight_version or "").strip().lstrip("vV")
@@ -2178,7 +2236,7 @@ def render_all_changelog_html(lang: str | None = None, highlight_version: str | 
         is_cur = (entry.version == hl) if hl else (idx == 0)
         blocks.append(render_entry_html(entry, lang=lang, is_current=is_cur))
     return (
-        "<div style='font-family:\"Segoe UI\",\"Microsoft YaHei UI\",\"Noto Sans\",sans-serif;color:#D8DFEC;'>"
+        f"<div style='font-family:{_HTML_FONT_FAMILY};color:#D8DFEC;'>"
         + "".join(blocks)
         + "</div>"
     )
@@ -2234,7 +2292,7 @@ def markdown_to_simple_html(md_text: str) -> str:
     if not md_text.strip():
         return ""
     out: list[str] = [
-        "<div style='font-family:\"Segoe UI\",\"Microsoft YaHei UI\",\"Noto Sans\",sans-serif;"
+        f"<div style='font-family:{_HTML_FONT_FAMILY};"
         "color:#D8DFEC;font-size:11px;line-height:1.45;'>"
     ]
     in_list = False

@@ -2570,3 +2570,50 @@ def test_item_preview_popup_poe2_1_0_revealed_desecrated() -> None:
         assert "Açılmamış Desecrated Modifier" not in all_txt
     finally:
         popup.close()
+
+
+def test_ui_all_12_languages_switch_and_open_settings(tmp_path: Path) -> None:
+    """Switches UI live across all 12 languages, verifying open_settings_tab and compact height."""
+    from poe2_exalt_overlay.i18n import SUPPORTED_LANGUAGES, set_language, t
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
+
+    app = _get_app()
+    out_dir = ARTIFACT_DIR if ARTIFACT_DIR.is_dir() else tmp_path
+    cfg = AppConfig(language="tr")
+    set_language("tr")
+    dash = DashboardWindow(cfg)
+    overlay = OverlayWindow()
+    dock = IngameDockWidget(hotkey_label="F9")
+    live = LiveSearchWindow()
+    try:
+        assert dash.lang_combo.count() == 12
+        for code, _label in SUPPORTED_LANGUAGES:
+            idx = dash.lang_combo.findData(code)
+            assert idx >= 0, f"Missing language in lang_combo: {code}"
+            dash.lang_combo.setCurrentIndex(idx)
+            overlay.retranslate_ui()
+            dock.retranslate_ui()
+            live.retranslate_ui()
+            app.processEvents()
+
+            assert dash.tabs.tabText(0) == t("dash.tab.market", lang=code)
+            dash.tabs.setCurrentIndex(0)
+            dash.open_settings_tab()
+            assert dash.tabs.currentIndex() == 11, f"open_settings_tab failed for {code}"
+            assert dash.tabs.tabText(11) == t("dash.tab.settings", lang=code)
+            assert dash.minimumSizeHint().height() <= 660, (
+                f"Dashboard minimum height overflow in {code}: {dash.minimumSizeHint().height()}"
+            )
+
+            if code in ("ja", "de") and ARTIFACT_DIR.is_dir():
+                dash.resize(1100, 680)
+                dash.show()
+                app.processEvents()
+                dash.grab().save(str(out_dir / f"dashboard_{code}_preview.png"))
+    finally:
+        dash.close()
+        overlay.close()
+        dock.close()
+        live.close()
+        set_language("tr")
+

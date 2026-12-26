@@ -163,8 +163,20 @@ _RAKIATA_GEM_HTML = """
 
 def test_poe2db_slug_and_lang_helpers() -> None:
     assert poe2db_lang_code("tr") == "tr"
-    assert poe2db_lang_code("zh") == "cn"
     assert poe2db_lang_code("en") == "us"
+    assert poe2db_lang_code("fr") == "fr"
+    assert poe2db_lang_code("de") == "de"
+    assert poe2db_lang_code("pt") == "pt"
+    assert poe2db_lang_code("ru") == "ru"
+    assert poe2db_lang_code("th") == "th"
+    assert poe2db_lang_code("zh-tw") == "tw"
+    assert poe2db_lang_code("zh-Hant") == "tw"
+    assert poe2db_lang_code("tw") == "tw"
+    assert poe2db_lang_code("zh") == "cn"
+    assert poe2db_lang_code("zh-CN") == "cn"
+    assert poe2db_lang_code("es") == "sp"
+    assert poe2db_lang_code("ko") == "kr"
+    assert poe2db_lang_code("ja") == "jp"
 
     assert poe2db_slug_candidates("Emergent Vigour") == ["Emergent_Vigour"]
     assert poe2db_slug_candidates("Quipolatl's Thesis") == [

@@ -39,7 +39,16 @@ _TAB_LOCALE_KEYS: dict[str, str] = {
 _EMPTY_TEXT: dict[str, str] = {
     "tr": "Bu sekmede aramayla eşleşen kayıt yok.",
     "en": "No entries match this search in this tab.",
+    "fr": "Aucune entrée ne correspond à cette recherche dans cet onglet.",
+    "de": "Keine Einträge entsprechen dieser Suche in diesem Tab.",
+    "pt": "Nenhuma entrada corresponde a esta busca nesta aba.",
+    "ru": "В этой вкладке нет записей, соответствующих поиску.",
+    "th": "ไม่พบรายการที่ตรงกับการค้นหาในแท็บนี้",
+    "zh-tw": "此分頁中沒有符合搜尋的項目。",
     "zh": "此标签页中没有匹配搜索的条目。",
+    "es": "Ninguna entrada coincide con esta búsqueda en esta pestaña.",
+    "ko": "이 탭에서 검색과 일치하는 항목이 없습니다.",
+    "ja": "このタブに検索条件に一致する項目はありません。",
 }
 
 _CACHE: dict[str, Any] = {"path": None, "mtime_ns": None, "data": None}
@@ -78,7 +87,8 @@ def _pick_lang_text(value: Any, lang: str) -> str:
     if isinstance(value, dict):
         if value.get(lang):
             return str(value[lang])
-        for fallback in ("en", "tr", "zh"):
+        fallbacks = ("zh", "en", "tr") if lang == "zh-tw" else ("en", "tr", "zh")
+        for fallback in fallbacks:
             if value.get(fallback):
                 return str(value[fallback])
     return ""
@@ -91,7 +101,8 @@ def _pick_lang_list(value: Any, lang: str) -> list[str]:
         cand = value.get(lang)
         if isinstance(cand, list) and cand:
             return [str(x) for x in cand]
-        for fallback in ("en", "tr", "zh"):
+        fallbacks = ("zh", "en", "tr") if lang == "zh-tw" else ("en", "tr", "zh")
+        for fallback in fallbacks:
             alt = value.get(fallback)
             if isinstance(alt, list) and alt:
                 return [str(x) for x in alt]

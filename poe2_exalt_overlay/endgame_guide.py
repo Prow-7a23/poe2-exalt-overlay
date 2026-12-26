@@ -30,13 +30,14 @@ _BUNDLED_ENDGAME_PATH = Path(__file__).resolve().parent / "data" / "endgame_guid
 
 
 def loc_text(value: Any, lang: str | None = None) -> str:
-    """TR/EN/ZH sözlük veya düz metin değerini aktif dile göre çözer."""
+    """Çok dilli sözlük veya düz metin değerini aktif dile göre çözer."""
     if isinstance(value, str):
         return value
     if not isinstance(value, dict):
         return str(value or "")
-    target = (lang or get_language() or "tr").strip().lower()
-    for key in (target, "en", "tr", "zh"):
+    target = (lang or get_language() or "tr").strip().lower().replace("_", "-")
+    chain = (target, "zh", "en", "tr") if target == "zh-tw" else (target, "en", "tr", "zh")
+    for key in chain:
         txt = value.get(key)
         if isinstance(txt, str) and txt.strip():
             return txt
@@ -44,13 +45,14 @@ def loc_text(value: Any, lang: str | None = None) -> str:
 
 
 def loc_list(value: Any, lang: str | None = None) -> list[str]:
-    """TR/EN/ZH listelerini aktif dile göre çözer."""
+    """Çok dilli listeleri aktif dile göre çözer."""
     if isinstance(value, list):
         return [str(item) for item in value if str(item).strip()]
     if not isinstance(value, dict):
         return []
-    target = (lang or get_language() or "tr").strip().lower()
-    for key in (target, "en", "tr", "zh"):
+    target = (lang or get_language() or "tr").strip().lower().replace("_", "-")
+    chain = (target, "zh", "en", "tr") if target == "zh-tw" else (target, "en", "tr", "zh")
+    for key in chain:
         items = value.get(key)
         if isinstance(items, list) and items:
             return [str(x) for x in items if str(x).strip()]

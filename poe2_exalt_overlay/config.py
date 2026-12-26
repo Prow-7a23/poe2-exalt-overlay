@@ -207,13 +207,9 @@ class AppConfig:
         for k, default_val in defaults.items():
             val = raw.get(k, default_val)
             if k == "language":
-                raw_lang = val.strip().lower() if isinstance(val, str) else "tr"
-                if raw_lang in ("zh-cn", "zh_cn", "zh-hans", "zh"):
-                    val = "zh"
-                elif raw_lang in ("tr", "en"):
-                    val = raw_lang
-                else:
-                    val = "tr"
+                from .i18n import normalize_language
+
+                val = normalize_language(val) if isinstance(val, str) else "tr"
             elif k == "overlay_opacity":
                 val = _parse_float(val, default_val, 0.45, 1.0)
             elif k == "dashboard_opacity":

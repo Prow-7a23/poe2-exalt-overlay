@@ -44,30 +44,36 @@ def _safe_json_dict(resp: httpx.Response) -> dict[str, Any]:
     return data
 
 
+_WAIT_UNITS: dict[str, tuple[str, str, str, str]] = {
+    # lang: (sec, min, hour, sep)
+    "tr": (" sn", " dk", " sa", " "),
+    "en": ("s", "m", "h", " "),
+    "fr": (" s", " min", " h", " "),
+    "de": (" s", " Min.", " Std.", " "),
+    "pt": ("s", " min", " h", " "),
+    "ru": (" с", " мин", " ч", " "),
+    "th": (" วิ", " นาที", " ชม.", " "),
+    "zh-tw": ("秒", "分", "小時", ""),
+    "zh": ("秒", "分", "小时", ""),
+    "es": (" s", " min", " h", " "),
+    "ko": ("초", "분", "시간", " "),
+    "ja": ("秒", "分", "時間", ""),
+}
+
+
 def format_rate_wait_duration(seconds: float) -> str:
     """Format a rate-limit wait duration in human-readable form for the active locale."""
     total_sec = max(1, int(round(seconds)))
     lang = get_language()
+    s_u, m_u, h_u, sep = _WAIT_UNITS.get(lang, _WAIT_UNITS["en"])
     if total_sec < 60:
-        if lang == "tr":
-            return f"{total_sec} sn"
-        if lang == "zh":
-            return f"{total_sec}秒"
-        return f"{total_sec}s"
+        return f"{total_sec}{s_u}"
     if total_sec < 3600:
         mins, secs = divmod(total_sec, 60)
-        if lang == "tr":
-            return f"{mins} dk {secs} sn" if secs else f"{mins} dk"
-        if lang == "zh":
-            return f"{mins}分{secs}秒" if secs else f"{mins}分"
-        return f"{mins}m {secs}s" if secs else f"{mins}m"
+        return f"{mins}{m_u}{sep}{secs}{s_u}" if secs else f"{mins}{m_u}"
     hours, rem = divmod(total_sec, 3600)
     mins = rem // 60
-    if lang == "tr":
-        return f"{hours} sa {mins} dk" if mins else f"{hours} sa"
-    if lang == "zh":
-        return f"{hours}小时{mins}分" if mins else f"{hours}小时"
-    return f"{hours}h {mins}m" if mins else f"{hours}h"
+    return f"{hours}{h_u}{sep}{mins}{m_u}" if mins else f"{hours}{h_u}"
 
 
 def _format_rate_wait_active_message(wait_seconds: float) -> str:
