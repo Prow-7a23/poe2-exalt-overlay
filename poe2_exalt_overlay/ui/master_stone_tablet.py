@@ -2576,6 +2576,10 @@ class MasterStoneTabletWidget(QFrame):
         self._sync_reset_button_label()
 
     @property
+    def master_btns(self) -> dict[str, _MasterCrestTabButton]:
+        return self.crest_buttons
+
+    @property
     def active_master_id(self) -> str:
         return self._active_master_id
 
@@ -3020,7 +3024,7 @@ class MasterStoneTabletWidget(QFrame):
 
     def _sync_mortise_bridge(self) -> None:
         active_btn = self.crest_buttons.get(self._active_master_id)
-        if active_btn is None or not active_btn.isVisible():
+        if active_btn is None or not active_btn.isVisible() or not self.isAncestorOf(active_btn):
             self._body_frame.set_active_tab_span(None)
             return
         top_y = active_btn.mapTo(self, QPoint(0, 0)).y() - self._body_frame.geometry().top()

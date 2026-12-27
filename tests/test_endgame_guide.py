@@ -8,9 +8,9 @@ import sys
 from pathlib import Path
 
 import httpx
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QMouseEvent, QWheelEvent
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, qInstallMessageHandler
+from PySide6.QtGui import QImage, QMouseEvent, QPixmap, QWheelEvent
+from PySide6.QtWidgets import QApplication, QFrame, QPushButton
 
 from poe2_exalt_overlay.atlas_tree_map import (
     ATLAS_TREE_ORDER,
@@ -48,6 +48,15 @@ from poe2_exalt_overlay.endgame_guide import (
     save_endgame_checklist,
     save_master_allocations,
 )
+from poe2_exalt_overlay.endgame_pedia import (
+    PEDIA_LOOT_CATEGORIES,
+    PEDIA_MASTER_IDS,
+    PEDIA_MECHANIC_IDS,
+    SHARED_PEDIA_ICON_IDS,
+    clear_endgame_pedia_cache,
+    load_endgame_pedia,
+    loc_text as pedia_loc_text,
+)
 from poe2_exalt_overlay.i18n import set_language
 from poe2_exalt_overlay.ui.atlas_tree_canvas import (
     AtlasTreeCanvas,
@@ -67,7 +76,13 @@ from poe2_exalt_overlay.ui.master_stone_tablet import (
     get_glyph_state_pixmaps,
     resolve_loadout_glyph_ids,
 )
-from poe2_exalt_overlay.ui.tabs.endgame_tab import EndgameTabWidget
+from poe2_exalt_overlay.ui.tabs.endgame_tab import (
+    ATLAS_TOP_TAB_IDS,
+    TOP_TAB_ORDER,
+    EndgameTabWidget,
+    clear_endgame_item_pixmap_cache,
+    get_endgame_item_pixmap,
+)
 from poe2_exalt_overlay.ui.theme import DARK_QSS
 
 ARTIFACT_DIR = Path(
@@ -132,6 +147,7 @@ def test_pure_python_endgame_modules_have_no_qt_imports() -> None:
         "import poe2_exalt_overlay.atlas_tree_map\n"
         "import poe2_exalt_overlay.conquerors_client\n"
         "import poe2_exalt_overlay.endgame_guide\n"
+        "import poe2_exalt_overlay.endgame_pedia\n"
         "qt = [m for m in sys.modules if m.startswith('PySide6') or m.startswith('shiboken6')]\n"
         "assert not qt, f'Unexpected Qt imports: {qt}'\n"
     )
@@ -385,9 +401,136 @@ def test_endgame_checklist_roundtrip(tmp_path: Path) -> None:
     assert load_endgame_checklist(store) == set()
 
 
+def test_endgame_pedia_completeness_trilingual_parity_and_icons(monkeypatch) -> None:
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    clear_endgame_pedia_cache()
+    clear_endgame_item_pixmap_cache()
+    pedia = load_endgame_pedia()
+
+    assert tuple(pedia.mechanics.keys()) == (
+        "core",
+        "abyss",
+        "breach",
+        "delirium",
+        "expedition",
+        "ritual",
+        "temple",
+        "conquerors",
+    ) == PEDIA_MECHANIC_IDS
+    assert tuple(pedia.masters.keys()) == ("doryani", "hilda", "jado") == PEDIA_MASTER_IDS
+
+    assets_dir = Path(__file__).resolve().parent.parent / "poe2_exalt_overlay" / "assets" / "endgame_items"
+    raw_pedia_path = Path(__file__).resolve().parent.parent / "poe2_exalt_overlay" / "data" / "endgame_mechanics_pedia.json"
+    raw_pedia = json.loads(raw_pedia_path.read_text(encoding="utf-8"))
+
+    referenced_icons: set[str] = set(SHARED_PEDIA_ICON_IDS)
+
+    def _collect_json_icons(node) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in ("icon_id", "banner_icon_id", "boss_icon_id") and isinstance(v, str) and v.strip():
+                    referenced_icons.add(v.strip())
+                else:
+                    _collect_json_icons(v)
+        elif isinstance(node, list):
+            for elem in node:
+                _collect_json_icons(elem)
+
+    _collect_json_icons(raw_pedia)
+
+    for mech_id in PEDIA_MECHANIC_IDS:
+        entry = pedia.mechanics[mech_id]
+        assert entry.id == mech_id
+        assert entry.banner_icon_id
+        assert entry.boss_icon_id
+        referenced_icons.add(entry.banner_icon_id)
+        referenced_icons.add(entry.boss_icon_id)
+
+        for lang in ("tr", "en", "zh"):
+            assert entry.how_it_spawns.get(lang, "").strip(), f"Missing {mech_id}.how_it_spawns[{lang}]"
+            assert entry.boss_unlock.get(lang, "").strip(), f"Missing {mech_id}.boss_unlock[{lang}]"
+            assert entry.dna_synergy.get(lang, "").strip(), f"Missing {mech_id}.dna_synergy[{lang}]"
+            assert pedia_loc_text(entry.how_it_spawns, lang)
+            assert pedia_loc_text(entry.boss_unlock, lang)
+            assert pedia_loc_text(entry.dna_synergy, lang)
+        assert pedia_loc_text(entry.how_it_spawns, "tr") != pedia_loc_text(entry.how_it_spawns, "en")
+
+        assert 3 <= len(entry.steps) <= 4, f"{mech_id}: expected 3..4 steps, got {len(entry.steps)}"
+        for st in entry.steps:
+            assert st.num
+            assert st.icon_id
+            referenced_icons.add(st.icon_id)
+            for lang in ("tr", "en", "zh"):
+                assert st.title.get(lang, "").strip(), f"Missing {mech_id}.step[{st.num}].title[{lang}]"
+                assert st.desc.get(lang, "").strip(), f"Missing {mech_id}.step[{st.num}].desc[{lang}]"
+
+        assert 7 <= len(entry.items) <= 13, f"{mech_id}: expected 7..13 items, got {len(entry.items)}"
+        cats = {it.category for it in entry.items}
+        assert cats == set(PEDIA_LOOT_CATEGORIES), f"{mech_id}: missing categories in {cats}"
+        for it in entry.items:
+            assert it.id
+            assert it.icon_id
+            assert it.market_query.strip()
+            referenced_icons.add(it.icon_id)
+            for lang in ("tr", "en", "zh"):
+                assert it.name.get(lang, "").strip(), f"Missing {mech_id}.item[{it.id}].name[{lang}]"
+                assert it.badge.get(lang, "").strip(), f"Missing {mech_id}.item[{it.id}].badge[{lang}]"
+                assert it.source.get(lang, "").strip(), f"Missing {mech_id}.item[{it.id}].source[{lang}]"
+                assert it.effect.get(lang, "").strip(), f"Missing {mech_id}.item[{it.id}].effect[{lang}]"
+                assert it.tip.get(lang, "").strip(), f"Missing {mech_id}.item[{it.id}].tip[{lang}]"
+
+    for master_id in PEDIA_MASTER_IDS:
+        m_enc = pedia.masters[master_id]
+        assert m_enc.id == master_id
+        for lang in ("tr", "en", "zh"):
+            assert m_enc.first_meeting.get(lang, "").strip(), f"Missing {master_id}.first_meeting[{lang}]"
+            assert m_enc.where_found.get(lang, "").strip(), f"Missing {master_id}.where_found[{lang}]"
+            assert m_enc.map_activation.get(lang, "").strip(), f"Missing {master_id}.map_activation[{lang}]"
+            assert m_enc.exclusive_mechanic.get(lang, "").strip(), f"Missing {master_id}.exclusive_mechanic[{lang}]"
+        assert pedia_loc_text(m_enc.first_meeting, "tr") != pedia_loc_text(m_enc.first_meeting, "en")
+
+        assert 3 <= len(m_enc.rewards) <= 4, f"{master_id}: expected 3..4 rewards, got {len(m_enc.rewards)}"
+        for rw in m_enc.rewards:
+            assert rw.id
+            assert rw.icon_id
+            assert rw.market_query.strip()
+            referenced_icons.add(rw.icon_id)
+            for lang in ("tr", "en", "zh"):
+                assert rw.name.get(lang, "").strip(), f"Missing {master_id}.reward[{rw.id}].name[{lang}]"
+                assert rw.badge.get(lang, "").strip(), f"Missing {master_id}.reward[{rw.id}].badge[{lang}]"
+                assert rw.desc.get(lang, "").strip(), f"Missing {master_id}.reward[{rw.id}].desc[{lang}]"
+
+    # Verify every single referenced icon_id exists on disk as RGBA PNG and loads cleanly as QImage & QPixmap
+    assert len(referenced_icons) >= 79
+    for icon_id in sorted(referenced_icons):
+        png_path = assets_dir / f"{icon_id}.png"
+        assert png_path.is_file() and png_path.stat().st_size > 0, f"Missing PNG asset: {png_path}"
+        qimg = QImage(str(png_path))
+        assert not qimg.isNull(), f"Null QImage for {png_path}"
+        assert qimg.width() == 64 and qimg.height() == 64, f"Expected 64x64 for {png_path}, got {qimg.size()}"
+        assert qimg.hasAlphaChannel(), f"Expected RGBA alpha channel on {png_path}"
+        qpm = QPixmap(str(png_path))
+        assert not qpm.isNull(), f"Null QPixmap for {png_path}"
+        helper_pm = get_endgame_item_pixmap(icon_id, 56)
+        assert not helper_pm.isNull() and (helper_pm.width(), helper_pm.height()) == (56, 56)
+
+    # PermissionError fallback resilience on hot-data lookup
+    def _deny_pedia(_name: str):
+        raise PermissionError("simulated denied hot pedia data")
+
+    monkeypatch.setattr("poe2_exalt_overlay.endgame_pedia.resolve_data_file", _deny_pedia)
+    clear_endgame_pedia_cache()
+    fallback_pedia = load_endgame_pedia()
+    assert tuple(fallback_pedia.mechanics.keys()) == PEDIA_MECHANIC_IDS
+    assert tuple(fallback_pedia.masters.keys()) == PEDIA_MASTER_IDS
+    clear_endgame_pedia_cache()
+
+
 def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
     app = QApplication.instance() or QApplication([])
     set_language("tr")
+    pedia = load_endgame_pedia()
     chk_path = tmp_path / "chk.json"
     profile = BuildProfile(
         level=86,
@@ -403,72 +546,166 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
     )
     tab = EndgameTabWidget(checklist_path=chk_path)
     tab.setStyleSheet(DARK_QSS)
-    tab.resize(1220, 700)
+    tab.resize(1380, 860)
     tab.set_build_profile(profile)
     tab.show()
     app.processEvents()
 
     try:
-        assert len(tab.sub_btns) == 6
+        # 1. Exact 10-tab horizontal top bar order & icons
+        assert TOP_TAB_ORDER == (
+            "core",
+            "abyss",
+            "breach",
+            "delirium",
+            "expedition",
+            "ritual",
+            "temple",
+            "conquerors",
+            "masters",
+            "guide",
+        )
+        assert ATLAS_TOP_TAB_IDS == TOP_TAB_ORDER[:7]
+        assert len(tab.sub_btns) == 10
+        assert tab.sub_stack.count() == 10
+        assert tab.sub_btns[0].text() == "Ana Atlas"
         assert tab.sub_btns[1].text() == "Abyss"
-        assert "Temple" in tab.sub_btns[2].text()
-        assert "Conquerors" in tab.sub_btns[3].text()
+        assert tab.sub_btns[2].text() == "Breach"
+        assert tab.sub_btns[3].text() == "Delirium"
+        assert tab.sub_btns[4].text() == "Expedition"
+        assert tab.sub_btns[5].text() == "Ritual"
+        assert "Vaal Temple" in tab.sub_btns[6].text()
+        assert "Conquerors" in tab.sub_btns[7].text()
+        assert tab.sub_btns[8].text() == "Atlas Ustaları"
+        assert "NPC" not in tab.sub_btns[8].text().upper()
+        assert "Rehber" in tab.sub_btns[9].text()
+
+        assert len(tab._tree_btn_refs) == 7
+        for idx, tid in enumerate(ATLAS_TOP_TAB_IDS):
+            btn = tab.sub_btns[idx]
+            assert tab._tree_btn_refs[tid] is btn
+            assert not btn.icon().isNull(), f"Missing emblem icon on top tab [{idx}] {tid}"
 
         # Cross-tab signals
         cs_hits: list[tuple[str, str]] = []
         mkt_hits: list[str] = []
         ex_hits: list[int] = []
         shop_hits: list[int] = []
+        craft_hits: list[int] = []
+        asc_hits: list[int] = []
         url_hits: list[str] = []
         conq_hits: list[bool] = []
         tab.open_cheatsheet_requested.connect(lambda sec, q: cs_hits.append((sec, q)))
         tab.open_market_search_requested.connect(mkt_hits.append)
         tab.open_exchange_subtab_requested.connect(lambda: ex_hits.append(1))
         tab.open_shop_tab_requested.connect(lambda: shop_hits.append(1))
+        tab.open_craft_tab_requested.connect(lambda: craft_hits.append(1))
+        tab.open_ascendancy_tab_requested.connect(lambda: asc_hits.append(1))
         tab.open_url_requested.connect(url_hits.append)
         tab.conquerors_refresh_requested.connect(conq_hits.append)
 
         tab.boss_guide_btn.click()
         assert cs_hits[-1] == ("bosses", "")
 
-        # Sub-tab 0: Atlas trees (Single Ritual + All 7 Overview + Node click + Emblems)
-        tab.set_sub_tab(0)
-        assert len(tab._tree_btn_refs) == 7
-        for tid, btn in tab._tree_btn_refs.items():
-            assert not btn.icon().isNull(), f"Missing emblem icon on {tid}"
-        tab._select_tree("ritual")
-        app.processEvents()
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_atlas_preview.png"))
+        # 2. Nested 3 sub-tabs inside ALL 7 Atlas Tree top tabs ([0..6]):
+        #    [0] <Adı> Atlas Ağacı | [1] Rehber & Öneriler | [2] Elde Edilen Eşyalar
+        shared_canvas = tab.atlas_canvas
+        assert len(tab.atlas_inner_btns) == 3
+        for idx, tid in enumerate(ATLAS_TOP_TAB_IDS):
+            tab.set_sub_tab(idx)
+            app.processEvents()
+            assert tab.sub_stack.currentIndex() == idx
+            assert tab._selected_tree_id == tid
+            assert tab.atlas_canvas is shared_canvas
+            assert tab.atlas_canvas.current_tree_id == tid
 
+            expected_tree_lbl = "Ana Atlas Ağacı" if tid == "core" else f"{tab.sub_btns[idx].text()} Atlas Ağacı"
+            assert tab.atlas_inner_btns[0].text().replace("&&", "&") == expected_tree_lbl
+            assert tab.atlas_inner_btns[1].text().replace("&&", "&") == "Rehber & Öneriler"
+            assert tab.atlas_inner_btns[2].text().replace("&&", "&") == "Elde Edilen Eşyalar"
+
+            # Sub-tab 0: <Adı> Atlas Ağacı
+            tab.set_atlas_inner_tab(0)
+            app.processEvents()
+            assert tab.atlas_inner_stack.currentIndex() == 0
+            assert "/" in tab.atlas_cap_pill.text()
+
+            # Sub-tab 1: Rehber & Öneriler (real PoeItemSocket icons + Abyss 4-faction & Temple rooms)
+            tab.set_atlas_inner_tab(1)
+            app.processEvents()
+            assert tab.atlas_inner_stack.currentIndex() == 1
+            guide_sockets = [
+                f for f in tab.atlas_guide_inner.findChildren(QFrame) if f.objectName() == "PoeItemSocket"
+            ]
+            assert len(guide_sockets) >= 4, f"Expected >=4 PoeItemSocket icons in {tid} guide"
+            if tid == "abyss":
+                # Verify 4 Abyss faction cards (Amanamu, Kurgal, Ulaman, Any Faction / Anarchy) + Well of Souls
+                assert len(guide_sockets) >= 8
+                abyss_btns = [b.text().replace("&&", "&") for b in tab.atlas_guide_inner.findChildren(QPushButton)]
+                assert any("Vile Treasures" in bt for bt in abyss_btns)
+                assert any("Balance of Power" in bt for bt in abyss_btns)
+            elif tid == "temple":
+                # Verify Vaal Temple unlock steps, 5 rooms & notable jump buttons
+                temple_btns = [b.text().replace("&&", "&") for b in tab.atlas_guide_inner.findChildren(QPushButton)]
+                temple_notable = load_endgame_guide().temple_guide.key_notables[0]
+                assert any(temple_notable in bt for bt in temple_btns)
+
+            # Sub-tab 2: Elde Edilen Eşyalar (category filter chips + 1-click open_market_search_requested)
+            tab.set_atlas_inner_tab(2)
+            app.processEvents()
+            assert tab.atlas_inner_stack.currentIndex() == 2
+            assert set(tab._atlas_loot_cat_btns.keys()) == {"all", "keys", "currency", "uniques"}
+            mech_items = pedia.mechanics[tid].items
+            loot_cards_all = [
+                f for f in tab.atlas_loot_inner.findChildren(QFrame) if f.objectName() == "PediaLootCard"
+            ]
+            assert len(loot_cards_all) == len(mech_items)
+
+            # Filter by uniques and reset to all
+            tab._atlas_loot_cat_btns["uniques"].click()
+            app.processEvents()
+            loot_cards_uniques = [
+                f for f in tab.atlas_loot_inner.findChildren(QFrame) if f.objectName() == "PediaLootCard"
+            ]
+            assert len(loot_cards_uniques) == sum(1 for it in mech_items if it.category == "uniques")
+            tab._atlas_loot_cat_btns["all"].click()
+            app.processEvents()
+
+            first_item = mech_items[0]
+            assert first_item.id in tab._loot_market_btns
+            mkt_hits.clear()
+            tab._loot_market_btns[first_item.id].click()
+            assert mkt_hits == [first_item.market_query]
+
+        # Test All-7 Constellation overview & Vaal Temple notable jump back to sub-tab 0
+        tab.set_sub_tab(5)  # Ritual
+        tab.set_atlas_inner_tab(0)
         tab.atlas_view_all_btn.click()
         app.processEvents()
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_atlas_all7_preview.png"))
-
+        assert tab.atlas_canvas.overview_mode is True
         tab.atlas_view_single_btn.click()
-        tab._select_tree("abyss")
         app.processEvents()
+        assert tab.atlas_canvas.overview_mode is False
 
-        # Sub-tab 1: Dedicated Abyss
-        tab.set_sub_tab(1)
-        app.processEvents()
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_abyss_preview.png"))
-
-        # Sub-tab 2: Dedicated Vaal Temple + Notable jump back to Atlas tree
-        tab.set_sub_tab(2)
-        app.processEvents()
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_temple_preview.png"))
         temple_notable = load_endgame_guide().temple_guide.key_notables[0]
+        tab.set_sub_tab(6)
+        tab.set_atlas_inner_tab(1)
         tab.focus_atlas_node("temple", temple_notable)
         app.processEvents()
-        assert tab.sub_stack.currentIndex() == 0
+        assert tab.sub_stack.currentIndex() == 6
         assert tab._selected_tree_id == "temple"
+        assert tab.atlas_inner_stack.currentIndex() == 0
 
-        # Sub-tab 3: Conquerors (Live War Map) with realistic 100-castle snapshot
-        tab.set_sub_tab(3)
+        # 3. Top Tab [7]: Conquerors (Canlı Kale Haritası | Sezon Rehberi | Elde Edilen Eşyalar)
+        conq_hits.clear()
+        tab.set_sub_tab(7)
+        app.processEvents()
+        assert conq_hits == [False]  # Auto-refresh emitted on first visit
+        assert len(tab.conq_inner_btns) == 3
+        assert "Canlı Kale Haritası" in tab.conq_inner_btns[0].text().replace("&&", "&")
+        assert "Sezon Rehberi" in tab.conq_inner_btns[1].text().replace("&&", "&")
+        assert tab.conq_inner_btns[2].text().replace("&&", "&") == "Elde Edilen Eşyalar"
+
         snap = parse_castles_payload(_sample_castles_payload(100), league="Conquerors of Wraeclast")
         tab.set_conquerors_snapshot(snap)
         tab._on_castle_selected(13)
@@ -476,55 +713,129 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
         assert conq_hits[-1] is True
         tab.conq_poe2db_btn.click()
         assert "Conquerors_of_Wraeclast" in url_hits[-1]
-        app.processEvents()
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_conquerors_preview.png"))
         tab.conq_search_edit.setText("13")
         app.processEvents()
         tab.conq_search_edit.setText("")
         app.processEvents()
 
-        # Sub-tab 4: Atlas Masters (4x3 grid) & NPCs
-        tab.set_sub_tab(4)
+        tab.set_conquerors_inner_tab(1)
         app.processEvents()
+        assert tab.conq_inner_stack.currentIndex() == 1
+        conq_guide_sockets = [
+            f for f in tab.conq_guide_inner.findChildren(QFrame) if f.objectName() == "PoeItemSocket"
+        ]
+        assert len(conq_guide_sockets) >= 4
+
+        tab.set_conquerors_inner_tab(2)
+        app.processEvents()
+        assert tab.conq_inner_stack.currentIndex() == 2
+        assert set(tab._conq_loot_cat_btns.keys()) == {"all", "keys", "currency", "uniques"}
+        conq_item = pedia.mechanics["conquerors"].items[0]
+        assert conq_item.id in tab._loot_market_btns
+        mkt_hits.clear()
+        tab._loot_market_btns[conq_item.id].click()
+        assert mkt_hits == [conq_item.market_query]
+
+        # 4. Top Tab [8]: Atlas Ustaları (Doryani | Hilda | Jado + {Usta} Yetenek Ağacı & Oyun İçi Karşılaşma & Ödüller)
+        tab.set_sub_tab(8)
+        app.processEvents()
+        assert set(tab.master_sel_btns.keys()) == {"doryani", "hilda", "jado"}
+        assert len(tab.master_inner_btns) == 2
         assert len(tab._master_btn_refs) == 3
         assert len(tab._glyph_btn_refs) == 12
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_masters_preview.png"))
+
+        for mid, expected_short in (("doryani", "Doryani"), ("hilda", "Hilda"), ("jado", "Jado")):
+            tab.master_sel_btns[mid].click()
+            app.processEvents()
+            assert tab._selected_master_id == mid
+            assert tab.master_sel_btns[mid].isChecked() is True
+            assert not tab.master_sel_btns[mid].icon().isNull()
+            assert tab.master_inner_btns[0].text().replace("&&", "&") == f"{expected_short} Yetenek Ağacı"
+            assert tab.master_inner_btns[1].text().replace("&&", "&") == "Oyun İçi Karşılaşma & Ödüller"
+
+            # Inner sub-tab 0: {Usta} Yetenek Ağacı
+            tab.set_master_inner_tab(0)
+            app.processEvents()
+            assert tab.master_inner_stack.currentIndex() == 0
+            assert len(tab._glyph_btn_refs) == 12
+
+            # Inner sub-tab 1: Oyun İçi Karşılaşma & Ödüller
+            tab.set_master_inner_tab(1)
+            app.processEvents()
+            assert tab.master_inner_stack.currentIndex() == 1
+            enc_sockets = [
+                f for f in tab.master_enc_inner.findChildren(QFrame) if f.objectName() == "PoeItemSocket"
+            ]
+            assert len(enc_sockets) >= 4
+            rw0 = pedia.masters[mid].rewards[0]
+            assert rw0.id in tab._master_reward_market_btns
+            mkt_hits.clear()
+            tab._master_reward_market_btns[rw0.id].click()
+            assert mkt_hits == [rw0.market_query]
+
         tab._select_master("hilda")
-        app.processEvents()
         assert "mighty_prey" in tab._glyph_btn_refs
         tab._select_master("jado")
-        app.processEvents()
         assert "partial_translations" in tab._glyph_btn_refs
         tab._select_master("doryani")
+        tab.set_master_inner_tab(0)
         app.processEvents()
 
-        # Sub-tab 5: Rules & Checklist persistence
-        tab.set_sub_tab(5)
+        # 5. Top Tab [9]: Rehber · Kontrol (Waystone & Pinnacle | NPC'ler | Kontrol Listesi)
+        tab.set_sub_tab(9)
         app.processEvents()
+        assert len(tab.ref_inner_btns) == 3
+        assert "Waystone & Pinnacle" in tab.ref_inner_btns[0].text().replace("&&", "&")
+        assert "NPC" in tab.ref_inner_btns[1].text().replace("&&", "&")
+        assert "Kontrol Listesi" in tab.ref_inner_btns[2].text().replace("&&", "&")
+
+        # Sub-tab 0: Waystone & Pinnacle
+        tab.set_guide_inner_tab(0)
+        app.processEvents()
+        assert tab.ref_inner_stack.currentIndex() == 0
+
+        # Sub-tab 1: NPC'ler (category filters + quick jumps)
+        tab.set_guide_inner_tab(1)
+        app.processEvents()
+        assert tab.ref_inner_stack.currentIndex() == 1
+        assert set(tab._npc_chip_refs.keys()) == {"all", "conquerors", "trade_craft", "league"}
+        tab.npc_jump_exchange_btn.click()
+        tab.npc_jump_shop_btn.click()
+        tab.npc_jump_craft_btn.click()
+        tab.npc_jump_asc_btn.click()
+        assert len(ex_hits) >= 1 and len(shop_hits) >= 1 and len(craft_hits) >= 1 and len(asc_hits) >= 1
+
+        # Sub-tab 2: Kontrol Listesi persistence
+        tab.set_guide_inner_tab(2)
+        app.processEvents()
+        assert tab.ref_inner_stack.currentIndex() == 2
         tab._checkbox_refs["doryani_stitch"].setChecked(True)
         tab._checkbox_refs["fix_ele_res_60"].setChecked(True)
         app.processEvents()
         assert load_endgame_checklist(chk_path) == {"doryani_stitch", "fix_ele_res_60"}
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_checklist_preview.png"))
 
-        # Live search filtering
+        # 6. Live search filtering + auto-tab jump
         tab.search_edit.setText("Amanamu")
         app.processEvents()
-        assert "Abyss" in tab.sub_btns[1].text()
+        assert "Abyss (" in tab.sub_btns[1].text()
         tab.search_edit.setText("")
         app.processEvents()
 
-        # Language switch TR -> EN -> ZH -> TR
-        for lang in ("en", "zh", "tr"):
+        # 7. Language switch across all 12 locales — Top Tab [8] (Masters) must NEVER contain 'NPC' or 'PNJ'
+        for lang in ("tr", "en", "zh", "zh_tw", "de", "es", "fr", "ja", "ko", "pt", "ru", "th"):
             set_language(lang)
             tab.retranslate_ui()
             app.processEvents()
-        assert tab.sub_btns[0].text().startswith("Atlas")
+            masters_top_txt = tab.sub_btns[8].text().upper()
+            assert "NPC" not in masters_top_txt and "PNJ" not in masters_top_txt, (
+                f"Unexpected NPC suffix on top tab [8] in {lang}: {tab.sub_btns[8].text()!r}"
+            )
+        set_language("tr")
+        tab.retranslate_ui()
+        app.processEvents()
+        assert tab.sub_btns[0].text() == "Ana Atlas"
 
-        # Dashboard integration + compact height guardrail
+        # 8. Dashboard integration + compact height guardrail
         dash = DashboardWindow(AppConfig(language="tr"))
         dash.setStyleSheet(DARK_QSS)
         dash.resize(1240, 760)
@@ -533,12 +844,13 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
             assert dash.tabs.tabText(3) == "Oyun Sonu · Ascendancy"
             assert dash._end_asc_btns["endgame"].text() == "Oyun Sonu"
             assert dash.minimumSizeHint().height() <= 660
-            dash.open_endgame_tab(2)
+            dash.open_endgame_tab(6)
             assert dash.tabs.currentIndex() == 3
             assert dash._end_asc_stack.currentIndex() == 0
-            assert dash.endgame_tab.sub_stack.currentIndex() == 2
-            dash.open_endgame_tab(4)
-            assert dash.endgame_tab.sub_stack.currentIndex() == 4
+            assert dash.endgame_tab.sub_stack.currentIndex() == 6
+            assert dash.endgame_tab._selected_tree_id == "temple"
+            dash.open_endgame_tab(8)
+            assert dash.endgame_tab.sub_stack.currentIndex() == 8
             dash.set_conquerors_snapshot(snap)
             assert len(dash.endgame_tab.castle_canvas._snapshot.castles) == 100
         finally:
@@ -683,11 +995,12 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
         opened_urls: list[str] = []
         tab.open_url_requested.connect(opened_urls.append)
 
-        # Switch to Abyss: Vile Treasures (25524) auto-selected with 1/2/3 options & MisoxShiru 33/35 preset active
+        # Switch to Abyss (Top Tab [1]): Vile Treasures (25524) auto-selected with 1/2/3 options & MisoxShiru 33/35 preset active
         tab._select_tree("abyss")
         app.processEvents()
         app.processEvents()
 
+        assert tab.sub_stack.currentIndex() == 1
         assert tab.atlas_canvas.selected_node == ("abyss", 25524)
         assert not tab.atlas_choice_box.isHidden()
         assert not tab.atlas_node_guide_box.isHidden()
@@ -696,17 +1009,8 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
         assert set(tab._choice_opt_refs.keys()) == {1, 2, 3}
         assert tab.atlas_canvas.active_choice("abyss", 25524) == 2
         assert len(tab.atlas_canvas.allocated_ids("abyss")) == 34  # 33 pts + start node
-        assert "(33/35)" in tab._tree_btn_refs["abyss"].text()
-
-        # Save Abyss Vile Treasures preview screenshot (top canvas + scrolled 1/2/3 choice inspector)
-        if ARTIFACT_DIR.is_dir():
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_abyss_vile_treasures_top.png"))
-            vbar = tab.atlas_detail_scroll.verticalScrollBar()
-            vbar.setValue(min(vbar.maximum(), 460))
-            app.processEvents()
-            tab.grab().save(str(ARTIFACT_DIR / "endgame_abyss_vile_treasures_inspector.png"))
-            vbar.setValue(0)
-            app.processEvents()
+        assert "33/35" in tab.atlas_cap_pill.text()
+        assert "(33/35)" in tab._tree_btn_refs["abyss"].toolTip()
 
         # Interactive clicking on Choice options [1] -> [3] -> [2] updates canvas socket number live
         tab._choice_opt_refs[1].click()
@@ -725,13 +1029,15 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
         tab._preset_btn_refs["abyss_ulaman_chests_craft"].click()
         app.processEvents()
         assert tab.atlas_canvas.active_choice("abyss", 965) == 3
-        assert "(24/35)" in tab._tree_btn_refs["abyss"].text()
+        assert "24/35" in tab.atlas_cap_pill.text()
+        assert "(24/35)" in tab._tree_btn_refs["abyss"].toolTip()
 
         # Free View clears allocated gold path
         tab._preset_btn_refs["__free__"].click()
         app.processEvents()
         assert len(tab.atlas_canvas.allocated_ids("abyss")) == 0
-        assert "(0/35)" in tab._tree_btn_refs["abyss"].text()
+        assert "0/35" in tab.atlas_cap_pill.text()
+        assert "(0/35)" in tab._tree_btn_refs["abyss"].toolTip()
 
         # Re-activate MisoxShiru preset and test Breach Trap badge + Core 6-option compact grid
         tab._preset_btn_refs["abyss_misox_omen_currency"].click()
@@ -739,30 +1045,37 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
 
         tab.focus_atlas_node("breach", "Reactive Hiveseeding")
         app.processEvents()
+        assert tab.sub_stack.currentIndex() == 2
         assert "TUZAK" in tab.atlas_node_tier_pill.text()
         assert tab.atlas_choice_box.isHidden()
         assert not tab.atlas_node_guide_box.isHidden()
 
         tab.focus_atlas_node("core", "The Chosen Path")
         app.processEvents()
+        assert tab.sub_stack.currentIndex() == 0
         assert set(tab._choice_opt_refs.keys()) == {1, 2, 3, 4, 5, 6}
         tab._choice_opt_refs[3].click()
         app.processEvents()
         assert tab.atlas_canvas.active_choice("core", 4434) == 3
 
-        # Dedicated Abyss sub-tab Vile Treasures jump button
+        # Abyss -> Rehber & Öneriler inner sub-tab Vile Treasures jump button jumps to Abyss Atlas Ağacı
         tab.set_sub_tab(1)
+        tab.set_atlas_inner_tab(1)
         app.processEvents()
-        tab.focus_atlas_node("abyss", "Vile Treasures")
+        vile_jump_btn = next(
+            b for b in tab.atlas_guide_inner.findChildren(QPushButton) if "Vile Treasures" in b.text()
+        )
+        vile_jump_btn.click()
         app.processEvents()
-        assert tab.sub_stack.currentIndex() == 0
+        assert tab.sub_stack.currentIndex() == 1
+        assert tab.atlas_inner_stack.currentIndex() == 0
         assert tab.atlas_canvas.selected_node == ("abyss", 25524)
     finally:
         tab.close()
         set_language("tr")
 
 
-def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_path: Path) -> None:
+def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_path: Path, capsys) -> None:
     import importlib.util
 
     # 1. Standalone build_atlas_tree_guides.py fallback without devbox scratch dir
@@ -775,8 +1088,15 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
     assert sum(len(t["nodes"]) for t in fallback_doc["trees"].values()) == 268
     assert sum(len(t["presets"]) for t in fallback_doc["trees"].values()) == 21
 
-    # 2. DashboardWindow (1240x760 & 1155x720) zero horizontal overflow, frame-1 zero squash, and reload_data
+    # 2. DashboardWindow responsive stress test (720px, 960px, 1380px + 680px compact),
+    #    tr/en/zh/de hot-switch, zero horizontal overflow, frame-1 zero squash, reload_data, and zero QWidget::mapTo warnings
     app = QApplication.instance() or QApplication([])
+    qt_messages: list[str] = []
+
+    def _qt_msg_handler(_mode, _ctx, message: str) -> None:
+        qt_messages.append(message)
+
+    prev_handler = qInstallMessageHandler(_qt_msg_handler)
     dash = DashboardWindow(AppConfig(language="tr"))
     dash.setStyleSheet(DARK_QSS)
     dash.resize(1240, 760)
@@ -795,73 +1115,108 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
             app.processEvents()
             assert tab.atlas_inspector_card.height() >= tab.atlas_inspector_card.minimumSizeHint().height() - 4
 
-        # Stage focus_btn ("⌖") must have padding:0px so glyph is not clipped
-        focus_btns = [b for b in tab.atlas_detail_inner.findChildren(type(tab.atlas_fit_btn)) if b.text() == "⌖"]
+        # Stage focus_btn ("⌖") in Rehber & Öneriler must have padding:0px and jump to sub-tab 0 when clicked
+        tab.set_atlas_inner_tab(1)
+        app.processEvents()
+        focus_btns = [b for b in tab.atlas_guide_inner.findChildren(QPushButton) if b.text() == "⌖"]
         assert focus_btns
         for fb in focus_btns:
             assert "padding:0px" in fb.styleSheet()
+        focus_btns[0].click()
+        app.processEvents()
+        assert tab.atlas_inner_stack.currentIndex() == 0
 
-        # Hot-data reload_data must update AtlasTreeCanvas._map to the newly loaded map instance
+        # Hot-data reload_data must update AtlasTreeCanvas._map and reload pedia data cleanly
         old_map = tab.atlas_canvas._map
+        old_pedia = tab._pedia
         tab.reload_data()
         assert tab.atlas_canvas._map is tab._atlas_map
         assert tab.atlas_canvas._map is not old_map
+        assert tab._pedia is not old_pedia
 
-        # Multi-locale & multi-size zero-overflow check on Sub-Tab 4 (Atlas Masters Carved Stone Tablet & NPCs)
-        dash.open_endgame_tab(4)
+        # Compact portrait check at < 720px DashboardWindow (680x480)
+        dash.open_endgame_tab(8)
+        dash.resize(680, 480)
         app.processEvents()
-        assert dash.minimumSizeHint().height() <= 660
-        for w, h in ((1240, 760), (1155, 720), (720, 600), (680, 480)):
+        assert tab.master_tablet.is_compact_portrait_mode() is True
+        assert tab.minimumSizeHint().height() <= 440
+
+        # Responsive width stress test (720px, 960px, 1380px) + tr/en/zh/de hot-switch across ALL 10 top tabs & sub-tabs
+        for w, h in ((720, 620), (960, 720), (1380, 820)):
             dash.resize(w, h)
             app.processEvents()
-            expected_compact = w < 720
-            assert tab.master_tablet.is_compact_portrait_mode() is expected_compact, (
-                f"Expected compact_portrait_mode={expected_compact} at {w}x{h}"
-            )
+            assert tab.master_tablet.is_compact_portrait_mode() is False
             if w >= 1155:
                 assert dash.minimumSizeHint().height() <= 660
-            assert tab.minimumSizeHint().height() <= 360
-            for lang in ("tr", "en", "zh", "de", "ja", "ru"):
-                set_language(lang)
-                tab.retranslate_ui()
-                app.processEvents()
-                assert tab.master_tablet.is_compact_portrait_mode() is expected_compact
-                assert tab.minimumSizeHint().height() <= 360
-                for mid in ("doryani", "hilda", "jado"):
-                    tab._select_master(mid)
-                    app.processEvents()
-                    npcs_inner_w = tab.npcs_inner.width()
-                    npcs_vp_w = tab.npcs_scroll.viewport().width()
-                    assert npcs_inner_w <= npcs_vp_w, (
-                        f"Sub-Tab 4 horizontal overflow at {w}x{h} lang={lang} master={mid}: "
-                        f"inner={npcs_inner_w} > vp={npcs_vp_w}"
-                    )
+            assert tab.minimumSizeHint().height() <= 440
 
-        # Multi-locale & multi-size horizontal fit check across all 7 trees
-        set_language("tr")
-        dash.resize(1240, 760)
-        dash.open_endgame_tab(0)
-        app.processEvents()
-        for w, h in ((1240, 760), (1155, 720)):
-            dash.resize(w, h)
-            app.processEvents()
-            for lang in ("tr", "en", "zh", "de", "ja", "ru"):
+            for lang in ("tr", "en", "zh", "de"):
                 set_language(lang)
                 tab.retranslate_ui()
                 app.processEvents()
-                for tid in ATLAS_TREE_ORDER:
-                    tab._select_tree(tid)
+                assert tab.mode_frame.width() <= tab.width(), (
+                    f"Top mode_frame overflow at {w}x{h} lang={lang}: {tab.mode_frame.width()} > {tab.width()}"
+                )
+
+                for top_idx in range(10):
+                    tab.set_sub_tab(top_idx)
                     app.processEvents()
-                    inner_w = tab.atlas_detail_inner.width()
-                    vp_w = tab.atlas_detail_scroll.viewport().width()
-                    assert inner_w <= vp_w, (
-                        f"Horizontal overflow at {w}x{h} lang={lang} tree={tid}: inner={inner_w} > vp={vp_w}"
-                    )
-                if (w, h) == (1240, 760) and lang in ("tr", "zh") and ARTIFACT_DIR.is_dir():
-                    tab._select_tree("abyss")
-                    app.processEvents()
-                    dash.grab().save(str(ARTIFACT_DIR / f"endgame_dash_abyss_fixed_{lang}.png"))
+                    if top_idx < 7:
+                        for inner_i, scroll, inner in (
+                            (0, tab.atlas_detail_scroll, tab.atlas_detail_inner),
+                            (1, tab.atlas_guide_scroll, tab.atlas_guide_inner),
+                            (2, tab.atlas_loot_scroll, tab.atlas_loot_inner),
+                        ):
+                            tab.set_atlas_inner_tab(inner_i)
+                            app.processEvents()
+                            assert inner.width() <= scroll.viewport().width(), (
+                                f"Atlas[{TOP_TAB_ORDER[top_idx]}] inner={inner_i} horizontal overflow at {w}x{h} "
+                                f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
+                            )
+                    elif top_idx == 7:
+                        for inner_i, scroll, inner in (
+                            (0, tab.conq_map_scroll, tab.conq_map_inner),
+                            (1, tab.conq_guide_scroll, tab.conq_guide_inner),
+                            (2, tab.conq_loot_scroll, tab.conq_loot_inner),
+                        ):
+                            tab.set_conquerors_inner_tab(inner_i)
+                            app.processEvents()
+                            assert inner.width() <= scroll.viewport().width(), (
+                                f"Conquerors inner={inner_i} horizontal overflow at {w}x{h} "
+                                f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
+                            )
+                    elif top_idx == 8:
+                        for mid in ("doryani", "hilda", "jado"):
+                            tab._select_master(mid)
+                            for inner_i, scroll, inner in (
+                                (0, tab.master_tree_scroll, tab.master_tree_inner),
+                                (1, tab.master_enc_scroll, tab.master_enc_inner),
+                            ):
+                                tab.set_master_inner_tab(inner_i)
+                                app.processEvents()
+                                assert inner.width() <= scroll.viewport().width(), (
+                                    f"Master={mid} inner={inner_i} horizontal overflow at {w}x{h} "
+                                    f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
+                                )
+                    elif top_idx == 9:
+                        for inner_i, scroll, inner in (
+                            (0, tab.rules_scroll, tab.rules_inner),
+                            (1, tab.npcs_scroll, tab.npcs_inner),
+                            (2, tab.chk_scroll, tab.chk_inner),
+                        ):
+                            tab.set_guide_inner_tab(inner_i)
+                            app.processEvents()
+                            assert inner.width() <= scroll.viewport().width(), (
+                                f"Guide/Ref inner={inner_i} horizontal overflow at {w}x{h} "
+                                f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
+                            )
+
+        map_to_warnings = [m for m in qt_messages if "QWidget::mapTo" in m]
+        assert not map_to_warnings, f"Unexpected QWidget::mapTo warnings: {map_to_warnings}"
+        captured_err = capsys.readouterr().err
+        assert "QWidget::mapTo" not in captured_err
     finally:
+        qInstallMessageHandler(prev_handler)
         dash.close()
         set_language("tr")
 
@@ -997,7 +1352,8 @@ def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
     tab = EndgameTabWidget(checklist_path=chk_path)
     tab.setStyleSheet(DARK_QSS)
     tab.resize(1240, 760)
-    tab.set_sub_tab(4)
+    tab.set_sub_tab(8)
+    tab.set_master_inner_tab(0)
     tab.show()
     app.processEvents()
 
@@ -1062,12 +1418,13 @@ def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
         assert list(tab.master_tablet.allocated_ids) == dor_gids[:3]
         assert tab._selected_glyph_id == dor_gids[5]
 
-        # Click every _MasterLoadoutCard across all 3 Masters + capture crisp 1240x760 previews
+        # Click every _MasterLoadoutCard across all 3 Masters + verify outer master_sel_btns sync
         persisted_expected: dict[str, tuple[str, ...]] = {}
         for mid in ("doryani", "hilda", "jado"):
             tab._master_btn_refs[mid].click()
             app.processEvents()
             assert tab._selected_master_id == mid
+            assert tab.master_sel_btns[mid].isChecked() is True
             assert len(tab._glyph_btn_refs) == 12
             assert len(tab._loadout_btn_refs) >= 1
             for card in tab._loadout_btn_refs:
@@ -1079,17 +1436,15 @@ def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
                 assert all(tab._glyph_btn_refs[g].is_allocated for g in card.glyph_ids)
                 assert card.is_active_loadout is True
 
-            # Leave lead meta loadout [0] active for persistence check & visual preview
+            # Leave lead meta loadout [0] active for persistence check
             tab._loadout_btn_refs[0].click()
             app.processEvents()
             persisted_expected[mid] = tab._loadout_btn_refs[0].glyph_ids
-            if ARTIFACT_DIR.is_dir():
-                tab.grab().save(str(ARTIFACT_DIR / f"endgame_masters_{mid}_preview.png"))
 
-        # Localized glyph search (Turkish name_i18n) matches Sub-Tab 4
+        # Localized glyph search (Turkish name_i18n) matches Top Tab [8] (Atlas Ustaları)
         tab.search_edit.setText("Eti Dik")
         app.processEvents()
-        assert "(0)" not in tab.sub_btns[4].text()
+        assert "(0)" not in tab.sub_btns[8].text()
         tab.search_edit.setText("")
         app.processEvents()
 
@@ -1103,23 +1458,22 @@ def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
         finally:
             tab_fresh.close()
 
-        # Narrow < 720px DashboardWindow preview (680x560) showing compact top portrait strip & stacked layout
+        # Narrow < 720px DashboardWindow check (680x560) showing compact top portrait strip & stacked layout
         dash = DashboardWindow(AppConfig(language="tr"))
         dash.setStyleSheet(DARK_QSS)
         dash.resize(680, 560)
         dash.show()
-        dash.open_endgame_tab(4)
+        dash.open_endgame_tab(8)
         app.processEvents()
         try:
             assert dash.endgame_tab.master_tablet.is_compact_portrait_mode() is True
+            dash.open_endgame_tab(9)
+            dash.endgame_tab.set_guide_inner_tab(1)
+            app.processEvents()
             assert (
                 dash.endgame_tab.npcs_inner.width()
                 <= dash.endgame_tab.npcs_scroll.viewport().width()
             )
-            if ARTIFACT_DIR.is_dir():
-                dash.endgame_tab.master_tablet.rules_btn.click()
-                app.processEvents()
-                dash.grab().save(str(ARTIFACT_DIR / "endgame_masters_narrow_720_preview.png"))
         finally:
             dash.close()
     finally:
@@ -1207,7 +1561,8 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
         temple_graph = amap.trees["temple"]
         assert temple_graph.start_id == 14255
         assert len(tab.atlas_canvas.allocated_ids("temple")) == 0
-        assert "(0/36)" in tab._tree_btn_refs["temple"].text()
+        assert "0/36" in tab.atlas_cap_pill.text()
+        assert "(0/36)" in tab._tree_btn_refs["temple"].toolTip()
 
         # Single Left-Click on Atziri's Assets (6151) ONLY inspects — never mutates allocated_ids!
         atziri_nd = temple_graph.nodes[6151]
@@ -1228,7 +1583,8 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
         assert is_connected_atlas_path(temple_graph, alloc_6)
         pts_6 = len(alloc_6 - {14255})
         assert pts_6 == 6
-        assert "(6/36)" in tab._tree_btn_refs["temple"].text()
+        assert "6/36" in tab.atlas_cap_pill.text()
+        assert "(6/36)" in tab._tree_btn_refs["temple"].toolTip()
         assert tab.atlas_preset_wrap.findChild(type(tab.dna_pill), "AtlasCustomRoutePill") is not None
 
         # Toggle intermediate node Bloodrite Vestments (20973) -> prunes disconnected downstream nodes (57157, 6151)
@@ -1239,14 +1595,16 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
         assert 20973 not in alloc_pruned and 6151 not in alloc_pruned
         assert is_connected_atlas_path(temple_graph, alloc_pruned)
         assert len(alloc_pruned - {14255}) == 3
-        assert "(3/36)" in tab._tree_btn_refs["temple"].text()
+        assert "3/36" in tab.atlas_cap_pill.text()
+        assert "(3/36)" in tab._tree_btn_refs["temple"].toolTip()
 
         # Right-Click on Atziri's Assets (6151) on canvas re-allocates shortest path (+3P -> 6/36)
         atziri_sp = tab.atlas_canvas._world_to_screen(float(atziri_nd.x), float(atziri_nd.y))
         _send_canvas_mouse_click(tab.atlas_canvas, atziri_sp, Qt.MouseButton.RightButton)
         app.processEvents()
         assert 6151 in tab.atlas_canvas.allocated_ids("temple")
-        assert "(6/36)" in tab._tree_btn_refs["temple"].text()
+        assert "6/36" in tab.atlas_cap_pill.text()
+        assert "(6/36)" in tab._tree_btn_refs["temple"].toolTip()
 
         # Left Double-Click on leaf node Atziri's Assets (6151) removes only the leaf (6/36 -> 5/36)
         _send_canvas_mouse_click(
@@ -1258,14 +1616,16 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
         app.processEvents()
         assert 6151 not in tab.atlas_canvas.allocated_ids("temple")
         assert len(tab.atlas_canvas.allocated_ids("temple") - {14255}) == 5
-        assert "(5/36)" in tab._tree_btn_refs["temple"].text()
+        assert "5/36" in tab.atlas_cap_pill.text()
+        assert "(5/36)" in tab._tree_btn_refs["temple"].toolTip()
 
         # Inspector plan chip button click allocates selected node 6151 back to (6/36)
         assert tab.atlas_canvas.selected_node == ("temple", 6151)
         tab.atlas_node_plan_btn.click()
         app.processEvents()
         assert 6151 in tab.atlas_canvas.allocated_ids("temple")
-        assert "(6/36)" in tab._tree_btn_refs["temple"].text()
+        assert "6/36" in tab.atlas_cap_pill.text()
+        assert "(6/36)" in tab._tree_btn_refs["temple"].toolTip()
 
         # Start node hides planner toggle button and cannot be removed
         tab.atlas_canvas.select_node("temple", 14255)

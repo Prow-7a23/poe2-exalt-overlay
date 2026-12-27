@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "poe2-exalt-overlay"
-version = "1.62.0"
+version = "1.63.0"
 description = "Path of Exile 2 oyun içi Exalted Orb odaklı fiyat sorgulama overlay ve piyasa aracı"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,6 +33,8 @@ poe2_exalt_overlay = [
     "assets/masters/glyphs/*.png",
     "assets/atlas_trees/*.png",
     "assets/atlas_trees/*.json",
+    "assets/endgame_items/*.png",
+    "assets/endgame_items/*.json",
 ]
 
 [tool.pytest.ini_options]

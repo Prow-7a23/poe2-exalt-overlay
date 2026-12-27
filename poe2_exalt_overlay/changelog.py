@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.63.0",
+        date="2026-12-27",
+        title={
+            "tr": "Yatay 10 Sekmeli Tam Genişlikte Oyun Sonu (Endgame) Mimarisi, 79 Resmi Eşya İkonlu Görsel Ganimet Ansiklopedisi ve Kişisel Usta Karşılaşma Sekmeleri",
+            "en": "Horizontal 10-Tab Full-Width Endgame Architecture, Visual Loot Encyclopedia (79 Official Item Icons) & Per-Master Encounter Tabs",
+            "zh": "横向 10 页签全宽终局（Endgame）架构、79 枚官方物品图标可视化掉落百科与大师专属遭遇页签",
+        },
+        features={
+            "tr": [
+                "**Yatay 10 Sekmeli Tam Genişlikte Oyun Sonu Navigasyonu (`Ana Atlas → Abyss → Breach → Delirium → Expedition → Ritual → Vaal Temple → Conquerors → Atlas Ustaları → Rehber · Kontrol` — `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Atlas ağacı görünümünü daraltan sol dikey mekanik şeridi kaldırılarak tüm 7 Atlas mekaniği, `Conquerors`, `Atlas Ustaları` ve `Rehber · Kontrol` üstteki tek satırlık yatay sekme çubuğuna taşındı; böylece yetenek ağaçları ve mekanik çalışma alanları %100 tam pencere genişliğine kavuştu.",
+                "**İç İçe 3 Alt Sekmeli Mekanik Çalışma Alanları ve 79 Resmi PoE 2 İkonlu Görsel Ganimet Ansiklopedisi (`endgame_pedia.py`, `data/endgame_mechanics_pedia.json`, `assets/endgame_items/`, `scripts/fetch_endgame_item_icons.py`)**: 7 Atlas mekaniğinin tamamı ve `Conquerors` artık `<Adı> Atlas Ağacı | Rehber & Öneriler | Elde Edilen Eşyalar` (`Canlı Kale Haritası | Sezon Rehberi | Elde Edilen Eşyalar`) üçlü alt sekme yapısıyla çalışır. `32` görsel karşılaşma adımı, kategori filtreli (`Giriş & Tabletler`, `Özel Para Birimi`, `Boss & Özel Unique`) `83` ganimet kartı, `79` gerçek yüksek çözünürlüklü PoE 2 eşya PNG ikonu, Abyss 4 fraksiyon ve Vaal Temple oda rehberleri ile tek tıkla **`Piyasada Ara ↗`** canlı pazar sorgusu eklendi.",
+                "**`Atlas Ustaları` Altında Kişisel Usta Sekmeleri (`Doryani | Hilda | Jado`) ve `Oyun İçi Karşılaşma & Ödüller` Rehberi (`ui/tabs/endgame_tab.py`, `ui/master_stone_tablet.py`, `endgame_guide.py`)**: Her Usta artık kendi alt sekmesine, etkileşimli 4/4 oyma taş tableti ile meta dizilimlerini barındıran **`{Usta} Yetenek Ağacı`** görünümüne ve oyun içi haritada nasıl karşılaşılacağını, 1-Usta aktifleşme kuralını, `P1..P4` görev aşamalarını ve özel Usta ödüllerini (tek tık pazar aramalı) anlatan **`Oyun İçi Karşılaşma & Ödüller`** sekmesine sahip (12 dilde tam yerelleştirme ve `680px+` dar pencere uyumu).",
+            ],
+            "en": [
+                "**Horizontal 10-Tab Full-Width Endgame Navigation (`Core Atlas → Abyss → Breach → Delirium → Expedition → Ritual → Vaal Temple → Conquerors → Atlas Masters → Guide · Checklist` — `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Removed the cramped vertical left mechanic rail and promoted all 7 Atlas mechanics, `Conquerors`, `Atlas Masters`, and `Guide · Checklist` into a clean horizontal 10-tab top bar, unlocking 100% full-width Atlas skill tree and mechanic workspaces.",
+                "**Nested 3-Subtab Mechanic Workspaces & Visual Loot Encyclopedia with 79 Official PoE 2 Item Icons (`endgame_pedia.py`, `data/endgame_mechanics_pedia.json`, `assets/endgame_items/`, `scripts/fetch_endgame_item_icons.py`)**: All 7 Atlas mechanics plus `Conquerors` now feature `<Name> Atlas Tree | Guide & Tips | Exclusive Loot` (`Live Castle Map | Season Guide | Exclusive Loot`) sub-tabs powered by `32` visual step-by-step encounter cards, `83` filterable loot cards (`Keys & Tablets`, `Exclusive Currency`, `Boss & Mechanics Uniques`), `79` authentic official PoE 2 PNG item icons, Abyss 4-faction & Vaal Temple room breakdowns, and 1-click **`Search Market ↗`** trade integration.",
+                "**Per-Master Sub-Tabs under `Atlas Masters` (`Doryani | Hilda | Jado`) & `In-Game Encounter & Rewards` Workspace (`ui/tabs/endgame_tab.py`, `ui/master_stone_tablet.py`, `endgame_guide.py`)**: Each Master now has a dedicated sub-tab synced bidirectionally with the stone tablet crests, split into **`{Master} Skill Tree`** (interactive 4/4 carved stone tablet & meta loadouts) and **`In-Game Encounter & Rewards`** covering how to spawn each Master in maps, the 1-Master activation rule, `P1..P4` quest progression, and market-searchable exclusive rewards across all 12 languages.",
+            ],
+            "zh": [
+                "**横向 10 页签全宽终局（Endgame）导航栏（`核心异界 → 深渊 → 裂痕 → 谵妄 → 远征 → 祭祀 → 瓦尔神庙 → 征服者 → 异界大师 → 指南 · 清单` — `ui/tabs/endgame_tab.py`、`locales/*.py`）**：移除原先挤压视野的左侧纵向机制栏，将全部 7 大异界机制、`征服者`、`异界大师` 与 `指南 · 清单` 整合为顶部横向 10 页签导航，释放 100% 全宽异界天赋树与机制面板视野。",
+                "**内嵌三子页签机制工作区与 79 枚官方 PoE 2 图标可视化掉落百科（`endgame_pedia.py`、`data/endgame_mechanics_pedia.json`、`assets/endgame_items/`、`scripts/fetch_endgame_item_icons.py`）**：7 大异界机制与 `征服者` 现统一提供 `<机制>异界树 | 机制指南与建议 | 专属掉落与奖励`（`实时城堡地图 | 赛季机制指南 | 专属掉落与奖励`）三子页签，内置 `32` 张可视化流程步骤卡、支持按类别筛选（`门票与石板`、`专属通货`、`首领与机制暗金`）的 `83` 张掉落图鉴卡、`79` 枚官方高清 PoE 2 物品 PNG 图标、深渊四阵营与瓦尔神庙房间详解，以及一键 **`市场搜索 ↗`** 查价联动。",
+                "**`异界大师` 专属子页签（`多里亚尼 | 希尔达 | 贾多`）与 `游戏内遭遇与奖励` 详解页（`ui/tabs/endgame_tab.py`、`ui/master_stone_tablet.py`、`endgame_guide.py`）**：每位大师现拥有与石板纹章双向同步的独立子页签，下设 **`{大师}天赋树`**（交互式 4/4 石板配点与主流毕业方案）及 **`游戏内遭遇与奖励`**（详解地图遭遇方式、单地图单大师激活规则、`P1..P4` 任务阶段与可一键查价的专属奖励，全面适配 12 种语言与 `680px+` 窄窗口布局）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.62.0",
         date="2026-12-27",
         title={

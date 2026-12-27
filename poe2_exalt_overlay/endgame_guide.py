@@ -568,8 +568,11 @@ def load_endgame_guide() -> EndgameGuideData:
 
 
 def clear_endgame_cache() -> None:
+    from .endgame_pedia import clear_endgame_pedia_cache
+
     load_endgame_guide.cache_clear()
     load_atlas_tree_guides.cache_clear()
+    clear_endgame_pedia_cache()
 
 
 def _resolve_dna_tags(profile: BuildProfile | None) -> tuple[tuple[str, ...], bool]:
