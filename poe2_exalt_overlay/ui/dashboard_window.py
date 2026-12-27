@@ -124,9 +124,11 @@ from .tabs.regex_tab import RegexTabWidget
 from .tabs.session_tab import SessionTabWidget
 from .tabs.watcher_tab import WatcherTabWidget
 from .theme import (
+    DARK_QSS,
     DarkDoubleSpinBox,
     DarkSpinBox,
     create_exalt_icon,
+    ensure_fusion_style,
     format_b_o,
     format_divine,
     format_exalted,
@@ -505,6 +507,10 @@ class DashboardWindow(QMainWindow):
         self._layout_save_timer.setInterval(350)
         self._layout_save_timer.timeout.connect(self._emit_layout_changed)
 
+        ensure_fusion_style()
+        app_inst = QApplication.instance()
+        if not self.styleSheet() and (not isinstance(app_inst, QApplication) or not app_inst.styleSheet()):
+            self.setStyleSheet(DARK_QSS)
         self.setWindowTitle(t("dash.title"))
         self.setWindowIcon(create_exalt_icon())
         self.setMinimumSize(680, 480)
@@ -3075,14 +3081,25 @@ class DashboardWindow(QMainWindow):
         self.alerts_enabled_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         al_lay.addWidget(self.alerts_enabled_chk)
 
-        al_thresh = QHBoxLayout()
-        al_thresh.setSpacing(6)
+        self._alerts_thresh_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._alerts_thresh_box.setSpacing(6)
+
+        al_mid_row = QHBoxLayout()
+        al_mid_row.setContentsMargins(0, 0, 0, 0)
+        al_mid_row.setSpacing(6)
         self.alerts_mid_lbl = QLabel(t("dash.set.alerts_mid"))
         self.alerts_mid_lbl.setStyleSheet("background:transparent;")
         self.alerts_mid_spin = DarkDoubleSpinBox()
         self.alerts_mid_spin.setRange(1.0, 10000.0)
         self.alerts_mid_spin.setDecimals(1)
         self.alerts_mid_spin.setSuffix(" Ex")
+        al_mid_row.addWidget(self.alerts_mid_lbl)
+        al_mid_row.addWidget(self.alerts_mid_spin)
+        al_mid_row.addStretch(1)
+
+        al_high_row = QHBoxLayout()
+        al_high_row.setContentsMargins(0, 0, 0, 0)
+        al_high_row.setSpacing(6)
         self.alerts_high_lbl = QLabel(t("dash.set.alerts_high"))
         self.alerts_high_lbl.setStyleSheet("background:transparent;")
         self.alerts_high_spin = DarkDoubleSpinBox()
@@ -3090,13 +3107,13 @@ class DashboardWindow(QMainWindow):
         self.alerts_high_spin.setDecimals(2)
         self.alerts_high_spin.setSingleStep(0.1)
         self.alerts_high_spin.setSuffix(" Div")
-        al_thresh.addWidget(self.alerts_mid_lbl)
-        al_thresh.addWidget(self.alerts_mid_spin)
-        al_thresh.addSpacing(4)
-        al_thresh.addWidget(self.alerts_high_lbl)
-        al_thresh.addWidget(self.alerts_high_spin)
-        al_thresh.addStretch(1)
-        al_lay.addLayout(al_thresh)
+        al_high_row.addWidget(self.alerts_high_lbl)
+        al_high_row.addWidget(self.alerts_high_spin)
+        al_high_row.addStretch(1)
+
+        self._alerts_thresh_box.addLayout(al_mid_row)
+        self._alerts_thresh_box.addLayout(al_high_row, 1)
+        al_lay.addLayout(self._alerts_thresh_box)
 
         self.macros_hdr_lbl = QLabel(t("dash.set.macros_hdr"))
         self.macros_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:11px;font-weight:700;background:transparent;padding-top:2px;")
@@ -7772,6 +7789,11 @@ class DashboardWindow(QMainWindow):
             set_dir = QBoxLayout.Direction.TopToBottom if w < 1120 else QBoxLayout.Direction.LeftToRight
             if self._settings_cols_box.direction() != set_dir:
                 self._settings_cols_box.setDirection(set_dir)
+        if hasattr(self, "_alerts_thresh_box"):
+            al_wrap = (1120 <= w < 1300) or (w < 680)
+            al_dir = QBoxLayout.Direction.TopToBottom if al_wrap else QBoxLayout.Direction.LeftToRight
+            if self._alerts_thresh_box.direction() != al_dir:
+                self._alerts_thresh_box.setDirection(al_dir)
 
         # 3. Shop & Upgrade Multi-Group Toolbars
         if hasattr(self, "_shop_ctrl_box"):
@@ -7779,7 +7801,7 @@ class DashboardWindow(QMainWindow):
             if self._shop_ctrl_box.direction() != sc_dir:
                 self._shop_ctrl_box.setDirection(sc_dir)
         if hasattr(self, "_shop_act_box"):
-            sa_dir = QBoxLayout.Direction.TopToBottom if w < 1140 else QBoxLayout.Direction.LeftToRight
+            sa_dir = QBoxLayout.Direction.TopToBottom if w < 1320 else QBoxLayout.Direction.LeftToRight
             if self._shop_act_box.direction() != sa_dir:
                 self._shop_act_box.setDirection(sa_dir)
                 if hasattr(self, "shop_v_splitter") and self.shop_v_splitter.count() > 0:

@@ -212,6 +212,9 @@ class EndgameTabWidget(QWidget):
         self._conq_fac_chips: dict[str, QPushButton] = {}
         self._conq_status_chips: dict[str, QPushButton] = {}
 
+        from ..theme import ensure_fusion_style
+
+        ensure_fusion_style()
         self._build_ui()
         self.retranslate_ui()
 

@@ -6,6 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
+    QApplication,
     QDoubleSpinBox,
     QSpinBox,
     QStyle,
@@ -14,6 +15,23 @@ from PySide6.QtWidgets import (
 )
 
 from ..models import CurrencyRates
+
+
+def ensure_fusion_style(app: QApplication | None = None) -> None:
+    """Use Qt's cross-platform Fusion base style so Windows 11 QWindows11Style does not inflate control widths or draw white WinUI3 slider handles."""
+    inst = app if app is not None else QApplication.instance()
+    if not isinstance(inst, QApplication):
+        return
+    st = inst.style()
+    cur = st.objectName().lower() if st is not None else ""
+    # Note: when a stylesheet is active, Qt wraps the base style in QStyleSheetStyle whose objectName() is "".
+    if not bool(inst.property("_poe2_fusion_applied")) or (cur and cur != "fusion"):
+        qss = inst.styleSheet()
+        inst.setStyle("Fusion")
+        if qss and inst.styleSheet() != qss:
+            inst.setStyleSheet(qss)
+        inst.setProperty("_poe2_fusion_applied", True)
+
 
 RARITY_COLORS: dict[str, str] = {
     "Normal": "#D2D4DA",

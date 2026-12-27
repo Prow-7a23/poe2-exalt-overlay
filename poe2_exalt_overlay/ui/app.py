@@ -111,7 +111,7 @@ from .live_search_window import LiveSearchWindow, sanitize_live_query_payload
 from .overlay_window import OverlayWindow
 from .passive_tree_dialog import PassiveTreePickerDialog
 from .stash_highlight_overlay import StashHighlightOverlay
-from .theme import DARK_QSS, create_exalt_icon, format_exalted
+from .theme import DARK_QSS, create_exalt_icon, ensure_fusion_style, format_exalted
 from .update_dialogs import UpdateAvailableDialog, WhatsNewDialog
 
 logger = logging.getLogger(__name__)
@@ -274,6 +274,7 @@ class PoE2OverlayController(QObject):
     def __init__(self, qt_app: QApplication, config: AppConfig | None = None) -> None:
         super().__init__()
         self.app = qt_app
+        ensure_fusion_style(self.app)
         self.app.setQuitOnLastWindowClosed(False)
         self.app.setStyleSheet(DARK_QSS)
         self.app.setWindowIcon(create_exalt_icon())

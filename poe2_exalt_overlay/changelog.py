@@ -42,15 +42,15 @@ CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
         fixes={
             "tr": [
                 "**Windows `[WinError 5] Erişim engellendi` Veri Paketi Güncelleme Hatası Giderildi (`data_updater.py`)**: `cache\\hot_data\\data` klasörü kilitli veya eski yönetici (Admin) izinleriyle kalmış olsa bile `Veri Paketini Güncelle` işlemi artık Windows güvenli klasör kontrolü ve kullanıcıya ait nesil yuvası (`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`) yedeğiyle hatasız tamamlanır.",
-                "**Kompakt Butonlarda Türkçe Harf Kesilmesi ve `Ange Flip & ROI` Etiketi Düzeltildi (`ui/theme.py`, `ui/dashboard_window.py`)**: Kompakt butonlarda `y, ğ, ş, ç, p` alt uzantılarının kesilmesi ve `Ange Flip & ROI` sekme düğmesindeki `&` karakterinin `_ROI` olarak görünmesi giderildi.",
+                "**Windows 11 Yerel Stil (`QWindows11Style`) Genişlik Şişmesi, Beyaz Kaydırıcı Daireleri ve Harf Kesilmesi Düzeltildi (`ui/theme.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Windows 11'de kontrolleri ~1.75 kat şişirip pencere daraltmayı kilitleyen yerel `QWindows11Style` yerine çapraz platform `Fusion` temel stili zorunlu kılındı; kompakt butonlarda Türkçe harf alt uzantılarının (`y, ğ, ş, ç, p`) kesilmesi, beyaz kaydırıcı tutamaçları ve `Ange Flip & ROI` (`_ROI`) etiketi düzeltildi.",
             ],
             "en": [
                 "**Fixed Windows `[WinError 5] Access is denied` Hot-Data Pack Update Error (`data_updater.py`)**: `Update Data Pack` now succeeds even when `cache\\hot_data\\data` is locked by Windows Defender/indexing or carries stale elevated-Admin ACLs, using Windows-safe directory creation plus automatic user-owned generation-slot fallback (`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`).",
-                "**Fixed Compact Button Descender Clipping & `Ange Flip & ROI` Mnemonic Rendering (`ui/theme.py`, `ui/dashboard_window.py`)**: Eliminated vertical glyph clipping on compact buttons and escaped `&` on `Ange Flip & ROI` so Qt no longer renders `_ROI`.",
+                "**Fixed Windows 11 `QWindows11Style` Width Inflation, White Slider Handles & Button Clipping (`ui/theme.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Enforced Qt's cross-platform `Fusion` base style instead of Windows 11's WinUI3 `QWindows11Style` (which inflated minimum widths ~1.75x to ~2000px and drew bright white slider circles), eliminated compact-button descender clipping, and escaped `&` on `Ange Flip & ROI`.",
             ],
             "zh": [
                 "**修复 Windows `[WinError 5] 拒绝访问` 热数据包更新失败（`data_updater.py`）**：即使旧 `cache\\hot_data\\data` 目录被杀毒/索引占用或残留管理员权限，`更新数据包` 现也会通过 Windows 安全目录检查与用户级版本槽回退机制（`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`）无错完成安装。",
-                "**修复紧凑按钮字符下缘裁切与 `Ange Flip & ROI` 快捷键下划线显示问题（`ui/theme.py`、`ui/dashboard_window.py`）**：优化紧凑按钮内边距避免字符裁切，并转义 `Ange Flip & ROI` 中的 `&` 符号。",
+                "**修复 Windows 11 原生 `QWindows11Style` 控件宽度膨胀、白色滑块圆柄与按钮字符裁切（`ui/theme.py`、`ui/app.py`、`ui/dashboard_window.py`）**：强制启用跨平台 `Fusion` 基础样式替代 Windows 11 默认 `QWindows11Style`，消除控件最小宽度异常膨胀、紧凑按钮字符下缘裁切及 `Ange Flip & ROI` 下划线问题。",
             ],
         },
     ),
