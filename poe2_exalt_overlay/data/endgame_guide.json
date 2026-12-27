@@ -896,17 +896,17 @@
             {
               "name": "Lord of the Pit (Choice) · Strange Aversions",
               "desc": {
-                "tr": "Omen için 'Agitation', sandık için 'Extension'. Strange Aversions: Ulaman=Currency, Amanamu=Armour, Kurgal=Weapon.",
-                "en": "'Agitation' for Omens, 'Extension' for chests. Strange Aversions: Ulaman=Currency, Amanamu=Armour, Kurgal=Weapon.",
-                "zh": "预兆选“Agitation”，宝箱选“Extension”。Strange Aversions：Ulaman=通货、Amanamu=防具、Kurgal=武器。"
+                "tr": "Omen/Rare tavanı için [2] '+%10 Effectiveness/kapalı Pit', hızlı Depths/Boss için [3] '%20 Ekstra Abyss'. Strange Aversions: Ulaman=Currency, Amanamu=Armour, Kurgal=Weapon.",
+                "en": "Pick [2] '+10% Effectiveness/closed Pit' for Omen ceiling or [3] '20% extra Abyss' for Depths rush. Strange Aversions: Ulaman=Currency, Amanamu=Armour, Kurgal=Weapon.",
+                "zh": "冲预兆上限选 [2] 每闭坑+10%强度，速刷地渊选 [3] 20%额外深渊。Strange Aversions：Ulaman=通货、Amanamu=防具、Kurgal=武器。"
               }
             },
             {
-              "name": "Ghastly Relics · Rotting Bones · Armaments of Evil (1.0.1)",
+              "name": "Ghastly Relics · Rotting Bones · Armaments of Evil",
               "desc": {
-                "tr": "Büyük sandıklar → Abyssal Strongbox; +%25 Ancient Bone; 1.0.1 çoktan seçmeli Desecrated/Max Socket eşya düşüşü.",
-                "en": "Large Troves → Abyssal Strongboxes; +25% Ancient Bones; 1.0.1 multi-choice Desecrated/Max Sockets drops.",
-                "zh": "大型宝箱升为深渊保险箱；+25%远古骨；1.0.1 多选亵渎/满孔装备。"
+                "tr": "Büyük sandıklar → Abyssal Strongbox; +%25 Ancient Bone; Tier 5 Rare düşüşlerde garantili Desecrated mod.",
+                "en": "Large Troves → Abyssal Strongboxes; +25% Ancient Bones; Tier 5 Rares drop with a Desecrated Modifier.",
+                "zh": "大型宝箱升为深渊保险箱；+25%远古骨；T5 稀有装备自带亵渎词缀。"
               }
             }
           ]
@@ -941,21 +941,21 @@
       "traps": {
         "tr": [
           "Amanamu's Void (kara dumanlı Rare) canavarı DUMANIN İÇİNDE öldürürsen sadece ucuz Omen of the Liege düşer! DIŞINA çekip kes!",
-          "Abyssal Depths'te 1 kez ölürsen kapı kalıcı olarak kapanır.",
-          "Faction Omen'ları (Liege / Blackblooded / Sovereign) ZIRHLARDA çalışmaz (sadece Silah & Takı).",
-          "Fissure'lara dışarıdan canavar çekmek işe yaramaz; sadece yanında doğal doğan sürüler besler."
+          "MisoxShiru 170+ Harita Kuralı: Omen düşüşü karakter Rarity'siyle DEĞİL Waystone Item Quantity ile artar! Düşük Rarity → [1] Amanamu; Yüksek Rarity → [3] Ulaman Currency sandığı!",
+          "Pahalı 4-mod Abyss Tablet'ler net kârı eritir — 2 iyi modlu ucuz Tablet kullan ve Abyss'i Boss Rush / Harita Sustain ile birleştir (20–33+ Div/saat).",
+          "Abyssal Depths'te 1 kez ölürsen kapı kalıcı kapanır; Faction Omen'ları ZIRHLARDA çalışmaz (sadece Silah & Takı)."
         ],
         "en": [
-          "Killing Amanamu's Void INSIDE the black cloud drops only cheap Omen of the Liege — pull it OUTSIDE for Omen of Light!",
-          "Abyssal Depths locks out permanently after 1 death.",
-          "Faction Omens (Liege / Blackblooded / Sovereign) do NOT work on Armour (Weapons & Jewellery only).",
-          "Dragging outside monsters to fissures does nothing; only naturally adjacent packs feed them."
+          "Killing Amanamu's Void INSIDE the black cloud drops only cheap Omen of the Liege — pull it OUTSIDE for Omen of Light & Abyssal Echoes!",
+          "MisoxShiru 170+ Map Rule: Omens scale with Waystone Item Quantity, NOT player Rarity! Low/0 Rarity → [1] Amanamu; High Rarity → [3] Ulaman Currency Chests!",
+          "Overpriced 4-mod Abyss Tablets eat profit — run cheap 2-mod Tablets and pair Abyss with Boss Rush / Map Sustain (20–33+ Div/hr).",
+          "Abyssal Depths locks out permanently after 1 death; Faction Omens do NOT work on Armour (Weapons & Jewellery only)."
         ],
         "zh": [
-          "在黑雾内击杀 Amanamu's Void 只会掉廉价的 Liege 预兆——务必拉出黑雾击杀以掉光之预兆！",
-          "深渊深处死亡1次即永久锁门。",
-          "阵营预兆对防具无效（仅限武器与首饰）。",
-          "从远处拉怪到裂缝无效，只有自然生成的相邻怪群才能强化深渊。"
+          "在黑雾内击杀 Amanamu's Void 只会掉廉价的 Liege 预兆——务必拉出黑雾击杀以掉光之预兆与深渊回响！",
+          "MisoxShiru 170+图铁律：预兆受引路石物品数量（Quantity）加成而非角色稀有度！低/零稀有度选 [1] Amanamu；高稀有度选 [3] Ulaman 通货箱！",
+          "高价满词缀深渊碑会吞噬利润——用廉价2有效词缀碑并搭配首领速刷/续航机制（可达 20–33+ 神圣/小时）。",
+          "深渊深处死亡1次即永久锁门；阵营预兆对防具无效（仅限武器与首饰）。"
         ]
       },
       "start_label": "Atlas Abyss Start"
@@ -1072,9 +1072,9 @@
             {
               "name": "Atziri's Assets (Choice)",
               "desc": {
-                "tr": "En istikrarlı kâr için 'Wealth' (Temple Currency). Diğerleri: Offerings (Unique), Designs (Medallion), Heirlooms.",
-                "en": "Pick 'Wealth' (Temple Currency) for the most consistent profit!",
-                "zh": "稳定盈利首选“Wealth”（神庙通货）！"
+                "tr": "En istikrarlı kâr için [3] 'Temple Currency' seç! Diğerleri: [1] Vaal Unique, [2] Medallion, [4] %20 Atziri Unique.",
+                "en": "Pick [3] 'Temple Currency' for the most consistent profit! Others: [1] Vaal Unique, [2] Medallion, [4] 20% Atziri Unique.",
+                "zh": "稳定盈利必选 [3] “Temple Currency”（神庙通货）！其余：[1] 瓦尔暗金、[2] 奖章、[4] 20% 阿兹里暗金。"
               }
             },
             {
@@ -1140,9 +1140,9 @@
         "zh": "1 · Amanamu"
       },
       "role_badge": {
-        "tr": "Maks. Omen Kârı · Minion / Chaos / Fire",
-        "en": "Top Omen Profit · Minion / Chaos / Fire",
-        "zh": "最高预兆收益 · 召唤 / 混沌 / 火焰"
+        "tr": "Maks. Omen Kârı (0/Düşük Rarity) · Minion / Chaos / Fire",
+        "en": "Top Omen Profit (Low/0 Rarity) · Minion / Chaos / Fire",
+        "zh": "最高预兆收益（低/零稀有度） · 召唤 / 混沌 / 火焰"
       },
       "monsters": {
         "tr": "The Lightless: Yer altına giren yılan/moraylar (kısa ölümsüzlük fazı). Tehlike: Orta.",
@@ -1170,9 +1170,9 @@
         "zh": "法器+1召唤 · 长杖40–50%额外混沌 · 长杖+35–50精魂 · 魔杖法伤+召唤 · 火穿 · 耗血法术 · 项链身体护甲% · 盾+1%上限抗 · Amanamu之凝视"
       },
       "verdict": {
-        "tr": "İyi DPS'in varsa en yüksek tavan kârı Amanamu'dur (Omen of Light). Duman mekaniğiyle uğraşmak istemiyorsan Ulaman seç.",
-        "en": "Highest profit ceiling in Abyss if you pull Void rares out of clouds. For zero-hassle raw currency, pick Ulaman.",
-        "zh": "愿意拉怪出黑雾则收益天花板最高；想省心刷裸通货请选 Ulaman。"
+        "tr": "Düşük/sıfır Item Rarity karakterler için EN YÜKSEK tavan kârı (Omen'lar Waystone Quantity ile ölçeklenir; 2 modlu ucuz Tablet + Vile Treasures: [2] Omens kullan)!",
+        "en": "Highest profit ceiling for low/zero Item Rarity builds (Omens scale with Waystone Quantity — pair cheap 2-mod Tablets + Vile Treasures [2] Omens)!",
+        "zh": "低/零物品稀有度角色收益天花板最高（预兆随引路石物品数量缩放——搭配廉价2词缀碑 + 污秽宝藏 [2] 预兆）！"
       }
     },
     {
@@ -1234,9 +1234,9 @@
         "zh": "唤灵法术45–55%更多 · 每百魔力法伤 · 弓30–40%箭袋加成 · +1–4埋葬之刃 · 冰穿 · +3–5%技能品质 · 8–16%魔力承伤 · 8–12%冷却 · 项链身体ES% · Kurgal之凝视"
       },
       "verdict": {
-        "tr": "Genel para kasmak için önerilmez (daha tehlikeli + zayıf sandık); sadece SSF Silah/Jawbone veya Cold/ES/Mana craft'ı için seç.",
-        "en": "Skip for general profit (deadlier + weaker chests); pick only for SSF weapons/Jawbones or Cold/ES/Mana Omen crafting.",
-        "zh": "不建议用于常规打宝（危险且箱子弱）；仅在自强刷武器/颚骨或做冰冷/ES/魔力预兆词缀时使用。"
+        "tr": "Genel para kasmak için TUZAK (daha tehlikeli + zayıf sandık); sadece SSF Silah/Jawbone veya Cold/ES/Mana craft'ı için seç.",
+        "en": "Niche/Trap for general currency farming (deadlier + weaker chests); pick only for SSF weapons/Jawbones or Cold/ES/Mana Omen crafting.",
+        "zh": "常规刷通货属于陷阱（危险且箱子收益低）；仅在自强刷武器/颚骨或做冰冷/ES/魔力预兆词缀时使用。"
       }
     },
     {
@@ -1272,9 +1272,9 @@
         "zh": "3 · Ulaman"
       },
       "role_badge": {
-        "tr": "En Rahat Ham Currency · +1 All Skills",
-        "en": "Best Steady Currency · +1 All Skills",
-        "zh": "最稳裸通货 · +1 全技能"
+        "tr": "Yüksek Rarity Currency Sandığı · +1 All Skills",
+        "en": "High-Rarity Currency Chests · +1 All Skills",
+        "zh": "高稀有度纯通货箱 · +1 全技能"
       },
       "monsters": {
         "tr": "Legion of the Pit: Hızlı tazılar/strider'lar; ölümsüzlük fazı yok, çok akıcı temizlenir. Tehlike: Orta.",
@@ -1287,9 +1287,9 @@
         "zh": "Ulaman's Legion：复制1–2个稀有怪，各额外掉落通货与预兆 + Sovereign 预兆；配合 Abyssal Ire 25%出 Igrulog。"
       },
       "chest": {
-        "tr": "Currency Sandıkları (Abyssal Coffer: Doğrudan ham Currency!)",
-        "en": "Currency Chests (Abyssal Coffer: Raw Currency!)",
-        "zh": "通货宝箱（深渊金库：直接掉落裸通货！）"
+        "tr": "Currency Sandıkları (Strange Aversions ile doğrudan ham Currency!)",
+        "en": "Currency Chests (Pairs with Strange Aversions for Raw Currency!)",
+        "zh": "通货宝箱（配合奇异厌恶直接掉落纯通货！）"
       },
       "omen": {
         "tr": "Omen of the Sovereign (Silah & Takı; zırhta çalışmaz)",
@@ -1302,9 +1302,9 @@
         "zh": "项链+1全技能(S级!) · 攻击额外连锁+1 · 魔杖21–25%额外物理 · 魔杖74–89%持续伤 · +1图腾/陷阱 · 雷穿 · 投射速度转弓伤 · 13–20%暴伤 · 腐化之血免疫 · Ulaman之凝视"
       },
       "verdict": {
-        "tr": "Çoğu oyuncu için EN İYİ güvenli seçim! Ham Currency sandıkları hızlı ve dertsizdir; Lightning / Attack / Melee / +1 All Skills Amulet için bir numara.",
-        "en": "Best all-around safe pick for most players! Effortless Currency Coffers + S-tier for Lightning, Attacks, Melee & +1 All Skills Amulets.",
-        "zh": "绝大多数玩家最省心的首选！轻松开裸通货箱，且是闪电/攻击/近战与+1全技能项链的绝对首选。"
+        "tr": "Yüksek Item Rarity karakterler ve dertsiz ham Currency sandığı (Strange Aversions) için #1 seçim! Lightning / Attack / +1 All Skills Amulet için bir numara.",
+        "en": "#1 pick for High Item Rarity builds & effortless Strange Aversions Currency Chests! Also S-tier for Lightning, Attacks & +1 All Skills Amulets.",
+        "zh": "高物品稀有度角色配合奇异厌恶开纯通货箱的头号首选！同时也是闪电/攻击与+1全技能项链的绝对核心。"
       }
     },
     {

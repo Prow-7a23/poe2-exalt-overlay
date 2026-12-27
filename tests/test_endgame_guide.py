@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 from poe2_exalt_overlay.atlas_tree_map import (
     ATLAS_TREE_ORDER,
     find_nearest_atlas_node,
+    is_connected_atlas_path,
     load_atlas_tree_map,
     match_recommended_node_ids,
     reset_atlas_tree_map_cache,
@@ -30,11 +31,14 @@ from poe2_exalt_overlay.conquerors_client import (
 )
 from poe2_exalt_overlay.endgame_guide import (
     clear_endgame_cache,
+    load_atlas_tree_guides,
     load_endgame_checklist,
     load_endgame_guide,
     loc_list,
     loc_text,
+    recommend_choice_option,
     recommend_endgame_for_build,
+    recommend_preset_for_tree,
     save_endgame_checklist,
 )
 from poe2_exalt_overlay.i18n import set_language
@@ -518,3 +522,289 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
     finally:
         tab.close()
         set_language("tr")
+
+
+def test_atlas_choice_nodes_decision_guides_and_connected_presets(monkeypatch) -> None:
+    reset_atlas_tree_map_cache()
+    clear_endgame_cache()
+    amap = load_atlas_tree_map()
+    guides = load_atlas_tree_guides()
+    assert set(guides.keys()) == set(ATLAS_TREE_ORDER)
+
+    expected_choice_counts = {
+        "core": 27,
+        "breach": 4,
+        "expedition": 6,
+        "delirium": 1,
+        "ritual": 2,
+        "abyss": 3,
+        "temple": 1,
+    }
+
+    # Verify Vile Treasures (25524) exact 1/2/3 in-game sub-options
+    abyss_tree = amap.trees["abyss"]
+    vile = abyss_tree.nodes[25524]
+    assert vile.is_choice is True
+    assert [(c.index, c.label) for c in vile.choices] == [
+        (1, "Abyssal Eyes"),
+        (2, "Omens"),
+        (3, "Lineage Supports"),
+    ]
+    assert 25524 in search_atlas_nodes(abyss_tree, "Abyssal Eyes")
+    assert 25524 in search_atlas_nodes(abyss_tree, "Lineage Supports")
+
+    # Verify Balance of Power (965) exact 1..4 in-game sub-options
+    bop = abyss_tree.nodes[965]
+    assert [(c.index, c.label) for c in bop.choices] == [
+        (1, "Amanamu"),
+        (2, "Kurgal"),
+        (3, "Ulaman"),
+        (4, "Any Faction"),
+    ]
+
+    # Verify all 268 Keystones/Notables, 44 Choice Keystones, and 21 BFS-connected Meta Presets
+    total_guides = 0
+    for tid in ATLAS_TREE_ORDER:
+        tree = amap.trees[tid]
+        tg = guides[tid]
+        assert tg.signature_node_id in tree.nodes
+        choice_nodes = [n for n in tree.nodes.values() if n.is_choice]
+        assert len(choice_nodes) == expected_choice_counts[tid], f"{tid} choice count mismatch"
+
+        for nid, nd in tree.nodes.items():
+            if nd.kind not in ("keystone", "notable"):
+                continue
+            total_guides += 1
+            ng = tg.nodes.get(nid)
+            assert ng is not None, f"Missing decision guide for {tid}/{nid} ({nd.name})"
+            assert ng.tier in ("S", "A", "B", "Trap")
+            for lang in ("tr", "en", "zh"):
+                w_txt = loc_text(ng.what_it_does, lang)
+                d_txt = loc_text(ng.decision_guide, lang)
+                assert w_txt, f"Missing what_it_does {tid}/{nid}/{lang}"
+                assert d_txt, f"Missing decision_guide {tid}/{nid}/{lang}"
+            assert loc_text(ng.decision_guide, "tr") != loc_text(ng.decision_guide, "en")
+
+            if nd.is_choice:
+                assert ng.is_choice is True
+                assert len(ng.options) == len(nd.choices)
+                assert 1 <= ng.default_choice <= len(ng.options)
+                for opt in ng.options:
+                    for lang in ("tr", "en", "zh"):
+                        assert loc_text(opt.name, lang)
+                        assert loc_text(opt.effect, lang)
+                        assert loc_text(opt.when_to_pick, lang)
+
+        assert len(tg.presets) == 3
+        for pr in tg.presets:
+            assert is_connected_atlas_path(tree, pr.allocated_node_ids), f"Preset disconnected: {tid}/{pr.id}"
+            assert pr.points == len(set(pr.allocated_node_ids) - {tree.start_id})
+            assert 0 < pr.points <= pr.cap
+            assert pr.source_credit
+            assert pr.source_url.startswith("https://")
+            for lang in ("tr", "en", "zh"):
+                assert loc_text(pr.name, lang)
+                assert loc_text(pr.summary, lang)
+            for c_nid, opt_idx in pr.selected_choices.items():
+                assert c_nid in tg.nodes
+                assert 1 <= opt_idx <= len(tg.nodes[c_nid].options)
+
+    assert total_guides == 268
+    assert guides["breach"].nodes[7110].tier == "Trap"  # Reactive Hiveseeding trap
+    assert len(guides["delirium"].nodes[55251].options) == 3  # Simulacrum wave-choice guide
+
+    # MisoxShiru Abyss video & Mobalytics attribution check
+    misox_pr = guides["abyss"].presets[0]
+    assert "youtu.be/Euogs6ywvmw" in misox_pr.source_url
+    assert "mobalytics.gg" in misox_pr.secondary_url
+    assert misox_pr.selected_choices[25524] == 2  # Vile Treasures -> 2 (Omens)
+    assert misox_pr.selected_choices[965] == 1    # Balance of Power -> 1 (Amanamu)
+
+    # Goal & Build DNA dynamic choice recommendation checks
+    assert recommend_choice_option("abyss", 25524, None, "currency_fast") == 2  # Omens
+    assert recommend_choice_option("abyss", 25524, None, "boss_rush") == 3      # Lineage Supports
+    assert recommend_choice_option("abyss", 965, None, "currency_fast") == 1    # Amanamu
+    assert recommend_choice_option("abyss", 965, None, "xp_safe") == 3          # Ulaman
+
+    es_caster = BuildProfile(level=90, damage_types=["cold"], playstyle_tags=["spell"], defence_layers=["es"])
+    ev_bow = BuildProfile(level=90, damage_types=["lightning"], playstyle_tags=["bow", "projectile"], defence_layers=["evasion"])
+    low_lv = BuildProfile(level=72, damage_types=["phys"], playstyle_tags=["melee"], defence_layers=["armour"])
+    assert recommend_choice_option("core", 41868, es_caster, "build_auto") == 3  # Intelligence
+    assert recommend_choice_option("core", 41868, ev_bow, "build_auto") == 2     # Dexterity
+    assert recommend_choice_option("core", 41868, low_lv, "build_auto") == 1     # Strength
+    assert recommend_choice_option("expedition", 42673, low_lv, "currency_fast") == 2  # <80 safe 0 Runic Mods
+    assert "ulaman" in recommend_preset_for_tree("abyss", ev_bow, "build_auto")
+    assert "boss" in recommend_preset_for_tree("abyss", ev_bow, "boss_rush")
+
+    # PermissionError resilience on hot-data lookup
+    def _deny_guides(_name: str):
+        raise PermissionError("simulated denied hot data")
+
+    monkeypatch.setattr("poe2_exalt_overlay.endgame_guide.resolve_data_file", _deny_guides)
+    clear_endgame_cache()
+    assert len(load_atlas_tree_guides()) == 7
+    clear_endgame_cache()
+
+
+def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    set_language("tr")
+    tab = EndgameTabWidget(checklist_path=tmp_path / "chk_choice.json")
+    tab.setStyleSheet(DARK_QSS)
+    tab.resize(1260, 820)
+    tab.show()
+    app.processEvents()
+
+    try:
+        opened_urls: list[str] = []
+        tab.open_url_requested.connect(opened_urls.append)
+
+        # Switch to Abyss: Vile Treasures (25524) auto-selected with 1/2/3 options & MisoxShiru 33/35 preset active
+        tab._select_tree("abyss")
+        app.processEvents()
+        app.processEvents()
+
+        assert tab.atlas_canvas.selected_node == ("abyss", 25524)
+        assert not tab.atlas_choice_box.isHidden()
+        assert not tab.atlas_node_guide_box.isHidden()
+        assert not tab.atlas_node_tier_pill.isHidden()
+        assert tab.atlas_node_tier_pill.text() == "TIER S"
+        assert set(tab._choice_opt_refs.keys()) == {1, 2, 3}
+        assert tab.atlas_canvas.active_choice("abyss", 25524) == 2
+        assert len(tab.atlas_canvas.allocated_ids("abyss")) == 34  # 33 pts + start node
+        assert "(33/35)" in tab._tree_btn_refs["abyss"].text()
+
+        # Save Abyss Vile Treasures preview screenshot (top canvas + scrolled 1/2/3 choice inspector)
+        if ARTIFACT_DIR.is_dir():
+            tab.grab().save(str(ARTIFACT_DIR / "endgame_abyss_vile_treasures_top.png"))
+            vbar = tab.atlas_detail_scroll.verticalScrollBar()
+            vbar.setValue(min(vbar.maximum(), 460))
+            app.processEvents()
+            tab.grab().save(str(ARTIFACT_DIR / "endgame_abyss_vile_treasures_inspector.png"))
+            vbar.setValue(0)
+            app.processEvents()
+
+        # Interactive clicking on Choice options [1] -> [3] -> [2] updates canvas socket number live
+        tab._choice_opt_refs[1].click()
+        app.processEvents()
+        assert tab.atlas_canvas.active_choice("abyss", 25524) == 1
+
+        tab._choice_opt_refs[3].click()
+        app.processEvents()
+        assert tab.atlas_canvas.active_choice("abyss", 25524) == 3
+
+        tab._choice_opt_refs[2].click()
+        app.processEvents()
+        assert tab.atlas_canvas.active_choice("abyss", 25524) == 2
+
+        # Switch preset to Ulaman Currency Chests (24/35) -> auto-updates Balance of Power (965) to [3] Ulaman
+        tab._preset_btn_refs["abyss_ulaman_chests_craft"].click()
+        app.processEvents()
+        assert tab.atlas_canvas.active_choice("abyss", 965) == 3
+        assert "(24/35)" in tab._tree_btn_refs["abyss"].text()
+
+        # Free View clears allocated gold path
+        tab._preset_btn_refs["__free__"].click()
+        app.processEvents()
+        assert len(tab.atlas_canvas.allocated_ids("abyss")) == 0
+        assert "(0/35)" in tab._tree_btn_refs["abyss"].text()
+
+        # Re-activate MisoxShiru preset and test Breach Trap badge + Core 6-option compact grid
+        tab._preset_btn_refs["abyss_misox_omen_currency"].click()
+        app.processEvents()
+
+        tab.focus_atlas_node("breach", "Reactive Hiveseeding")
+        app.processEvents()
+        assert "TUZAK" in tab.atlas_node_tier_pill.text()
+        assert tab.atlas_choice_box.isHidden()
+        assert not tab.atlas_node_guide_box.isHidden()
+
+        tab.focus_atlas_node("core", "The Chosen Path")
+        app.processEvents()
+        assert set(tab._choice_opt_refs.keys()) == {1, 2, 3, 4, 5, 6}
+        tab._choice_opt_refs[3].click()
+        app.processEvents()
+        assert tab.atlas_canvas.active_choice("core", 4434) == 3
+
+        # Dedicated Abyss sub-tab Vile Treasures jump button
+        tab.set_sub_tab(1)
+        app.processEvents()
+        tab.focus_atlas_node("abyss", "Vile Treasures")
+        app.processEvents()
+        assert tab.sub_stack.currentIndex() == 0
+        assert tab.atlas_canvas.selected_node == ("abyss", 25524)
+    finally:
+        tab.close()
+        set_language("tr")
+
+
+def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_path: Path) -> None:
+    import importlib.util
+
+    # 1. Standalone build_atlas_tree_guides.py fallback without devbox scratch dir
+    script_path = Path(__file__).resolve().parent.parent / "scripts" / "build_atlas_tree_guides.py"
+    spec = importlib.util.spec_from_file_location("build_atlas_tree_guides", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    fallback_doc = mod.build_guides(scratch_dir=tmp_path / "nonexistent_scratch", fetch_cn=False)
+    assert sum(len(t["nodes"]) for t in fallback_doc["trees"].values()) == 268
+    assert sum(len(t["presets"]) for t in fallback_doc["trees"].values()) == 21
+
+    # 2. DashboardWindow (1240x760 & 1155x720) zero horizontal overflow, frame-1 zero squash, and reload_data
+    app = QApplication.instance() or QApplication([])
+    dash = DashboardWindow(AppConfig(language="tr"))
+    dash.setStyleSheet(DARK_QSS)
+    dash.resize(1240, 760)
+    dash.show()
+    dash.open_endgame_tab(0)
+    app.processEvents()
+
+    try:
+        tab = dash.endgame_tab
+
+        # Frame-0 AND Frame-1 (single processEvents) height check — zero vertical squash!
+        for tid in ("abyss", "ritual", "breach"):
+            tab._select_tree(tid)
+            assert tab.atlas_inspector_card.minimumSizeHint().height() > 180
+            assert tab.atlas_inspector_card.height() >= tab.atlas_inspector_card.minimumSizeHint().height() - 4
+            app.processEvents()
+            assert tab.atlas_inspector_card.height() >= tab.atlas_inspector_card.minimumSizeHint().height() - 4
+
+        # Stage focus_btn ("⌖") must have padding:0px so glyph is not clipped
+        focus_btns = [b for b in tab.atlas_detail_inner.findChildren(type(tab.atlas_fit_btn)) if b.text() == "⌖"]
+        assert focus_btns
+        for fb in focus_btns:
+            assert "padding:0px" in fb.styleSheet()
+
+        # Hot-data reload_data must update AtlasTreeCanvas._map to the newly loaded map instance
+        old_map = tab.atlas_canvas._map
+        tab.reload_data()
+        assert tab.atlas_canvas._map is tab._atlas_map
+        assert tab.atlas_canvas._map is not old_map
+
+        # Multi-locale & multi-size horizontal fit check across all 7 trees
+        for w, h in ((1240, 760), (1155, 720)):
+            dash.resize(w, h)
+            app.processEvents()
+            for lang in ("tr", "en", "zh", "de", "ja", "ru"):
+                set_language(lang)
+                tab.retranslate_ui()
+                app.processEvents()
+                for tid in ATLAS_TREE_ORDER:
+                    tab._select_tree(tid)
+                    app.processEvents()
+                    inner_w = tab.atlas_detail_inner.width()
+                    vp_w = tab.atlas_detail_scroll.viewport().width()
+                    assert inner_w <= vp_w, (
+                        f"Horizontal overflow at {w}x{h} lang={lang} tree={tid}: inner={inner_w} > vp={vp_w}"
+                    )
+                if (w, h) == (1240, 760) and lang in ("tr", "zh") and ARTIFACT_DIR.is_dir():
+                    tab._select_tree("abyss")
+                    app.processEvents()
+                    dash.grab().save(str(ARTIFACT_DIR / f"endgame_dash_abyss_fixed_{lang}.png"))
+    finally:
+        dash.close()
+        set_language("tr")
+
+

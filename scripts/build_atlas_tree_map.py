@@ -78,18 +78,65 @@ TREE_DEFS: tuple[dict[str, str], ...] = (
 
 _LINK_RE = re.compile(r"\[[^|\]]+\|([^\]]+)\]")
 _BRACKET_RE = re.compile(r"\[([^\]]+)\]")
+_BR_TAG_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_SECONDARY_SPAN_RE = re.compile(r"<span\s+class=[\"']secondary[\"']>(.*?)</span>", re.IGNORECASE | re.DOTALL)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"[ \t]+")
+
+_INTERNAL_STAT_MAP: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^map item drop rarity \+% \[?(\d+)\]?$", re.IGNORECASE), r"\1% increased Rarity of Items found in your Maps"),
+    (re.compile(r"^map ritual type queen chance \+% \[?(\d+)\]?$", re.IGNORECASE), r"\1% increased chance for Rituals to be the Queen's Ritual"),
+    (re.compile(r"^map shrine extra drops from boss \[?(\d+)\]?$", re.IGNORECASE), r"Map Boss drops \1 additional Item"),
+    (re.compile(r"^map sacred spirit chance \+% hidden \[?(\d+)\]?$", re.IGNORECASE), r"\1% increased chance for Sacred Spirits"),
+    (re.compile(r"^map rogue exile (?:strength|dexterity|intelligence) dropped item rarity \+% \[?(\d+)\]?$", re.IGNORECASE), r"\1% increased Rarity of Items Dropped by Rogue Exiles of the chosen Attribute"),
+    (re.compile(r"^map abyss spawn near boss chance \+\s*(\d+)$", re.IGNORECASE), r"\1% increased chance for Abysses to spawn near the Map Boss"),
+)
+
+
+def _humanize_internal_stat(line: str) -> str:
+    s = line.strip()
+    for pat, repl in _INTERNAL_STAT_MAP:
+        m = pat.match(s)
+        if m:
+            return pat.sub(repl, s)
+    return s
 
 
 def clean_stat_text(text: str) -> str:
-    """PoE2DB stat metnindeki [Key|Label] ve [Tag] işaretlemelerini temizler."""
+    """PoE2DB stat metnindeki HTML etiketlerini, [Key|Label] ve dahili stat satırlarını temizler."""
     s = str(text or "").strip()
     if not s:
         return ""
+    s = _BR_TAG_RE.sub("\n", s)
+    s = _SECONDARY_SPAN_RE.sub(lambda m: _humanize_internal_stat(m.group(1)), s)
+    s = _HTML_TAG_RE.sub("", s)
     s = _LINK_RE.sub(r"\1", s)
     s = _BRACKET_RE.sub(r"\1", s)
-    lines = [_SPACE_RE.sub(" ", ln).strip() for ln in s.splitlines()]
-    return "\n".join(ln for ln in lines if ln)
+    lines: list[str] = []
+    for raw_ln in s.splitlines():
+        ln = _humanize_internal_stat(_SPACE_RE.sub(" ", raw_ln).strip())
+        if ln:
+            lines.append(ln)
+    return "\n".join(lines)
+
+
+def extract_choice_options(nd: dict[str, Any]) -> list[list[Any]]:
+    """Çoktan seçmeli (isMultipleChoiceVariant) düğümlerin 1-tabanlı seçeneklerini çıkarır."""
+    raw_variants = nd.get("variantEffects")
+    if not isinstance(raw_variants, list) or not raw_variants:
+        return []
+    choices: list[list[Any]] = []
+    for idx, var in enumerate(raw_variants, start=1):
+        if not isinstance(var, dict):
+            continue
+        v_stats = [
+            cleaned
+            for raw_st in (var.get("stats") or [])
+            if (cleaned := clean_stat_text(raw_st))
+        ]
+        if v_stats:
+            choices.append([idx, v_stats])
+    return choices
 
 
 def compute_orbit_angles(skills_per_orbit: list[int]) -> list[list[float]]:
@@ -240,6 +287,7 @@ def build_atlas_tree_map(data: dict[str, Any], source: str) -> dict[str, Any]:
                 kind = "start"
                 display_name = tdef["start_label"]
                 stats_clean: list[str] = []
+                choices_clean: list[list[Any]] = []
             else:
                 if nd.get("isKeystone"):
                     kind = "keystone"
@@ -253,7 +301,11 @@ def build_atlas_tree_map(data: dict[str, Any], source: str) -> dict[str, Any]:
                     for raw_st in (nd.get("stats") or [])
                     if (cleaned := clean_stat_text(raw_st))
                 ]
-            t_nodes[nid] = [x, y, kind, display_name, stats_clean]
+                choices_clean = extract_choice_options(nd)
+            row_out: list[Any] = [x, y, kind, display_name, stats_clean]
+            if choices_clean:
+                row_out.append(choices_clean)
+            t_nodes[nid] = row_out
 
         t_edges: list[list[int]] = []
         for (k_a, k_b), (src_id, dst_id, orb) in sorted(

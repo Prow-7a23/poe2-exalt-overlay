@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -27,6 +28,7 @@ ENDGAME_GOALS: tuple[str, ...] = (
 )
 
 _BUNDLED_ENDGAME_PATH = Path(__file__).resolve().parent / "data" / "endgame_guide.json"
+_BUNDLED_ATLAS_GUIDES_PATH = Path(__file__).resolve().parent / "data" / "atlas_tree_guides.json"
 
 
 def loc_text(value: Any, lang: str | None = None) -> str:
@@ -558,6 +560,7 @@ def load_endgame_guide() -> EndgameGuideData:
 
 def clear_endgame_cache() -> None:
     load_endgame_guide.cache_clear()
+    load_atlas_tree_guides.cache_clear()
 
 
 def _resolve_dna_tags(profile: BuildProfile | None) -> tuple[tuple[str, ...], bool]:
@@ -924,3 +927,259 @@ def save_endgame_checklist(checked_ids: set[str] | list[str], path: Path | None 
                 tmp_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+# ---------------------------------------------------------------------------
+# Per-Node Decision Guides, Choice Sub-Options & Connected Meta Presets
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AtlasNodeChoiceGuide:
+    index: int
+    name: dict[str, str]
+    stat: dict[str, str]
+    effect: dict[str, str]
+    when_to_pick: dict[str, str]
+
+
+@dataclass(frozen=True)
+class AtlasNodeDecisionGuide:
+    node_id: int
+    name: str
+    kind: str  # "keystone" | "notable"
+    tier: str  # "S" | "A" | "B" | "Trap"
+    what_it_does: dict[str, str]
+    decision_guide: dict[str, str]
+    is_choice: bool = False
+    choice_context: str = "atlas_choice"
+    default_choice: int = 0
+    goal_choices: dict[str, int] = field(default_factory=dict)
+    options: tuple[AtlasNodeChoiceGuide, ...] = ()
+
+
+@dataclass(frozen=True)
+class AtlasTreePreset:
+    id: str
+    name: dict[str, str]
+    summary: dict[str, str]
+    goal_tags: tuple[str, ...]
+    points: int
+    cap: int
+    allocated_node_ids: tuple[int, ...]
+    selected_choices: dict[int, int]
+    source_credit: str
+    source_url: str
+    secondary_url: str = ""
+
+
+@dataclass(frozen=True)
+class AtlasTreeDetailedGuide:
+    tree_id: str
+    cap: int
+    signature_node_id: int
+    nodes: dict[int, AtlasNodeDecisionGuide]
+    presets: tuple[AtlasTreePreset, ...]
+
+
+def _load_raw_atlas_tree_guides() -> dict[str, Any]:
+    candidates: list[Path] = []
+    try:
+        resolved = resolve_data_file("atlas_tree_guides.json")
+        if resolved is not None:
+            candidates.append(resolved)
+    except (OSError, PermissionError):
+        pass
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        mp_cand = Path(meipass) / "poe2_exalt_overlay" / "data" / "atlas_tree_guides.json"
+        if mp_cand.exists() and mp_cand not in candidates:
+            candidates.append(mp_cand)
+    if _BUNDLED_ATLAS_GUIDES_PATH not in candidates:
+        candidates.append(_BUNDLED_ATLAS_GUIDES_PATH)
+    for path in candidates:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and isinstance(raw.get("trees"), dict):
+                return raw
+        except (OSError, PermissionError, json.JSONDecodeError, ValueError):
+            continue
+    return {}
+
+
+@lru_cache(maxsize=1)
+def load_atlas_tree_guides() -> dict[str, AtlasTreeDetailedGuide]:
+    raw = _load_raw_atlas_tree_guides()
+    raw_trees = raw.get("trees") or {}
+    out: dict[str, AtlasTreeDetailedGuide] = {}
+    if not isinstance(raw_trees, dict):
+        return out
+
+    for tid, tdoc in raw_trees.items():
+        if not isinstance(tdoc, dict):
+            continue
+        nodes_map: dict[int, AtlasNodeDecisionGuide] = {}
+        for raw_nid, nd in (tdoc.get("nodes") or {}).items():
+            if not isinstance(nd, dict):
+                continue
+            try:
+                nid = int(nd.get("node_id") or raw_nid)
+            except (TypeError, ValueError):
+                continue
+            opts = tuple(
+                AtlasNodeChoiceGuide(
+                    index=int(opt.get("index") or idx),
+                    name=dict(opt.get("name") or {}),
+                    stat=dict(opt.get("stat") or {}),
+                    effect=dict(opt.get("effect") or {}),
+                    when_to_pick=dict(opt.get("when_to_pick") or {}),
+                )
+                for idx, opt in enumerate(nd.get("options") or (), start=1)
+                if isinstance(opt, dict)
+            )
+            g_choices: dict[str, int] = {}
+            for gk, gv in (nd.get("goal_choices") or {}).items():
+                try:
+                    g_choices[str(gk)] = int(gv)
+                except (TypeError, ValueError):
+                    continue
+            is_ch = bool(nd.get("is_choice", False))
+            ctx = str(nd.get("choice_context") or ("atlas_choice" if is_ch else ""))
+            nodes_map[nid] = AtlasNodeDecisionGuide(
+                node_id=nid,
+                name=str(nd.get("name") or ""),
+                kind=str(nd.get("kind") or "notable"),
+                tier=str(nd.get("tier") or "A"),
+                what_it_does=dict(nd.get("what_it_does") or {}),
+                decision_guide=dict(nd.get("decision_guide") or {}),
+                is_choice=is_ch,
+                choice_context=ctx,
+                default_choice=int(nd.get("default_choice") or (1 if opts else 0)),
+                goal_choices=g_choices,
+                options=opts,
+            )
+
+        presets: list[AtlasTreePreset] = []
+        for pr in tdoc.get("presets") or ():
+            if not isinstance(pr, dict):
+                continue
+            alloc: list[int] = []
+            for raw_id in pr.get("allocated_node_ids") or ():
+                try:
+                    alloc.append(int(raw_id))
+                except (TypeError, ValueError):
+                    continue
+            sel_ch: dict[int, int] = {}
+            for ck, cv in (pr.get("selected_choices") or {}).items():
+                try:
+                    sel_ch[int(ck)] = int(cv)
+                except (TypeError, ValueError):
+                    continue
+            presets.append(
+                AtlasTreePreset(
+                    id=str(pr.get("id") or ""),
+                    name=dict(pr.get("name") or {}),
+                    summary=dict(pr.get("summary") or {}),
+                    goal_tags=tuple(str(t) for t in (pr.get("goal_tags") or ())),
+                    points=int(pr.get("points") or 0),
+                    cap=int(pr.get("cap") or tdoc.get("cap") or 35),
+                    allocated_node_ids=tuple(alloc),
+                    selected_choices=sel_ch,
+                    source_credit=str(pr.get("source_credit") or ""),
+                    source_url=str(pr.get("source_url") or ""),
+                    secondary_url=str(pr.get("secondary_url") or ""),
+                )
+            )
+
+        out[str(tid)] = AtlasTreeDetailedGuide(
+            tree_id=str(tid),
+            cap=int(tdoc.get("cap") or 35),
+            signature_node_id=int(tdoc.get("signature_node_id") or 0),
+            nodes=nodes_map,
+            presets=tuple(presets),
+        )
+    return out
+
+
+def recommend_choice_option(
+    tree_id: str,
+    node_id: int,
+    profile: BuildProfile | None = None,
+    goal: str = "build_auto",
+    preset: AtlasTreePreset | None = None,
+) -> int:
+    """Aktif preset, hedef (Goal) ve Build DNA'ya göre en uygun 1-tabanlı Choice seçeneğini döndürür."""
+    guides = load_atlas_tree_guides()
+    t_guide = guides.get(tree_id)
+    nd_guide = t_guide.nodes.get(node_id) if t_guide else None
+    max_opts = len(nd_guide.options) if nd_guide else 0
+
+    if preset is not None and node_id in preset.selected_choices:
+        val = int(preset.selected_choices[node_id])
+        if max_opts == 0 or 1 <= val <= max_opts:
+            return val
+
+    if nd_guide is None or not nd_guide.options:
+        return 1
+
+    eff_goal = goal if goal in ENDGAME_GOALS else "build_auto"
+    tags, has_dna = _resolve_dna_tags(profile)
+    tag_set = set(tags)
+
+    # Abyss Balance of Power (965): Build DNA & Goal faction engine ile birebir eşitle
+    if tree_id == "abyss" and node_id == 965:
+        rec = recommend_endgame_for_build(profile, eff_goal)
+        fac_to_idx = {"amanamu": 1, "kurgal": 2, "ulaman": 3}
+        return fac_to_idx.get(rec.mapping_abyss_faction, 1)
+
+    # Core Attribute-biased Choice Keystones: Build DNA savunma/hasar katmanına uyarla
+    if tree_id == "core" and node_id in (15634, 41868) and has_dna:
+        if tag_set & {"es", "mana", "spell", "minion"}:
+            return 3  # Intelligence
+        if tag_set & {"evasion", "deflection", "bow", "crossbow", "projectile"}:
+            return 2  # Dexterity
+        if tag_set & {"armour", "slam", "warcry"}:
+            return 1  # Strength
+
+    # Karakter seviyesi < 80 iken yüksek riskli Monster Effectiveness seçeneklerinden koru
+    if profile is not None and int(profile.level or 1) < 80:
+        if (tree_id, node_id) == ("abyss", 35469):
+            return 3  # %20 extra Abyss instead of +100% monster effectiveness
+        if (tree_id, node_id) == ("expedition", 42673):
+            return 2  # Safe 0 Runic Mods
+        if (tree_id, node_id) == ("ritual", 20223):
+            return 1  # Safe 0 extra altar damage
+
+    if eff_goal != "build_auto" and eff_goal in nd_guide.goal_choices:
+        cand = nd_guide.goal_choices[eff_goal]
+        if 1 <= cand <= max_opts:
+            return cand
+
+    default_idx = nd_guide.default_choice or 1
+    return default_idx if 1 <= default_idx <= max_opts else 1
+
+
+def recommend_preset_for_tree(
+    tree_id: str,
+    profile: BuildProfile | None = None,
+    goal: str = "build_auto",
+) -> str:
+    """Seçili ağaç için aktif hedef (Goal) ve Build DNA'ya en uygun meta preset ID'sini döndürür."""
+    guides = load_atlas_tree_guides()
+    t_guide = guides.get(tree_id)
+    if t_guide is None or not t_guide.presets:
+        return ""
+    eff_goal = goal if goal in ENDGAME_GOALS else "build_auto"
+
+    if tree_id == "abyss" and eff_goal == "build_auto":
+        rec = recommend_endgame_for_build(profile, eff_goal)
+        if rec.mapping_abyss_faction == "ulaman" and rec.has_build_dna:
+            for pr in t_guide.presets:
+                if "ulaman" in pr.id:
+                    return pr.id
+
+    for pr in t_guide.presets:
+        if eff_goal in pr.goal_tags:
+            return pr.id
+    return t_guide.presets[0].id
+

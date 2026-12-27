@@ -309,6 +309,10 @@ class AtlasTreeCanvas(QWidget):
         self._overview_mode = False
         self._recommended_ids: dict[str, set[int]] = {}
         self._search_matched_ids: dict[str, set[int]] = {}
+        self._allocated_ids: dict[str, set[int]] = {}
+        self._allocated_edge_paths: dict[str, QPainterPath] = {}
+        self._active_choices: dict[tuple[str, int], int] = {}
+        self._node_tiers: dict[tuple[str, int], str] = {}
         self._selected: tuple[str, int] | None = None
         self._hovered: tuple[str, int] | None = None
 
@@ -323,7 +327,7 @@ class AtlasTreeCanvas(QWidget):
 
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.WheelFocus)
-        self.setMinimumSize(420, 320)
+        self.setMinimumSize(420, 300)
         self.setStyleSheet("background-color: #090C13;")
 
         # Her ağaç için statik kenar katmanlarını önceden derle
@@ -331,40 +335,45 @@ class AtlasTreeCanvas(QWidget):
         for tid, graph in self._map.trees.items():
             self._edge_paths[tid] = self._build_tree_edge_path(graph)
 
-    def _build_tree_edge_path(self, graph: AtlasTreeGraph) -> QPainterPath:
-        path = QPainterPath()
+    def _append_edge_segment(self, path: QPainterPath, graph: AtlasTreeGraph, edge) -> None:
         radii = self._map.orbit_radii
         nodes = graph.nodes
+        n1 = nodes.get(edge.src_id)
+        n2 = nodes.get(edge.dst_id)
+        if n1 is None or n2 is None:
+            return
+        x1, y1 = float(n1.x), float(n1.y)
+        x2, y2 = float(n2.x), float(n2.y)
+        c_orb = edge.orbit
+        abs_orb = abs(c_orb)
+        if c_orb != 0 and 0 < abs_orb < len(radii) and radii[abs_orb] > 0:
+            r = float(radii[abs_orb])
+            dx = x2 - x1
+            dy = y2 - y1
+            dist = math.hypot(dx, dy)
+            if 1e-3 < dist < 2.0 * r - 1e-3:
+                perp = math.sqrt(max(0.0, r * r - (dist * dist) / 4.0))
+                if c_orb < 0:
+                    perp = -perp
+                cx = x1 + dx / 2.0 + perp * (dy / dist)
+                cy = y1 + dy / 2.0 - perp * (dx / dist)
+                a1 = math.degrees(math.atan2(-(y1 - cy), x1 - cx))
+                a2 = math.degrees(math.atan2(-(y2 - cy), x2 - cx))
+                span = (a2 - a1) % 360.0
+                if span > 180.0:
+                    span -= 360.0
+                path.moveTo(x1, y1)
+                path.arcTo(QRectF(cx - r, cy - r, 2.0 * r, 2.0 * r), a1, span)
+                return
+        path.moveTo(x1, y1)
+        path.lineTo(x2, y2)
+
+    def _build_tree_edge_path(self, graph: AtlasTreeGraph, subset: set[int] | None = None) -> QPainterPath:
+        path = QPainterPath()
         for edge in graph.edges:
-            n1 = nodes.get(edge.src_id)
-            n2 = nodes.get(edge.dst_id)
-            if n1 is None or n2 is None:
+            if subset is not None and (edge.src_id not in subset or edge.dst_id not in subset):
                 continue
-            x1, y1 = float(n1.x), float(n1.y)
-            x2, y2 = float(n2.x), float(n2.y)
-            c_orb = edge.orbit
-            abs_orb = abs(c_orb)
-            if c_orb != 0 and 0 < abs_orb < len(radii) and radii[abs_orb] > 0:
-                r = float(radii[abs_orb])
-                dx = x2 - x1
-                dy = y2 - y1
-                dist = math.hypot(dx, dy)
-                if 1e-3 < dist < 2.0 * r - 1e-3:
-                    perp = math.sqrt(max(0.0, r * r - (dist * dist) / 4.0))
-                    if c_orb < 0:
-                        perp = -perp
-                    cx = x1 + dx / 2.0 + perp * (dy / dist)
-                    cy = y1 + dy / 2.0 - perp * (dx / dist)
-                    a1 = math.degrees(math.atan2(-(y1 - cy), x1 - cx))
-                    a2 = math.degrees(math.atan2(-(y2 - cy), x2 - cx))
-                    span = (a2 - a1) % 360.0
-                    if span > 180.0:
-                        span -= 360.0
-                    path.moveTo(x1, y1)
-                    path.arcTo(QRectF(cx - r, cy - r, 2.0 * r, 2.0 * r), a1, span)
-                    continue
-            path.moveTo(x1, y1)
-            path.lineTo(x2, y2)
+            self._append_edge_segment(path, graph, edge)
         return path
 
     # --- Public API ---
@@ -380,6 +389,40 @@ class AtlasTreeCanvas(QWidget):
     @property
     def selected_node(self) -> tuple[str, int] | None:
         return self._selected
+
+    def allocated_ids(self, tree_id: str) -> frozenset[int]:
+        return frozenset(self._allocated_ids.get(tree_id, ()))
+
+    def active_choice(self, tree_id: str, node_id: int) -> int:
+        return int(self._active_choices.get((tree_id, node_id), 0))
+
+    def set_tree_map(self, tree_map: AtlasTreeMap) -> None:
+        """Sıcak veri (hot-data) yenilendiğinde tuval haritasını ve önbellekli kenar yollarını tazeler."""
+        self._map = tree_map
+        if self._current_tree_id not in tree_map.trees and tree_map.trees:
+            self._current_tree_id = "core" if "core" in tree_map.trees else next(iter(tree_map.trees))
+        if self._selected is not None:
+            s_tid, s_nid = self._selected
+            s_graph = tree_map.trees.get(s_tid)
+            if s_graph is None or s_nid not in s_graph.nodes:
+                self._selected = None
+        self._hovered = None
+        self._edge_paths = {
+            tid: self._build_tree_edge_path(graph)
+            for tid, graph in tree_map.trees.items()
+        }
+        new_alloc_paths: dict[str, QPainterPath] = {}
+        for tid, raw_alloc in list(self._allocated_ids.items()):
+            graph = tree_map.trees.get(tid)
+            if graph is None:
+                continue
+            valid_alloc = {nid for nid in raw_alloc if nid in graph.nodes}
+            self._allocated_ids[tid] = valid_alloc
+            new_alloc_paths[tid] = (
+                self._build_tree_edge_path(graph, subset=valid_alloc) if valid_alloc else QPainterPath()
+            )
+        self._allocated_edge_paths = new_alloc_paths
+        self.update()
 
     def set_tree(self, tree_id: str, *, fit: bool = True) -> None:
         if tree_id in self._map.trees:
@@ -406,6 +449,35 @@ class AtlasTreeCanvas(QWidget):
 
     def set_search_matched_ids(self, tree_id: str, node_ids: Iterable[int]) -> None:
         self._search_matched_ids[tree_id] = set(node_ids)
+        self.update()
+
+    def set_allocated_path(
+        self,
+        tree_id: str,
+        node_ids: Iterable[int],
+        selected_choices: dict[int, int] | None = None,
+    ) -> None:
+        graph = self._map.trees.get(tree_id)
+        if graph is None:
+            return
+        alloc = {int(nid) for nid in node_ids if int(nid) in graph.nodes}
+        self._allocated_ids[tree_id] = alloc
+        self._allocated_edge_paths[tree_id] = (
+            self._build_tree_edge_path(graph, subset=alloc) if alloc else QPainterPath()
+        )
+        if selected_choices:
+            for nid, opt_idx in selected_choices.items():
+                self._active_choices[(tree_id, int(nid))] = int(opt_idx)
+        self.update()
+
+    def set_active_choices(self, tree_id: str, choices: dict[int, int]) -> None:
+        for nid, opt_idx in choices.items():
+            self._active_choices[(tree_id, int(nid))] = int(opt_idx)
+        self.update()
+
+    def set_node_tiers(self, tree_id: str, tiers: dict[int, str]) -> None:
+        for nid, tier in tiers.items():
+            self._node_tiers[(tree_id, int(nid))] = str(tier)
         self.update()
 
     def select_node(self, tree_id: str, node_id: int) -> None:
@@ -746,30 +818,66 @@ class AtlasTreeCanvas(QWidget):
         accent = QColor(graph.accent)
         rec_set = self._recommended_ids.get(tid, set())
         search_set = self._search_matched_ids.get(tid, set())
+        alloc_set = self._allocated_ids.get(tid, set())
+        has_preset = bool(alloc_set)
 
-        # Kenar çizgileri
+        line_w = max(10.0, 1.35 / max(zoom_hint, 0.015))
+
+        # 1. Taban kenar çizgileri (preset aktifse hafif kısılır)
         edge_path = self._edge_paths.get(tid)
         if edge_path is not None:
             edge_col = QColor(accent)
-            edge_col.setAlpha(135 if not self._overview_mode or tid == self._current_tree_id else 115)
-            line_w = max(10.0, 1.35 / max(zoom_hint, 0.015))
+            if has_preset:
+                edge_col.setAlpha(68 if not self._overview_mode else 58)
+            else:
+                edge_col.setAlpha(135 if not self._overview_mode or tid == self._current_tree_id else 115)
             painter.setPen(QPen(edge_col, line_w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(edge_path)
 
-        # Düğümler
+        # 2. Aktif Meta Preset parlayan altın bağlantı kenarları
+        if has_preset:
+            alloc_path = self._allocated_edge_paths.get(tid)
+            if alloc_path is not None and not alloc_path.isEmpty():
+                painter.setPen(
+                    QPen(
+                        QColor(255, 198, 66, 92),
+                        line_w * 2.55,
+                        Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap,
+                        Qt.PenJoinStyle.RoundJoin,
+                    )
+                )
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawPath(alloc_path)
+
+                painter.setPen(
+                    QPen(
+                        QColor("#FFE07D"),
+                        line_w * 1.38,
+                        Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap,
+                        Qt.PenJoinStyle.RoundJoin,
+                    )
+                )
+                painter.drawPath(alloc_path)
+
+        # 3. Düğümler
         for nd in graph.nodes.values():
             fx, fy = float(nd.x), float(nd.y)
             is_sel = self._selected == (tid, nd.node_id)
             is_hov = self._hovered == (tid, nd.node_id)
+            is_alloc = nd.node_id in alloc_set
             is_rec = nd.node_id in rec_set
             is_srch = nd.node_id in search_set
+            tier = self._node_tiers.get((tid, nd.node_id), "")
+            is_trap = tier == "Trap"
 
             if nd.kind == "start":
                 r = 66.0 if not self._overview_mode else 74.0
                 glow = QRadialGradient(QPointF(fx, fy), r * 2.1)
-                gc = QColor(accent)
-                gc.setAlpha(160)
+                gc = QColor("#FFD966" if has_preset else accent)
+                gc.setAlpha(175 if has_preset else 160)
                 glow.setColorAt(0.0, gc)
                 glow.setColorAt(1.0, QColor(0, 0, 0, 0))
                 painter.setPen(Qt.PenStyle.NoPen)
@@ -781,35 +889,125 @@ class AtlasTreeCanvas(QWidget):
                 continue
 
             if nd.kind == "keystone":
-                r = 64.0
+                r = 68.0 if nd.is_choice else 64.0
+                if is_alloc:
+                    halo = QRadialGradient(QPointF(fx, fy), r * 1.95)
+                    halo.setColorAt(0.0, QColor(255, 214, 92, 130))
+                    halo.setColorAt(1.0, QColor(0, 0, 0, 0))
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(halo)
+                    painter.drawEllipse(QPointF(fx, fy), r * 1.95, r * 1.95)
+
                 poly = QPainterPath()
                 for i in range(8):
                     a = math.radians(22.5 + i * 45.0)
                     pt = QPointF(fx + r * math.cos(a), fy + r * math.sin(a))
                     poly.moveTo(pt) if i == 0 else poly.lineTo(pt)
                 poly.closeSubpath()
-                if is_rec:
-                    painter.setPen(QPen(QColor("#FFD966"), 14.0))
+
+                if is_alloc:
+                    rim_col = QColor("#FFE48F")
+                    rim_w = 15.0
+                    fill_col = QColor("#3A2B12") if not is_sel else QColor("#543E18")
+                elif is_trap:
+                    rim_col = QColor("#F06A5C")
+                    rim_w = 11.0
+                    fill_col = QColor("#2B1718")
+                elif is_rec and not has_preset:
+                    rim_col = QColor("#FFD966")
+                    rim_w = 14.0
+                    fill_col = QColor("#2A2016") if not is_sel else accent.darker(160)
                 else:
-                    painter.setPen(QPen(accent.lighter(125), 9.0))
-                painter.setBrush(QColor("#2A2016") if not is_sel else accent.darker(160))
+                    rim_col = accent.darker(115) if has_preset else accent.lighter(125)
+                    rim_w = 8.0 if has_preset else 9.5
+                    fill_col = QColor("#181C26") if has_preset and not is_sel else (
+                        QColor("#2A2016") if not is_sel else accent.darker(160)
+                    )
+
+                painter.setPen(QPen(rim_col, rim_w))
+                painter.setBrush(fill_col)
                 painter.drawPath(poly)
+
+                # Çoktan Seçmeli (Choice) Keystone özel oyun içi halka + aktif 1/2/3 mührü
+                if nd.is_choice:
+                    ring_col = QColor("#FFE699" if (is_alloc or is_sel or not has_preset) else accent)
+                    ring_col.setAlpha(220 if (is_alloc or is_sel or not has_preset) else 130)
+                    dash_pen = QPen(ring_col, 6.0, Qt.PenStyle.DashLine)
+                    painter.setPen(dash_pen)
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawEllipse(QPointF(fx, fy), r + 17.0, r + 17.0)
+
+                    # 4 ana yönde Choice soket elmas işaretçileri
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(ring_col)
+                    for deg in (0.0, 90.0, 180.0, 270.0):
+                        ar = math.radians(deg)
+                        px = fx + (r + 17.0) * math.cos(ar)
+                        py = fy + (r + 17.0) * math.sin(ar)
+                        painter.drawEllipse(QPointF(px, py), 6.5, 6.5)
+
+                    # İç madalyon yuvası + aktif seçenek numarası (1 / 2 / 3)
+                    soc_r = r * 0.56
+                    soc_grad = QRadialGradient(QPointF(fx, fy), soc_r)
+                    soc_c = QColor(accent if not is_alloc else "#E5B84B")
+                    soc_grad.setColorAt(0.0, soc_c.darker(135))
+                    soc_grad.setColorAt(1.0, QColor("#10151F"))
+                    painter.setPen(QPen(ring_col, 4.5))
+                    painter.setBrush(soc_grad)
+                    painter.drawEllipse(QPointF(fx, fy), soc_r, soc_r)
+
+                    if not self._overview_mode and r * zoom_hint >= 7.5:
+                        opt_num = self._active_choices.get((tid, nd.node_id), 1)
+                        num_font = QFont(self.font())
+                        num_font.setPixelSize(int(round(r * 0.72)))
+                        num_font.setBold(True)
+                        painter.setFont(num_font)
+                        painter.setPen(QColor("#FFF8DC" if (is_alloc or not has_preset) else "#D7E0F2"))
+                        painter.drawText(
+                            QRectF(fx - soc_r, fy - soc_r, soc_r * 2.0, soc_r * 2.0),
+                            Qt.AlignmentFlag.AlignCenter,
+                            str(opt_num),
+                        )
+
             elif nd.kind == "notable":
                 r = 44.0
-                painter.setPen(QPen(QColor("#FFD966") if is_rec else accent.lighter(120), 10.0 if is_rec else 7.0))
-                painter.setBrush(QColor("#1B2130") if not is_sel else accent.darker(150))
+                if is_alloc:
+                    halo = QRadialGradient(QPointF(fx, fy), r * 1.8)
+                    halo.setColorAt(0.0, QColor(255, 210, 88, 110))
+                    halo.setColorAt(1.0, QColor(0, 0, 0, 0))
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(halo)
+                    painter.drawEllipse(QPointF(fx, fy), r * 1.8, r * 1.8)
+                    painter.setPen(QPen(QColor("#FFE082"), 12.0))
+                    painter.setBrush(QColor("#332713") if not is_sel else QColor("#4C3919"))
+                elif is_trap:
+                    painter.setPen(QPen(QColor("#F06A5C"), 9.0, Qt.PenStyle.DashLine))
+                    painter.setBrush(QColor("#291618") if not is_sel else QColor("#3D1E22"))
+                elif is_rec and not has_preset:
+                    painter.setPen(QPen(QColor("#FFD966"), 10.5))
+                    painter.setBrush(QColor("#1B2130") if not is_sel else accent.darker(150))
+                else:
+                    rim = accent.darker(120) if has_preset else accent.lighter(120)
+                    painter.setPen(QPen(rim, 6.0 if has_preset else 7.5))
+                    painter.setBrush(QColor("#161B26") if has_preset and not is_sel else (
+                        QColor("#1B2130") if not is_sel else accent.darker(150)
+                    ))
                 painter.drawEllipse(QPointF(fx, fy), r, r)
             else:
-                r = 25.0
-                painter.setPen(QPen(accent.darker(115), 5.0))
-                painter.setBrush(QColor("#141822"))
+                r = 27.0 if is_alloc else 24.0
+                if is_alloc:
+                    painter.setPen(QPen(QColor("#FFD86B"), 7.5))
+                    painter.setBrush(QColor("#2E2412"))
+                else:
+                    painter.setPen(QPen(accent.darker(135 if has_preset else 115), 4.5 if has_preset else 5.0))
+                    painter.setBrush(QColor("#121620" if has_preset else "#141822"))
                 painter.drawEllipse(QPointF(fx, fy), r, r)
 
-            # Build DNA / önerilen altın halo
-            if is_rec and not self._overview_mode:
-                painter.setPen(QPen(QColor(255, 217, 102, 180), 8.0))
+            # Build DNA / önerilen altın halo (Serbest görünümde)
+            if is_rec and not has_preset and not self._overview_mode:
+                painter.setPen(QPen(QColor(255, 217, 102, 175), 7.5))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(QPointF(fx, fy), r + 22.0, r + 22.0)
+                painter.drawEllipse(QPointF(fx, fy), r + 24.0, r + 24.0)
 
             # Arama eşleşmesi camgöbeği halka
             if is_srch:
@@ -819,9 +1017,10 @@ class AtlasTreeCanvas(QWidget):
 
             # Seçili / hover beyaz halka
             if is_sel or is_hov:
+                ring_off = 34.0 if nd.is_choice else 30.0
                 painter.setPen(QPen(QColor("#FFFFFF" if is_sel else "#FFE29A"), 12.0))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(QPointF(fx, fy), r + 32.0, r + 32.0)
+                painter.drawEllipse(QPointF(fx, fy), r + ring_off, r + ring_off)
 
     def _paint_start_badge(self, painter: QPainter, graph: AtlasTreeGraph, start_nd: AtlasGraphNode) -> None:
         sp = self._world_to_screen(float(start_nd.x), float(start_nd.y))
@@ -863,18 +1062,41 @@ class AtlasTreeCanvas(QWidget):
         body_font = QFont(self.font())
         body_font.setPointSize(9)
 
-        kind_tag = nd.kind.upper()
+        tid = graph.tree_id
+        tier = self._node_tiers.get((tid, nd.node_id), "")
+        kind_tag = "CHOICE" if nd.is_choice else nd.kind.upper()
+        if tier:
+            tier_tag = "⚠ TRAP" if tier == "Trap" else f"TIER {tier}"
+            header_tag = f"[{kind_tag} · {tier_tag}]"
+        else:
+            header_tag = f"[{kind_tag}]"
+
         title = nd.name or graph.start_label
-        lines = list(nd.stats[:4])
+        styled_lines: list[tuple[str, str]] = []
+        for st in nd.stats[:3]:
+            for sub in st.splitlines()[:2]:
+                styled_lines.append((sub, "#DCE4F4"))
+
+        if nd.is_choice:
+            active_opt = self._active_choices.get((tid, nd.node_id), 1)
+            for opt in nd.choices[:5]:
+                is_act = opt.index == active_opt
+                prefix = f"[{opt.index}] ★ " if is_act else f"[{opt.index}] "
+                col = "#FFD966" if is_act else "#A9B8D4"
+                styled_lines.append((f"{prefix}{opt.label}", col))
+            if len(nd.choices) > 5:
+                styled_lines.append((f"… +{len(nd.choices) - 5} more options", "#8E9BB5"))
+
         fm_t = QFontMetrics(title_font)
         fm_b = QFontMetrics(body_font)
 
-        max_w = max(180, fm_t.horizontalAdvance(f"[{kind_tag}] {title}") + 22)
-        for ln in lines:
-            max_w = max(max_w, min(360, fm_b.horizontalAdvance(ln) + 22))
-        box_w = min(380.0, float(max_w))
+        header_text = f"{header_tag} {title}"
+        max_w = max(200, fm_t.horizontalAdvance(header_text) + 24)
+        for ln, _c in styled_lines:
+            max_w = max(max_w, min(400, fm_b.horizontalAdvance(ln) + 24))
+        box_w = min(415.0, float(max_w))
         line_h = fm_b.height() + 2
-        box_h = 26.0 + len(lines) * line_h + (8.0 if lines else 4.0)
+        box_h = 26.0 + len(styled_lines) * line_h + (8.0 if styled_lines else 4.0)
 
         bx = sp.x() + 18.0
         by = sp.y() - box_h * 0.5
@@ -883,19 +1105,30 @@ class AtlasTreeCanvas(QWidget):
         bx = max(6.0, min(self.width() - box_w - 6.0, bx))
         by = max(6.0, min(self.height() - box_h - 6.0, by))
 
+        border_hex = "#F06A5C" if tier == "Trap" else ("#FFD966" if nd.is_choice else graph.accent)
         box = QRectF(bx, by, box_w, box_h)
-        painter.setPen(QPen(QColor(graph.accent), 1.4))
-        painter.setBrush(QColor(13, 17, 26, 242))
+        painter.setPen(QPen(QColor(border_hex), 1.5))
+        painter.setBrush(QColor(12, 16, 25, 246))
         painter.drawRoundedRect(box, 6.0, 6.0)
 
         painter.setFont(title_font)
-        painter.setPen(QColor(graph.accent))
-        painter.drawText(QRectF(bx + 10.0, by + 5.0, box_w - 20.0, 20.0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, f"[{kind_tag}] {title}")
+        painter.setPen(QColor(border_hex))
+        elided_hdr = fm_t.elidedText(header_text, Qt.TextElideMode.ElideRight, int(box_w - 20.0))
+        painter.drawText(
+            QRectF(bx + 10.0, by + 5.0, box_w - 20.0, 20.0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            elided_hdr,
+        )
 
         painter.setFont(body_font)
-        painter.setPen(QColor("#DCE4F4"))
         cur_y = by + 26.0
-        for ln in lines:
+        for ln, col_hex in styled_lines:
+            painter.setPen(QColor(col_hex))
             elided = fm_b.elidedText(ln, Qt.TextElideMode.ElideRight, int(box_w - 20.0))
-            painter.drawText(QRectF(bx + 10.0, cur_y, box_w - 20.0, line_h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided)
+            painter.drawText(
+                QRectF(bx + 10.0, cur_y, box_w - 20.0, line_h),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                elided,
+            )
             cur_y += line_h
+

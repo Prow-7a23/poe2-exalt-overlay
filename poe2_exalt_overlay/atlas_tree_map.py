@@ -9,6 +9,7 @@ import json
 import math
 import sys
 import threading
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -27,6 +28,19 @@ ATLAS_TREE_ORDER: tuple[str, ...] = (
 
 
 @dataclass(frozen=True)
+class AtlasChoiceOption:
+    index: int
+    stats: tuple[str, ...]
+
+    @property
+    def label(self) -> str:
+        if not self.stats:
+            return f"Option {self.index}"
+        first = self.stats[0].splitlines()[0].strip()
+        return first or f"Option {self.index}"
+
+
+@dataclass(frozen=True)
 class AtlasGraphNode:
     node_id: int
     x: int
@@ -34,6 +48,11 @@ class AtlasGraphNode:
     kind: str  # "start" | "keystone" | "notable" | "small"
     name: str
     stats: tuple[str, ...]
+    choices: tuple[AtlasChoiceOption, ...] = ()
+
+    @property
+    def is_choice(self) -> bool:
+        return bool(self.choices)
 
 
 @dataclass(frozen=True)
@@ -97,6 +116,34 @@ def _parse_bounds(raw: object, fallback: tuple[int, int, int, int]) -> tuple[int
     return fallback
 
 
+def _parse_choice_options(raw_choices: object) -> tuple[AtlasChoiceOption, ...]:
+    if not isinstance(raw_choices, list) or not raw_choices:
+        return ()
+    parsed: list[AtlasChoiceOption] = []
+    for pos, entry in enumerate(raw_choices, start=1):
+        if isinstance(entry, list) and len(entry) >= 2:
+            try:
+                idx = int(entry[0])
+            except (TypeError, ValueError):
+                idx = pos
+            raw_st = entry[1] if isinstance(entry[1], list) else [entry[1]]
+            st_tuple = tuple(str(s).strip() for s in raw_st if str(s).strip())
+            if st_tuple:
+                parsed.append(AtlasChoiceOption(index=idx, stats=st_tuple))
+        elif isinstance(entry, dict):
+            try:
+                idx = int(entry.get("index") or pos)
+            except (TypeError, ValueError):
+                idx = pos
+            raw_st = entry.get("stats") or []
+            if isinstance(raw_st, str):
+                raw_st = [raw_st]
+            st_tuple = tuple(str(s).strip() for s in raw_st if str(s).strip())
+            if st_tuple:
+                parsed.append(AtlasChoiceOption(index=idx, stats=st_tuple))
+    return tuple(parsed)
+
+
 def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
     raw_radii = doc.get("orbit_radii") or (0, 82, 162, 335, 493, 662, 846, 248, 1086, 1326)
     orbit_radii = tuple(int(r) for r in raw_radii)
@@ -125,6 +172,7 @@ def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
                 name = str(val[3] or "")
                 stats_raw = val[4] if isinstance(val[4], list) else []
                 stats = tuple(str(s) for s in stats_raw if str(s).strip())
+                choices = _parse_choice_options(val[5]) if len(val) >= 6 else ()
                 nodes[nid] = AtlasGraphNode(
                     node_id=nid,
                     x=x,
@@ -132,6 +180,7 @@ def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
                     kind=kind,
                     name=name,
                     stats=stats,
+                    choices=choices,
                 )
             edges: list[AtlasGraphEdge] = []
             for raw_edge in td.get("edges") or []:
@@ -241,7 +290,7 @@ def match_recommended_node_ids(
 
 
 def search_atlas_nodes(tree: AtlasTreeGraph, query: str) -> frozenset[int]:
-    """Düğüm adı, başlangıç etiketi veya stat metninde arama yapar."""
+    """Düğüm adı, stat metni veya çoktan seçmeli alt seçeneklerde arama yapar."""
     q = (query or "").strip().lower()
     if not q:
         return frozenset()
@@ -252,4 +301,31 @@ def search_atlas_nodes(tree: AtlasTreeGraph, query: str) -> frozenset[int]:
             continue
         if any(q in st.lower() for st in nd.stats):
             matched.add(nd.node_id)
+            continue
+        if any(q in st.lower() for opt in nd.choices for st in opt.stats):
+            matched.add(nd.node_id)
     return frozenset(matched)
+
+
+def is_connected_atlas_path(tree: AtlasTreeGraph, node_ids: Iterable[int]) -> bool:
+    """Verilen düğüm kümesinin ``tree.start_id`` üzerinden tek bağlı bileşen oluşturduğunu doğrular."""
+    alloc = {int(nid) for nid in node_ids}
+    if not alloc or tree.start_id not in alloc:
+        return False
+    if any(nid not in tree.nodes for nid in alloc):
+        return False
+    adj: dict[int, list[int]] = {nid: [] for nid in alloc}
+    for edge in tree.edges:
+        if edge.src_id in alloc and edge.dst_id in alloc:
+            adj[edge.src_id].append(edge.dst_id)
+            adj[edge.dst_id].append(edge.src_id)
+    visited: set[int] = {tree.start_id}
+    queue = deque([tree.start_id])
+    while queue:
+        cur = queue.popleft()
+        for nxt in adj[cur]:
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
+    return visited == alloc
+

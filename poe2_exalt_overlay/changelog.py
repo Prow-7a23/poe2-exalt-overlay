@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.60.0",
+        date="2026-12-27",
+        title={
+            "tr": "7 Atlas Ağacı Çoktan Seçmeli (1/2/3) Düğüm İnceleyici, 268 Düğüm Karar Rehberi ve 21 Meta Preset Rota",
+            "en": "7-Tree Atlas Multi-Choice (1/2/3) Node Inspector, 268-Node Decision Guides & 21 Meta Preset Paths",
+            "zh": "7 棵异界天赋树多选基石（1/2/3）检视器、268 节点决策指南与 21 条主流预设路线",
+        },
+        features={
+            "tr": [
+                "**44 Çoktan Seçmeli (`1 / 2 / 3 / ...`) Atlas Keystone İnceleyici & Canlı Soket Mührü (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `ui/tabs/endgame_tab.py`)**: 7 Atlas ağacındaki tüm 44 çoktan seçmeli Keystone (`Vile Treasures` `[1] Abyssal Eyes / [2] Omens / [3] Lineage Supports`, `Balance of Power` `[1] Amanamu / [2] Kurgal / [3] Ulaman / [4] Any Faction`, `Lord of the Pit`, `Breeding Program`, `Double or Nothing`, `Recurring Nightmares`, `Invigorated Sacrifices`, `Traveller's Woe`, `Atziri's Assets`, `The Journey Ahead` vb.) özel çoktan seçmeli taç halkası ve canlı `[1]`/`[2]`/`[3]` numara mührüyle çizilir; tıklanabilir oyun içi seçenek kartlarında `★ ÖNERİLEN`, `ROTA SEÇİMİ`, `✓ SEÇİLİ` rozetleri ile **Alırsam Ne Olur** ve **Ne Zaman Seçilir** açıklamaları sunulur.",
+                "**268 Keystone & Notable Tam Karar Rehberi (`data/atlas_tree_guides.json`, `endgame_guide.py`)**: 7 Atlas ağacındaki tüm 268 Keystone ve Notable düğüm için kademe rozeti (`TIER S`, `TIER A`, `TIER B`, `⚠ TUZAK` — örn. Breach `Reactive Hiveseeding` hız tuzağı ve Delirium `55251` Simulacrum dalga seçenekleri), **Ne İşe Yarar** özeti ve Build DNA / harita hedefine göre **Karar Rehberi** (TR/EN/ZH) eklendi.",
+                "**1-Tık 21 Bağlı Meta Preset Rota & MisoxShiru 170+ Abyss Harita Rehberi (`ui/atlas_tree_canvas.py`, `data/endgame_guide.json`, `locales/*.py`)**: Her ağaç için 3 adet BFS doğrulanmış, puan sınırına uyumlu meta preset rota (`Meta Rota:` çubuğu + `Serbest` görünüm) parlayan altın bağlantılarla tuvalde gösterilir; MisoxShiru'nun 170+ Abyss harita test bulguları (Düşük/0 Rarity → `[1] Amanamu` duman dışı Omen kuralı; Yüksek Rarity → `[3] Ulaman` + `Strange Aversions` Currency sandığı; ucuz 2-mod Tablet kâr kuralı), YouTube ve Mobalytics bağlantılarıyla birlikte 12 dilde entegre edildi.",
+            ],
+            "en": [
+                "**44 Multi-Choice (`1 / 2 / 3 / ...`) Atlas Keystone Inspector & Live Socket Badges (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `ui/tabs/endgame_tab.py`)**: Extracted all 44 multi-choice Atlas Keystones (`Vile Treasures` `[1] Abyssal Eyes / [2] Omens / [3] Lineage Supports`, `Balance of Power` `[1..4]`, `Lord of the Pit`, `Breeding Program`, `Double or Nothing`, `Recurring Nightmares`, `Invigorated Sacrifices`, `Traveller's Woe`, `Atziri's Assets`, `The Journey Ahead`, etc.) with ornate Choice Crown rings, live `[1]`/`[2]`/`[3]` socket stamps on `AtlasTreeCanvas`, and clickable PoE 2-style option cards featuring `★ RECOMMENDED`, `PRESET PICK`, `✓ ACTIVE`, **What Happens**, and **When to Pick**.",
+                "**268 Keystone & Notable Decision Guides (`data/atlas_tree_guides.json`, `endgame_guide.py`)**: Added complete trilingual (`TR`/`EN`/`ZH`) **What It Does** and **Decision Guide** breakdowns plus `TIER S / A / B / ⚠ TRAP` ratings (including Breach `Reactive Hiveseeding` trap highlighting and Delirium `55251` Simulacrum wave-choice guidance) across every Keystone and Notable in all 7 Atlas Skill Trees.",
+                "**21 BFS-Connected 1-Click Meta Preset Paths & MisoxShiru 170+ Map Abyss Insights (`ui/atlas_tree_canvas.py`, `data/endgame_guide.json`, `locales/*.py`)**: Added 3 verified, cap-compliant Meta Preset routes per tree rendered with glowing gold edges/nodes on `AtlasTreeCanvas`, source/planner links (MisoxShiru YouTube & Mobalytics, ConquestCapped, Maxroll, PoE2DB), Rarity-vs-Quantity Abyss rules, and full 12-locale UI support.",
+            ],
+            "zh": [
+                "**44 个多选（`1 / 2 / 3 / ...`）异界基石交互检视器与实时编号印记（`atlas_tree_map.py`、`ui/atlas_tree_canvas.py`、`ui/tabs/endgame_tab.py`）**：完整收录 7 棵异界天赋树全部 44 个多选基石（如 `Vile Treasures` `[1] 深渊之眼 / [2] 预兆 / [3] 血脉辅助`、`Balance of Power` `[1..4]`、`Breeding Program`、`Double or Nothing`、`Traveller's Woe`、`Atziri's Assets` 等），画布绘制专属多选王冠外环与实时 `[1]`/`[2]`/`[3]` 孔位数字，点击局内同款选项卡片即可切换并查看 `★ 推荐`、`预设推荐`、**选择后效果**与**适用流派与时机**。",
+                "**全部 268 个基石与核心大点三语决策指南（`data/atlas_tree_guides.json`、`endgame_guide.py`）**：为 7 棵异界树所有 268 个基石与大点新增 `TIER S / A / B / ⚠ 陷阱` 评级（含裂痕 `Reactive Hiveseeding` 降速陷阱警示与谵妄 `55251` 幻影波次碎片三选一指南）、**节点作用**与**点选决策指南**。",
+                "**21 条一键连通主流预设路线与 MisoxShiru 170+ 图深渊实测铁律（`ui/atlas_tree_canvas.py`、`data/endgame_guide.json`、`locales/*.py`）**：每棵异界树内置 3 条经 BFS 连通验证的金色发光主流预设路线与攻略/天赋链接，整合低稀有度阿玛纳姆拉黑雾刷预兆、高稀有度乌拉曼开纯通货箱与廉价双词缀先驱碑策略，完整支持 12 种界面语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.59.0",
         date="2026-12-27",
         title={

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 from typing import Any
 
@@ -48,19 +49,28 @@ from ...conquerors_client import (
 from ...endgame_guide import (
     ENDGAME_GOALS,
     AtlasMasterGuide,
+    AtlasNodeDecisionGuide,
+    AtlasTreeDetailedGuide,
     AtlasTreeGuide,
+    AtlasTreePreset,
     EndgameGuideData,
     EndgameRecommendation,
+    clear_endgame_cache,
+    load_atlas_tree_guides,
     load_endgame_checklist,
     load_endgame_guide,
     loc_list,
     loc_text,
+    recommend_choice_option,
     recommend_endgame_for_build,
+    recommend_preset_for_tree,
     save_endgame_checklist,
 )
 from ...i18n import t
 from ..atlas_tree_canvas import AtlasTreeCanvas, make_atlas_tree_icon
 from ..castle_map_canvas import CastleWarMapCanvas
+
+MISOXSHIRU_ABYSS_VIDEO_URL = "https://youtu.be/Euogs6ywvmw"
 
 
 def _clear_layout_safe(layout: QLayout) -> None:
@@ -112,6 +122,44 @@ def _card_frame(object_name: str = "SurfaceCard", extra_qss: str = "") -> QFrame
     return frame
 
 
+def _truncate_visual_width(text: str, max_units: int = 16) -> str:
+    """CJK/tam-genişlik karakterleri 2 birim sayarak çip etiketini tüm dillerde sabit piksel genişliğinde keser."""
+    s = (text or "").strip()
+    if not s:
+        return ""
+    units = 0
+    out_chars: list[str] = []
+    for ch in s:
+        w = 2 if ord(ch) >= 0x2E80 else 1
+        if units + w > max_units:
+            return "".join(out_chars).rstrip(" ·,&-—") + "…"
+        out_chars.append(ch)
+        units += w
+    return s
+
+
+class _ChoiceOptionRowFrame(QFrame):
+    """PoE 2 oyun içi '1 / 2 / 3' çoktan seçmeli düğüm inceleyici satırı (tıklanabilir kart)."""
+
+    clicked = Signal(int)
+
+    def __init__(self, option_index: int, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.option_index = int(option_index)
+        self.setObjectName("ChoiceOptionRow")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def click(self) -> None:
+        self.clicked.emit(self.option_index)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.option_index)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+
 class EndgameTabWidget(QWidget):
     """Dashboard 'Oyun Sonu (Endgame)' sekmesi — 6 alt sekme + Görsel Atlas + Canlı Conquerors Haritası."""
 
@@ -130,11 +178,15 @@ class EndgameTabWidget(QWidget):
         super().__init__(parent)
         self._checklist_path = checklist_path
         self._data: EndgameGuideData = load_endgame_guide()
+        self._tree_guides: dict[str, AtlasTreeDetailedGuide] = load_atlas_tree_guides()
         self._atlas_map: AtlasTreeMap = load_atlas_tree_map()
         self._profile: BuildProfile | None = None
         self._goal: str = "build_auto"
         self._search_query: str = ""
         self._selected_tree_id: str = "core"
+        self._selected_preset_by_tree: dict[str, str | None] = {}
+        self._manual_preset_trees: set[str] = set()
+        self._user_choice_overrides: dict[tuple[str, int], int] = {}
         self._selected_master_id: str = "doryani"
         self._selected_glyph_id: str = "stitch_the_flesh"
         self._npc_category: str = "all"
@@ -150,6 +202,8 @@ class EndgameTabWidget(QWidget):
         self._selected_castle_index: int | None = None
 
         self._tree_btn_refs: dict[str, QPushButton] = {}
+        self._preset_btn_refs: dict[str, QPushButton] = {}
+        self._choice_opt_refs: dict[int, _ChoiceOptionRowFrame] = {}
         self._master_btn_refs: dict[str, QPushButton] = {}
         self._glyph_btn_refs: dict[str, QPushButton] = {}
         self._npc_chip_refs: dict[str, QPushButton] = {}
@@ -330,34 +384,96 @@ class EndgameTabWidget(QWidget):
         tb.addWidget(self.atlas_zoom_in_btn)
         tb.addWidget(self.atlas_fit_btn)
 
-        tb.addStretch(1)
         self.atlas_legend_lbl = QLabel()
+        self.atlas_legend_lbl.setMinimumWidth(0)
+        self.atlas_legend_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.atlas_legend_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.atlas_legend_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
-        tb.addWidget(self.atlas_legend_lbl)
+        tb.addWidget(self.atlas_legend_lbl, 1)
         c_lay.addLayout(tb)
 
+        # 1-Tık Meta Preset Rota Seçici Çubuğu
+        self.atlas_preset_wrap = _card_frame(
+            "AtlasPresetBar",
+            "QFrame#AtlasPresetBar { background:#111725; border:1px solid #2A354E; border-radius:6px; }",
+        )
+        self.atlas_preset_lay = QVBoxLayout(self.atlas_preset_wrap)
+        self.atlas_preset_lay.setContentsMargins(8, 5, 8, 5)
+        self.atlas_preset_lay.setSpacing(4)
+        c_lay.addWidget(self.atlas_preset_wrap)
+
         self.atlas_canvas = AtlasTreeCanvas(self._atlas_map)
-        self.atlas_canvas.setMinimumHeight(335)
+        self.atlas_canvas.setMinimumHeight(310)
         self.atlas_canvas.node_selected.connect(self._on_atlas_node_selected)
         self.atlas_canvas.tree_clicked_in_overview.connect(self._on_atlas_overview_tree_clicked)
         c_lay.addWidget(self.atlas_canvas)
 
-        # Düğüm inceleyici satırı
-        insp = _card_frame(
-            "SurfaceCard",
-            "QFrame#SurfaceCard { background:#101520; border:1px solid #2A344B; border-radius:5px; }",
+        # Zengin Düğüm Karar Rehberi & Oyun İçi (1 / 2 / 3) Çoktan Seçmeli İnceleyici Paneli
+        self.atlas_inspector_card = _card_frame(
+            "AtlasInspectorCard",
+            "QFrame#AtlasInspectorCard { background:#101520; border:1px solid #2E3A55; border-radius:6px; }",
         )
-        i_lay = QHBoxLayout(insp)
-        i_lay.setContentsMargins(9, 6, 9, 6)
-        i_lay.setSpacing(8)
+        self.atlas_inspector_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        i_root = QVBoxLayout(self.atlas_inspector_card)
+        i_root.setContentsMargins(10, 7, 10, 8)
+        i_root.setSpacing(6)
+
+        i_hdr = QHBoxLayout()
+        i_hdr.setSpacing(6)
         self.atlas_node_badge = QLabel()
         self.atlas_node_badge.setStyleSheet(_pill_style("#3E4C6C", "#DDE6F7", "#141A26"))
-        i_lay.addWidget(self.atlas_node_badge, 0, Qt.AlignmentFlag.AlignTop)
+        i_hdr.addWidget(self.atlas_node_badge, 0, Qt.AlignmentFlag.AlignTop)
+
+        self.atlas_node_tier_pill = QLabel()
+        self.atlas_node_tier_pill.hide()
+        i_hdr.addWidget(self.atlas_node_tier_pill, 0, Qt.AlignmentFlag.AlignTop)
+
+        self.atlas_node_preset_pill = QLabel()
+        self.atlas_node_preset_pill.hide()
+        i_hdr.addWidget(self.atlas_node_preset_pill, 0, Qt.AlignmentFlag.AlignTop)
+
         self.atlas_node_info_lbl = QLabel()
         self.atlas_node_info_lbl.setWordWrap(True)
-        self.atlas_node_info_lbl.setStyleSheet("color:#D9E2F3;font-size:10px;background:transparent;")
-        i_lay.addWidget(self.atlas_node_info_lbl, 1)
-        c_lay.addWidget(insp)
+        self.atlas_node_info_lbl.setStyleSheet("color:#D9E2F3;font-size:11px;background:transparent;")
+        i_hdr.addWidget(self.atlas_node_info_lbl, 1)
+        i_root.addLayout(i_hdr)
+
+        self.atlas_node_guide_box = _card_frame(
+            "AtlasNodeGuideBox",
+            "QFrame#AtlasNodeGuideBox { background:#151B29; border:1px solid #2A354D;"
+            " border-left:3px solid #E8B84B; border-radius:5px; }",
+        )
+        g_lay = QVBoxLayout(self.atlas_node_guide_box)
+        g_lay.setContentsMargins(9, 6, 9, 6)
+        g_lay.setSpacing(3)
+        self.atlas_node_guide_lbl = QLabel()
+        self.atlas_node_guide_lbl.setWordWrap(True)
+        self.atlas_node_guide_lbl.setStyleSheet("color:#DCE5F5;font-size:11px;background:transparent;")
+        g_lay.addWidget(self.atlas_node_guide_lbl)
+        self.atlas_node_guide_box.hide()
+        i_root.addWidget(self.atlas_node_guide_box)
+
+        self.atlas_choice_box = _card_frame(
+            "AtlasChoiceBox",
+            "QFrame#AtlasChoiceBox { background:#141210; border:1px solid #7A5E29; border-radius:6px; }",
+        )
+        ch_lay = QVBoxLayout(self.atlas_choice_box)
+        ch_lay.setContentsMargins(9, 7, 9, 8)
+        ch_lay.setSpacing(5)
+        self.atlas_choice_note_lbl = QLabel()
+        self.atlas_choice_note_lbl.setWordWrap(True)
+        self.atlas_choice_note_lbl.setStyleSheet(
+            "color:#E8D39E;font-size:10px;font-style:italic;background:transparent;"
+        )
+        ch_lay.addWidget(self.atlas_choice_note_lbl)
+        self.atlas_choice_options_lay = QVBoxLayout()
+        self.atlas_choice_options_lay.setContentsMargins(0, 0, 0, 0)
+        self.atlas_choice_options_lay.setSpacing(5)
+        ch_lay.addLayout(self.atlas_choice_options_lay)
+        self.atlas_choice_box.hide()
+        i_root.addWidget(self.atlas_choice_box)
+
+        c_lay.addWidget(self.atlas_inspector_card)
 
         self.atlas_detail_lay.addWidget(canvas_card)
 
@@ -626,8 +742,11 @@ class EndgameTabWidget(QWidget):
 
     def reload_data(self) -> None:
         reset_atlas_tree_map_cache()
+        clear_endgame_cache()
         self._atlas_map = load_atlas_tree_map()
+        self.atlas_canvas.set_tree_map(self._atlas_map)
         self._data = load_endgame_guide()
+        self._tree_guides = load_atlas_tree_guides()
         self._recompute_recommendations()
         self._render_all()
 
@@ -641,7 +760,7 @@ class EndgameTabWidget(QWidget):
         self.atlas_view_single_btn.setText(t("dash.endgame.atlas.view_single"))
         self.atlas_view_all_btn.setText(t("dash.endgame.atlas.view_all7"))
         self.atlas_fit_btn.setText(t("dash.endgame.atlas.fit"))
-        self.atlas_legend_lbl.setText("⬡ Keystone  ·  ● Notable  ·  ★ Rec")
+        self.atlas_legend_lbl.setText(t("dash.endgame.atlas.legend"))
 
         self.conq_live_title_lbl.setText(t("dash.endgame.conq.live_title"))
         self.conq_refresh_btn.setText(t("dash.endgame.conq.refresh_btn"))
@@ -689,6 +808,11 @@ class EndgameTabWidget(QWidget):
 
     def _recompute_recommendations(self) -> None:
         self._rec = recommend_endgame_for_build(self._profile, self._goal)
+        # Kullanıcı manuel preset kilitlemediyse her ağacı aktif hedef/Build DNA meta rotasına eşitle
+        for tid, tg in self._tree_guides.items():
+            if tid not in self._manual_preset_trees and tg.presets:
+                rec_pid = recommend_preset_for_tree(tid, self._profile, self._goal)
+                self._selected_preset_by_tree[tid] = rec_pid or tg.presets[0].id
 
     def _refresh_header_pills(self) -> None:
         if self._profile is not None and self._profile.dna_summary():
@@ -707,6 +831,19 @@ class EndgameTabWidget(QWidget):
         hay = " ".join(blobs).lower()
         return self._search_query in hay
 
+    def _tree_guide_search_blob(self, tree_id: str) -> str:
+        tg = self._tree_guides.get(tree_id)
+        if tg is None:
+            return ""
+        parts: list[str] = []
+        for pr in tg.presets:
+            parts.append(f"{loc_text(pr.name)} {loc_text(pr.summary)} {pr.source_credit}")
+        for nd in tg.nodes.values():
+            parts.append(f"{nd.name} {loc_text(nd.what_it_does)} {loc_text(nd.decision_guide)}")
+            for opt in nd.options:
+                parts.append(f"{loc_text(opt.name)} {loc_text(opt.effect)} {loc_text(opt.when_to_pick)}")
+        return " ".join(parts)
+
     def _count_matches(self) -> tuple[int, int, int, int, int, int]:
         if not self._search_query:
             return (-1, -1, -1, -1, -1, -1)
@@ -722,6 +859,7 @@ class EndgameTabWidget(QWidget):
                 loc_text(tr.boss),
                 " ".join(n.name + " " + loc_text(n.desc) for st in tr.stages for n in st.nodes),
                 " ".join(loc_list(tr.traps)),
+                self._tree_guide_search_blob(tr.id),
             )
             or (
                 tr.id in self._atlas_map.trees
@@ -823,7 +961,52 @@ class EndgameTabWidget(QWidget):
         self._render_npcs_page()
         self._render_checklist_page()
 
-    # --- Sub-Tab 0: Atlas Trees (7) + Visual Canvas ---
+    # --- Sub-Tab 0: Atlas Trees (7) + Visual Canvas + Choice/Decision Inspector ---
+
+    def _active_preset_for_tree(self, tree_id: str) -> AtlasTreePreset | None:
+        tg = self._tree_guides.get(tree_id)
+        if tg is None or not tg.presets:
+            return None
+        if tree_id not in self._selected_preset_by_tree:
+            rec_pid = recommend_preset_for_tree(tree_id, self._profile, self._goal)
+            self._selected_preset_by_tree[tree_id] = rec_pid or tg.presets[0].id
+        pid = self._selected_preset_by_tree.get(tree_id)
+        if not pid:
+            return None
+        return next((p for p in tg.presets if p.id == pid), None)
+
+    def _effective_choice_for_node(
+        self,
+        tree_id: str,
+        node_id: int,
+        preset: AtlasTreePreset | None = None,
+    ) -> int:
+        override = self._user_choice_overrides.get((tree_id, node_id))
+        if override is not None:
+            return override
+        act_preset = preset if preset is not None else self._active_preset_for_tree(tree_id)
+        return recommend_choice_option(tree_id, node_id, self._profile, self._goal, preset=act_preset)
+
+    def select_tree_preset(self, tree_id: str, preset_id: str | None) -> None:
+        """Seçili ağaç için 1-tık Meta Preset rotasını (veya None = Serbest görünümü) uygular."""
+        self._manual_preset_trees.add(tree_id)
+        self._selected_preset_by_tree[tree_id] = preset_id or None
+        # Yeni preset seçildiğinde o ağacın manuel alt-seçenek geçersiz kılmalarını sıfırla
+        for key in [k for k in self._user_choice_overrides if k[0] == tree_id]:
+            del self._user_choice_overrides[key]
+        self._sync_atlas_canvas_highlights()
+        if tree_id == self._selected_tree_id:
+            self._render_atlas_page()
+
+    def select_choice_option(self, tree_id: str, node_id: int, option_index: int) -> None:
+        """Çoktan seçmeli (1/2/3/...) bir düğümün aktif alt seçeneğini değiştirir ve tuvale yansıtır."""
+        graph = self._atlas_map.trees.get(tree_id)
+        if graph is None or node_id not in graph.nodes:
+            return
+        self._user_choice_overrides[(tree_id, node_id)] = int(option_index)
+        self.atlas_canvas.set_active_choices(tree_id, {int(node_id): int(option_index)})
+        self.atlas_canvas.select_node(tree_id, int(node_id))
+        self._on_atlas_node_selected(tree_id, int(node_id))
 
     def _select_tree(self, tree_id: str) -> None:
         self._selected_tree_id = tree_id
@@ -839,6 +1022,105 @@ class EndgameTabWidget(QWidget):
         self._selected_tree_id = tree_id
         self._render_atlas_page()
 
+    def _render_preset_bar(self, tree_id: str, accent: str) -> None:
+        _clear_layout_safe(self.atlas_preset_lay)
+        self._preset_btn_refs.clear()
+        tg = self._tree_guides.get(tree_id)
+        if tg is None or not tg.presets:
+            self.atlas_preset_wrap.hide()
+            return
+        self.atlas_preset_wrap.show()
+
+        active_pr = self._active_preset_for_tree(tree_id)
+        rec_pid = recommend_preset_for_tree(tree_id, self._profile, self._goal)
+
+        top_r = QHBoxLayout()
+        top_r.setSpacing(5)
+        lbl = QLabel(t("dash.endgame.atlas.preset_lbl"))
+        lbl.setStyleSheet("color:#F3CA63;font-size:10px;font-weight:700;background:transparent;")
+        top_r.addWidget(lbl)
+
+        for pr in tg.presets:
+            is_act = active_pr is not None and active_pr.id == pr.id
+            is_rec = pr.id == rec_pid
+            star = "★ " if is_rec else ""
+            full_name = loc_text(pr.name)
+            short_title = _truncate_visual_width(full_name, max_units=16)
+            btn_txt = f"{star}{short_title} ({pr.points}/{pr.cap})".replace("&", "&&")
+            p_btn = QPushButton(btn_txt)
+            p_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            p_btn.setCheckable(True)
+            p_btn.setChecked(is_act)
+            p_btn.setMinimumWidth(0)
+            p_btn.setFixedHeight(24)
+            p_btn.setToolTip(f"{full_name} ({pr.points}/{pr.cap})\n{loc_text(pr.summary)}\n— {pr.source_credit}")
+            if is_act:
+                p_btn.setStyleSheet(
+                    "QPushButton { background:#2D2310; border:1px solid #F3CA63; color:#FFF3CE;"
+                    " border-radius:4px; padding:2px 6px; font-size:10px; font-weight:700; }"
+                )
+            else:
+                bd = "#7E6428" if is_rec else "#2D374E"
+                fg = "#F8D476" if is_rec else "#C8D3E8"
+                p_btn.setStyleSheet(
+                    f"QPushButton {{ background:#161C2A; border:1px solid {bd}; color:{fg};"
+                    " border-radius:4px; padding:2px 6px; font-size:10px; font-weight:600; }"
+                    f" QPushButton:hover {{ border-color:{accent}; background:#1E2638; }}"
+                )
+            p_btn.clicked.connect(lambda _c=False, tid=tree_id, pid=pr.id: self.select_tree_preset(tid, pid))
+            top_r.addWidget(p_btn)
+            self._preset_btn_refs[pr.id] = p_btn
+
+        free_btn = QPushButton(t("dash.endgame.atlas.preset_none").replace("&", "&&"))
+        free_btn.setObjectName("ChipButton")
+        free_btn.setCheckable(True)
+        free_btn.setChecked(active_pr is None)
+        free_btn.setMinimumWidth(0)
+        free_btn.setFixedHeight(24)
+        free_btn.setStyleSheet("padding:2px 7px;font-size:10px;")
+        free_btn.clicked.connect(lambda _c=False, tid=tree_id: self.select_tree_preset(tid, None))
+        top_r.addWidget(free_btn)
+        self._preset_btn_refs["__free__"] = free_btn
+
+        top_r.addStretch(1)
+        self.atlas_preset_lay.addLayout(top_r)
+
+        if active_pr is not None:
+            bot_r = QHBoxLayout()
+            bot_r.setSpacing(6)
+            pts_badge = t("dash.endgame.atlas.preset_pts", pts=active_pr.points, cap=active_pr.cap)
+            sum_lbl = QLabel(
+                f"<b style='color:#F3CA63;'>{html.escape(loc_text(active_pr.name))} [{html.escape(pts_badge)}]:</b> "
+                f"{html.escape(loc_text(active_pr.summary))} "
+                f"<span style='color:#8D9AB5;'>— {html.escape(active_pr.source_credit)}</span>"
+            )
+            sum_lbl.setWordWrap(True)
+            sum_lbl.setStyleSheet("color:#D4DDF0;font-size:10px;background:transparent;")
+            bot_r.addWidget(sum_lbl, 1)
+
+            if active_pr.source_url:
+                src_btn = QPushButton(t("dash.endgame.atlas.preset_src_btn"))
+                src_btn.setObjectName("GoldOutlineBtn")
+                src_btn.setFixedHeight(23)
+                src_btn.setStyleSheet("padding:2px 8px;font-size:10px;")
+                src_btn.setToolTip(f"{active_pr.source_credit}\n{active_pr.source_url}")
+                src_btn.clicked.connect(
+                    lambda _c=False, u=active_pr.source_url: self.open_url_requested.emit(u)
+                )
+                bot_r.addWidget(src_btn, 0, Qt.AlignmentFlag.AlignTop)
+            if active_pr.secondary_url:
+                sec_btn = QPushButton(t("dash.endgame.atlas.preset_tree_btn"))
+                sec_btn.setObjectName("ChipButton")
+                sec_btn.setFixedHeight(23)
+                sec_btn.setStyleSheet("padding:2px 8px;font-size:10px;")
+                sec_btn.setToolTip(active_pr.secondary_url)
+                sec_btn.clicked.connect(
+                    lambda _c=False, u=active_pr.secondary_url: self.open_url_requested.emit(u)
+                )
+                bot_r.addWidget(sec_btn, 0, Qt.AlignmentFlag.AlignTop)
+
+            self.atlas_preset_lay.addLayout(bot_r)
+
     def _on_atlas_node_selected(self, tree_id: str, node_id: int) -> None:
         graph = self._atlas_map.trees.get(tree_id)
         if graph is None:
@@ -846,20 +1128,308 @@ class EndgameTabWidget(QWidget):
         nd = graph.nodes.get(node_id)
         if nd is None:
             return
-        kind_colors = {
-            "start": ("#FFF3C4", "#3B3117", graph.accent),
-            "keystone": ("#FFE39C", "#2E2212", "#FFD966"),
-            "notable": ("#DDF3FF", "#162436", graph.accent),
-            "small": ("#CBD5E8", "#161B28", "#4B5670"),
-        }
-        fg, bg, bd = kind_colors.get(nd.kind, kind_colors["small"])
-        self.atlas_node_badge.setText(nd.kind.upper())
-        self.atlas_node_badge.setStyleSheet(_pill_style(bd, fg, bg))
-        stats_txt = "<br>".join(f"• {s}" for s in nd.stats) if nd.stats else f"<i>{graph.start_label}</i>"
+
+        _clear_layout_safe(self.atlas_choice_options_lay)
+        self._choice_opt_refs.clear()
+
+        tg = self._tree_guides.get(tree_id)
+        nd_guide: AtlasNodeDecisionGuide | None = tg.nodes.get(node_id) if tg else None
+        active_pr = self._active_preset_for_tree(tree_id)
+        in_preset = active_pr is not None and node_id in set(active_pr.allocated_node_ids) and nd.kind != "start"
+
+        # 1. Kind / Choice Rozeti
+        if nd.is_choice:
+            self.atlas_node_badge.setText(f"◈ {t('dash.endgame.atlas.choice_badge')}")
+            self.atlas_node_badge.setStyleSheet(_pill_style("#E8B84B", "#FFF5D6", "#2E2310"))
+        else:
+            kind_colors = {
+                "start": ("#FFF3C4", "#3B3117", graph.accent),
+                "keystone": ("#FFE39C", "#2E2212", "#FFD966"),
+                "notable": ("#DDF3FF", "#162436", graph.accent),
+                "small": ("#CBD5E8", "#161B28", "#4B5670"),
+            }
+            fg, bg, bd = kind_colors.get(nd.kind, kind_colors["small"])
+            self.atlas_node_badge.setText(nd.kind.upper())
+            self.atlas_node_badge.setStyleSheet(_pill_style(bd, fg, bg))
+
+        # 2. Tier Rozeti (S / A / B / ⚠ Tuzak)
+        if nd_guide is not None and nd_guide.tier:
+            tier = nd_guide.tier
+            if tier == "S":
+                self.atlas_node_tier_pill.setText("TIER S")
+                self.atlas_node_tier_pill.setStyleSheet(_pill_style("#F3CA63", "#FFF4CC", "#302510"))
+            elif tier == "A":
+                self.atlas_node_tier_pill.setText("TIER A")
+                self.atlas_node_tier_pill.setStyleSheet(_pill_style("#5CE09A", "#D3FFE7", "#11291E"))
+            elif tier == "Trap":
+                self.atlas_node_tier_pill.setText(t("dash.endgame.atlas.tier_trap"))
+                self.atlas_node_tier_pill.setStyleSheet(_pill_style("#F06A5C", "#FFDAD5", "#331616"))
+            else:
+                self.atlas_node_tier_pill.setText(f"TIER {tier}")
+                self.atlas_node_tier_pill.setStyleSheet(_pill_style("#5FA8FF", "#DCEBFF", "#142238"))
+            self.atlas_node_tier_pill.show()
+        else:
+            self.atlas_node_tier_pill.hide()
+
+        # 3. Aktif Preset Dahil Rozeti
+        if in_preset:
+            self.atlas_node_preset_pill.setText(t("dash.endgame.atlas.in_preset_badge"))
+            self.atlas_node_preset_pill.setStyleSheet(_pill_style("#C89B3C", "#FFE8A3", "#251E10"))
+            self.atlas_node_preset_pill.show()
+        else:
+            self.atlas_node_preset_pill.hide()
+
+        # 4. Düğüm Başlığı & Temel Oyun İçi Stat Satırları
+        if nd.stats:
+            escaped_stats = [
+                html.escape(sub)
+                for st in nd.stats
+                for sub in st.splitlines()
+                if sub.strip()
+            ]
+            stats_txt = "<br>".join(f"• {s}" for s in escaped_stats)
+        else:
+            stats_txt = f"<i>{html.escape(graph.start_label)}</i>"
         self.atlas_node_info_lbl.setText(
-            f"<b style='color:{graph.accent};'>{nd.name or graph.start_label}</b> "
-            f"<span style='color:#7E879E;'>({graph.start_label})</span><br>{stats_txt}"
+            f"<b style='color:{graph.accent};font-size:12px;'>{html.escape(nd.name or graph.start_label)}</b> "
+            f"<span style='color:#7E879E;'>({html.escape(graph.start_label)})</span><br>{stats_txt}"
         )
+
+        # 5. Keystone / Notable Karar Rehberi Kutusu (Ne İşe Yarar & Alırsam Ne Olur?)
+        if nd_guide is not None and (nd_guide.what_it_does or nd_guide.decision_guide):
+            is_trap = nd_guide.tier == "Trap"
+            left_col = "#F06A5C" if is_trap else ("#F3CA63" if nd_guide.tier == "S" else graph.accent)
+            bg_col = "#221518" if is_trap else "#141A28"
+            bd_col = "#6E3030" if is_trap else "#2A354D"
+            self.atlas_node_guide_box.setStyleSheet(
+                f"QFrame#AtlasNodeGuideBox {{ background:{bg_col}; border:1px solid {bd_col};"
+                f" border-left:3px solid {left_col}; border-radius:5px; }}"
+            )
+            what_txt = html.escape(loc_text(nd_guide.what_it_does))
+            dec_txt = html.escape(loc_text(nd_guide.decision_guide))
+            self.atlas_node_guide_lbl.setText(
+                f"<b style='color:#9EB3D6;'>{html.escape(t('dash.endgame.atlas.what_lbl'))}:</b> {what_txt}<br>"
+                f"<b style='color:{'#FF9E92' if is_trap else '#F8D476'};'>"
+                f"{html.escape(t('dash.endgame.atlas.decision_lbl'))}:</b> {dec_txt}"
+            )
+            self.atlas_node_guide_box.show()
+        else:
+            self.atlas_node_guide_box.hide()
+
+        # 6. Oyun İçi Çoktan Seçmeli (1 / 2 / 3 / ...) Etkileşimli Seçenek Listesi
+        has_guide_opts = nd_guide is not None and bool(nd_guide.options)
+        if nd.is_choice or has_guide_opts:
+            is_wave_choice = nd_guide is not None and nd_guide.choice_context == "simulacrum_wave"
+            self.atlas_choice_note_lbl.setText(
+                t("dash.endgame.atlas.choice_wave_note")
+                if is_wave_choice
+                else t("dash.endgame.atlas.choice_free_note")
+            )
+
+            rec_opt = recommend_choice_option(tree_id, node_id, self._profile, self._goal, preset=active_pr)
+            active_opt = self._effective_choice_for_node(tree_id, node_id, preset=active_pr)
+            preset_opt = (
+                active_pr.selected_choices.get(node_id, 0)
+                if active_pr is not None
+                else 0
+            )
+
+            options_list = list(nd_guide.options) if has_guide_opts and nd_guide is not None else []
+            if not options_list and nd.choices:
+                # Yedek: atlas_tree_map.json ham seçeneklerinden oluştur
+                from ...endgame_guide import AtlasNodeChoiceGuide
+
+                options_list = [
+                    AtlasNodeChoiceGuide(
+                        index=c.index,
+                        name={"tr": c.label, "en": c.label, "zh": c.label},
+                        stat={"tr": " · ".join(c.stats), "en": " · ".join(c.stats), "zh": " · ".join(c.stats)},
+                        effect={"tr": " · ".join(c.stats), "en": " · ".join(c.stats), "zh": " · ".join(c.stats)},
+                        when_to_pick={"tr": "", "en": "", "zh": ""},
+                    )
+                    for c in nd.choices
+                ]
+
+            compact_grid = len(options_list) >= 5
+            grid_widget: QWidget | None = None
+            grid_lay: QGridLayout | None = None
+            if compact_grid:
+                grid_widget = QWidget()
+                grid_lay = QGridLayout(grid_widget)
+                grid_lay.setContentsMargins(0, 0, 0, 0)
+                grid_lay.setSpacing(5)
+
+            for i, opt in enumerate(options_list):
+                is_act = opt.index == active_opt
+                is_rec = opt.index == rec_opt
+                is_pr_pick = preset_opt == opt.index
+
+                row_frame = _ChoiceOptionRowFrame(opt.index)
+                if is_act:
+                    row_frame.setStyleSheet(
+                        "QFrame#ChoiceOptionRow { background:#241D11; border:1.5px solid #E8B84B; border-radius:5px; }"
+                        "QFrame#ChoiceOptionRow:hover { background:#2C2314; border-color:#FFE082; }"
+                    )
+                elif is_rec:
+                    row_frame.setStyleSheet(
+                        "QFrame#ChoiceOptionRow { background:#1A1914; border:1px solid #8A6E2F; border-radius:5px; }"
+                        "QFrame#ChoiceOptionRow:hover { background:#232017; border-color:#D6A848; }"
+                    )
+                else:
+                    row_frame.setStyleSheet(
+                        "QFrame#ChoiceOptionRow { background:#151923; border:1px solid #2B344A; border-radius:5px; }"
+                        "QFrame#ChoiceOptionRow:hover { background:#1C2231; border-color:#5C6F99; }"
+                    )
+                row_frame.clicked.connect(
+                    lambda idx, tid=tree_id, nid=node_id: self.select_choice_option(tid, nid, idx)
+                )
+
+                rl = QHBoxLayout(row_frame)
+                rl.setContentsMargins(7, 5, 8, 5)
+                rl.setSpacing(8)
+
+                # PoE 2 oyun içi [1] [2] [3] altın kare numara rozeti
+                num_lbl = QLabel(str(opt.index))
+                num_lbl.setFixedSize(23, 23)
+                num_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                if is_act:
+                    num_lbl.setStyleSheet(
+                        "background:#E8B84B;color:#0D1017;border:1px solid #FFF2C2;"
+                        "border-radius:4px;font-size:11px;font-weight:800;"
+                    )
+                else:
+                    num_lbl.setStyleSheet(
+                        "background:#251E12;color:#E8C878;border:1px solid #8B6D2E;"
+                        "border-radius:4px;font-size:11px;font-weight:800;"
+                    )
+                rl.addWidget(num_lbl, 0, Qt.AlignmentFlag.AlignTop)
+
+                col = QVBoxLayout()
+                col.setContentsMargins(0, 0, 0, 0)
+                col.setSpacing(2)
+
+                hdr_r = QHBoxLayout()
+                hdr_r.setSpacing(5)
+                opt_title = QLabel(loc_text(opt.name))
+                opt_title.setTextFormat(Qt.TextFormat.PlainText)
+                opt_title.setWordWrap(True)
+                opt_title.setStyleSheet(
+                    f"color:{'#FFF3CE' if is_act else '#DCE5F7'};font-size:11px;font-weight:700;background:transparent;"
+                )
+                hdr_r.addWidget(opt_title, 1)
+
+                if is_rec:
+                    rec_p = QLabel(t("dash.endgame.recommended_badge"))
+                    rec_p.setStyleSheet(_pill_style("#D6A848", "#FFE89E", "#2D230F"))
+                    hdr_r.addWidget(rec_p, 0, Qt.AlignmentFlag.AlignTop)
+                if is_pr_pick and not compact_grid:
+                    pr_p = QLabel(t("dash.endgame.atlas.opt_preset_badge"))
+                    pr_p.setStyleSheet(_pill_style("#5CE09A", "#C9FFE2", "#11261C"))
+                    hdr_r.addWidget(pr_p, 0, Qt.AlignmentFlag.AlignTop)
+                if is_act:
+                    act_p = QLabel(t("dash.endgame.atlas.opt_active_badge"))
+                    act_p.setStyleSheet(_pill_style("#E8B84B", "#FFF6DC", "#382B12"))
+                    hdr_r.addWidget(act_p, 0, Qt.AlignmentFlag.AlignTop)
+                col.addLayout(hdr_r)
+
+                if not compact_grid:
+                    eff_txt = html.escape(loc_text(opt.effect))
+                    when_txt = html.escape(loc_text(opt.when_to_pick))
+                    lines_html: list[str] = []
+                    if eff_txt:
+                        lines_html.append(
+                            f"<b style='color:#9EB3D6;'>{html.escape(t('dash.endgame.atlas.opt_effect_lbl'))}:</b> {eff_txt}"
+                        )
+                    if when_txt:
+                        lines_html.append(
+                            f"<b style='color:#F3CA63;'>{html.escape(t('dash.endgame.atlas.opt_when_lbl'))}:</b> {when_txt}"
+                        )
+                    if lines_html:
+                        det_lbl = QLabel("<br>".join(lines_html))
+                        det_lbl.setWordWrap(True)
+                        det_lbl.setStyleSheet("color:#CFD8EA;font-size:10px;background:transparent;")
+                        col.addWidget(det_lbl)
+
+                rl.addLayout(col, 1)
+                self._choice_opt_refs[opt.index] = row_frame
+
+                if compact_grid and grid_lay is not None:
+                    grid_lay.addWidget(row_frame, i // 2, i % 2)
+                else:
+                    self.atlas_choice_options_lay.addWidget(row_frame)
+
+            if compact_grid and grid_widget is not None and grid_lay is not None:
+                grid_lay.setColumnStretch(0, 1)
+                grid_lay.setColumnStretch(1, 1)
+                self.atlas_choice_options_lay.addWidget(grid_widget)
+                # 5+ seçenekli düğümlerde aktif seçeneğin tam açıklamasını hemen altında göster
+                sel_opt_obj = next((o for o in options_list if o.index == active_opt), options_list[0])
+                detail_card = _card_frame(
+                    "ChoiceActiveDetail",
+                    "QFrame#ChoiceActiveDetail { background:#1A1610; border:1px solid #6E5626; border-radius:5px; }",
+                )
+                dl = QVBoxLayout(detail_card)
+                dl.setContentsMargins(8, 5, 8, 6)
+                dl.setSpacing(2)
+                dl_lbl = QLabel(
+                    f"<b style='color:#FFE49C;'>[{sel_opt_obj.index}] {html.escape(loc_text(sel_opt_obj.name))}</b><br>"
+                    f"<b style='color:#9EB3D6;'>{html.escape(t('dash.endgame.atlas.opt_effect_lbl'))}:</b> "
+                    f"{html.escape(loc_text(sel_opt_obj.effect))}<br>"
+                    f"<b style='color:#F3CA63;'>{html.escape(t('dash.endgame.atlas.opt_when_lbl'))}:</b> "
+                    f"{html.escape(loc_text(sel_opt_obj.when_to_pick))}"
+                )
+                dl_lbl.setWordWrap(True)
+                dl_lbl.setStyleSheet("color:#DCE5F5;font-size:10px;background:transparent;")
+                dl.addWidget(dl_lbl)
+                self.atlas_choice_options_lay.addWidget(detail_card)
+
+            self.atlas_choice_box.show()
+        else:
+            self.atlas_choice_box.hide()
+
+        self._sync_atlas_scroll_geometry()
+
+    def _sync_atlas_scroll_geometry(self) -> None:
+        """Dinamik düğüm/dil/preset değişiminde QScrollArea iç genişlik ve yüksekliğini ilk karede senkronlar."""
+        managed_toggles = {
+            self.atlas_node_tier_pill,
+            self.atlas_node_preset_pill,
+            self.atlas_node_guide_box,
+            self.atlas_choice_box,
+            self.atlas_preset_wrap,
+        }
+        if self.atlas_detail_inner.isVisible():
+            for ch in self.atlas_detail_inner.findChildren(QWidget):
+                if ch in managed_toggles:
+                    continue
+                anc = ch.parentWidget()
+                hidden_anc = False
+                while anc is not None and anc is not self.atlas_detail_inner:
+                    if anc in managed_toggles and anc.isHidden():
+                        hidden_anc = True
+                        break
+                    anc = anc.parentWidget()
+                if not hidden_anc:
+                    ch.show()
+        for ch in self.atlas_detail_inner.findChildren(QWidget):
+            lay = ch.layout()
+            if lay is not None:
+                lay.invalidate()
+        self.atlas_inspector_card.updateGeometry()
+        self.atlas_detail_inner.updateGeometry()
+        vp = self.atlas_detail_scroll.viewport()
+        vp_w = vp.width()
+        vp_h = vp.height()
+        target_w = vp_w if vp_w > 200 else max(340, self.atlas_detail_inner.width())
+        self.atlas_detail_lay.invalidate()
+        if self.atlas_detail_lay.hasHeightForWidth() and target_w > 0:
+            req_h = self.atlas_detail_lay.totalHeightForWidth(target_w)
+        else:
+            req_h = self.atlas_detail_lay.totalMinimumSize().height()
+        req_h = max(req_h, self.atlas_detail_lay.totalSizeHint().height(), vp_h)
+        if target_w > 0 and req_h > 0:
+            self.atlas_detail_inner.resize(target_w, req_h)
+        self.atlas_detail_lay.activate()
 
     def _sync_atlas_canvas_highlights(self) -> None:
         for tr in self._data.atlas_trees:
@@ -871,6 +1441,24 @@ class EndgameTabWidget(QWidget):
             self.atlas_canvas.set_recommended_ids(tr.id, rec_ids)
             srch_ids = search_atlas_nodes(graph, self._search_query) if self._search_query else ()
             self.atlas_canvas.set_search_matched_ids(tr.id, srch_ids)
+
+            tg = self._tree_guides.get(tr.id)
+            if tg is not None:
+                self.atlas_canvas.set_node_tiers(
+                    tr.id,
+                    {nid: ng.tier for nid, ng in tg.nodes.items()},
+                )
+                act_pr = self._active_preset_for_tree(tr.id)
+                eff_choices = {
+                    nid: self._effective_choice_for_node(tr.id, nid, preset=act_pr)
+                    for nid, gnd in graph.nodes.items()
+                    if gnd.is_choice
+                }
+                self.atlas_canvas.set_active_choices(tr.id, eff_choices)
+                if act_pr is not None:
+                    self.atlas_canvas.set_allocated_path(tr.id, act_pr.allocated_node_ids)
+                else:
+                    self.atlas_canvas.set_allocated_path(tr.id, ())
 
     def _render_atlas_page(self) -> None:
         _clear_layout_safe(self.atlas_rail_lay)
@@ -896,6 +1484,7 @@ class EndgameTabWidget(QWidget):
                 loc_text(tr.boss),
                 blob_nodes,
                 " ".join(loc_list(tr.traps)),
+                self._tree_guide_search_blob(tr.id),
             ):
                 visible_trees.append(tr)
 
@@ -911,16 +1500,20 @@ class EndgameTabWidget(QWidget):
 
         selected_tree = next(tr for tr in visible_trees if tr.id == self._selected_tree_id)
         self._sync_atlas_canvas_highlights()
+        self._render_preset_bar(selected_tree.id, selected_tree.accent)
         self.atlas_canvas.set_tree(selected_tree.id, fit=not self.atlas_canvas.overview_mode)
-        if self.atlas_canvas.selected_node is None:
+
+        # Ağaca geçildiğinde henüz düğüm seçili değilse imza Choice Keystone'unu (örn. Vile Treasures) otomatik seç
+        cur_sel = self.atlas_canvas.selected_node
+        if cur_sel is None or cur_sel[0] != selected_tree.id:
             g = self._atlas_map.trees.get(selected_tree.id)
-            if g is not None:
-                self.atlas_node_badge.setText(t("dash.endgame.atlas.start_badge"))
-                self.atlas_node_badge.setStyleSheet(_pill_style(selected_tree.accent, "#FFF3C4", "#1B2130"))
-                self.atlas_node_info_lbl.setText(
-                    f"<b style='color:{selected_tree.accent};'>{g.start_label}</b> · "
-                    f"{len(g.nodes)} node · {t('dash.endgame.atlas.node_hint')}"
-                )
+            tg = self._tree_guides.get(selected_tree.id)
+            sig_id = tg.signature_node_id if (tg and g and tg.signature_node_id in g.nodes) else (g.start_id if g else 0)
+            if g is not None and sig_id in g.nodes:
+                self.atlas_canvas.select_node(selected_tree.id, sig_id)
+                self._on_atlas_node_selected(selected_tree.id, sig_id)
+        else:
+            self._on_atlas_node_selected(cur_sel[0], cur_sel[1])
 
         rail_hdr = QLabel(t("dash.endgame.atlas.rail_title"))
         rail_hdr.setStyleSheet("color:#F3CA63;font-size:11px;font-weight:700;padding:2px 4px;background:transparent;")
@@ -929,13 +1522,19 @@ class EndgameTabWidget(QWidget):
         for tr in visible_trees:
             is_sel = tr.id == selected_tree.id
             is_rec = tr.id in rec_set
+            act_pr = self._active_preset_for_tree(tr.id)
             btn = QPushButton()
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setIcon(make_atlas_tree_icon(tr.id, 26, active=is_sel))
             btn.setIconSize(QSize(24, 24))
             star = "★ " if is_rec else ""
             sname = loc_text(tr.short_name)
-            btn.setText(f" {star}{sname}" if tr.cap in sname else f" {star}{sname} · {tr.cap}")
+            if act_pr is not None:
+                # "(0/35)" yerine aktif meta preset puanını "(33/35)" göster
+                base_sname = sname.split("(")[0].strip() if "0/" in sname else sname
+                btn.setText(f" {star}{base_sname} ({act_pr.points}/{act_pr.cap})")
+            else:
+                btn.setText(f" {star}{sname}" if tr.cap in sname else f" {star}{sname} · {tr.cap}")
             if tr.start_label:
                 btn.setToolTip(f"{tr.start_label}\n{loc_text(tr.summary)}")
             btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -981,7 +1580,13 @@ class EndgameTabWidget(QWidget):
             st_pill.setStyleSheet(_pill_style("#4C5B7A", "#E6EEF9", "#131926"))
             top_row.addWidget(st_pill)
 
-        cap_pill = QLabel(t("dash.endgame.atlas.cap_pill", cap=selected_tree.cap))
+        active_hero_pr = self._active_preset_for_tree(selected_tree.id)
+        hero_cap_txt = (
+            f"{active_hero_pr.points}/{active_hero_pr.cap}"
+            if active_hero_pr is not None
+            else selected_tree.cap
+        )
+        cap_pill = QLabel(t("dash.endgame.atlas.cap_pill", cap=hero_cap_txt))
         cap_pill.setStyleSheet(_pill_style(selected_tree.accent, "#FFF6DA", "#1C2130"))
         top_row.addWidget(cap_pill)
 
@@ -1085,7 +1690,8 @@ class EndgameTabWidget(QWidget):
                 if matched_node is not None:
                     focus_btn = QPushButton("⌖")
                     focus_btn.setObjectName("ChipButton")
-                    focus_btn.setFixedSize(24, 22)
+                    focus_btn.setFixedSize(26, 22)
+                    focus_btn.setStyleSheet("padding:0px;font-size:13px;font-weight:700;")
                     focus_btn.setToolTip(matched_node.name)
                     focus_btn.clicked.connect(
                         lambda _c=False, tid=selected_tree.id, nid=matched_node.node_id: self._focus_canvas_node(tid, nid)
@@ -1111,6 +1717,8 @@ class EndgameTabWidget(QWidget):
                 tr_lay.addWidget(tl)
             self.atlas_stages_lay.addWidget(trap_card)
 
+        self._sync_atlas_scroll_geometry()
+
     def _focus_canvas_node(self, tree_id: str, node_id: int) -> None:
         self._set_atlas_overview(False)
         self.atlas_canvas.focus_node(tree_id, node_id)
@@ -1134,7 +1742,18 @@ class EndgameTabWidget(QWidget):
         vt.setStyleSheet("color:#5CE09A;font-size:13px;font-weight:700;background:transparent;")
         v_hdr.addWidget(vt)
         v_hdr.addStretch(1)
-        tree_btn = QPushButton("Atlas Abyss Start →")
+        vid_btn = QPushButton(t("dash.endgame.abyss.video_btn"))
+        vid_btn.setObjectName("ChipButton")
+        vid_btn.setFixedHeight(24)
+        vid_btn.setToolTip(MISOXSHIRU_ABYSS_VIDEO_URL)
+        vid_btn.clicked.connect(lambda: self.open_url_requested.emit(MISOXSHIRU_ABYSS_VIDEO_URL))
+        v_hdr.addWidget(vid_btn)
+        vile_btn = QPushButton(t("dash.endgame.abyss.vile_btn"))
+        vile_btn.setObjectName("GoldButton")
+        vile_btn.setFixedHeight(24)
+        vile_btn.clicked.connect(lambda: self.focus_atlas_node("abyss", "Vile Treasures"))
+        v_hdr.addWidget(vile_btn)
+        tree_btn = QPushButton("Balance of Power →")
         tree_btn.setObjectName("GoldOutlineBtn")
         tree_btn.setFixedHeight(24)
         tree_btn.clicked.connect(lambda: self.focus_atlas_node("abyss", "Balance of Power"))
