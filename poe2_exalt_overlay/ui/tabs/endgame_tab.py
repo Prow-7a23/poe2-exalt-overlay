@@ -32,8 +32,10 @@ from ...atlas_tree_map import (
     AtlasTreeMap,
     load_atlas_tree_map,
     match_recommended_node_ids,
+    prune_atlas_disconnected_nodes,
     reset_atlas_tree_map_cache,
     search_atlas_nodes,
+    shortest_atlas_path_to_node,
 )
 from ...build_profile import BuildProfile
 from ...conquerors_client import (
@@ -71,7 +73,7 @@ from ...endgame_guide import (
     save_master_allocations,
 )
 from ...i18n import t
-from ..atlas_tree_canvas import AtlasTreeCanvas, make_atlas_tree_icon
+from ..atlas_tree_canvas import AtlasTreeCanvas, clear_atlas_art_cache, make_atlas_tree_icon
 from ..castle_map_canvas import CastleWarMapCanvas
 from ..master_stone_tablet import (
     MasterStoneTabletWidget,
@@ -254,6 +256,7 @@ class EndgameTabWidget(QWidget):
         self._selected_tree_id: str = "core"
         self._selected_preset_by_tree: dict[str, str | None] = {}
         self._manual_preset_trees: set[str] = set()
+        self._custom_allocated_by_tree: dict[str, frozenset[int]] = {}
         self._user_choice_overrides: dict[tuple[str, int], int] = {}
 
         saved_master, self._master_allocations = load_master_allocations(self._checklist_path)
@@ -507,6 +510,7 @@ class EndgameTabWidget(QWidget):
         self.atlas_canvas = AtlasTreeCanvas(self._atlas_map)
         self.atlas_canvas.setMinimumHeight(310)
         self.atlas_canvas.node_selected.connect(self._on_atlas_node_selected)
+        self.atlas_canvas.node_toggle_requested.connect(self.toggle_atlas_node_allocation)
         self.atlas_canvas.tree_clicked_in_overview.connect(self._on_atlas_overview_tree_clicked)
         c_lay.addWidget(self.atlas_canvas)
 
@@ -538,6 +542,14 @@ class EndgameTabWidget(QWidget):
         self.atlas_node_info_lbl.setWordWrap(True)
         self.atlas_node_info_lbl.setStyleSheet("color:#D9E2F3;font-size:11px;background:transparent;")
         i_hdr.addWidget(self.atlas_node_info_lbl, 1)
+
+        self.atlas_node_plan_btn = _MastersChipButton(min_hint_cap=28)
+        self.atlas_node_plan_btn.setObjectName("AtlasNodePlanBtn")
+        self.atlas_node_plan_btn.setMinimumWidth(0)
+        self.atlas_node_plan_btn.setFixedHeight(22)
+        self.atlas_node_plan_btn.clicked.connect(self._on_inspector_plan_btn_clicked)
+        self.atlas_node_plan_btn.hide()
+        i_hdr.addWidget(self.atlas_node_plan_btn, 0, Qt.AlignmentFlag.AlignTop)
         i_root.addLayout(i_hdr)
 
         self.atlas_node_guide_box = _card_frame(
@@ -928,11 +940,29 @@ class EndgameTabWidget(QWidget):
     def reload_data(self) -> None:
         reset_atlas_tree_map_cache()
         clear_endgame_cache()
+        clear_atlas_art_cache()
         clear_glyph_pixmap_cache()
         self._atlas_map = load_atlas_tree_map()
         self.atlas_canvas.set_tree_map(self._atlas_map)
         self._data = load_endgame_guide()
         self._tree_guides = load_atlas_tree_guides()
+
+        self.sub_btns[0].setIcon(make_atlas_tree_icon("core", 16, active=True))
+        self.sub_btns[1].setIcon(make_atlas_tree_icon("abyss", 16, active=True))
+        self.sub_btns[2].setIcon(make_atlas_tree_icon("temple", 16, active=True))
+
+        for tid in list(self._custom_allocated_by_tree):
+            g = self._atlas_map.trees.get(tid)
+            if g is None:
+                self._custom_allocated_by_tree.pop(tid, None)
+                continue
+            valid_nodes = {nid for nid in self._custom_allocated_by_tree[tid] if nid in g.nodes}
+            if valid_nodes - {g.start_id}:
+                self._custom_allocated_by_tree[tid] = frozenset(valid_nodes | {g.start_id})
+            else:
+                self._custom_allocated_by_tree.pop(tid, None)
+                if self._selected_preset_by_tree.get(tid) == "__custom__":
+                    self._selected_preset_by_tree[tid] = None
 
         valid_masters = {
             m.id: {g.id for g in m.glyphs if g.id}
@@ -975,7 +1005,10 @@ class EndgameTabWidget(QWidget):
         self.atlas_view_single_btn.setText(t("dash.endgame.atlas.view_single"))
         self.atlas_view_all_btn.setText(t("dash.endgame.atlas.view_all7"))
         self.atlas_fit_btn.setText(t("dash.endgame.atlas.fit"))
-        self.atlas_legend_lbl.setText(t("dash.endgame.atlas.legend"))
+        self.atlas_legend_lbl.setText(t("dash.endgame.atlas.plan_hint"))
+        self.atlas_legend_lbl.setToolTip(
+            f"{t('dash.endgame.atlas.plan_hint')}\n{t('dash.endgame.atlas.legend')}"
+        )
 
         self.conq_live_title_lbl.setText(t("dash.endgame.conq.live_title"))
         self.conq_refresh_btn.setText(t("dash.endgame.conq.refresh_btn"))
@@ -1183,6 +1216,27 @@ class EndgameTabWidget(QWidget):
 
     # --- Sub-Tab 0: Atlas Trees (7) + Visual Canvas + Choice/Decision Inspector ---
 
+    def _tree_point_cap(self, tree_id: str) -> int:
+        tg = self._tree_guides.get(tree_id)
+        if tg is not None and tg.presets:
+            return int(tg.presets[0].cap)
+        if tree_id == "core":
+            return 75
+        graph = self._atlas_map.trees.get(tree_id)
+        return max(1, len(graph.nodes) - 1) if graph is not None else 35
+
+    def _tree_allocated_points(self, tree_id: str) -> tuple[int, int] | None:
+        custom_ids = self._custom_allocated_by_tree.get(tree_id)
+        if custom_ids and self._selected_preset_by_tree.get(tree_id) == "__custom__":
+            graph = self._atlas_map.trees.get(tree_id)
+            pts = len(set(custom_ids) - ({graph.start_id} if graph is not None else set()))
+            if pts > 0:
+                return (pts, self._tree_point_cap(tree_id))
+        act_pr = self._active_preset_for_tree(tree_id)
+        if act_pr is not None:
+            return (act_pr.points, act_pr.cap)
+        return None
+
     def _active_preset_for_tree(self, tree_id: str) -> AtlasTreePreset | None:
         tg = self._tree_guides.get(tree_id)
         if tg is None or not tg.presets:
@@ -1191,7 +1245,7 @@ class EndgameTabWidget(QWidget):
             rec_pid = recommend_preset_for_tree(tree_id, self._profile, self._goal)
             self._selected_preset_by_tree[tree_id] = rec_pid or tg.presets[0].id
         pid = self._selected_preset_by_tree.get(tree_id)
-        if not pid:
+        if not pid or pid == "__custom__":
             return None
         return next((p for p in tg.presets if p.id == pid), None)
 
@@ -1209,6 +1263,7 @@ class EndgameTabWidget(QWidget):
 
     def select_tree_preset(self, tree_id: str, preset_id: str | None) -> None:
         """Seçili ağaç için 1-tık Meta Preset rotasını (veya None = Serbest görünümü) uygular."""
+        self._custom_allocated_by_tree.pop(tree_id, None)
         self._manual_preset_trees.add(tree_id)
         self._selected_preset_by_tree[tree_id] = preset_id or None
         # Yeni preset seçildiğinde o ağacın manuel alt-seçenek geçersiz kılmalarını sıfırla
@@ -1216,7 +1271,53 @@ class EndgameTabWidget(QWidget):
             del self._user_choice_overrides[key]
         self._sync_atlas_canvas_highlights()
         if tree_id == self._selected_tree_id:
-            self._render_atlas_page()
+            self._render_atlas_page(fit_canvas=False)
+
+    def _on_inspector_plan_btn_clicked(self) -> None:
+        sel = self.atlas_canvas.selected_node
+        if sel is not None:
+            self.toggle_atlas_node_allocation(sel[0], sel[1])
+
+    def toggle_atlas_node_allocation(self, tree_id: str, node_id: int) -> bool:
+        """Mobalytics tarzı BFS en kısa yol tahsisi veya bağlantısız dal budamalı kaldırma uygular."""
+        graph = self._atlas_map.trees.get(tree_id)
+        if graph is None or node_id not in graph.nodes:
+            return False
+        nd = graph.nodes[node_id]
+        if nd.kind == "start" or node_id == graph.start_id:
+            return False
+
+        cap = self._tree_point_cap(tree_id)
+        cur_alloc = set(self.atlas_canvas.allocated_ids(tree_id))
+        if node_id in cur_alloc:
+            new_alloc = prune_atlas_disconnected_nodes(graph, cur_alloc, node_id)
+        else:
+            path = shortest_atlas_path_to_node(graph, cur_alloc, node_id)
+            if not path:
+                return False
+            candidate = (cur_alloc | set(path) | {graph.start_id}) & set(graph.nodes)
+            if len(candidate - {graph.start_id}) > cap:
+                return False
+            new_alloc = frozenset(candidate)
+
+        prev_pr = self._active_preset_for_tree(tree_id)
+        if prev_pr is not None:
+            for c_nid, c_opt in prev_pr.selected_choices.items():
+                self._user_choice_overrides.setdefault((tree_id, int(c_nid)), int(c_opt))
+
+        self._manual_preset_trees.add(tree_id)
+        non_start_pts = len(set(new_alloc) - {graph.start_id})
+        if non_start_pts > 0:
+            self._custom_allocated_by_tree[tree_id] = frozenset(new_alloc)
+            self._selected_preset_by_tree[tree_id] = "__custom__"
+        else:
+            self._custom_allocated_by_tree.pop(tree_id, None)
+            self._selected_preset_by_tree[tree_id] = None
+
+        self._sync_atlas_canvas_highlights()
+        self.atlas_canvas.select_node(tree_id, int(node_id))
+        self._render_atlas_page(fit_canvas=False)
+        return True
 
     def select_choice_option(self, tree_id: str, node_id: int, option_index: int) -> None:
         """Çoktan seçmeli (1/2/3/...) bir düğümün aktif alt seçeneğini değiştirir ve tuvale yansıtır."""
@@ -1236,11 +1337,18 @@ class EndgameTabWidget(QWidget):
     def _set_atlas_overview(self, enabled: bool) -> None:
         self.atlas_view_single_btn.setChecked(not enabled)
         self.atlas_view_all_btn.setChecked(enabled)
+        self.atlas_canvas.setMinimumHeight(440 if enabled else 310)
+        self._sync_atlas_scroll_geometry()
         self.atlas_canvas.set_overview_mode(enabled)
+        self.atlas_canvas.fit_current()
+        if enabled and hasattr(self, "atlas_detail_scroll"):
+            self.atlas_detail_scroll.ensureWidgetVisible(self.atlas_canvas, 0, 8)
+        elif not enabled and hasattr(self, "atlas_detail_scroll"):
+            self.atlas_detail_scroll.verticalScrollBar().setValue(0)
 
     def _on_atlas_overview_tree_clicked(self, tree_id: str) -> None:
         self._selected_tree_id = tree_id
-        self._render_atlas_page()
+        self._render_atlas_page(fit_canvas=False)
 
     def _render_preset_bar(self, tree_id: str, accent: str) -> None:
         _clear_layout_safe(self.atlas_preset_lay)
@@ -1252,6 +1360,8 @@ class EndgameTabWidget(QWidget):
         self.atlas_preset_wrap.show()
 
         active_pr = self._active_preset_for_tree(tree_id)
+        custom_ids = self._custom_allocated_by_tree.get(tree_id)
+        is_custom = bool(custom_ids) and self._selected_preset_by_tree.get(tree_id) == "__custom__"
         rec_pid = recommend_preset_for_tree(tree_id, self._profile, self._goal)
 
         top_r = QHBoxLayout()
@@ -1259,12 +1369,24 @@ class EndgameTabWidget(QWidget):
         lbl = QLabel(t("dash.endgame.atlas.preset_lbl"))
         lbl.setStyleSheet("color:#F3CA63;font-size:10px;font-weight:700;background:transparent;")
         top_r.addWidget(lbl)
+
+        if is_custom and custom_ids:
+            g = self._atlas_map.trees.get(tree_id)
+            c_pts = len(set(custom_ids) - ({g.start_id} if g is not None else set()))
+            c_cap = self._tree_point_cap(tree_id)
+            custom_pill = _MastersPillLabel(
+                t("dash.endgame.atlas.custom_route_badge", pts=c_pts, cap=c_cap),
+                _pill_style("#5CE09A", "#D3FFE7", "#11261C"),
+            )
+            custom_pill.setObjectName("AtlasCustomRoutePill")
+            top_r.addWidget(custom_pill)
+
         top_r.addStretch(1)
 
         free_btn = QPushButton(t("dash.endgame.atlas.preset_none").replace("&", "&&"))
         free_btn.setObjectName("ChipButton")
         free_btn.setCheckable(True)
-        free_btn.setChecked(active_pr is None)
+        free_btn.setChecked(active_pr is None and not is_custom)
         free_btn.setMinimumWidth(0)
         free_btn.setFixedHeight(23)
         free_btn.setStyleSheet("padding:2px 7px;font-size:10px;")
@@ -1363,7 +1485,8 @@ class EndgameTabWidget(QWidget):
         tg = self._tree_guides.get(tree_id)
         nd_guide: AtlasNodeDecisionGuide | None = tg.nodes.get(node_id) if tg else None
         active_pr = self._active_preset_for_tree(tree_id)
-        in_preset = active_pr is not None and node_id in set(active_pr.allocated_node_ids) and nd.kind != "start"
+        cur_alloc = set(self.atlas_canvas.allocated_ids(tree_id))
+        in_route = (node_id in cur_alloc) and nd.kind != "start"
 
         # 1. Kind / Choice Rozeti
         if nd.is_choice:
@@ -1399,13 +1522,54 @@ class EndgameTabWidget(QWidget):
         else:
             self.atlas_node_tier_pill.hide()
 
-        # 3. Aktif Preset Dahil Rozeti
-        if in_preset:
+        # 3. Aktif Rota Dahil Rozeti & Mobalytics BFS Rota Planlama Aksiyon Çipi
+        if in_route:
             self.atlas_node_preset_pill.setText(t("dash.endgame.atlas.in_preset_badge"))
             self.atlas_node_preset_pill.setStyleSheet(_pill_style("#C89B3C", "#FFE8A3", "#251E10"))
             self.atlas_node_preset_pill.show()
         else:
             self.atlas_node_preset_pill.hide()
+
+        if nd.kind == "start" or node_id == graph.start_id:
+            self.atlas_node_plan_btn.hide()
+        else:
+            used_pts = len(cur_alloc - {graph.start_id})
+            cap_pts = self._tree_point_cap(tree_id)
+            if node_id in cur_alloc:
+                self.atlas_node_plan_btn.setEnabled(True)
+                self.atlas_node_plan_btn.setText(
+                    t("dash.endgame.atlas.btn_plan_remove").replace("&", "&&")
+                )
+                self.atlas_node_plan_btn.setStyleSheet(
+                    "QPushButton { background:#13281E; border:1px solid #5CE09A; color:#D4FFE8;"
+                    " border-radius:4px; padding:1px 7px; font-size:10px; font-weight:700; }"
+                    " QPushButton:hover { background:#1A3628; border-color:#8FF2BC; }"
+                )
+                self.atlas_node_plan_btn.show()
+            else:
+                bfs_path = shortest_atlas_path_to_node(graph, cur_alloc, node_id)
+                path_cost = len(bfs_path)
+                if path_cost > 0 and used_pts + path_cost <= cap_pts:
+                    self.atlas_node_plan_btn.setEnabled(True)
+                    self.atlas_node_plan_btn.setText(
+                        t("dash.endgame.atlas.btn_plan_alloc", cost=path_cost).replace("&", "&&")
+                    )
+                    self.atlas_node_plan_btn.setStyleSheet(
+                        "QPushButton { background:#251D0F; border:1px solid #E8B84B; color:#FFF1C4;"
+                        " border-radius:4px; padding:1px 7px; font-size:10px; font-weight:700; }"
+                        " QPushButton:hover { background:#332713; border-color:#FFE28A; }"
+                    )
+                    self.atlas_node_plan_btn.show()
+                else:
+                    self.atlas_node_plan_btn.setEnabled(False)
+                    self.atlas_node_plan_btn.setText(
+                        t("dash.endgame.atlas.btn_plan_cap", pts=used_pts, cap=cap_pts).replace("&", "&&")
+                    )
+                    self.atlas_node_plan_btn.setStyleSheet(
+                        "QPushButton { background:#151821; border:1px solid #363F54; color:#7E889F;"
+                        " border-radius:4px; padding:1px 7px; font-size:10px; font-weight:600; }"
+                    )
+                    self.atlas_node_plan_btn.show()
 
         # 4. Düğüm Başlığı & Temel Oyun İçi Stat Satırları
         if nd.stats:
@@ -1622,6 +1786,7 @@ class EndgameTabWidget(QWidget):
         managed_toggles = {
             self.atlas_node_tier_pill,
             self.atlas_node_preset_pill,
+            self.atlas_node_plan_btn,
             self.atlas_node_guide_box,
             self.atlas_choice_box,
             self.atlas_preset_wrap,
@@ -1683,12 +1848,15 @@ class EndgameTabWidget(QWidget):
                     if gnd.is_choice
                 }
                 self.atlas_canvas.set_active_choices(tr.id, eff_choices)
-                if act_pr is not None:
+                custom_alloc = self._custom_allocated_by_tree.get(tr.id)
+                if custom_alloc and self._selected_preset_by_tree.get(tr.id) == "__custom__":
+                    self.atlas_canvas.set_allocated_path(tr.id, custom_alloc)
+                elif act_pr is not None:
                     self.atlas_canvas.set_allocated_path(tr.id, act_pr.allocated_node_ids)
                 else:
                     self.atlas_canvas.set_allocated_path(tr.id, ())
 
-    def _render_atlas_page(self) -> None:
+    def _render_atlas_page(self, *, fit_canvas: bool = True) -> None:
         _clear_layout_safe(self.atlas_rail_lay)
         _clear_layout_safe(self.atlas_hero_lay)
         _clear_layout_safe(self.atlas_stages_lay)
@@ -1729,7 +1897,10 @@ class EndgameTabWidget(QWidget):
         selected_tree = next(tr for tr in visible_trees if tr.id == self._selected_tree_id)
         self._sync_atlas_canvas_highlights()
         self._render_preset_bar(selected_tree.id, selected_tree.accent)
-        self.atlas_canvas.set_tree(selected_tree.id, fit=not self.atlas_canvas.overview_mode)
+        self.atlas_canvas.set_tree(
+            selected_tree.id,
+            fit=fit_canvas and not self.atlas_canvas.overview_mode,
+        )
 
         # Ağaca geçildiğinde henüz düğüm seçili değilse imza Choice Keystone'unu (örn. Vile Treasures) otomatik seç
         cur_sel = self.atlas_canvas.selected_node
@@ -1750,17 +1921,17 @@ class EndgameTabWidget(QWidget):
         for tr in visible_trees:
             is_sel = tr.id == selected_tree.id
             is_rec = tr.id in rec_set
-            act_pr = self._active_preset_for_tree(tr.id)
+            pts_pair = self._tree_allocated_points(tr.id)
             btn = QPushButton()
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setIcon(make_atlas_tree_icon(tr.id, 26, active=is_sel))
             btn.setIconSize(QSize(24, 24))
             star = "★ " if is_rec else ""
             sname = loc_text(tr.short_name)
-            if act_pr is not None:
-                # "(0/35)" yerine aktif meta preset puanını "(33/35)" göster
+            if pts_pair is not None:
+                # "(0/35)" yerine aktif meta preset veya özel BFS plan puanını "(33/35)" göster
                 base_sname = sname.split("(")[0].strip() if "0/" in sname else sname
-                btn.setText(f" {star}{base_sname} ({act_pr.points}/{act_pr.cap})")
+                btn.setText(f" {star}{base_sname} ({pts_pair[0]}/{pts_pair[1]})")
             else:
                 btn.setText(f" {star}{sname}" if tr.cap in sname else f" {star}{sname} · {tr.cap}")
             if tr.start_label:
@@ -1808,10 +1979,10 @@ class EndgameTabWidget(QWidget):
             st_pill.setStyleSheet(_pill_style("#4C5B7A", "#E6EEF9", "#131926"))
             top_row.addWidget(st_pill)
 
-        active_hero_pr = self._active_preset_for_tree(selected_tree.id)
+        hero_pts_pair = self._tree_allocated_points(selected_tree.id)
         hero_cap_txt = (
-            f"{active_hero_pr.points}/{active_hero_pr.cap}"
-            if active_hero_pr is not None
+            f"{hero_pts_pair[0]}/{hero_pts_pair[1]}"
+            if hero_pts_pair is not None
             else selected_tree.cap
         )
         cap_pill = QLabel(t("dash.endgame.atlas.cap_pill", cap=hero_cap_txt))

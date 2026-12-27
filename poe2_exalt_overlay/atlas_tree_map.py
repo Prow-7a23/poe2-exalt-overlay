@@ -49,6 +49,7 @@ class AtlasGraphNode:
     name: str
     stats: tuple[str, ...]
     choices: tuple[AtlasChoiceOption, ...] = ()
+    icon: str = ""
 
     @property
     def is_choice(self) -> bool:
@@ -80,6 +81,7 @@ class AtlasTreeMap:
     orbit_radii: tuple[int, ...]
     overview_bounds: tuple[int, int, int, int]
     trees: dict[str, AtlasTreeGraph]
+    icons: tuple[str, ...] = ()
 
 
 def _empty_atlas_map() -> AtlasTreeMap:
@@ -88,6 +90,7 @@ def _empty_atlas_map() -> AtlasTreeMap:
         orbit_radii=(0, 82, 162, 335, 493, 662, 846, 248, 1086, 1326),
         overview_bounds=(-5600, -9500, 5500, 2100),
         trees={},
+        icons=(),
     )
 
 
@@ -144,10 +147,24 @@ def _parse_choice_options(raw_choices: object) -> tuple[AtlasChoiceOption, ...]:
     return tuple(parsed)
 
 
+def _resolve_node_icon(raw_ref: object, icons: tuple[str, ...]) -> str:
+    if isinstance(raw_ref, int) and not isinstance(raw_ref, bool):
+        if 0 <= raw_ref < len(icons):
+            return icons[raw_ref]
+        return ""
+    if isinstance(raw_ref, str) and raw_ref.strip():
+        return raw_ref.strip()
+    return ""
+
+
 def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
     raw_radii = doc.get("orbit_radii") or (0, 82, 162, 335, 493, 662, 846, 248, 1086, 1326)
     orbit_radii = tuple(int(r) for r in raw_radii)
     overview_bounds = _parse_bounds(doc.get("overview_bounds"), (-5600, -9500, 5500, 2100))
+    raw_icons = doc.get("icons")
+    icons: tuple[str, ...] = (
+        tuple(str(ic).strip() for ic in raw_icons) if isinstance(raw_icons, list) else ()
+    )
 
     raw_trees = doc.get("trees") or {}
     trees: dict[str, AtlasTreeGraph] = {}
@@ -172,7 +189,17 @@ def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
                 name = str(val[3] or "")
                 stats_raw = val[4] if isinstance(val[4], list) else []
                 stats = tuple(str(s) for s in stats_raw if str(s).strip())
-                choices = _parse_choice_options(val[5]) if len(val) >= 6 else ()
+                choices = (
+                    _parse_choice_options(val[5])
+                    if len(val) >= 6 and isinstance(val[5], list)
+                    else ()
+                )
+                if len(val) >= 7:
+                    icon = _resolve_node_icon(val[6], icons)
+                elif len(val) == 6 and not isinstance(val[5], list):
+                    icon = _resolve_node_icon(val[5], icons)
+                else:
+                    icon = ""
                 nodes[nid] = AtlasGraphNode(
                     node_id=nid,
                     x=x,
@@ -181,6 +208,7 @@ def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
                     name=name,
                     stats=stats,
                     choices=choices,
+                    icon=icon,
                 )
             edges: list[AtlasGraphEdge] = []
             for raw_edge in td.get("edges") or []:
@@ -212,6 +240,7 @@ def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
         orbit_radii=orbit_radii,
         overview_bounds=overview_bounds,
         trees=trees,
+        icons=icons,
     )
 
 
@@ -307,6 +336,19 @@ def search_atlas_nodes(tree: AtlasTreeGraph, query: str) -> frozenset[int]:
     return frozenset(matched)
 
 
+def _build_tree_adjacency(
+    tree: AtlasTreeGraph,
+    allowed: set[int] | None = None,
+) -> dict[int, list[int]]:
+    scope = allowed if allowed is not None else set(tree.nodes)
+    adj: dict[int, set[int]] = {nid: set() for nid in scope}
+    for edge in tree.edges:
+        if edge.src_id in adj and edge.dst_id in adj and edge.src_id != edge.dst_id:
+            adj[edge.src_id].add(edge.dst_id)
+            adj[edge.dst_id].add(edge.src_id)
+    return {nid: sorted(nbrs) for nid, nbrs in adj.items()}
+
+
 def is_connected_atlas_path(tree: AtlasTreeGraph, node_ids: Iterable[int]) -> bool:
     """Verilen düğüm kümesinin ``tree.start_id`` üzerinden tek bağlı bileşen oluşturduğunu doğrular."""
     alloc = {int(nid) for nid in node_ids}
@@ -314,11 +356,7 @@ def is_connected_atlas_path(tree: AtlasTreeGraph, node_ids: Iterable[int]) -> bo
         return False
     if any(nid not in tree.nodes for nid in alloc):
         return False
-    adj: dict[int, list[int]] = {nid: [] for nid in alloc}
-    for edge in tree.edges:
-        if edge.src_id in alloc and edge.dst_id in alloc:
-            adj[edge.src_id].append(edge.dst_id)
-            adj[edge.dst_id].append(edge.src_id)
+    adj = _build_tree_adjacency(tree, allowed=alloc)
     visited: set[int] = {tree.start_id}
     queue = deque([tree.start_id])
     while queue:
@@ -328,4 +366,84 @@ def is_connected_atlas_path(tree: AtlasTreeGraph, node_ids: Iterable[int]) -> bo
                 visited.add(nxt)
                 queue.append(nxt)
     return visited == alloc
+
+
+def shortest_atlas_path_to_node(
+    tree: AtlasTreeGraph,
+    allocated_ids: Iterable[int],
+    target_id: int,
+) -> tuple[int, ...]:
+    """Tahsisli düğümlerden (veya ``tree.start_id``) hedefe en kısa BFS tahsissiz yolunu döndürür."""
+    target = int(target_id)
+    if target not in tree.nodes or tree.start_id not in tree.nodes:
+        return ()
+    sources: set[int] = ({int(nid) for nid in allocated_ids} & set(tree.nodes)) | {tree.start_id}
+    if target in sources:
+        return ()
+    adj = _build_tree_adjacency(tree)
+    parent: dict[int, int | None] = {src: None for src in sources}
+    queue: deque[int] = deque(sorted(sources))
+    found = False
+    while queue and not found:
+        cur = queue.popleft()
+        for nxt in adj.get(cur, ()):
+            if nxt not in parent:
+                parent[nxt] = cur
+                if nxt == target:
+                    found = True
+                    break
+                queue.append(nxt)
+    if not found:
+        return ()
+    rev_path: list[int] = []
+    step: int | None = target
+    while step is not None and parent[step] is not None:
+        rev_path.append(step)
+        step = parent[step]
+    rev_path.reverse()
+    return tuple(rev_path)
+
+
+def prune_atlas_disconnected_nodes(
+    tree: AtlasTreeGraph,
+    allocated_ids: Iterable[int],
+    remove_id: int,
+) -> frozenset[int]:
+    """``remove_id`` silindikten sonra ``tree.start_id`` bağlantısını koruyan tahsisli düğümleri döndürür."""
+    if tree.start_id not in tree.nodes:
+        return frozenset()
+    rem = int(remove_id)
+    valid: set[int] = ({int(nid) for nid in allocated_ids} & set(tree.nodes)) | {tree.start_id}
+    if rem != tree.start_id:
+        valid.discard(rem)
+    adj = _build_tree_adjacency(tree, allowed=valid)
+    reachable: set[int] = {tree.start_id}
+    queue: deque[int] = deque([tree.start_id])
+    while queue:
+        cur = queue.popleft()
+        for nxt in adj.get(cur, ()):
+            if nxt not in reachable:
+                reachable.add(nxt)
+                queue.append(nxt)
+    if not (reachable - {tree.start_id}):
+        return frozenset()
+    return frozenset(reachable)
+
+
+__all__ = [
+    "ATLAS_TREE_ORDER",
+    "AtlasChoiceOption",
+    "AtlasGraphEdge",
+    "AtlasGraphNode",
+    "AtlasTreeGraph",
+    "AtlasTreeMap",
+    "find_nearest_atlas_node",
+    "is_connected_atlas_path",
+    "load_atlas_tree_map",
+    "match_recommended_node_ids",
+    "prune_atlas_disconnected_nodes",
+    "reset_atlas_tree_map_cache",
+    "search_atlas_nodes",
+    "shortest_atlas_path_to_node",
+]
 

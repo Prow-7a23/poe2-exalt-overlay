@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.62.0",
+        date="2026-12-27",
+        title={
+            "tr": "Mobalytics & Oyun İçi Görünümlü 7 Atlas Yetenek Ağacı (Resmi Taş Kabartmalar, 537 Gerçek Pasif İkonu, Precursor Çerçeveler ve Etkileşimli Rota Planlayıcı)",
+            "en": "Mobalytics & In-Game Visual 7 Atlas Skill Trees (Official Carved Stone Backdrops, All 537 Real Passive Icons, Precursor Frames & Interactive BFS Path Planner)",
+            "zh": "Mobalytics 与游戏原版 7 大异界天赋树渲染（官方石雕底图、537 枚真实天赋图标、先驱边框与交互式最短路径规划器）",
+        },
+        features={
+            "tr": [
+                "**Mobalytics / Oyun İçi Gerçek Atlas Ağacı Görselliği (`ui/atlas_tree_canvas.py`, `assets/atlas_trees/`, `data/atlas_tree_map.json`)**: `Oyun Sonu → Atlas Ağaçları (7)` tuvalindeki sade vektör halkalar yerine 7 ağacın tamamı için resmi oyma taş arka plan kabartmaları (`Ana Atlas` dev usturlap kalesi, `Vaal Temple` piramit-takvim taşı, `Breach`, `Ritual`, `Delirium`, `Expedition` ve `Abyss` madalyonları), 537 düğümün gerçek yüksek çözünürlüklü pasif yetenek ikonları, Precursor taş/altın düğüm çerçeveleri (Small, 4 dikenli Notable, 8 dişli Keystone), alevli başlangıç madalyonları ve Çoktan Seçmeli (`[1]..[6]`) köşe soket rozetleri eklendi.",
+                "**Birleşik 7-Ağaç Takımyıldızı Görünümü (`Tümü (7 Ağaç)`) ve Etkileşimli En Kısa Yol (BFS) Planlayıcı (`atlas_tree_map.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: `Tümü (7 Ağaç)` modu artık 7 ağacı oyun içindeki doğal dünya konumlarında tek bir yakınlaştırılabilir/kaydırılabilir tuvalde gösterir. Düğümlerin üzerine gelindiğinde hedefe giden en kısa yol önizlemesi ve puan maliyeti (`+NP`) çizilir; **sağ tık**, **çift tık** veya inceleyicideki **`+ Rotaya Ekle (+NP)`** butonu ile puan sınırına kadar otomatik rota açıp kapatabilirsiniz (12 dil).",
+            ],
+            "en": [
+                "**Authentic Mobalytics / In-Game Atlas Skill Tree Art Renderer (`ui/atlas_tree_canvas.py`, `assets/atlas_trees/`, `data/atlas_tree_map.json`)**: Upgraded `Endgame → Atlas Trees (7)` from wireframe circles to official carved dark-stone reliefs across all 7 trees (`Core Atlas` Precursor astrolabe fortress, `Vaal Temple` calendar-pyramid stone, `Breach`, `Ritual`, `Delirium`, `Expedition`, and `Abyss` medallions), high-DPI circular skill icons for all 537 nodes, official Precursor stone & fiery-gold frames (Small, 4-spike Notable, 8-tooth Keystone), glowing start medallions, and uncovered Choice Keystone `[1]..[6]` corner socket badges.",
+                "**Unified Full-World 7-Tree Constellation View (`All 7 Trees`) & Interactive BFS Path Planner (`atlas_tree_map.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: `All (7 Trees)` now renders all 7 trees simultaneously in their native PoE 2 world constellation with full mouse-wheel zoom and drag pan. Hovering unallocated nodes previews the dashed BFS shortest path and `(+NP)` point cost; **right-click**, **double-click**, or the **`+ Allocate Path (+NP)`** inspector button allocates/prunes connected custom routes with point-cap enforcement across all 12 languages.",
+            ],
+            "zh": [
+                "**Mobalytics / 游戏原版级 7 大异界天赋树美术渲染（`ui/atlas_tree_canvas.py`、`assets/atlas_trees/`、`data/atlas_tree_map.json`）**：将 `终局指南 → 异界天赋树 (7)` 由原先的纯线条圆环全面升级为 7 棵树的官方黑石浮雕底图（`核心异界` 先驱星盘巨城、`瓦尔神庙` 历法金字塔石盘及 `裂痕`、`祭祀`、`谵妄`、`远征`、`深渊` 石雕徽盘）、全部 537 个节点的高清真实天赋图标、官方先驱石金边框（小点、四刺核心、八齿基石）、炽焰起点徽章以及不遮挡图标的多选基石 `[1]..[6]` 角标。",
+                "**全域 7 树同屏星图模式（`全部 (7棵树)`）与交互式 BFS 最短路径规划器（`atlas_tree_map.py`、`ui/tabs/endgame_tab.py`、`locales/*.py`）**：`全部 (7棵树)` 现按游戏原生世界坐标同屏渲染 7 大异界树并支持自由滚轮缩放与拖拽；悬停未分配节点可实时预览虚线最短路径与 `(+N点)` 消耗，通过 **右键**、**双击** 或详情栏 **`+ 分配路径 (+N点)`** 按钮即可自动连线加点或智能裁剪断连分支（支持 12 种语言）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.61.0",
         date="2026-12-27",
         title={

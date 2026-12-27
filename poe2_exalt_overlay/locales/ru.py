@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ Активная связка",
     "dash.endgame.masters.rec_master_badge": "★ РЕКОМЕНДУЕМЫЙ МАСТЕР",
     "dash.endgame.masters.tip_click_hint": "ЛКМ: Вкл./выкл. очко и осмотр · ПКМ: Снять очко",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "ЛКМ: Осмотр · ПКМ / Двойной клик: Вкл./выкл. маршрут",
+    "dash.endgame.atlas.btn_plan_alloc": "+ Выбрать путь (+{cost} очк.)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ Выбрано (Убрать)",
+    "dash.endgame.atlas.btn_plan_cap": "Лимит очков ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "Свой план ({pts}/{cap})",
 }

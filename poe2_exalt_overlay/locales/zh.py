@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ 当前配点",
     "dash.endgame.masters.rec_master_badge": "★ 推荐大师",
     "dash.endgame.masters.tip_click_hint": "左键：分配/取消并查看 · 右键：取消点数",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "左键：查看详情 · 右键/双击：分配或取消路径",
+    "dash.endgame.atlas.btn_plan_alloc": "+ 分配路径 (+{cost}点)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ 已分配（移除）",
+    "dash.endgame.atlas.btn_plan_cap": "点数已满 ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "自定义路线 ({pts}/{cap})",
 }

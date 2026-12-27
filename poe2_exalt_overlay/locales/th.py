@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ ชุดที่ใช้งาน",
     "dash.endgame.masters.rec_master_badge": "★ ปรมาจารย์แนะนำ",
     "dash.endgame.masters.tip_click_hint": "คลิกซ้าย: อัป/ถอดแต้มและดูข้อมูล · คลิกขวา: ถอดแต้ม",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "คลิกซ้าย: ดูข้อมูล · คลิกขวา / ดับเบิลคลิก: อัป/ถอดเส้นทาง",
+    "dash.endgame.atlas.btn_plan_alloc": "+ อัปเส้นทาง (+{cost} แต้ม)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ อัปแล้ว (ถอดออก)",
+    "dash.endgame.atlas.btn_plan_cap": "แต้มเต็ม ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "แผนกำหนดเอง ({pts}/{cap})",
 }

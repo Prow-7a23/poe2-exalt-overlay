@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ 適用中の構成",
     "dash.endgame.masters.rec_master_badge": "★ おすすめマスター",
     "dash.endgame.masters.tip_click_hint": "左クリック: 割当/解除と詳細確認 · 右クリック: ポイント解除",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "左クリック: 詳細確認 · 右クリック / ダブルクリック: ルート割当/解除",
+    "dash.endgame.atlas.btn_plan_alloc": "+ ルート割当 (+{cost}pt)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ 割当済（解除）",
+    "dash.endgame.atlas.btn_plan_cap": "ポイント上限 ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "カスタムルート ({pts}/{cap})",
 }

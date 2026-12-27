@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ Aktif Dizilim",
     "dash.endgame.masters.rec_master_badge": "★ ÖNERİLEN USTA",
     "dash.endgame.masters.tip_click_hint": "Sol tık: Puan ver/kaldır ve incele · Sağ tık: Puanı kaldır",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "Sol tık: İncele · Sağ tık / Çift tık: Rota puanı ver/kaldır",
+    "dash.endgame.atlas.btn_plan_alloc": "+ Rotaya Ekle (+{cost}P)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ Rotada (Kaldır)",
+    "dash.endgame.atlas.btn_plan_cap": "Sınır Dolu ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "Özel Plan ({pts}/{cap})",
 }

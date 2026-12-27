@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ Aktives Setup",
     "dash.endgame.masters.rec_master_badge": "★ EMPFOHLENER MEISTER",
     "dash.endgame.masters.tip_click_hint": "Linksklick: Punkt umschalten & prüfen · Rechtsklick: Punkt entfernen",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "Linksklick: Prüfen · Rechtsklick / Doppelklick: Pfad umschalten",
+    "dash.endgame.atlas.btn_plan_alloc": "+ Pfad zuweisen (+{cost} Pkt)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ Zugewiesen (Entfernen)",
+    "dash.endgame.atlas.btn_plan_cap": "Limit erreicht ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "Eigener Plan ({pts}/{cap})",
 }

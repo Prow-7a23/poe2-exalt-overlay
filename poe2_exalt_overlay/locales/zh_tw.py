@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ 目前配置",
     "dash.endgame.masters.rec_master_badge": "★ 推薦大師",
     "dash.endgame.masters.tip_click_hint": "左鍵：配置/取消並檢視 · 右鍵：取消點數",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "左鍵：查看詳情 · 右鍵/雙擊：配置或取消路徑",
+    "dash.endgame.atlas.btn_plan_alloc": "+ 配置路徑 (+{cost}點)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ 已配置（移除）",
+    "dash.endgame.atlas.btn_plan_cap": "點數已滿 ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "自訂路線 ({pts}/{cap})",
 }

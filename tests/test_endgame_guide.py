@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 import httpx
-from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from poe2_exalt_overlay.atlas_tree_map import (
@@ -20,6 +20,7 @@ from poe2_exalt_overlay.atlas_tree_map import (
     match_recommended_node_ids,
     reset_atlas_tree_map_cache,
     search_atlas_nodes,
+    shortest_atlas_path_to_node,
 )
 from poe2_exalt_overlay.build_profile import BuildProfile
 from poe2_exalt_overlay.config import AppConfig
@@ -48,6 +49,15 @@ from poe2_exalt_overlay.endgame_guide import (
     save_master_allocations,
 )
 from poe2_exalt_overlay.i18n import set_language
+from poe2_exalt_overlay.ui.atlas_tree_canvas import (
+    AtlasTreeCanvas,
+    clear_atlas_art_cache,
+    get_atlas_bg_pixmap,
+    get_atlas_btn_pixmap,
+    get_atlas_frame_pixmap,
+    get_atlas_skill_icon_pair,
+    get_atlas_start_pixmap,
+)
 from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
 from poe2_exalt_overlay.ui.master_stone_tablet import (
     MasterStoneTabletWidget,
@@ -1115,6 +1125,262 @@ def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
     finally:
         tab.close()
         set_language("tr")
+
+
+def _send_canvas_mouse_click(
+    canvas: AtlasTreeCanvas,
+    pos: QPointF,
+    button: Qt.MouseButton,
+    *,
+    double_click: bool = False,
+) -> None:
+    gpos = QPointF(canvas.mapToGlobal(QPoint(int(round(pos.x())), int(round(pos.y())))))
+    ev_type = QEvent.Type.MouseButtonDblClick if double_click else QEvent.Type.MouseButtonPress
+    press_ev = QMouseEvent(
+        ev_type,
+        pos,
+        gpos,
+        button,
+        button,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    release_ev = QMouseEvent(
+        QEvent.Type.MouseButtonRelease,
+        pos,
+        gpos,
+        button,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(canvas, press_ev)
+    QApplication.sendEvent(canvas, release_ev)
+
+
+def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    set_language("tr")
+    clear_atlas_art_cache()
+    amap = load_atlas_tree_map()
+    guides = load_atlas_tree_guides()
+
+    # 1. Verify all 7 stone backdrops, 9 Precursor node frames, 7 start medallions, 6 league buttons, and 530/530 circular icons
+    for tid in ATLAS_TREE_ORDER:
+        bg_pm = get_atlas_bg_pixmap(tid)
+        assert not bg_pm.isNull(), f"Missing stone backdrop bg_{tid}.png"
+        st_pm = get_atlas_start_pixmap(tid)
+        assert not st_pm.isNull(), f"Missing start medallion start_{tid}.png"
+        if tid != "core":
+            btn_pm = get_atlas_btn_pixmap(tid)
+            assert not btn_pm.isNull(), f"Missing league button emblem btn_{tid}.png"
+
+    for kind in ("small", "notable", "keystone"):
+        for state in ("active", "can", "normal"):
+            fr_pm = get_atlas_frame_pixmap(kind, state)
+            assert not fr_pm.isNull(), f"Missing node frame frame_{kind}_{state}.png"
+
+    non_start_count = 0
+    for tid in ATLAS_TREE_ORDER:
+        for nd in amap.trees[tid].nodes.values():
+            if nd.kind == "start":
+                continue
+            non_start_count += 1
+            act_pm, dim_pm = get_atlas_skill_icon_pair(nd.icon)
+            assert not act_pm.isNull(), f"Null active circular icon for {tid}/{nd.node_id} ({nd.icon})"
+            assert not dim_pm.isNull(), f"Null dimmed circular icon for {tid}/{nd.node_id} ({nd.icon})"
+            assert (act_pm.width(), act_pm.height()) == (76, 76)
+            assert (dim_pm.width(), dim_pm.height()) == (76, 76)
+            assert act_pm.toImage() != dim_pm.toImage(), f"Dimmed socket identical to active for {nd.icon}"
+    assert non_start_count == 530
+
+    # 2. Interactive Mobalytics BFS shortest-path allocation, disconnected branch pruning, and point cap guard
+    tab = EndgameTabWidget(checklist_path=tmp_path / "chk_moba.json")
+    tab.setStyleSheet(DARK_QSS)
+    tab.resize(1240, 760)
+    tab.show()
+    app.processEvents()
+
+    try:
+        tab._select_tree("temple")
+        tab._preset_btn_refs["__free__"].click()
+        app.processEvents()
+
+        temple_graph = amap.trees["temple"]
+        assert temple_graph.start_id == 14255
+        assert len(tab.atlas_canvas.allocated_ids("temple")) == 0
+        assert "(0/36)" in tab._tree_btn_refs["temple"].text()
+
+        # Single Left-Click on Atziri's Assets (6151) ONLY inspects — never mutates allocated_ids!
+        atziri_nd = temple_graph.nodes[6151]
+        atziri_sp = tab.atlas_canvas._world_to_screen(float(atziri_nd.x), float(atziri_nd.y))
+        _send_canvas_mouse_click(tab.atlas_canvas, atziri_sp, Qt.MouseButton.LeftButton)
+        app.processEvents()
+        assert tab.atlas_canvas.selected_node == ("temple", 6151)
+        assert len(tab.atlas_canvas.allocated_ids("temple")) == 0
+        assert not tab.atlas_node_plan_btn.isHidden()
+        assert tab.atlas_node_plan_btn.isEnabled()
+        assert "+6P" in tab.atlas_node_plan_btn.text()
+
+        # BFS shortest-path allocation to Atziri's Assets (6151) from start (14255) -> 6 points
+        assert tab.toggle_atlas_node_allocation("temple", 6151) is True
+        app.processEvents()
+        alloc_6 = tab.atlas_canvas.allocated_ids("temple")
+        assert 14255 in alloc_6 and 6151 in alloc_6
+        assert is_connected_atlas_path(temple_graph, alloc_6)
+        pts_6 = len(alloc_6 - {14255})
+        assert pts_6 == 6
+        assert "(6/36)" in tab._tree_btn_refs["temple"].text()
+        assert tab.atlas_preset_wrap.findChild(type(tab.dna_pill), "AtlasCustomRoutePill") is not None
+
+        # Toggle intermediate node Bloodrite Vestments (20973) -> prunes disconnected downstream nodes (57157, 6151)
+        assert 20973 in alloc_6
+        assert tab.toggle_atlas_node_allocation("temple", 20973) is True
+        app.processEvents()
+        alloc_pruned = tab.atlas_canvas.allocated_ids("temple")
+        assert 20973 not in alloc_pruned and 6151 not in alloc_pruned
+        assert is_connected_atlas_path(temple_graph, alloc_pruned)
+        assert len(alloc_pruned - {14255}) == 3
+        assert "(3/36)" in tab._tree_btn_refs["temple"].text()
+
+        # Right-Click on Atziri's Assets (6151) on canvas re-allocates shortest path (+3P -> 6/36)
+        atziri_sp = tab.atlas_canvas._world_to_screen(float(atziri_nd.x), float(atziri_nd.y))
+        _send_canvas_mouse_click(tab.atlas_canvas, atziri_sp, Qt.MouseButton.RightButton)
+        app.processEvents()
+        assert 6151 in tab.atlas_canvas.allocated_ids("temple")
+        assert "(6/36)" in tab._tree_btn_refs["temple"].text()
+
+        # Left Double-Click on leaf node Atziri's Assets (6151) removes only the leaf (6/36 -> 5/36)
+        _send_canvas_mouse_click(
+            tab.atlas_canvas,
+            atziri_sp,
+            Qt.MouseButton.LeftButton,
+            double_click=True,
+        )
+        app.processEvents()
+        assert 6151 not in tab.atlas_canvas.allocated_ids("temple")
+        assert len(tab.atlas_canvas.allocated_ids("temple") - {14255}) == 5
+        assert "(5/36)" in tab._tree_btn_refs["temple"].text()
+
+        # Inspector plan chip button click allocates selected node 6151 back to (6/36)
+        assert tab.atlas_canvas.selected_node == ("temple", 6151)
+        tab.atlas_node_plan_btn.click()
+        app.processEvents()
+        assert 6151 in tab.atlas_canvas.allocated_ids("temple")
+        assert "(6/36)" in tab._tree_btn_refs["temple"].text()
+
+        # Start node hides planner toggle button and cannot be removed
+        tab.atlas_canvas.select_node("temple", 14255)
+        tab._on_atlas_node_selected("temple", 14255)
+        assert tab.atlas_node_plan_btn.isHidden()
+        assert tab.toggle_atlas_node_allocation("temple", 14255) is False
+
+        # Core cap (75/75) enforcement check
+        tab._select_tree("core")
+        tab._preset_btn_refs["__free__"].click()
+        app.processEvents()
+        core_graph = amap.trees["core"]
+        for cand_nid in sorted(core_graph.nodes):
+            if cand_nid == core_graph.start_id:
+                continue
+            cur_core = tab.atlas_canvas.allocated_ids("core")
+            used_core = len(cur_core - {core_graph.start_id})
+            if used_core >= 73:
+                break
+            step_path = shortest_atlas_path_to_node(core_graph, cur_core, cand_nid)
+            if 0 < len(step_path) <= (75 - used_core):
+                assert tab.toggle_atlas_node_allocation("core", cand_nid) is True
+
+        cur_core = tab.atlas_canvas.allocated_ids("core")
+        used_core = len(cur_core - {core_graph.start_id})
+        assert 73 <= used_core <= 75
+        over_cap_nid = next(
+            nid
+            for nid in sorted(core_graph.nodes)
+            if nid not in cur_core
+            and nid != core_graph.start_id
+            and used_core + len(shortest_atlas_path_to_node(core_graph, cur_core, nid)) > 75
+        )
+        assert tab.toggle_atlas_node_allocation("core", over_cap_nid) is False
+        assert len(tab.atlas_canvas.allocated_ids("core") - {core_graph.start_id}) == used_core
+        tab.atlas_canvas.select_node("core", over_cap_nid)
+        tab._on_atlas_node_selected("core", over_cap_nid)
+        assert not tab.atlas_node_plan_btn.isEnabled()
+
+        # Unified 7-Tree Constellation overview zoom + pan + click check
+        tab._set_atlas_overview(True)
+        app.processEvents()
+        z_before = tab.atlas_canvas._zoom
+        wheel_ev = QWheelEvent(
+            QPointF(tab.atlas_canvas.rect().center()),
+            QPointF(tab.atlas_canvas.mapToGlobal(tab.atlas_canvas.rect().center())),
+            QPoint(0, 0),
+            QPoint(0, 120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QApplication.sendEvent(tab.atlas_canvas, wheel_ev)
+        app.processEvents()
+        assert tab.atlas_canvas._zoom > z_before
+        tab.atlas_canvas.fit_current()
+        app.processEvents()
+
+        temple_start_sp = tab.atlas_canvas._world_to_screen(
+            float(temple_graph.nodes[14255].x),
+            float(temple_graph.nodes[14255].y),
+        )
+        _send_canvas_mouse_click(tab.atlas_canvas, temple_start_sp, Qt.MouseButton.LeftButton)
+        app.processEvents()
+        assert tab._selected_tree_id == "temple"
+        assert tab.atlas_canvas.current_tree_id == "temple"
+    finally:
+        tab.close()
+
+    # 3. High-clarity standalone Mobalytics visual preview PNGs
+    if ARTIFACT_DIR.is_dir():
+        preview_canvas = AtlasTreeCanvas(amap)
+        preview_canvas.setStyleSheet(DARK_QSS)
+        for tid in ATLAS_TREE_ORDER:
+            tg = guides[tid]
+            pr = tg.presets[0]
+            preview_canvas.set_node_tiers(tid, {nid: ng.tier for nid, ng in tg.nodes.items()})
+            preview_canvas.set_allocated_path(
+                tid,
+                pr.allocated_node_ids,
+                selected_choices=dict(pr.selected_choices),
+            )
+        preview_canvas.show()
+        try:
+            # 3a. Vaal Temple close-up at 960x720
+            preview_canvas.set_overview_mode(False)
+            preview_canvas.resize(960, 720)
+            preview_canvas.set_tree("temple", fit=True)
+            app.processEvents()
+            preview_canvas.fit_current()
+            app.processEvents()
+            preview_canvas.grab().save(str(ARTIFACT_DIR / "atlas_moba_temple_canvas_preview.png"))
+
+            # 3b. Core Atlas full astrolabe fortress view at 960x780
+            preview_canvas.resize(960, 780)
+            preview_canvas.set_tree("core", fit=True)
+            app.processEvents()
+            preview_canvas.fit_current()
+            app.processEvents()
+            preview_canvas.grab().save(str(ARTIFACT_DIR / "atlas_moba_core_canvas_preview.png"))
+
+            # 3c. Unified 7-tree Mobalytics constellation at 1120x780
+            preview_canvas.resize(1120, 780)
+            preview_canvas.set_tree("temple", fit=False)
+            preview_canvas.set_overview_mode(True)
+            app.processEvents()
+            preview_canvas.fit_current()
+            app.processEvents()
+            preview_canvas.grab().save(str(ARTIFACT_DIR / "atlas_moba_all7_constellation_preview.png"))
+        finally:
+            preview_canvas.close()
+
+    set_language("tr")
+
 
 
 

@@ -253,10 +253,8 @@ def build_atlas_tree_map(data: dict[str, Any], source: str) -> dict[str, Any]:
                 if cid and cid != "root":
                     _record_edge(nid, cid, 0)
 
-    trees_out: dict[str, dict[str, Any]] = {}
-    ov_min_x = ov_min_y = 10**9
-    ov_max_x = ov_max_y = -10**9
-
+    vis_by_tree: dict[str, set[str]] = {}
+    unique_icons_set: set[str] = set()
     for tdef in TREE_DEFS:
         tid = tdef["id"]
         sid = tdef["start_id"]
@@ -271,6 +269,25 @@ def build_atlas_tree_map(data: dict[str, Any], source: str) -> dict[str, Any]:
                 if nxt not in vis:
                     vis.add(nxt)
                     q.append(nxt)
+        vis_by_tree[tid] = vis
+        for nid in vis:
+            if nid == sid:
+                continue
+            ic = str((raw_nodes.get(nid) or {}).get("icon") or "").strip()
+            if ic:
+                unique_icons_set.add(ic)
+
+    icons_list: list[str] = sorted(unique_icons_set)
+    icon_to_idx: dict[str, int] = {ic: idx for idx, ic in enumerate(icons_list)}
+
+    trees_out: dict[str, dict[str, Any]] = {}
+    ov_min_x = ov_min_y = 10**9
+    ov_max_x = ov_max_y = -10**9
+
+    for tdef in TREE_DEFS:
+        tid = tdef["id"]
+        sid = tdef["start_id"]
+        vis = vis_by_tree[tid]
 
         t_nodes: dict[str, list[Any]] = {}
         min_x = min_y = 10**9
@@ -288,6 +305,7 @@ def build_atlas_tree_map(data: dict[str, Any], source: str) -> dict[str, Any]:
                 display_name = tdef["start_label"]
                 stats_clean: list[str] = []
                 choices_clean: list[list[Any]] = []
+                icon_idx = -1
             else:
                 if nd.get("isKeystone"):
                     kind = "keystone"
@@ -302,9 +320,9 @@ def build_atlas_tree_map(data: dict[str, Any], source: str) -> dict[str, Any]:
                     if (cleaned := clean_stat_text(raw_st))
                 ]
                 choices_clean = extract_choice_options(nd)
-            row_out: list[Any] = [x, y, kind, display_name, stats_clean]
-            if choices_clean:
-                row_out.append(choices_clean)
+                raw_icon = str(nd.get("icon") or "").strip()
+                icon_idx = icon_to_idx.get(raw_icon, -1)
+            row_out: list[Any] = [x, y, kind, display_name, stats_clean, choices_clean, icon_idx]
             t_nodes[nid] = row_out
 
         t_edges: list[list[int]] = []
@@ -336,6 +354,7 @@ def build_atlas_tree_map(data: dict[str, Any], source: str) -> dict[str, Any]:
         "source": source,
         "orbit_radii": orbit_radii,
         "overview_bounds": [ov_min_x, ov_min_y, ov_max_x, ov_max_y],
+        "icons": icons_list,
         "trees": trees_out,
     }
 
@@ -344,15 +363,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build offline atlas_tree_map.json from PoE2DB data.")
     parser.add_argument("--url", default=DEFAULT_ATLAS_URL, help="PoE2DB Atlas JSON URL")
     parser.add_argument("--input", type=Path, default=None, help="Optional local JSON file path")
+    parser.add_argument("--source", default=None, help="Optional source URL/label recorded in output JSON")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH, help="Output atlas_tree_map.json path")
     args = parser.parse_args()
 
     if args.input is not None:
         raw = json.loads(args.input.read_text(encoding="utf-8"))
-        source = str(args.input)
+        source = str(args.source or args.url)
     else:
         raw = _fetch_json(args.url)
-        source = args.url
+        source = str(args.source or args.url)
 
     out_doc = build_atlas_tree_map(raw, source=source)
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -360,7 +380,10 @@ def main() -> int:
 
     total_nodes = sum(len(t["nodes"]) for t in out_doc["trees"].values())
     total_edges = sum(len(t["edges"]) for t in out_doc["trees"].values())
-    print(f"Wrote {args.out} ({args.out.stat().st_size} bytes): {len(out_doc['trees'])} trees, {total_nodes} nodes, {total_edges} edges")
+    print(
+        f"Wrote {args.out} ({args.out.stat().st_size} bytes): "
+        f"{len(out_doc['trees'])} trees, {total_nodes} nodes, {total_edges} edges, {len(out_doc['icons'])} icons"
+    )
     for tid, tdata in out_doc["trees"].items():
         print(f"  - {tid:10s}: {len(tdata['nodes']):3d} nodes, {len(tdata['edges']):3d} edges, start={tdata['start_label']!r}")
     return 0

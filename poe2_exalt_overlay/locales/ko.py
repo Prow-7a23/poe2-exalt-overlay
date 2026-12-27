@@ -2040,4 +2040,10 @@ STRINGS: dict[str, str] = {
     "dash.endgame.masters.loadout_active": "✓ 현재 세팅",
     "dash.endgame.masters.rec_master_badge": "★ 추천 대가",
     "dash.endgame.masters.tip_click_hint": "좌클릭: 포인트 할당/해제 및 확인 · 우클릭: 포인트 해제",
+    # Interactive Atlas Tree Planner (Mobalytics-style path allocation)
+    "dash.endgame.atlas.plan_hint": "좌클릭: 상세 확인 · 우클릭 / 더블클릭: 경로 할당/해제",
+    "dash.endgame.atlas.btn_plan_alloc": "+ 경로 할당 (+{cost}P)",
+    "dash.endgame.atlas.btn_plan_remove": "✓ 할당됨 (해제)",
+    "dash.endgame.atlas.btn_plan_cap": "포인트 한도 ({pts}/{cap})",
+    "dash.endgame.atlas.custom_route_badge": "커스텀 플랜 ({pts}/{cap})",
 }
