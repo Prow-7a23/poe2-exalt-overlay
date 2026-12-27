@@ -2504,4 +2504,286 @@ def test_v1571_poe2_live_ws_result_count_protocol_and_burst_queue() -> None:
     set_language("tr")
 
 
+def test_v1581_exalted_eq_currency_and_price_cap_diagnostic() -> None:
+    """Default Ex (Eq.) omits price.option (catching Chaos/Chance equivalents), roundtrips prefill, and shows price-cap 0-match status."""
+    from poe2_exalt_overlay.i18n import t
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+    from poe2_exalt_overlay.ui.live_search_window import (
+        LiveSearchFilterSpec,
+        build_live_search_payload,
+        format_payload_conditions,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+    matcher = StatMatcher()
+
+    # 1. Default LiveSearchFilterSpec uses exalted_eq -> omits "option" in trade_filters.filters.price
+    default_barya = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Djinn Barya",
+            max_price=25.0,
+            min_ilvl=60,
+            max_ilvl=69,
+            instant_only=True,
+        ),
+        matcher,
+    )
+    price_flt = default_barya["query"]["filters"]["trade_filters"]["filters"]["price"]
+    assert price_flt == {"max": 25.0}
+    assert "option" not in price_flt
+    assert "≤ 25 ex≈" in format_payload_conditions(default_barya)
+
+    # 2. Explicit "exalted" and "exalted_divine" send exact GGG option IDs
+    exact_ex = build_live_search_payload(
+        LiveSearchFilterSpec(query_text="Djinn Barya", max_price=25.0, price_currency="exalted"),
+        matcher,
+    )
+    assert exact_ex["query"]["filters"]["trade_filters"]["filters"]["price"] == {
+        "max": 25.0,
+        "option": "exalted",
+    }
+    assert "≤ 25 exalted" in format_payload_conditions(exact_ex)
+
+    ex_div = build_live_search_payload(
+        LiveSearchFilterSpec(query_text="Djinn Barya", max_price=25.0, price_currency="exalted_divine"),
+        matcher,
+    )
+    assert ex_div["query"]["filters"]["trade_filters"]["filters"]["price"] == {
+        "max": 25.0,
+        "option": "exalted_divine",
+    }
+    assert "≤ 25 ex/div" in format_payload_conditions(ex_div)
+
+    # 3. Prefill round-trip preserves option=None -> exalted_eq AND option="exalted" -> exalted
+    win = LiveSearchWindow()
+    win.set_catalog_provider(matcher)
+    assert win.flt_currency_combo.currentData() == "exalted_eq"
+
+    win.prefill_from_payload(default_barya, label="Djinn Barya")
+    assert win.flt_currency_combo.currentData() == "exalted_eq"
+    assert win.build_current_payload()["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 25.0}
+
+    win.prefill_from_payload(exact_ex, label="Djinn Barya")
+    assert win.flt_currency_combo.currentData() == "exalted"
+    assert win.build_current_payload()["query"]["filters"]["trade_filters"]["filters"]["price"] == {
+        "max": 25.0,
+        "option": "exalted",
+    }
+
+    # 4. Layout overlap check across locales (including Thai & Russian) at 780x520
+    win.show()
+    for lang in ("tr", "en", "ru", "th"):
+        set_language(lang)
+        win.retranslate_ui()
+        win.resize(780, 520)
+        app.processEvents()
+        geos = [
+            win.flt_max_price_spin.geometry(),
+            win.flt_currency_combo.geometry(),
+            win.flt_ilvl_spin.geometry(),
+            win.flt_ilvl_max_spin.geometry(),
+        ]
+        for i in range(len(geos)):
+            for j in range(i + 1, len(geos)):
+                assert not geos[i].intersects(geos[j]), f"Overlap in {lang} at 780x520: {i} vs {j}"
+    set_language("tr")
+    win.retranslate_ui()
+
+    # 5. Price-capped 0-match watch shows calm cyan live.diag.zero_at_price; uncapped shows amber live.diag.zero_matches
+    wid_cap = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QCAP0",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/QCAP0/live",
+        "sess_1",
+        label="Djinn Barya",
+        query_payload=default_barya,
+        auto_open=False,
+        initial_total=0,
+    )
+    sess_cap = win._watches[wid_cap]
+    assert t("live.diag.zero_at_price") in sess_cap.diag_lbl.text()
+    assert "#88E3FF" in sess_cap.diag_lbl.styleSheet()
+
+    wid_broken = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QBRK0",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/QBRK0/live",
+        "sess_1",
+        label="Broken",
+        query_payload={"query": {"type": "Djinn Barya"}},
+        auto_open=False,
+        initial_total=0,
+    )
+    sess_brk = win._watches[wid_broken]
+    assert t("live.diag.zero_matches") in sess_brk.diag_lbl.text()
+    assert "#F3CA63" in sess_brk.diag_lbl.styleSheet()
+    win.close()
+
+
+def test_v1581_silent_ws_hybrid_poll_t0_baseline_and_delta_skip(monkeypatch) -> None:
+    """When GGG WS sends auth:true then stays silent (ID: 0), hybrid poll skips /fetch on unchanged IDs and immediately alerts on the very first new drop."""
+    import time as _time
+    from types import SimpleNamespace
+    import httpx
+
+    from poe2_exalt_overlay.trade_client import Trade2Client
+    from poe2_exalt_overlay.ui import live_search_window as lsw_mod
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+    from poe2_exalt_overlay.ui.live_search_window import (
+        _GLOBAL_POLL_MIN_GAP_S,
+        _WATCH_SILENT_POLL_COOLDOWN_S,
+        _WS_SILENT_POLL_GRACE_S,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+    monkeypatch.setattr(lsw_mod, "stop_live_drop_alert", lambda: None)
+
+    search_posts: list[dict] = []
+    fetch_urls: list[str] = []
+    server_result_ids: list[str] = ["old_1", "old_2"]
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        url_s = str(request.url)
+        if "/api/trade/search/poe2/" in url_s:
+            body = json.loads(request.content.decode("utf-8"))
+            search_posts.append(body)
+            return httpx.Response(
+                200,
+                json={
+                    "id": "QBARYA",
+                    "total": len(server_result_ids),
+                    "result": list(server_result_ids),
+                },
+            )
+        if "/api/trade/fetch/" in url_s:
+            fetch_urls.append(url_s)
+            return httpx.Response(
+                200,
+                json={
+                    "result": [
+                        {
+                            "id": "new_barya_chance",
+                            "item": {
+                                "typeLine": "Djinn Barya",
+                                "baseType": "Djinn Barya",
+                                "ilvl": 66,
+                            },
+                            "listing": {
+                                "indexed": "2026-12-27T02:55:00Z",
+                                "account": {"name": "FastSniper#1234"},
+                                "price": {"type": "~b/o", "amount": 1, "currency": "chance"},
+                                "hideout_token": "ho_barya_1",
+                            },
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    http_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    trade = Trade2Client(poesessid="sess_live", http_client=http_client)
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_divine=300.0,
+        exalted_per_chaos=24.0,
+        currency_to_exalted={"exalted": 1.0, "chaos": 24.0, "divine": 300.0},
+    )
+
+    win = LiveSearchWindow()
+    win.set_rates(rates)
+    # Prevent actual network socket dial / audio thread during unit test
+    monkeypatch.setattr(win, "_open_watch_socket", lambda sess, reset_attempts=True: None)
+    monkeypatch.setattr(win, "_trigger_live_drop_alert", lambda _lst=None: None)
+
+    ctrl = PoE2OverlayController.__new__(PoE2OverlayController)
+    ctrl.trade = trade
+    ctrl.economy = SimpleNamespace(
+        resolve_league=lambda lg: lg,
+        get_rates=lambda _lg: rates,
+    )
+    ctrl.config = SimpleNamespace(
+        league="Conquerors of Wraeclast",
+        poesessid="sess_live",
+        account_name="MyOwnAcc#0001",
+    )
+    ctrl._shop_rates = rates
+    ctrl.live_search_win = win
+    ctrl._present_live_search_window = lambda: None
+    ctrl._maybe_flag_api_maintenance = lambda _m: None
+    ctrl._clear_api_503_notice = lambda: None
+    ctrl._spawn = lambda task_fn, done_fn, _err_fn=None: done_fn(task_fn())
+
+    win.poll_watch_requested.connect(ctrl._poll_live_search_watch)
+
+    payload = {
+        "query": {
+            "type": "Djinn Barya",
+            "status": {"option": "securable"},
+            "filters": {
+                "type_filters": {"filters": {"ilvl": {"min": 60, "max": 69}}},
+                "trade_filters": {"filters": {"price": {"max": 25.0}}},
+            },
+        }
+    }
+
+    # 1. Starting live query posts with sort={"indexed": "desc"} and seeds T=0 baseline IDs!
+    ctrl._open_live_query_url("Conquerors of Wraeclast", payload, label="Djinn Barya", prefill=False)
+    assert len(search_posts) == 1
+    assert search_posts[0]["sort"] == {"indexed": "desc"}
+    sess = next(iter(win._watches.values()))
+    assert sess.poll_initialized is True
+    assert sess.poll_baseline_ids == {"old_1", "old_2"}
+
+    # 2. GGG WS sends {"auth": true} and then goes completely silent (ID: 0)
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=sess.watch_id)
+    assert sess.auth_ok is True
+
+    # Within 40s grace -> 0 automatic HTTP polls
+    win._on_poll_timer_tick()
+    assert len(search_posts) == 1
+
+    # 3. After 40s of WS silence -> hybrid poll runs; since IDs are still ["old_1", "old_2"], 0 /fetch hits!
+    sess.ws_auth_mono = _time.monotonic() - (_WS_SILENT_POLL_GRACE_S + 2.0)
+    sess.ws_connected_mono = 0.0
+    win._on_poll_timer_tick()
+    assert len(search_posts) == 2
+    assert fetch_urls == []
+    assert len(sess.listings) == 0
+
+    # 4. A new 1-Chance Djinn Barya drops while WS is still silent at ID: 0!
+    server_result_ids.insert(0, "new_barya_chance")
+    win._last_auto_poll_mono = _time.monotonic() - (_GLOBAL_POLL_MIN_GAP_S + 2.0)
+    sess.last_poll_mono = _time.monotonic() - (_WATCH_SILENT_POLL_COOLDOWN_S + 2.0)
+    win._on_poll_timer_tick()
+
+    assert len(search_posts) == 3
+    # Only the 1 new delta ID ("new_barya_chance") was fetched — NOT old_1 / old_2!
+    assert len(fetch_urls) == 1
+    assert "/api/trade/fetch/new_barya_chance?" in fetch_urls[0]
+    assert "old_1" not in fetch_urls[0]
+    # Caught immediately on the very first drop (NOT swallowed into baseline!), even in unrated Orb of Chance!
+    assert len(sess.listings) == 1
+    assert sess.listings[0].listing_id == "new_barya_chance"
+    assert sess.listings[0].original_currency == "chance"
+    assert sess.unread_count == 1
+    assert sess.poll_drops_received == 1
+    assert "(+1 HTTP)" in sess.diag_lbl.text()
+    assert win.quick_snipe_bar.isHidden() is False
+
+    # 5. If WS suddenly wakes up and delivers a real frame, last_ws_drop_mono suppresses HTTP polling for 40s
+    win._on_ws_message(json.dumps({"result": "ws_live_tok", "count": 1}), watch_id=sess.watch_id)
+    win._last_auto_poll_mono = _time.monotonic() - (_GLOBAL_POLL_MIN_GAP_S + 2.0)
+    sess.last_poll_mono = _time.monotonic() - (_WATCH_SILENT_POLL_COOLDOWN_S + 2.0)
+    win._on_poll_timer_tick()
+    assert len(search_posts) == 3
+
+    http_client.close()
+    win.close()
+
+
+
 

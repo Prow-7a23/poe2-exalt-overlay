@@ -80,9 +80,11 @@ _MAX_WATCH_ROWS = 25
 _MAX_VISIBLE_TABLE_ROWS = 8
 _ROW_HEIGHT_PX = 30
 _TABLE_HDR_HEIGHT_PX = 25
-_POLL_INTERVAL_MS = 30_000
-_WATCH_FALLBACK_COOLDOWN_S = 90.0
-_GLOBAL_POLL_MIN_GAP_S = 30.0
+_POLL_INTERVAL_MS = 15_000
+_WATCH_FALLBACK_COOLDOWN_S = 45.0
+_WS_SILENT_POLL_GRACE_S = 40.0
+_WATCH_SILENT_POLL_COOLDOWN_S = 45.0
+_GLOBAL_POLL_MIN_GAP_S = 35.0
 _EXPIRY_CHECK_INTERVAL_MS = 90_000
 _WATCH_EXPIRY_COOLDOWN_S = 120.0
 _WS_RECONNECT_DELAYS_MS: tuple[int, ...] = (5_000, 10_000, 20_000, 30_000, 60_000)
@@ -307,7 +309,9 @@ class LiveStatFilterSpec:
 
 
 _LIVE_PRICE_CURRENCIES: tuple[tuple[str, str], ...] = (
+    ("Ex (Eq.)", "exalted_eq"),
     ("Exalted", "exalted"),
+    ("Ex/Div", "exalted_divine"),
     ("Chaos", "chaos"),
     ("Divine", "divine"),
     ("Chance", "chance"),
@@ -325,7 +329,7 @@ class LiveSearchFilterSpec:
     rarity: str = "any"
     min_price: float = 0.0
     max_price: float = 0.0
-    price_currency: str = "exalted"  # exalted | chaos | divine | chance | alch | regal | vaal
+    price_currency: str = "exalted_eq"  # exalted_eq | exalted | exalted_divine | chaos | divine | chance | alch | regal | vaal
     instant_only: bool = False
     hide_above_cap: bool = False
     min_ilvl: int = 0
@@ -367,6 +371,7 @@ class LiveWatchSession:
     listing_ids: set[str] = field(default_factory=set)
     unread_ids: set[str] = field(default_factory=set)
     ws_ids_received: int = 0
+    poll_drops_received: int = 0
     fetch_errors: int = 0
     last_fetch_error: str = ""
     last_ws_event: str = ""
@@ -390,6 +395,8 @@ class LiveWatchSession:
     last_poll_mono: float = 0.0
     last_expiry_mono: float = 0.0
     ws_connected_mono: float = 0.0
+    ws_auth_mono: float = 0.0
+    last_ws_drop_mono: float = 0.0
 
     # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
     card_frame: QFrame | None = None
@@ -463,8 +470,8 @@ def extract_ws_live_batches(data: dict[str, Any]) -> tuple[list[list[str]], int]
 def _convert_price_to_exalted(amount: float, currency: str, rates: CurrencyRates | None) -> float:
     if amount <= 0:
         return 0.0
-    cur = (currency or "exalted").strip().lower()
-    if cur in ("exalted", "exalt", "exa"):
+    cur = (currency or "exalted_eq").strip().lower()
+    if cur in ("exalted_eq", "exalted_divine", "exalted", "exalt", "exa", ""):
         return amount
     if rates is None:
         return amount
@@ -486,7 +493,7 @@ def _extract_price_bounds(payload: dict[str, Any] | None, rates: CurrencyRates |
     price = trf.get("price")
     if not isinstance(price, dict):
         return 0.0, 0.0
-    cur = str(price.get("option") or "exalted")
+    cur = str(price.get("option") or "exalted_eq")
     min_ex = 0.0
     max_ex = 0.0
     if price.get("min") is not None:
@@ -502,6 +509,19 @@ def _extract_price_bounds(payload: dict[str, Any] | None, rates: CurrencyRates |
         except (TypeError, ValueError):
             pass
     return min_ex, max_ex
+
+
+def _has_price_filter(payload: dict[str, Any] | None) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    q_obj = payload.get("query") or {}
+    if not isinstance(q_obj, dict):
+        return False
+    trf = (((q_obj.get("filters") or {}).get("trade_filters") or {}).get("filters")) or {}
+    price = trf.get("price")
+    if not isinstance(price, dict):
+        return False
+    return price.get("min") is not None or price.get("max") is not None
 
 
 def _extract_price_cap(payload: dict[str, Any] | None, rates: CurrencyRates | None) -> float:
@@ -708,7 +728,13 @@ def format_payload_conditions(
     trf = ((q_filters.get("trade_filters") or {}).get("filters")) or {}
     if isinstance(trf.get("price"), dict):
         p = trf["price"]
-        cur = str(p.get("option") or "exalted").strip().lower()
+        raw_opt = str(p.get("option") or "").strip().lower()
+        if not raw_opt or raw_opt == "exalted_eq":
+            cur = "ex≈"
+        elif raw_opt == "exalted_divine":
+            cur = "ex/div"
+        else:
+            cur = raw_opt
         p_min, p_max = p.get("min"), p.get("max")
         if p_min is not None and p_max is not None:
             chips.append(f"{_fmt_num(p_min)}–{_fmt_num(p_max)} {cur}")
@@ -875,19 +901,22 @@ def build_live_search_payload(
         if not (q_obj.get("name") and rarity != "unique"):
             type_filters["rarity"] = {"option": rarity}
 
-    # Fiyat aralığı filtresi (Min / Maks — exalted / chaos / divine / chance / alch / regal / vaal)
+    # Fiyat aralığı filtresi (Min / Maks — exalted_eq [option=null] / exalted / exalted_divine / chaos / divine / chance / alch / regal / vaal)
     price_obj: dict[str, Any] = copy.deepcopy(preserved.get("trade_filters_price") or {})
     has_min = bool(spec.min_price and spec.min_price > 0)
     has_max = bool(spec.max_price and spec.max_price > 0)
     if has_min or has_max:
-        cur = (spec.price_currency or "exalted").strip().lower()
+        cur = (spec.price_currency or "exalted_eq").strip().lower()
         if cur not in _ALLOWED_PRICE_CURRENCIES:
-            cur = "exalted"
+            cur = "exalted_eq"
         if has_min:
             price_obj["min"] = float(spec.min_price)
         if has_max:
             price_obj["max"] = float(spec.max_price)
-        price_obj["option"] = cur
+        if cur == "exalted_eq":
+            price_obj.pop("option", None)
+        else:
+            price_obj["option"] = cur
     if price_obj:
         trade_filters["price"] = price_obj
 
@@ -1722,6 +1751,23 @@ class LiveSearchWindow(QDialog):
             self.show_action_feedback(t("live.saved.restored", count=restored), kind="info")
         return restored
 
+    def _seed_watch_poll_baseline(
+        self,
+        sess: LiveWatchSession,
+        *,
+        initial_total: int | None,
+        initial_result_ids: list[str] | None,
+    ) -> None:
+        """Kayıt anındaki (T=0) en yeni ilan ID'lerini baseline'a tohumlar; böylece ilk otomatik yoklama yeni düşen ilanı yutmaz."""
+        if initial_result_ids is not None:
+            sess.poll_baseline_ids = {
+                str(x).strip() for x in initial_result_ids if str(x).strip()
+            }
+            sess.poll_initialized = True
+        elif initial_total == 0:
+            sess.poll_baseline_ids.clear()
+            sess.poll_initialized = True
+
     def complete_watch_registration(
         self,
         watch_id: str,
@@ -1732,6 +1778,7 @@ class LiveSearchWindow(QDialog):
         poesessid: str,
         error: str = "",
         initial_total: int | None = None,
+        initial_result_ids: list[str] | None = None,
     ) -> None:
         """Geri yüklenen bir takibin taze query_id kaydı tamamlandığında çağrılır."""
         sess = self._watches.get(watch_id)
@@ -1754,6 +1801,11 @@ class LiveSearchWindow(QDialog):
         sess.query_id = (query_id or "").strip()
         sess.live_url = (live_url or "").strip() or sess.live_url
         sess.poll_total = int(initial_total) if initial_total is not None else None
+        self._seed_watch_poll_baseline(
+            sess,
+            initial_total=initial_total,
+            initial_result_ids=initial_result_ids,
+        )
         sess.needs_registration = False
         sess.last_ws_error = ""
         sess.ws_error_is_retry = False
@@ -1784,6 +1836,16 @@ class LiveSearchWindow(QDialog):
 
     def total_unread_count(self) -> int:
         return sum(w.unread_count for w in self._watches.values())
+
+    def known_poll_ids(self, query_id: str) -> set[str] | None:
+        """Bilinen baseline/aktif/silinen ID kümesini döndürür; yeni ID yoksa /api/trade/fetch atlanır."""
+        qid = (query_id or "").strip()
+        for w in self._watches.values():
+            if qid and w.query_id == qid:
+                if not w.poll_initialized:
+                    return None
+                return set(w.poll_baseline_ids) | set(w.listing_ids) | set(w.dismissed_ids)
+        return None
 
     def watch_payload(self, query_id: str) -> dict[str, Any] | None:
         qid = (query_id or "").strip()
@@ -1843,7 +1905,7 @@ class LiveSearchWindow(QDialog):
             rarity=str(self.flt_rarity_combo.currentData() or "any"),
             min_price=float(self.flt_min_price_spin.value()),
             max_price=float(self.flt_max_price_spin.value()),
-            price_currency=str(self.flt_currency_combo.currentData() or "exalted"),
+            price_currency=str(self.flt_currency_combo.currentData() or "exalted_eq"),
             instant_only=self.flt_instant_chk.isChecked(),
             hide_above_cap=self.flt_hide_over_chk.isChecked(),
             min_ilvl=int(self.flt_ilvl_spin.value()),
@@ -1930,7 +1992,8 @@ class LiveSearchWindow(QDialog):
         if isinstance(trf.get("price"), dict):
             p_min = trf["price"].get("min")
             p_max = trf["price"].get("max")
-            p_opt = str(trf["price"].get("option") or "exalted").lower()
+            raw_opt = trf["price"].get("option")
+            p_opt = str(raw_opt).strip().lower() if raw_opt else "exalted_eq"
             if p_min is not None:
                 try:
                     self.flt_min_price_spin.setValue(float(p_min))
@@ -2047,6 +2110,7 @@ class LiveSearchWindow(QDialog):
         hide_above_cap: bool = False,
         auto_open: bool = True,
         initial_total: int | None = None,
+        initial_result_ids: list[str] | None = None,
     ) -> str:
         """Yeni bir eşzamanlı canlı takip ekler veya mevcut olanı günceller."""
         lg = (league or "").strip()
@@ -2102,6 +2166,11 @@ class LiveSearchWindow(QDialog):
                 needs_registration=not bool(qid),
                 registering=False,
             )
+            self._seed_watch_poll_baseline(
+                sess,
+                initial_total=initial_total,
+                initial_result_ids=initial_result_ids,
+            )
             self._watches[target_id] = sess
             self._build_watch_card(sess)
         else:
@@ -2133,7 +2202,18 @@ class LiveSearchWindow(QDialog):
                 sess.dismissed_ids.clear()
                 sess.unread_ids.clear()
                 sess.unread_count = 0
+                sess.poll_initialized = False
+                sess.poll_baseline_ids.clear()
+                sess.poll_drops_received = 0
+                sess.ws_ids_received = 0
+                sess.ws_auth_mono = 0.0
+                sess.last_ws_drop_mono = 0.0
                 self._render_watch_feed(sess)
+            self._seed_watch_poll_baseline(
+                sess,
+                initial_total=initial_total,
+                initial_result_ids=initial_result_ids,
+            )
 
         self._set_primary_watch(target_id)
         self._update_empty_state()
@@ -2422,19 +2502,24 @@ class LiveSearchWindow(QDialog):
                 continue
             if sess.status_text in ("HTTP 401", "HTTP 403", "HTTP 429"):
                 continue
-            # Sağlıklı doğrulanmış WebSocket açıkken gereksiz HTTP arama isteği atma
             if sess.auth_ok:
-                continue
-            # Yeni açılan WS bağlantısına doğrulama için kısa süre tanı
-            if (
-                sess.connected
-                and not sess.auth_ok
-                and sess.ws_connected_mono > 0.0
-                and (now - sess.ws_connected_mono) < 20.0
-            ):
-                continue
-            if sess.last_poll_mono > 0.0 and (now - sess.last_poll_mono) < _WATCH_FALLBACK_COOLDOWN_S:
-                continue
+                # PoE 2 1.0 sessiz WebSocket koruması: auth:true sonrası veya son WS drop'tan itibaren
+                # 40sn sessizlik olduysa hız-limiti dostu hibrit HTTP kontrolü devreye girer
+                last_ws_live = max(sess.ws_auth_mono, sess.last_ws_drop_mono, sess.ws_connected_mono)
+                if last_ws_live > 0.0 and (now - last_ws_live) < _WS_SILENT_POLL_GRACE_S:
+                    continue
+                if sess.last_poll_mono > 0.0 and (now - sess.last_poll_mono) < _WATCH_SILENT_POLL_COOLDOWN_S:
+                    continue
+            else:
+                # Yeni açılan WS bağlantısına doğrulama için kısa süre tanı
+                if (
+                    sess.connected
+                    and sess.ws_connected_mono > 0.0
+                    and (now - sess.ws_connected_mono) < 20.0
+                ):
+                    continue
+                if sess.last_poll_mono > 0.0 and (now - sess.last_poll_mono) < _WATCH_FALLBACK_COOLDOWN_S:
+                    continue
             eligible.append((sess.last_poll_mono, wid))
         if not eligible:
             return
@@ -2461,8 +2546,10 @@ class LiveSearchWindow(QDialog):
                 continue
             if sess.status_text in ("HTTP 401", "HTTP 403", "HTTP 429"):
                 continue
-            # Yedek yoklama bu takibi zaten kapsıyorsa (WS sağlıklı değilse) çift istek atma
+            # Yedek yoklama bu takibi zaten kapsıyorsa veya az önce yoklandıysa çift istek atma
             if self._poll_enabled and isinstance(sess.payload, dict) and not sess.auth_ok:
+                continue
+            if sess.last_poll_mono > 0.0 and (now - sess.last_poll_mono) < 60.0:
                 continue
             if not self._active_listing_ids(sess):
                 continue
@@ -2570,6 +2657,11 @@ class LiveSearchWindow(QDialog):
         added_count = 0
         if not target.poll_initialized:
             target.poll_initialized = True
+            if all_result_ids:
+                for raw_lid in all_result_ids:
+                    lid = str(raw_lid or "").strip()
+                    if lid:
+                        target.poll_baseline_ids.add(lid)
             for lst in listings:
                 lid = (lst.listing_id or "").strip()
                 if lid:
@@ -2599,6 +2691,7 @@ class LiveSearchWindow(QDialog):
                 new_items.append(lst)
 
             if new_items:
+                target.poll_drops_received += len(new_items)
                 self._add_listings_to_watch(target, new_items, mark_unread=True, beep=True)
                 added_count = len(new_items)
             elif force_show and not target.listings and listings:
@@ -3041,6 +3134,14 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_lbl.setText(t("live.flt.price_lbl"))
         self.flt_min_price_spin.setToolTip(t("live.flt.min_price_tip"))
         self.flt_max_price_spin.setToolTip(t("live.flt.max_price_tip"))
+        cur_i18n = {
+            "exalted_eq": t("dash.asc.cur.ex_eq"),
+            "exalted": t("dash.asc.cur.ex_only"),
+        }
+        for c_idx in range(self.flt_currency_combo.count()):
+            c_code = str(self.flt_currency_combo.itemData(c_idx) or "")
+            if c_code in cur_i18n:
+                self.flt_currency_combo.setItemText(c_idx, cur_i18n[c_code])
         self.flt_ilvl_lbl.setText(t("live.flt.ilvl_lbl"))
         self.flt_ilvl_spin.setToolTip(t("live.flt.ilvl_min_tip"))
         self.flt_ilvl_max_spin.setToolTip(t("live.flt.ilvl_max_tip"))
@@ -3715,13 +3816,26 @@ class LiveSearchWindow(QDialog):
                 parts.append(_tr("live.diag.connecting", "WS: bağlanıyor…"))
             else:
                 parts.append(_tr("live.diag.offline", "WS: kapalı"))
-            parts.append(f"ID: {sess.ws_ids_received}")
+            if sess.poll_drops_received > 0:
+                parts.append(f"ID: {sess.ws_ids_received} (+{sess.poll_drops_received} HTTP)")
+            else:
+                parts.append(f"ID: {sess.ws_ids_received}")
             if sess.last_ws_event:
                 parts.append(sess.last_ws_event)
             is_zero_match = (
                 sess.poll_total == 0
                 and sess.ws_ids_received == 0
+                and sess.poll_drops_received == 0
                 and not sess.listings
+            )
+            has_price_cap = _has_price_filter(sess.payload)
+            zero_txt = (
+                _tr(
+                    "live.diag.zero_at_price",
+                    "⏳ 0 eşleşme — şu an bu fiyat sınırında bekleyen ilan yok (yeni düşüş bekleniyor)",
+                )
+                if has_price_cap
+                else t("live.diag.zero_matches")
             )
             if sess.poll_in_flight or sess.expiry_check_in_flight:
                 parts.append(_tr("live.diag.polling", "Kontrol ediliyor…"))
@@ -3729,10 +3843,10 @@ class LiveSearchWindow(QDialog):
                 tot_txt = f" · {sess.poll_total}" if sess.poll_total is not None else ""
                 parts.append(_tr("live.diag.last_poll", "Yedek: {ts}{tot}", ts=sess.last_poll_time, tot=tot_txt))
                 if is_zero_match:
-                    parts.append(t("live.diag.zero_matches"))
+                    parts.append(zero_txt)
             elif sess.poll_total is not None:
                 if is_zero_match:
-                    parts.append(t("live.diag.zero_matches"))
+                    parts.append(zero_txt)
                 else:
                     parts.append(t("live.diag.market_total", total=sess.poll_total))
             if sess.last_fetch_error:
@@ -3746,7 +3860,8 @@ class LiveSearchWindow(QDialog):
                 parts.append(f"⚠ {sess.poll_error}")
                 sess.diag_lbl.setStyleSheet("color:#F3CA63;font-size:10px;padding:0px 8px;background:transparent;")
             elif is_zero_match:
-                sess.diag_lbl.setStyleSheet("color:#F3CA63;font-size:10px;padding:0px 8px;background:transparent;")
+                z_col = "#88E3FF" if has_price_cap else "#F3CA63"
+                sess.diag_lbl.setStyleSheet(f"color:{z_col};font-size:10px;padding:0px 8px;background:transparent;")
             else:
                 sess.diag_lbl.setStyleSheet("color:#7D88A1;font-size:10px;padding:0px 8px;background:transparent;")
             sess.diag_lbl.setText("  ·  ".join(parts))
@@ -4319,6 +4434,7 @@ class LiveSearchWindow(QDialog):
             sess.ws_error_is_retry = False
             sess.auth_ok = True
             sess.connected = True
+            sess.ws_auth_mono = time.monotonic()
             sess.status_text = t("live.status.live")
             sess.status_color = "#6EE7A8"
             if not any(w.last_ws_error for w in self._watches.values()):
@@ -4347,6 +4463,7 @@ class LiveSearchWindow(QDialog):
 
         batches, reported_count = extract_ws_live_batches(data)
         if batches:
+            sess.last_ws_drop_mono = time.monotonic()
             sess.ws_ids_received += reported_count
             self._refresh_watch_header(sess)
             for batch in batches:

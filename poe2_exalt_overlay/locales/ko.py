@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "최신: {item} · {price} · {seller}",
     "live.status.authenticating": "인증 중…",
     "live.btn.poll": "보조 폴링",
-    "live.btn.poll_tip": "스마트 보조 폴링 (요청 제한 안전): WebSocket이 끊기거나 멈출 때만 HTTP 폴링하며, WS 연결 중엔 불필요한 호출을 피합니다 ({state})",
+    "live.btn.poll_tip": "스마트 하이브리드 폴링 (밴 방지): GGG WebSocket이 40초간 무응답이거나 끊기면 제한 예산 내에서 새 매물을 확인하고 새 ID가 없으면 /fetch를 건너뜁니다 ({state})",
     "live.watch.check_tip": "최신 매물 지금 확인 (HTTP 보조 폴링)",
     "live.poll.no_payload": "이 감시를 다시 확인할 검색 필터가 없습니다.",
     "live.diag.auth_ok": "WS: 인증됨 ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "3차 전직 / 7회 Inscribed Ultimatum (지역 Lv 60–74)",
     "studio.chip.ult_asc4": "4차 전직 / 10회 (75+)",
     "studio.chip.ult_asc4_tip": "4차 전직 / 10회 Inscribed Ultimatum (지역 Lv 75+)",
+    "live.diag.zero_at_price": "⏳ 0개 일치 — 현재 이 가격 상한 이하 대기 매물 없음 (신규 등록 대기 중)",
 }

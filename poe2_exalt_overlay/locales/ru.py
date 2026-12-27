@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "Последний: {item} · {price} · {seller}",
     "live.status.authenticating": "ПРОВЕРКА…",
     "live.btn.poll": "Резервный опрос",
-    "live.btn.poll_tip": "Умный резервный опрос (безопасен для лимитов): опрашивает по HTTP только при обрыве или зависании WebSocket ({state})",
+    "live.btn.poll_tip": "Умный гибридный опрос (защита от бана): проверяет новые лоты в рамках лимита, если WebSocket GGG молчит 40с или оборвался; пропускает /fetch без новых ID ({state})",
     "live.watch.check_tip": "Проверить новейшие лоты прямо сейчас (HTTP резервный опрос)",
     "live.poll.no_payload": "Нет фильтра запроса для повторной проверки этого наблюдения.",
     "live.diag.auth_ok": "WS: проверено ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "3-е Восхождение / 7 комн. Inscribed Ultimatum (ур. обл. 60–74)",
     "studio.chip.ult_asc4": "4-е восх. / 10 комн. (75+)",
     "studio.chip.ult_asc4_tip": "4-е Восхождение / 10 комн. Inscribed Ultimatum (ур. обл. 75+)",
+    "live.diag.zero_at_price": "⏳ 0 совпадений — сейчас нет стоящих лотов в этом лимите цены (ждём новые поступления)",
 }

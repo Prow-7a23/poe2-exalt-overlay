@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.58.1",
+        date="2026-12-27",
+        title={
+            "tr": "Canlı Arama Güvenilirlik Düzeltmesi — Sessiz WebSocket Hibrit Yakalama, T=0 Baseline ve Ex (Eşd.) Kuru",
+            "en": "Live Search Reliability Fix — Silent-WebSocket Hybrid Catcher, T=0 Baseline & Exalted Equivalent Currency",
+            "zh": "实时搜索可靠性修复 — WebSocket 静默混合捕手、T=0 基线与崇高石折算汇率",
+        },
+        features={
+            "tr": [
+                "**Ban Korumalı Akıllı Hibrit Yedek Kontrol (`ui/live_search_window.py`, `trade_client.py`, `ui/app.py`)**: GGG'nin PoE 2 1.0 WebSocket'i `{\"auth\": true}` gönderdikten sonra sessiz kalsa (`ID: 0`) bile 40 sn sessizlikten sonra `%60` arka plan hız-limiti tavanı içinde hibrit HTTP `indexed: desc` kontrolü otomatik devreye girer; yeni ilan ID'si yoksa `/api/trade/fetch` çağrısını tamamen atlayarak hız-limiti kotasını harcamaz.",
+                "**Varsayılan `Ex (Eşd.)` / `Ex/Div` Fiyat Filtresi (`ui/live_search_window.py`)**: Canlı Arama fiyat filtresi resmi PoE 2 Trade sitesiyle birebir uyumlu şekilde varsayılan olarak `Ex (Eşd.)` (`Exalted Orb Equivalent`, `option` alanı gönderilmeden) kullanır; böylece `1 Chaos` veya `Orb of Chance` ile koyulan uygun fiyatlı `Djinn Barya` / `Ultimatum` ilanları da kaçırılmaz.",
+            ],
+            "en": [
+                "**Ban-Safe Smart Hybrid Fallback Poll (`ui/live_search_window.py`, `trade_client.py`, `ui/app.py`)**: Automatically activates rate-limit-budgeted (`60%` background ceiling) HTTP `indexed: desc` polling whenever GGG's PoE 2 1.0 WebSocket stays silent for `40s` after `{\"auth\": true}`, and completely skips `/api/trade/fetch` when no new listing ID appeared.",
+                "**Default `Ex (Eq.)` & `Ex/Div` Price Filter (`ui/live_search_window.py`)**: Matched the official PoE 2 Trade site by defaulting Live Search price caps to `Ex (Eq.)` (`Exalted Orb Equivalent`, omitting `price.option`) plus `Ex/Div` (`exalted_divine`), ensuring cheap `1 Chaos` / `Chance` `Djinn Barya` and `Ultimatum` drops are never missed.",
+            ],
+            "zh": [
+                "**防封禁智能混合备用轮询（`ui/live_search_window.py`、`trade_client.py`、`ui/app.py`）**：当 GGG 的 PoE 2 1.0 WebSocket 在返回 `{\"auth\": true}` 后静默超过 `40` 秒时，自动在 `60%` 后台限流预算内启用 HTTP `indexed: desc` 混合轮询，且在没有新物品 ID 时跳过 `/api/trade/fetch` 请求。",
+                "**默认 `Ex (折算)` 与 `Ex/Div` 价格筛选（`ui/live_search_window.py`）**：与官方交易站保持一致，实时搜索价格上限默认使用 `Ex (折算)`（崇高石折算，省略 `price.option`）并支持 `Ex/Div`，不再漏掉以 `1 Chaos` 或 `机会石` 上架的低价巨灵巴亚与通牒。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**İlk Otomatik Yoklamada Yeni İlanın Yutulması Giderildi (`trade_client.py`, `ui/live_search_window.py`)**: `create_trade_search_with_ids(..., live=True)` artık kayıt anında (`T=0`) mevcut en yeni ilan ID'lerini `poll_baseline_ids` kümesine tohumlar; böylece takip başladıktan sonraki ilk yeni ilan sessizce baseline'a atılmak yerine anında 3 sn sesli/görsel uyarı ve Hızlı Snipe çubuğuyla bildirilir.",
+                "**Fiyat Sınırlı `0 Eşleşme` Tanılaması ve Kuru Olmayan Para Birimleri (`ui/live_search_window.py`, `locales/*.py`)**: Fiyat tavanı olan aramalarda bekleyen ilan olmadığında yanıltıcı filtre hatası yerine `⏳ 0 eşleşme — şu an bu fiyat sınırında bekleyen ilan yok (yeni düşüş bekleniyor)` durumu (12 dilde) gösterilir; ayrıca hibrit kontrolde `Chance`/`Alch`/`Regal`/`Vaal` ilanlarının elenmesi düzeltildi.",
+            ],
+            "en": [
+                "**Fixed First Auto-Poll Swallowing New Drops (`trade_client.py`, `ui/live_search_window.py`)**: Seeded `poll_baseline_ids` at `T=0` from `create_trade_search_with_ids(..., live=True)` (`sort: {\"indexed\": \"desc\"}`) so the very first drop after starting a watch alerts immediately instead of being absorbed as baseline.",
+                "**Price-Capped `0 Matches` Diagnostic & Unrated Currencies (`ui/live_search_window.py`, `locales/*.py`)**: Added a dedicated 12-locale status message when `0` standing items exist below an active price cap, and preserved `Chance`/`Alch`/`Regal`/`Vaal` drops during hybrid polling and expiry checks.",
+            ],
+            "zh": [
+                "**修复首次自动轮询吞掉新上架物品的问题（`trade_client.py`、`ui/live_search_window.py`）**：在 `T=0` 注册查询时通过 `create_trade_search_with_ids(..., live=True)`（`sort: {\"indexed\": \"desc\"}`）预填充 `poll_baseline_ids`，使监控启动后的第一件新掉落立即触发 3 秒声光提醒与快速抢购栏。",
+                "**价格上限 `0 条匹配` 诊断提示与特殊通货保留（`ui/live_search_window.py`、`locales/*.py`）**：为带价格上限且当前无存量物品的监控新增 12 语言专属状态提示，并在混合轮询与过期检查中完整保留 `Chance`/`Alch`/`Regal`/`Vaal` 报价。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.58.0",
         date="2026-12-26",
         title={

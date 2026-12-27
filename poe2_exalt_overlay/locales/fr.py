@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "Dernier : {item} · {price} · {seller}",
     "live.status.authenticating": "VÉRIF.…",
     "live.btn.poll": "Sondage secours",
-    "live.btn.poll_tip": "Sondage secours intelligent (anti-limite) : interroge HTTP uniquement si WS se coupe ou fige ({state})",
+    "live.btn.poll_tip": "Sondage hybride intelligent (anti-ban) : vérifie les nouvelles offres si le WebSocket GGG reste silencieux 40s ou se coupe ; évite /fetch sans nouvel ID ({state})",
     "live.watch.check_tip": "Vérifier les dernières annonces maintenant (secours HTTP)",
     "live.poll.no_payload": "Aucun filtre disponible pour revérifier cette veille.",
     "live.diag.auth_ok": "WS : vérifié ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "3e Ascendance / Inscribed Ultimatum 7 salles (Zone 60–74)",
     "studio.chip.ult_asc4": "4e Asc / 10 Salles (75+)",
     "studio.chip.ult_asc4_tip": "4e Ascendance / Inscribed Ultimatum 10 salles (Zone 75+)",
+    "live.diag.zero_at_price": "⏳ 0 résultat — aucune offre en attente à ce plafond de prix (en attente de nouveaux ajouts)",
 }

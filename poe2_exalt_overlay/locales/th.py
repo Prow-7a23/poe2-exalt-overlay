@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "ล่าสุด: {item} · {price} · {seller}",
     "live.status.authenticating": "กำลังยืนยัน…",
     "live.btn.poll": "โพลสำรอง",
-    "live.btn.poll_tip": "โพลสำรองอัจฉริยะ (ปลอดภัยต่อเรตลิมิต): ดึงผ่าน HTTP เฉพาะตอน WebSocket หลุดหรือค้าง ({state})",
+    "live.btn.poll_tip": "โพลไฮบริดอัจฉริยะ (กันแบน): ตรวจไอเท็มใหม่ตามงบเรตลิมิตเมื่อ WebSocket ของ GGG เงียบเกิน 40 วิหรือหลุด และข้าม /fetch หากไม่มี ID ใหม่ ({state})",
     "live.watch.check_tip": "ตรวจรายการล่าสุดตอนนี้ (HTTP โพลสำรอง)",
     "live.poll.no_payload": "ไม่มีตัวกรองคำค้นสำหรับตรวจซ้ำการเฝ้าดูนี้",
     "live.diag.auth_ok": "WS: ยืนยันแล้ว ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "คลาสเสริม 3 / Inscribed Ultimatum 7 ห้อง (ด่าน Lv 60–74)",
     "studio.chip.ult_asc4": "คลาสฯ 4 / 10 ห้อง (75+)",
     "studio.chip.ult_asc4_tip": "คลาสเสริม 4 / Inscribed Ultimatum 10 ห้อง (ด่าน Lv 75+)",
+    "live.diag.zero_at_price": "⏳ 0 รายการ — ตอนนี้ยังไม่มีประกาศค้างในเพดานราคานี้ (กำลังเฝ้ารอไอเท็มเข้าใหม่)",
 }

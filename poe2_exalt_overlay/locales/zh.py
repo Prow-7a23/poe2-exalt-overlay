@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "最新：{item} · {price} · {seller}",
     "live.status.authenticating": "验证中…",
     "live.btn.poll": "备用轮询",
-    "live.btn.poll_tip": "智能备用轮询（限流安全）：仅在 WebSocket 断开或无响应时自动 HTTP 轮询；WS 在线时不发送多余搜索请求（{state}）",
+    "live.btn.poll_tip": "智能混合轮询（防封禁）：当 GGG WebSocket 静默满 40 秒或断开时在限流预算内检查新上架，无新 ID 时跳过 /fetch（{state}）",
     "live.watch.check_tip": "立即检查最新挂单（HTTP 备用轮询）",
     "live.poll.no_payload": "此监控没有可用于重新检查的查询条件。",
     "live.diag.auth_ok": "WS: 已验证 ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "第三次升华 / 7层铭刻通牒（区域等级 60–74）",
     "studio.chip.ult_asc4": "四升 / 10层 (75+)",
     "studio.chip.ult_asc4_tip": "第四次升华 / 10层铭刻通牒（区域等级 75+）",
+    "live.diag.zero_at_price": "⏳ 0 条匹配 — 当前该价格上限内暂无在售物品（正在监控新上架）",
 }

@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "最新：{item} · {price} · {seller}",
     "live.status.authenticating": "驗證中…",
     "live.btn.poll": "備援輪詢",
-    "live.btn.poll_tip": "智慧備援輪詢（速率安全）：僅在 WebSocket 斷線或停滯時以 HTTP 輪詢；WS 連線中時避免多餘 API 呼叫（{state}）",
+    "live.btn.poll_tip": "智慧混合輪詢（防封鎖）：當 GGG WebSocket 靜默滿 40 秒或斷線時在限流預算內檢查新上架，無新 ID 時跳過 /fetch（{state}）",
     "live.watch.check_tip": "立即檢查最新刊登（HTTP 備援輪詢）",
     "live.poll.no_payload": "無可用查詢篩選以重新檢查此監控。",
     "live.diag.auth_ok": "WS: 已驗證 ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "第 3 次昇華 / 7 輪最後通牒雕刻（區域等級 60–74）",
     "studio.chip.ult_asc4": "四昇 / 10 輪 (75+)",
     "studio.chip.ult_asc4_tip": "第 4 次昇華 / 10 輪最後通牒雕刻（區域等級 75+）",
+    "live.diag.zero_at_price": "⏳ 0 筆符合 — 目前此價格上限內無待售物品（持續監控新上架中）",
 }

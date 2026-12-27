@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "最新: {item} · {price} · {seller}",
     "live.status.authenticating": "認証確認中…",
     "live.btn.poll": "代替ポーリング",
-    "live.btn.poll_tip": "スマート代替ポーリング (レート制限保護): WebSocket切断/停滞時のみHTTP取得し、接続中は無駄なAPI通信を行いません ({state})",
+    "live.btn.poll_tip": "スマートハイブリッドポーリング (BAN防止): GGG WebSocketが40秒無応答または切断時に制限予算内で新着を確認し、新規IDがない場合は/fetchを省略します ({state})",
     "live.watch.check_tip": "今すぐ最新出品を確認（HTTP代替ポーリング）",
     "live.poll.no_payload": "この監視を再確認するための検索フィルターがありません。",
     "live.diag.auth_ok": "WS: 認証済 ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "3次アセンダンシー / 7試練 Inscribed Ultimatum (エリアLv 60–74)",
     "studio.chip.ult_asc4": "4次昇格 / 10試練 (75+)",
     "studio.chip.ult_asc4_tip": "4次アセンダンシー / 10試練 Inscribed Ultimatum (エリアLv 75+)",
+    "live.diag.zero_at_price": "⏳ 0件一致 — 現在この価格上限以下の出品はありません（新着出品を待機中）",
 }

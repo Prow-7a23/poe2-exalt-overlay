@@ -485,6 +485,47 @@ class Trade2Client:
             headers["Cookie"] = f"POESESSID={sess}"
         return headers
 
+    def create_trade_search_with_ids(
+        self,
+        league: str,
+        query_payload: dict[str, Any],
+        *,
+        live: bool = False,
+    ) -> tuple[str, str, str, int | None, list[str]]:
+        """Sorguyu Trade2'ye kaydedip (query_id, url, error, total, result_ids) beşlisini döndürür."""
+        from .stat_matcher import to_live_trade_url
+
+        fallback = build_trade_site_url(league, query_payload)
+        if live:
+            fallback = to_live_trade_url(fallback)
+        post_payload = dict(query_payload or {})
+        if live:
+            post_payload["sort"] = {"indexed": "desc"}
+        encoded_league = quote(league, safe="")
+        search_url = f"https://pathofexile2.com/api/trade/search/poe2/{encoded_league}"
+        try:
+            with self.limiter.reserve("search"):
+                resp = self.http.post(search_url, json=post_payload, headers=self._request_headers())
+                self.limiter.update_from_headers("search", resp.headers, resp.status_code)
+            if resp.status_code == 200:
+                body = resp.json()
+                query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
+                total = _safe_int(body.get("total")) if isinstance(body, dict) else None
+                raw_res = body.get("result") if isinstance(body, dict) else None
+                result_ids = [
+                    str(x).strip()
+                    for x in (raw_res if isinstance(raw_res, list) else [])
+                    if str(x).strip()
+                ]
+                if query_id:
+                    base = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
+                    return query_id, (f"{base}/live" if live else base), "", total, result_ids
+            return "", fallback, _format_http_error(resp, "trade.search_err"), None, []
+        except RateLimitWaitError as exc:
+            return "", fallback, str(exc), None, []
+        except Exception as exc:
+            return "", fallback, t("trade.conn_err", err=exc), None, []
+
     def create_trade_search_detailed(
         self,
         league: str,
@@ -493,29 +534,10 @@ class Trade2Client:
         live: bool = False,
     ) -> tuple[str, str, str, int | None]:
         """Sorguyu Trade2'ye kaydedip (query_id, url, error, total) dörtlüsünü döndürür."""
-        from .stat_matcher import to_live_trade_url
-
-        fallback = build_trade_site_url(league, query_payload)
-        if live:
-            fallback = to_live_trade_url(fallback)
-        encoded_league = quote(league, safe="")
-        search_url = f"https://pathofexile2.com/api/trade/search/poe2/{encoded_league}"
-        try:
-            with self.limiter.reserve("search"):
-                resp = self.http.post(search_url, json=query_payload, headers=self._request_headers())
-                self.limiter.update_from_headers("search", resp.headers, resp.status_code)
-            if resp.status_code == 200:
-                body = resp.json()
-                query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
-                total = _safe_int(body.get("total")) if isinstance(body, dict) else None
-                if query_id:
-                    base = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}"
-                    return query_id, (f"{base}/live" if live else base), "", total
-            return "", fallback, _format_http_error(resp, "trade.search_err"), None
-        except RateLimitWaitError as exc:
-            return "", fallback, str(exc), None
-        except Exception as exc:
-            return "", fallback, t("trade.conn_err", err=exc), None
+        qid, url, err, total, _ids = self.create_trade_search_with_ids(
+            league, query_payload, live=live
+        )
+        return qid, url, err, total
 
     def create_trade_search(
         self,
@@ -550,6 +572,9 @@ class Trade2Client:
         exclude_account: str = "",
         sort_by_price: bool = True,
         background: bool = False,
+        *,
+        known_ids: set[str] | frozenset[str] | None = None,
+        keep_unrated: bool = False,
     ) -> TradeSearchResult:
         trade_url = build_trade_site_url(league, query_payload)
 
@@ -600,8 +625,20 @@ class Trade2Client:
             for x in (raw_result if isinstance(raw_result, list) else [])
             if str(x).strip()
         ]
-        result_ids = all_result_ids[:max_listings]
+        top_ids = all_result_ids[:max_listings]
         direct_url = f"https://pathofexile2.com/trade/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
+
+        if known_ids is not None:
+            result_ids = [lid for lid in top_ids if lid not in known_ids]
+            if top_ids and not result_ids:
+                return TradeSearchResult(
+                    query_id=query_id,
+                    total=total,
+                    trade_url=direct_url,
+                    all_result_ids=all_result_ids,
+                )
+        else:
+            result_ids = top_ids
 
         if not result_ids:
             warn_msg = (
@@ -684,6 +721,7 @@ class Trade2Client:
             exclude_account=exclude_account,
             query_id=query_id,
             unconverted_out=unconverted,
+            keep_unrated=keep_unrated,
         )
 
         if sort_by_price:
@@ -991,6 +1029,7 @@ class Trade2Client:
                     rates=rates,
                     exclude_account=exclude_account,
                     query_id=used_qid,
+                    keep_unrated=True,
                 )
                 for lst in parsed_listings:
                     if lst.listing_id:
@@ -1011,6 +1050,8 @@ class Trade2Client:
         max_listings: int = 10,
         exclude_account: str = "",
         background: bool = False,
+        known_ids: set[str] | frozenset[str] | None = None,
+        keep_unrated: bool = True,
     ) -> TradeSearchResult:
         """WebSocket sessiz düşme durumuna karşı en yeni (indexed desc) ilanları güvenli şekilde kontrol eder."""
         poll_payload = dict(query_payload or {})
@@ -1023,6 +1064,8 @@ class Trade2Client:
             exclude_account=exclude_account,
             sort_by_price=False,
             background=background,
+            known_ids=known_ids,
+            keep_unrated=keep_unrated,
         )
 
     def travel_to_hideout(self, listing: TradeListing) -> TradeActionResult:

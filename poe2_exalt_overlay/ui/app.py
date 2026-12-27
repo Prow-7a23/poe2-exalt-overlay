@@ -1989,29 +1989,49 @@ class PoE2OverlayController(QObject):
         active = self.economy.resolve_league(self.config.league)
         effective_league = active or saved_league
 
-        def _task() -> tuple[str, str, str, int | None]:
+        def _task() -> tuple[str, str, str, int | None, list[str] | None]:
+            if hasattr(self.trade, "create_trade_search_with_ids"):
+                qid, live_url, err, total, init_ids = self.trade.create_trade_search_with_ids(
+                    effective_league, clean_payload, live=True
+                )
+                return qid, live_url, err, total, (init_ids if qid else None)
             if hasattr(self.trade, "create_trade_search_detailed"):
-                return self.trade.create_trade_search_detailed(effective_league, clean_payload, live=True)
+                qid, live_url, err, total = self.trade.create_trade_search_detailed(
+                    effective_league, clean_payload, live=True
+                )
+                return qid, live_url, err, total, None
             if hasattr(self.trade, "create_trade_search"):
                 qid, live_url, err = self.trade.create_trade_search(effective_league, clean_payload, live=True)
-                return qid, live_url, err, None
+                return qid, live_url, err, None, None
             url = to_live_trade_url(build_trade_site_url(effective_league, clean_payload))
-            return "", url, "", None
+            return "", url, "", None, None
 
-        def _done(res: tuple[str, str, str, int | None]) -> None:
-            qid, live_url, err, total = res
+        def _done(res: tuple[str, str, str, int | None, list[str] | None]) -> None:
+            qid, live_url, err, total, init_ids = res
             if err:
                 self._maybe_flag_api_maintenance(err)
             if hasattr(self, "live_search_win"):
-                self.live_search_win.complete_watch_registration(
-                    watch_id,
-                    league=effective_league,
-                    query_id=qid,
-                    live_url=live_url,
-                    poesessid=self.config.poesessid,
-                    error=err,
-                    initial_total=total,
-                )
+                try:
+                    self.live_search_win.complete_watch_registration(
+                        watch_id,
+                        league=effective_league,
+                        query_id=qid,
+                        live_url=live_url,
+                        poesessid=self.config.poesessid,
+                        error=err,
+                        initial_total=total,
+                        initial_result_ids=init_ids,
+                    )
+                except TypeError:
+                    self.live_search_win.complete_watch_registration(
+                        watch_id,
+                        league=effective_league,
+                        query_id=qid,
+                        live_url=live_url,
+                        poesessid=self.config.poesessid,
+                        error=err,
+                        initial_total=total,
+                    )
 
         def _err(msg: str) -> None:
             self._maybe_flag_api_maintenance(msg)
@@ -2090,17 +2110,25 @@ class PoE2OverlayController(QObject):
         if notify_fn is not None:
             notify_fn(t("app.live.opening"), "info")
 
-        def _task() -> tuple[str, str, str, int | None]:
+        def _task() -> tuple[str, str, str, int | None, list[str] | None]:
+            if hasattr(self.trade, "create_trade_search_with_ids"):
+                qid, live_url, err, total, init_ids = self.trade.create_trade_search_with_ids(
+                    league, payload, live=True
+                )
+                return qid, live_url, err, total, (init_ids if qid else None)
             if hasattr(self.trade, "create_trade_search_detailed"):
-                return self.trade.create_trade_search_detailed(league, payload, live=True)
+                qid, live_url, err, total = self.trade.create_trade_search_detailed(
+                    league, payload, live=True
+                )
+                return qid, live_url, err, total, None
             if hasattr(self.trade, "create_trade_search"):
                 qid, live_url, err = self.trade.create_trade_search(league, payload, live=True)
-                return qid, live_url, err, None
+                return qid, live_url, err, None, None
             url = to_live_trade_url(build_trade_site_url(league, payload))
-            return "", url, "", None
+            return "", url, "", None, None
 
-        def _done(res: tuple[str, str, str, int | None]) -> None:
-            qid, live_url, err, total = res
+        def _done(res: tuple[str, str, str, int | None, list[str] | None]) -> None:
+            qid, live_url, err, total, init_ids = res
             if hasattr(self, "live_search_win"):
                 self.live_search_win.set_rates(self._shop_rates)
                 if prefill:
@@ -2111,16 +2139,29 @@ class PoE2OverlayController(QObject):
                         and hasattr(self.live_search_win, "flt_hide_over_chk")
                         and self.live_search_win.flt_hide_over_chk.isChecked()
                     )
-                    self.live_search_win.add_or_update_watch(
-                        league=league,
-                        query_id=qid,
-                        live_url=live_url,
-                        poesessid=self.config.poesessid,
-                        label=label,
-                        query_payload=payload,
-                        hide_above_cap=hide_over,
-                        initial_total=total,
-                    )
+                    try:
+                        self.live_search_win.add_or_update_watch(
+                            league=league,
+                            query_id=qid,
+                            live_url=live_url,
+                            poesessid=self.config.poesessid,
+                            label=label,
+                            query_payload=payload,
+                            hide_above_cap=hide_over,
+                            initial_total=total,
+                            initial_result_ids=init_ids,
+                        )
+                    except TypeError:
+                        self.live_search_win.add_or_update_watch(
+                            league=league,
+                            query_id=qid,
+                            live_url=live_url,
+                            poesessid=self.config.poesessid,
+                            label=label,
+                            query_payload=payload,
+                            hide_above_cap=hide_over,
+                            initial_total=total,
+                        )
                 else:
                     self.live_search_win.start_session(
                         league=league,
@@ -2316,17 +2357,35 @@ class PoE2OverlayController(QObject):
         if not hasattr(self.trade, "poll_newest_listings") or not isinstance(payload, dict):
             return
         cached_rates = self._shop_rates
+        known_ids: set[str] | None = None
+        if (
+            not force_show
+            and hasattr(self, "live_search_win")
+            and hasattr(self.live_search_win, "known_poll_ids")
+        ):
+            known_ids = self.live_search_win.known_poll_ids(query_id)
 
         def _task() -> TradeSearchResult:
             rates = cached_rates or self.economy.get_rates(league)
-            return self.trade.poll_newest_listings(
-                league=league,
-                query_payload=payload,
-                rates=rates,
-                max_listings=10,
-                exclude_account=self.config.account_name,
-                background=not force_show,
-            )
+            try:
+                return self.trade.poll_newest_listings(
+                    league=league,
+                    query_payload=payload,
+                    rates=rates,
+                    max_listings=10,
+                    exclude_account=self.config.account_name,
+                    background=not force_show,
+                    known_ids=known_ids,
+                )
+            except TypeError:
+                return self.trade.poll_newest_listings(
+                    league=league,
+                    query_payload=payload,
+                    rates=rates,
+                    max_listings=10,
+                    exclude_account=self.config.account_name,
+                    background=not force_show,
+                )
 
         def _done(res: TradeSearchResult) -> None:
             if res.error:

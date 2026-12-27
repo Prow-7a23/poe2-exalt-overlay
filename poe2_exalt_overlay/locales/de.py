@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "Neuestes: {item} · {price} · {seller}",
     "live.status.authenticating": "PRÜFE…",
     "live.btn.poll": "Fallback-Poll",
-    "live.btn.poll_tip": "Intelligentes Fallback-Polling (ratensicher): fragt per HTTP nur ab, wenn WS abbricht oder hängt ({state})",
+    "live.btn.poll_tip": "Intelligentes Hybrid-Polling (Ban-sicher): prüft neue Angebote im Ratenbudget, wenn GGG-WebSocket 40s stumm bleibt oder abbricht; überspringt /fetch ohne neue ID ({state})",
     "live.watch.check_tip": "Neueste Angebote jetzt prüfen (HTTP-Fallback)",
     "live.poll.no_payload": "Kein Abfragefilter zum erneuten Prüfen vorhanden.",
     "live.diag.auth_ok": "WS: bestätigt ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "3. Aszendenz / 7-Raum Inscribed Ultimatum (Gebietsst. 60–74)",
     "studio.chip.ult_asc4": "4. Asz / 10-Raum (75+)",
     "studio.chip.ult_asc4_tip": "4. Aszendenz / 10-Raum Inscribed Ultimatum (Gebietsst. 75+)",
+    "live.diag.zero_at_price": "⏳ 0 Treffer — aktuell kein stehendes Angebot unter diesem Preislimit (wartet auf neue Drops)",
 }

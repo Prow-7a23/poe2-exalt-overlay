@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "Son: {item} · {price} · {seller}",
     "live.status.authenticating": "DOĞRULANIYOR…",
     "live.btn.poll": "Yedek Kontrol",
-    "live.btn.poll_tip": "Akıllı Yedek Kontrol (hız limiti dostu): WebSocket koptuğunda veya yanıt vermediğinde otomatik HTTP kontrolü yapar; WebSocket bağlıyken gereksiz API isteği atmaz ({state})",
+    "live.btn.poll_tip": "Akıllı Hibrit Kontrol (ban korumalı): GGG WebSocket 40sn boyunca sessiz kaldığında veya koptuğunda hız-limiti bütçesiyle yeni ilanları yakalar; yeni ID yoksa /fetch harcamaz ({state})",
     "live.watch.check_tip": "En yeni ilanları şimdi kontrol et (HTTP yedek kontrol)",
     "live.poll.no_payload": "Bu takip için yeniden kontrol edilebilecek sorgu filtresi yok.",
     "live.diag.auth_ok": "WS: doğrulandı ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "3. Ascendancy / 7 Oda Inscribed Ultimatum (Alan Sv 60–74)",
     "studio.chip.ult_asc4": "4. Asc / 10 Oda (75+)",
     "studio.chip.ult_asc4_tip": "4. Ascendancy / 10 Oda Inscribed Ultimatum (Alan Sv 75+)",
+    "live.diag.zero_at_price": "⏳ 0 eşleşme — şu an bu fiyat sınırında bekleyen ilan yok (yeni düşüş bekleniyor)",
 }

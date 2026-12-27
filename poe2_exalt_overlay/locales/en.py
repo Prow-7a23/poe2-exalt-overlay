@@ -1607,7 +1607,7 @@ STRINGS: dict[str, str] = {
     "dock.live.tip_latest_detail": "Latest: {item} · {price} · {seller}",
     "live.status.authenticating": "VERIFYING…",
     "live.btn.poll": "Fallback Poll",
-    "live.btn.poll_tip": "Smart Fallback Poll (rate-limit safe): polls via HTTP only when WebSocket disconnects or stalls; avoids redundant API calls while WS is live ({state})",
+    "live.btn.poll_tip": "Smart Hybrid Poll (ban-safe): polls new drops within rate-limit budget when GGG WebSocket stays silent for 40s or disconnects; skips /fetch when no new ID appeared ({state})",
     "live.watch.check_tip": "Check newest listings right now (HTTP fallback poll)",
     "live.poll.no_payload": "No query filter available to re-check this watch.",
     "live.diag.auth_ok": "WS: verified ✓",
@@ -1947,4 +1947,5 @@ STRINGS: dict[str, str] = {
     "studio.chip.ult_asc3_tip": "3rd Ascendancy / 7-Room Inscribed Ultimatum (Area Lvl 60–74)",
     "studio.chip.ult_asc4": "4th Asc / 10-Room (75+)",
     "studio.chip.ult_asc4_tip": "4th Ascendancy / 10-Room Inscribed Ultimatum (Area Lvl 75+)",
+    "live.diag.zero_at_price": "⏳ 0 matches — no standing listings at this price cap right now (watching for new drops)",
 }
