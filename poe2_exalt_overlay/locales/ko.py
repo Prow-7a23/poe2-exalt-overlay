@@ -2024,4 +2024,9 @@ STRINGS: dict[str, str] = {
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+ 맵 테스트 ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
     "stat.gem_sockets_label": "젬 홈: {val}",
+    'char.oauth.cancel_btn': '✕ 취소',
+    'char.oauth.open_copy_btn': '🌐 열기 / 복사',
+    'char.oauth.open_copy_tip': 'GGG OAuth 인증 링크를 브라우저에서 다시 열고 클립보드에 복사합니다',
+    'char.oauth.url_opened_copied': '인증 링크가 클립보드에 복사됨 — 브라우저에서 GGG 승인 대기 중...',
+    'char.oauth.cancelled': 'OAuth 인증이 취소되었습니다.',
 }

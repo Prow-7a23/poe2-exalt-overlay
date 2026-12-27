@@ -21,6 +21,37 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.60.2",
+        date="2026-12-27",
+        title={
+            "tr": "GGG OAuth 2.1 Tarayıcı Açılışı, Oyun Üstü Kilitlenme (Yanıt Vermiyor) Düzeltmesi ve İptal / Bağlantı Kopyalama",
+            "en": "GGG OAuth 2.1 Browser Launch, Overlay-Mode UI Freeze Fix & Cancel / Copy-Link Controls",
+            "zh": "GGG OAuth 2.1 浏览器唤起、置顶模式界面无响应修复与取消 / 复制链接按钮",
+        },
+        features={
+            "tr": [
+                "**OAuth Bekleme Sırasında `✕ İptal` ve `🌐 Aç / Kopyala` Kontrolleri (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: GGG OAuth tarayıcı onayı beklenirken arayüz 180 saniye kilitli kalmaz; `✕ İptal` butonu yerel geri dönüş portunu anında serbest bırakır, `🌐 Aç / Kopyala` butonu ise yetkilendirme bağlantısını hem panoya kopyalar hem de tarayıcıda yeniden açar (12 dil).",
+            ],
+            "en": [
+                "**Interactive `✕ Cancel` & `🌐 Open / Copy` Controls During OAuth Approval (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: While waiting for GGG OAuth browser approval, `✕ Cancel` immediately aborts and releases the local loopback port without waiting 180 seconds, and `🌐 Open / Copy` both copies the authorization URL to the clipboard and re-opens it in the browser across all 12 languages.",
+            ],
+            "zh": [
+                "**OAuth 等待期间新增 `✕ 取消` 与 `🌐 打开 / 复制` 按钮（`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：等待 GGG OAuth 浏览器授权时不再需要苦等 180 秒；点击 `✕ 取消` 可立即释放本地回调端口，点击 `🌐 打开 / 复制` 可将授权链接复制至剪贴板并在浏览器中重新打开（支持 12 种语言）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Windows `🔗 PoE 2 ile Yetkilendir` Tarayıcı Açılmama ve `(Yanıt Vermiyor)` Donma Hatası Giderildi (`ui/app.py`, `poe_oauth.py`)**: Arka plan iş parçacığından `Oyun Üstü` (`Always-On-Top`) modundaki Kontrol Paneli'ni gizlemeye çalışırken oluşan Win32/Qt iş parçacığı kilitlenmesi giderildi; harici bağlantılar artık her zaman ana Qt arayüz iş parçacığında (`QDesktopServices` → `os.startfile` → `webbrowser`) açılır ve OAuth onayı sırasında Kontrol Paneli gizlenmeden geçici olarak en-üst katmandan indirilir.",
+            ],
+            "en": [
+                "**Fixed Windows `🔗 Authorize with PoE 2` Browser Not Opening & `(Not Responding)` Deadlock (`ui/app.py`, `poe_oauth.py`)**: Eliminated a cross-thread Win32/Qt GUI deadlock caused by invoking `_open_url` (and hiding an Always-On-Top Dashboard) from a background worker thread; external URLs now always launch on the Qt main GUI thread (`QDesktopServices` → `os.startfile` → `webbrowser`) while keeping Settings visible behind the browser.",
+            ],
+            "zh": [
+                "**修复 Windows 点击 `🔗 PoE 2 授权` 不弹出浏览器与窗口 `（未响应）` 卡死问题（`ui/app.py`、`poe_oauth.py`）**：消除后台线程在“游戏置顶”模式下隐藏主面板引发的 Win32/Qt 跨线程死锁；外部链接现统一调度至 Qt 主界面线程安全唤起（`QDesktopServices` → `os.startfile` → `webbrowser`），并在授权期间临时取消置顶以免遮挡浏览器。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.60.1",
         date="2026-12-27",
         title={

@@ -26,6 +26,7 @@ import os
 import re
 import secrets
 import struct
+import sys
 import tempfile
 import threading
 import time
@@ -986,6 +987,10 @@ class PoEOAuthClient:
         self.store.save_tokens(state)
         return state
 
+    def cancel_login(self) -> None:
+        """Abort any pending interactive PKCE browser login loop immediately."""
+        self._cancel_event.set()
+
     def run_interactive_pkce_login(
         self,
         open_browser_fn: Callable[[str], Any],
@@ -1010,14 +1015,24 @@ class PoEOAuthClient:
         done_evt = threading.Event()
         self._cancel_event.clear()
 
+        class _LoopbackOAuthServer(HTTPServer):
+            allow_reuse_address = True
+
         class _CallbackHandler(BaseHTTPRequestHandler):
             def log_message(self, _format: str, *_args: Any) -> None:
                 return
 
             def do_GET(self) -> None:  # noqa: N802
                 parsed_req = urlparse(self.path)
-                if parsed_req.path.rstrip("/") != expected_path.rstrip("/"):
+                req_path = parsed_req.path.rstrip("/")
+                if req_path == "/favicon.ico":
+                    self.send_response(204)
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    return
+                if req_path != expected_path.rstrip("/"):
                     self.send_response(404)
+                    self.send_header("Connection", "close")
                     self.end_headers()
                     return
                 qs = parse_qs(parsed_req.query)
@@ -1056,19 +1071,20 @@ class PoEOAuthClient:
                 self.send_response(200 if ok_html else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(page)))
+                self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(page)
                 done_evt.set()
 
         bind_host = "127.0.0.1" if host == "127.0.0.1" else "localhost"
         try:
-            httpd = HTTPServer((bind_host, port), _CallbackHandler)
+            httpd = _LoopbackOAuthServer((bind_host, port), _CallbackHandler)
         except OSError as exc:
             raise PoEOAuthError(
                 f"Yerel OAuth geri dönüş portu ({bind_host}:{port}) açılamadı: {exc}"
             ) from exc
 
-        httpd.timeout = 0.5
+        httpd.timeout = 0.2
         try:
             open_browser_fn(auth_url)
             deadline = time.monotonic() + max(15.0, float(timeout_s))

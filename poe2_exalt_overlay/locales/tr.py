@@ -2024,4 +2024,9 @@ STRINGS: dict[str, str] = {
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+ Harita ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
     "stat.gem_sockets_label": "Destek Soketi: {val}",
+    'char.oauth.cancel_btn': '✕ İptal',
+    'char.oauth.open_copy_btn': '🌐 Aç / Kopyala',
+    'char.oauth.open_copy_tip': 'GGG OAuth yetkilendirme bağlantısını tarayıcıda yeniden aç ve panoya kopyala',
+    'char.oauth.url_opened_copied': 'Yetkilendirme bağlantısı panoya kopyalandı — tarayıcıda GGG onayı bekleniyor...',
+    'char.oauth.cancelled': 'OAuth yetkilendirmesi iptal edildi.',
 }

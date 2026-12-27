@@ -2024,4 +2024,9 @@ STRINGS: dict[str, str] = {
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+マップ検証 ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
     "stat.gem_sockets_label": "ジェムソケット: {val}",
+    'char.oauth.cancel_btn': '✕ キャンセル',
+    'char.oauth.open_copy_btn': '🌐 開く / コピー',
+    'char.oauth.open_copy_tip': 'GGG OAuth 認証リンクをブラウザで再度開き、クリップボードにコピーします',
+    'char.oauth.url_opened_copied': '認証リンクをクリップボードにコピーしました — ブラウザでの GGG 承認を待機中...',
+    'char.oauth.cancelled': 'OAuth 認証をキャンセルしました。',
 }

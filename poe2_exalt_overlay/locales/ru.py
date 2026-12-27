@@ -2024,4 +2024,9 @@ STRINGS: dict[str, str] = {
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+ карт ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
     "stat.gem_sockets_label": "Гнёзда камня: {val}",
+    'char.oauth.cancel_btn': '✕ Отмена',
+    'char.oauth.open_copy_btn': '🌐 Открыть / Копировать',
+    'char.oauth.open_copy_tip': 'Повторно открыть ссылку авторизации GGG OAuth в браузере и скопировать её в буфер обмена',
+    'char.oauth.url_opened_copied': 'Ссылка авторизации скопирована — ожидание подтверждения GGG в браузере...',
+    'char.oauth.cancelled': 'Авторизация OAuth отменена.',
 }

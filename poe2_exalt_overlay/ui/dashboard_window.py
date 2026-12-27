@@ -408,6 +408,8 @@ class DashboardWindow(QMainWindow):
     maintenance_notice_dismissed = Signal(str)
 
     oauth_login_requested = Signal()
+    oauth_cancel_requested = Signal()
+    oauth_open_url_requested = Signal()
     oauth_logout_requested = Signal()
     char_list_refresh_requested = Signal()
     char_sync_requested = Signal(str)
@@ -467,6 +469,8 @@ class DashboardWindow(QMainWindow):
         self._oauth_characters: list[Any] = []
         self._oauth_synced_char: Any | None = None
         self._oauth_busy: bool = False
+        self._oauth_waiting_browser: bool = False
+        self._oauth_pending_url: str = ""
         self._oauth_status_msg: str = ""
         self._oauth_status_color: str = "#9DA7BE"
         self._updating_char_combos: bool = False
@@ -3724,6 +3728,9 @@ class DashboardWindow(QMainWindow):
         self.dock_visible_tabs_preview_changed.emit(selected)
 
     def _on_header_oauth_connect_clicked(self) -> None:
+        if self._oauth_waiting_browser:
+            self.oauth_cancel_requested.emit()
+            return
         cid = self.oauth_client_id_edit.text().strip() if hasattr(self, "oauth_client_id_edit") else ""
         if not cid:
             self.open_settings_tab()
@@ -3733,6 +3740,9 @@ class DashboardWindow(QMainWindow):
         self._on_settings_oauth_login_clicked()
 
     def _on_settings_oauth_login_clicked(self) -> None:
+        if self._oauth_waiting_browser:
+            self.oauth_cancel_requested.emit()
+            return
         cid = self.oauth_client_id_edit.text().strip()
         if not cid:
             self.set_oauth_status(t("char.oauth.err_no_client_id"), color="#F46060")
@@ -3759,6 +3769,9 @@ class DashboardWindow(QMainWindow):
             self.char_sync_requested.emit(char_name)
 
     def _on_manual_char_sync_clicked(self) -> None:
+        if self._oauth_waiting_browser and self._oauth_pending_url:
+            self.oauth_open_url_requested.emit()
+            return
         char_name = str(self.hdr_char_combo.currentData() or "").strip()
         if char_name:
             self.char_sync_requested.emit(char_name)
@@ -3776,8 +3789,16 @@ class DashboardWindow(QMainWindow):
             )
             self.oauth_status_lbl.setText(message)
 
+    def set_oauth_waiting_browser(self, waiting: bool, auth_url: str = "") -> None:
+        self._oauth_waiting_browser = bool(waiting)
+        self._oauth_pending_url = (auth_url or "").strip() if waiting else ""
+        self._refresh_oauth_header_ui()
+
     def set_char_sync_busy(self, busy: bool) -> None:
         self._oauth_busy = bool(busy)
+        if not self._oauth_busy:
+            self._oauth_waiting_browser = False
+            self._oauth_pending_url = ""
         self._refresh_oauth_header_ui()
 
     def set_oauth_state(
@@ -3897,9 +3918,16 @@ class DashboardWindow(QMainWindow):
     def _refresh_oauth_header_ui(self) -> None:
         has_chars = self._oauth_authenticated or (self.hdr_char_combo.count() > 0) or (self._oauth_synced_char is not None)
         if hasattr(self, "hdr_oauth_connect_btn"):
-            self.hdr_oauth_connect_btn.setText(t("char.hdr.connect_btn"))
-            self.hdr_oauth_connect_btn.setToolTip(t("char.hdr.connect_tip"))
-            self.hdr_oauth_connect_btn.setVisible(not self._oauth_authenticated)
+            if self._oauth_waiting_browser:
+                self.hdr_oauth_connect_btn.setText(t("char.oauth.cancel_btn"))
+                self.hdr_oauth_connect_btn.setToolTip(t("char.oauth.waiting_browser"))
+                self.hdr_oauth_connect_btn.setVisible(True)
+                self.hdr_oauth_connect_btn.setEnabled(True)
+            else:
+                self.hdr_oauth_connect_btn.setText(t("char.hdr.connect_btn"))
+                self.hdr_oauth_connect_btn.setToolTip(t("char.hdr.connect_tip"))
+                self.hdr_oauth_connect_btn.setVisible(not self._oauth_authenticated)
+                self.hdr_oauth_connect_btn.setEnabled(not self._oauth_busy)
         if hasattr(self, "hdr_char_league_combo"):
             if self.hdr_char_league_combo.count() > 0:
                 self.hdr_char_league_combo.setItemText(0, t("char.hdr.all_leagues"))
@@ -3925,12 +3953,22 @@ class DashboardWindow(QMainWindow):
             self.hdr_char_tree_btn.setToolTip(t("char.hdr.tree_tip", count=len(alloc)))
             self.hdr_char_tree_btn.setVisible(bool(alloc))
         if hasattr(self, "settings_oauth_login_btn"):
-            self.settings_oauth_login_btn.setText(
-                t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
-            )
-            self.settings_oauth_login_btn.setEnabled(not self._oauth_busy)
-            self.settings_char_sync_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
-            self.settings_oauth_logout_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
+            if self._oauth_waiting_browser:
+                self.settings_oauth_login_btn.setText(t("char.oauth.cancel_btn"))
+                self.settings_oauth_login_btn.setEnabled(True)
+                self.settings_char_sync_btn.setText(t("char.oauth.open_copy_btn"))
+                self.settings_char_sync_btn.setToolTip(t("char.oauth.open_copy_tip"))
+                self.settings_char_sync_btn.setEnabled(bool(self._oauth_pending_url))
+                self.settings_oauth_logout_btn.setEnabled(False)
+            else:
+                self.settings_oauth_login_btn.setText(
+                    t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
+                )
+                self.settings_oauth_login_btn.setEnabled(not self._oauth_busy)
+                self.settings_char_sync_btn.setText(t("char.sync.now_btn"))
+                self.settings_char_sync_btn.setToolTip("")
+                self.settings_char_sync_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
+                self.settings_oauth_logout_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
 
     def set_endgame_build_profile(self, profile: Any | None) -> None:
         if hasattr(self, "endgame_tab"):

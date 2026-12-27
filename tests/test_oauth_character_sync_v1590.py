@@ -693,3 +693,157 @@ def test_consolidated_6_tabs_header_oauth_bar_and_dock_customization(tmp_path: P
         dash.close()
         dock.close()
         set_language("tr")
+
+
+def test_oauth_cancel_login_and_favicon_probe_releases_port_immediately(tmp_path: Path) -> None:
+    port = _free_local_port()
+    redirect_uri = f"http://127.0.0.1:{port}/callback"
+    client = PoEOAuthClient(
+        client_id="user_custom_client",
+        redirect_uri=redirect_uri,
+        store=PoEOAuthStore(base_dir=tmp_path),
+    )
+    ready_evt = threading.Event()
+    caught: list[Exception] = []
+
+    def _on_url(_url: str) -> None:
+        ready_evt.set()
+
+    def _runner() -> None:
+        try:
+            client.run_interactive_pkce_login(_on_url, timeout_s=30.0)
+        except Exception as exc:
+            caught.append(exc)
+
+    t0 = time.monotonic()
+    th = threading.Thread(target=_runner, daemon=True)
+    th.start()
+    try:
+        assert ready_evt.wait(timeout=3.0)
+        with httpx.Client(timeout=2.0) as local_http:
+            fav = local_http.get(f"http://127.0.0.1:{port}/favicon.ico")
+            assert fav.status_code == 204
+        client.cancel_login()
+        th.join(timeout=2.0)
+        elapsed = time.monotonic() - t0
+        assert not th.is_alive()
+        assert elapsed < 2.0
+        assert len(caught) == 1 and isinstance(caught[0], PoEOAuthError)
+        # Re-starting OAuth login on the exact same port immediately after cancel must bind cleanly
+        ready_evt2 = threading.Event()
+        caught2: list[Exception] = []
+
+        def _runner2() -> None:
+            try:
+                client.run_interactive_pkce_login(lambda _u: ready_evt2.set(), timeout_s=15.0)
+            except Exception as exc:
+                caught2.append(exc)
+
+        th2 = threading.Thread(target=_runner2, daemon=True)
+        th2.start()
+        assert ready_evt2.wait(timeout=3.0)
+        client.cancel_login()
+        th2.join(timeout=2.0)
+        assert not th2.is_alive()
+        assert len(caught2) == 1 and isinstance(caught2[0], PoEOAuthError)
+    finally:
+        client.close()
+
+
+def test_controller_oauth_login_runs_browser_on_main_gui_thread_with_cancel_and_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtCore import QThread
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+
+    app = _get_app()
+    set_language("tr")
+    port = _free_local_port()
+    redirect_uri = f"http://127.0.0.1:{port}/callback"
+
+    monkeypatch.setattr("poe2_exalt_overlay.config.get_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("poe2_exalt_overlay.ui.app.get_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.get_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("poe2_exalt_overlay.build_profile.get_config_dir", lambda: tmp_path)
+    monkeypatch.setattr("poe2_exalt_overlay.upgrade_finder.get_config_dir", lambda: tmp_path)
+
+    cfg = AppConfig(
+        language="tr",
+        dashboard_overlay_mode=True,
+        oauth_client_id="poe2exalt",
+        oauth_redirect_uri=redirect_uri,
+    )
+    ctrl = PoE2OverlayController(app, config=cfg)
+    launched_calls: list[tuple[str, bool]] = []
+
+    def _fake_launch(url: str) -> bool:
+        is_gui_thread = QThread.currentThread() == ctrl.thread()
+        launched_calls.append((url, is_gui_thread))
+        return True
+
+    monkeypatch.setattr(ctrl, "_launch_url", _fake_launch)
+    try:
+        ctrl.dashboard.open_settings_tab()
+        ctrl.dashboard.show()
+        app.processEvents()
+        assert ctrl.dashboard.isVisible()
+        assert ctrl.dashboard.is_overlay_mode() is True
+
+        # Trigger OAuth login while Dashboard is in Always-On-Top Overlay Mode ("Oyun Üstü")
+        ctrl.dashboard.settings_oauth_login_btn.click()
+        deadline = time.monotonic() + 3.0
+        while not launched_calls and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
+
+        assert len(launched_calls) == 1
+        auth_url, ran_on_gui_thread = launched_calls[0]
+        assert ran_on_gui_thread is True
+        assert auth_url.startswith("https://www.pathofexile.com/oauth/authorize?")
+        assert "client_id=poe2exalt" in auth_url
+        # Dashboard MUST remain visible on Settings (never hidden from worker thread!)
+        assert ctrl.dashboard.isVisible()
+
+        # While waiting: Login button becomes "✕ İptal" (enabled) & Sync button becomes "🌐 Aç / Kopyala" (enabled)
+        assert ctrl.dashboard.settings_oauth_login_btn.isEnabled()
+        assert "İptal" in ctrl.dashboard.settings_oauth_login_btn.text()
+        assert ctrl.dashboard.settings_char_sync_btn.isEnabled()
+        assert "Kopyala" in ctrl.dashboard.settings_char_sync_btn.text()
+
+        # Clicking "🌐 Aç / Kopyala" copies auth_url to clipboard and re-opens on GUI thread
+        ctrl.dashboard.settings_char_sync_btn.click()
+        app.processEvents()
+        assert len(launched_calls) == 2
+        assert launched_calls[1][1] is True
+        assert app.clipboard().text() == auth_url
+
+        # Clicking "✕ İptal" aborts immediately without waiting 180s
+        ctrl.dashboard.settings_oauth_login_btn.click()
+        app.processEvents()
+        assert ctrl._char_sync_in_flight is False
+        assert ctrl.dashboard.settings_oauth_login_btn.isEnabled()
+        assert "Yetkilendir" in ctrl.dashboard.settings_oauth_login_btn.text()
+        assert "iptal" in ctrl.dashboard.oauth_status_lbl.text().lower()
+
+        # Calling ctrl._open_url from a background worker thread must also marshal safely to the GUI thread
+        bg_done = threading.Event()
+
+        def _bg_open() -> None:
+            ctrl._open_url("https://pathofexile2.com/trade2")
+            bg_done.set()
+
+        threading.Thread(target=_bg_open, daemon=True).start()
+        assert bg_done.wait(timeout=2.0)
+        deadline = time.monotonic() + 2.0
+        while len(launched_calls) < 3 and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
+        assert len(launched_calls) == 3
+        assert launched_calls[2] == ("https://pathofexile2.com/trade2", True)
+    finally:
+        ctrl._cleanup()
+        ctrl.dashboard.close()
+        ctrl.overlay.close()
+        ctrl.dock.close()
+        set_language("tr")
+

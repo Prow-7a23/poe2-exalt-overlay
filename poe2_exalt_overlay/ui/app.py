@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import threading
 import time
@@ -14,7 +15,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThread, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from .. import __version__
@@ -230,8 +232,38 @@ class _DownloadWorker(QRunnable):
             self.signals.failed.emit(str(exc))
 
 
+def launch_external_url(url: str) -> bool:
+    """Open an external HTTP(S) URL safely from the Qt main GUI thread (Windows STA + fallback)."""
+    target = (url or "").strip()
+    if not target:
+        return False
+    qurl = QUrl.fromEncoded(target.encode("utf-8"))
+    if qurl.isValid() and qurl.scheme().lower() in ("http", "https"):
+        try:
+            if QDesktopServices.openUrl(qurl):
+                return True
+        except Exception as exc:
+            logger.debug("QDesktopServices.openUrl failed for %s: %s", target, exc)
+    if IS_WINDOWS and hasattr(os, "startfile"):
+        try:
+            os.startfile(target)  # type: ignore[attr-defined]
+            return True
+        except Exception as exc:
+            logger.debug("os.startfile failed for %s: %s", target, exc)
+    try:
+        return bool(webbrowser.open(target, new=2))
+    except Exception as exc:
+        logger.warning("webbrowser.open failed for %s: %s", target, exc)
+        return False
+
+
 class PoE2OverlayController(QObject):
     """Overlay, Dashboard, Tray ve Win32 kısayollarını koordine eder."""
+
+    _open_url_requested_sig = Signal(str, bool)
+    _oauth_auth_url_ready_sig = Signal(int, str)
+    _oauth_login_done_sig = Signal(int, object)
+    _oauth_login_err_sig = Signal(int, str)
 
     HK_PRICE_CHECK = 1
     HK_OPEN_TRADE = 2
@@ -363,6 +395,9 @@ class PoE2OverlayController(QObject):
             self.config.oauth_client_id = self.poe_oauth.client_id
             self.dashboard.oauth_client_id_edit.setText(self.config.oauth_client_id)
         self._char_sync_in_flight: bool = False
+        self._oauth_login_seq: int = 0
+        self._pending_oauth_url: str = ""
+        self._oauth_lowered_topmost: bool = False
         self._char_sync_init_timer: QTimer | None = None
         self._char_sync_timer = QTimer(self)
         self._char_sync_timer.timeout.connect(self._on_auto_char_sync_tick)
@@ -447,6 +482,11 @@ class PoE2OverlayController(QObject):
         self.app.aboutToQuit.connect(self._cleanup)
 
     def _wire_signals(self) -> None:
+        self._open_url_requested_sig.connect(self._open_url_on_main_thread)
+        self._oauth_auth_url_ready_sig.connect(self._on_oauth_auth_url_ready)
+        self._oauth_login_done_sig.connect(self._on_oauth_login_done)
+        self._oauth_login_err_sig.connect(self._on_oauth_login_err)
+
         self.overlay.trade_search_requested.connect(self._run_trade_search)
         self.overlay.open_trade_url_requested.connect(self._open_url)
         self.overlay.live_search_requested.connect(self._open_overlay_live_search)
@@ -488,6 +528,8 @@ class PoE2OverlayController(QObject):
         self.dashboard.maintenance_notice_dismissed.connect(self._on_maintenance_notice_dismissed)
 
         self.dashboard.oauth_login_requested.connect(self._start_oauth_login)
+        self.dashboard.oauth_cancel_requested.connect(self._cancel_oauth_login)
+        self.dashboard.oauth_open_url_requested.connect(self._reopen_or_copy_oauth_url)
         self.dashboard.oauth_logout_requested.connect(self._logout_oauth)
         self.dashboard.char_list_refresh_requested.connect(
             lambda: self.refresh_poe2_character_list(auto_sync_selected=True, background=False)
@@ -1228,6 +1270,12 @@ class PoE2OverlayController(QObject):
         else:
             self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
 
+    def _restore_oauth_dashboard_topmost(self) -> None:
+        if self._oauth_lowered_topmost:
+            self._oauth_lowered_topmost = False
+            if IS_WINDOWS and self.dashboard.isVisible() and self.dashboard.is_overlay_mode():
+                set_window_topmost(int(self.dashboard.winId()), True)
+
     def _start_oauth_login(self) -> None:
         if self._char_sync_in_flight:
             return
@@ -1236,55 +1284,126 @@ class PoE2OverlayController(QObject):
         self.poe_oauth.configure(client_id=cid, redirect_uri=redir)
         self.config.save()
 
+        self._oauth_login_seq += 1
+        seq = self._oauth_login_seq
+        self._pending_oauth_url = ""
         self._char_sync_in_flight = True
         self.dashboard.set_char_sync_busy(True)
+        self.dashboard.set_oauth_waiting_browser(True, "")
         self.dashboard.set_oauth_status(t("char.oauth.waiting_browser"), color="#F3CA63")
 
-        def _task() -> tuple[str, list[PoECharacterSummary]]:
-            self.poe_oauth.run_interactive_pkce_login(self._open_url)
-            prof_name = ""
+        def _oauth_worker() -> None:
             try:
-                prof = self.poe_oauth.fetch_profile(background=False)
-                prof_name = str(prof.get("name") or "").strip()
+                self.poe_oauth.run_interactive_pkce_login(
+                    lambda auth_url: self._oauth_auth_url_ready_sig.emit(seq, auth_url)
+                )
+                prof_name = ""
+                try:
+                    prof = self.poe_oauth.fetch_profile(background=False)
+                    prof_name = str(prof.get("name") or "").strip()
+                except Exception as exc:
+                    logger.debug("OAuth profile lookup skipped/failed: %s", exc)
+                chars = self.poe_oauth.list_poe2_characters(background=False)
+                self._oauth_login_done_sig.emit(seq, (prof_name or self.poe_oauth.tokens.username, chars))
             except Exception as exc:
-                logger.debug("OAuth profile lookup skipped/failed: %s", exc)
-            chars = self.poe_oauth.list_poe2_characters(background=False)
-            return prof_name or self.poe_oauth.tokens.username, chars
+                self._oauth_login_err_sig.emit(seq, str(exc))
 
-        def _done(res: tuple[str, list[PoECharacterSummary]]) -> None:
-            self._char_sync_in_flight = False
-            self.dashboard.set_char_sync_busy(False)
-            uname, chars = res
-            self._cached_char_list = list(chars)
-            if uname and not self.config.account_name.strip():
-                self.config.account_name = uname
-                self.dashboard.account_name_edit.setText(uname)
-                self.dashboard.shop_account_edit.setText(uname)
-            self.dashboard.set_oauth_state(True, username=uname)
-            self.dashboard.set_character_list(
-                chars,
-                selected_league=self.config.selected_char_league,
-                selected_name=self.config.selected_char_name,
-            )
-            self.config.save()
-            self._reconfigure_char_sync_timer()
-            sel_name = (self.config.selected_char_name or "").strip()
-            if sel_name:
-                self.sync_poe2_character(sel_name, background=False)
+        threading.Thread(target=_oauth_worker, name=f"poe2-oauth-pkce-{seq}", daemon=True).start()
 
-        def _err(msg: str) -> None:
-            self._char_sync_in_flight = False
-            self.dashboard.set_char_sync_busy(False)
-            self.dashboard.set_oauth_state(
-                self.poe_oauth.is_authenticated,
-                username=self.poe_oauth.tokens.username,
-                status_message=msg,
-                status_color="#F46060",
-            )
+    def _on_oauth_auth_url_ready(self, seq: int, auth_url: str) -> None:
+        if self._shutting_down or seq != self._oauth_login_seq or not self._char_sync_in_flight:
+            return
+        self._pending_oauth_url = (auth_url or "").strip()
+        self.dashboard.set_oauth_waiting_browser(True, self._pending_oauth_url)
+        # Keep Dashboard open on Settings, but temporarily drop Always-On-Top on Windows
+        # so the user's web browser opens cleanly in front of Kontrol Paneli.
+        if IS_WINDOWS and self.dashboard.isVisible() and self.dashboard.is_overlay_mode():
+            set_window_topmost(int(self.dashboard.winId()), False)
+            self._oauth_lowered_topmost = True
 
-        self._spawn(_task, _done, _err)
+        if "_open_url" in self.__dict__:
+            self._open_url(self._pending_oauth_url)
+            opened = True
+        else:
+            opened = self._launch_url(self._pending_oauth_url)
+
+        if not opened and self._pending_oauth_url:
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(self._pending_oauth_url)
+            self.dashboard.set_oauth_status(t("char.oauth.url_opened_copied"), color="#F3CA63")
+
+    def _reopen_or_copy_oauth_url(self) -> None:
+        url = (self._pending_oauth_url or "").strip()
+        if not url:
+            return
+        cb = QApplication.clipboard()
+        if cb is not None:
+            cb.setText(url)
+        if "_open_url" in self.__dict__:
+            self._open_url(url)
+        else:
+            self._launch_url(url)
+        self.dashboard.set_oauth_status(t("char.oauth.url_opened_copied"), color="#F3CA63")
+
+    def _cancel_oauth_login(self) -> None:
+        if not self._char_sync_in_flight:
+            return
+        self._oauth_login_seq += 1
+        self._pending_oauth_url = ""
+        self.poe_oauth.cancel_login()
+        self._char_sync_in_flight = False
+        self._restore_oauth_dashboard_topmost()
+        self.dashboard.set_char_sync_busy(False)
+        self.dashboard.set_oauth_state(
+            self.poe_oauth.is_authenticated,
+            username=self.poe_oauth.tokens.username,
+            status_message=t("char.oauth.cancelled"),
+            status_color="#9DA7BE",
+        )
+
+    def _on_oauth_login_done(self, seq: int, res: object) -> None:
+        if self._shutting_down or seq != self._oauth_login_seq:
+            return
+        self._pending_oauth_url = ""
+        self._char_sync_in_flight = False
+        self._restore_oauth_dashboard_topmost()
+        self.dashboard.set_char_sync_busy(False)
+        uname, chars = res  # type: ignore[misc]
+        self._cached_char_list = list(chars)
+        if uname and not self.config.account_name.strip():
+            self.config.account_name = uname
+            self.dashboard.account_name_edit.setText(uname)
+            self.dashboard.shop_account_edit.setText(uname)
+        self.dashboard.set_oauth_state(True, username=uname)
+        self.dashboard.set_character_list(
+            chars,
+            selected_league=self.config.selected_char_league,
+            selected_name=self.config.selected_char_name,
+        )
+        self.config.save()
+        self._reconfigure_char_sync_timer()
+        sel_name = (self.config.selected_char_name or "").strip()
+        if sel_name:
+            self.sync_poe2_character(sel_name, background=False)
+
+    def _on_oauth_login_err(self, seq: int, msg: str) -> None:
+        if self._shutting_down or seq != self._oauth_login_seq:
+            return
+        self._pending_oauth_url = ""
+        self._char_sync_in_flight = False
+        self._restore_oauth_dashboard_topmost()
+        self.dashboard.set_char_sync_busy(False)
+        self.dashboard.set_oauth_state(
+            self.poe_oauth.is_authenticated,
+            username=self.poe_oauth.tokens.username,
+            status_message=msg,
+            status_color="#F46060",
+        )
 
     def _logout_oauth(self) -> None:
+        if self._char_sync_in_flight:
+            self._cancel_oauth_login()
         self.poe_oauth.logout()
         self._reconfigure_char_sync_timer()
         self.dashboard.set_oauth_state(False)
@@ -3440,14 +3559,25 @@ class PoE2OverlayController(QObject):
 
         self._spawn(_task, _done, _err)
 
-    def _open_url(self, url: str) -> None:
-        if not url:
+    def _launch_url(self, url: str) -> bool:
+        return launch_external_url(url)
+
+    def _open_url_on_main_thread(self, url: str, hide_overlay_dashboard: bool = True) -> None:
+        if not url or self._shutting_down:
             return
-        if self.dashboard.isVisible() and self.dashboard.is_overlay_mode():
+        if hide_overlay_dashboard and self.dashboard.isVisible() and self.dashboard.is_overlay_mode():
             self.dashboard.flush_ui_layout()
             self.dashboard.hide()
             self._sync_dock_visibility()
-        webbrowser.open(url)
+        self._launch_url(url)
+
+    def _open_url(self, url: str) -> None:
+        if not url:
+            return
+        if QThread.currentThread() != self.thread():
+            self._open_url_requested_sig.emit(url, True)
+            return
+        self._open_url_on_main_thread(url, hide_overlay_dashboard=True)
 
     def _restore_game_focus(self, fallback_poe2: bool = False) -> None:
         target = self._game_hwnd_to_restore

@@ -2024,4 +2024,9 @@ STRINGS: dict[str, str] = {
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+图实测 ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
     "stat.gem_sockets_label": "宝石插槽: {val}",
+    'char.oauth.cancel_btn': '✕ 取消',
+    'char.oauth.open_copy_btn': '🌐 打开 / 复制',
+    'char.oauth.open_copy_tip': '在浏览器中重新打开 GGG OAuth 授权链接并复制到剪贴板',
+    'char.oauth.url_opened_copied': '授权链接已复制到剪贴板 — 正在等待浏览器中的 GGG 授权确认...',
+    'char.oauth.cancelled': '已取消 OAuth 授权。',
 }

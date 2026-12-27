@@ -2024,4 +2024,9 @@ STRINGS: dict[str, str] = {
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+ แผนที่ ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
     "stat.gem_sockets_label": "รูเจ็ม: {val}",
+    'char.oauth.cancel_btn': '✕ ยกเลิก',
+    'char.oauth.open_copy_btn': '🌐 เปิด / คัดลอก',
+    'char.oauth.open_copy_tip': 'เปิดลิงก์ยืนยันตัวตน GGG OAuth ในเบราว์เซอร์อีกครั้งและคัดลอกไปยังคลิปบอร์ด',
+    'char.oauth.url_opened_copied': 'คัดลอกลิงก์ยืนยันตัวตนแล้ว — กำลังรอการอนุมัติ GGG ในเบราว์เซอร์...',
+    'char.oauth.cancelled': 'ยกเลิกการยืนยันตัวตน OAuth แล้ว',
 }
