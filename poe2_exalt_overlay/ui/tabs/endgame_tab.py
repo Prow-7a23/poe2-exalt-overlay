@@ -49,6 +49,7 @@ from ...conquerors_client import (
 )
 from ...endgame_guide import (
     ENDGAME_GOALS,
+    MAX_MASTER_POINTS,
     AtlasMasterGuide,
     AtlasNodeDecisionGuide,
     AtlasTreeDetailedGuide,
@@ -60,16 +61,24 @@ from ...endgame_guide import (
     load_atlas_tree_guides,
     load_endgame_checklist,
     load_endgame_guide,
+    load_master_allocations,
     loc_list,
     loc_text,
     recommend_choice_option,
     recommend_endgame_for_build,
     recommend_preset_for_tree,
     save_endgame_checklist,
+    save_master_allocations,
 )
 from ...i18n import t
 from ..atlas_tree_canvas import AtlasTreeCanvas, make_atlas_tree_icon
 from ..castle_map_canvas import CastleWarMapCanvas
+from ..master_stone_tablet import (
+    MasterStoneTabletWidget,
+    _MasterLoadoutCard,
+    clear_glyph_pixmap_cache,
+    glyph_display_name,
+)
 
 MISOXSHIRU_ABYSS_VIDEO_URL = "https://youtu.be/Euogs6ywvmw"
 
@@ -161,6 +170,64 @@ class _ChoiceOptionRowFrame(QFrame):
         super().mousePressEvent(event)
 
 
+class _MastersWrapLabel(QLabel):
+    """Word-wrapping QLabel that preserves heightForWidth while contributing 0px to minWidth."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+        self.setMinimumWidth(0)
+        sp = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        sp.setHeightForWidth(True)
+        self.setSizePolicy(sp)
+
+    def minimumSizeHint(self) -> QSize:
+        sh = super().minimumSizeHint()
+        return QSize(0, max(0, sh.height()))
+
+    def sizeHint(self) -> QSize:
+        sh = super().sizeHint()
+        return QSize(min(sh.width(), 220), sh.height())
+
+
+class _MastersPillLabel(QLabel):
+    """Single-line-preferred pill badge QLabel that wraps & shrinks to 0px minWidth when narrow."""
+
+    def __init__(self, text: str = "", qss: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+        self.setMinimumWidth(0)
+        sp = QSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+        sp.setHeightForWidth(True)
+        self.setSizePolicy(sp)
+        if qss:
+            self.setStyleSheet(qss)
+
+    def minimumSizeHint(self) -> QSize:
+        sh = super().minimumSizeHint()
+        return QSize(0, max(18, sh.height()))
+
+    def sizeHint(self) -> QSize:
+        fm = self.fontMetrics()
+        natural_w = fm.horizontalAdvance(self.text()) + 20
+        sh = super().sizeHint()
+        return QSize(min(260, max(natural_w, sh.width())), max(20, sh.height()))
+
+
+class _MastersChipButton(QPushButton):
+    """Shrink-safe QPushButton that never inflates horizontal minimumSizeHint across verbose locales."""
+
+    def __init__(self, text: str = "", *, min_hint_cap: int = 34, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self._min_hint_cap = min_hint_cap
+        self.setMinimumWidth(0)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def minimumSizeHint(self) -> QSize:
+        sh = super().minimumSizeHint()
+        return QSize(min(self._min_hint_cap, sh.width()), sh.height())
+
+
 class EndgameTabWidget(QWidget):
     """Dashboard 'Oyun Sonu (Endgame)' sekmesi — 6 alt sekme + Görsel Atlas + Canlı Conquerors Haritası."""
 
@@ -188,9 +255,28 @@ class EndgameTabWidget(QWidget):
         self._selected_preset_by_tree: dict[str, str | None] = {}
         self._manual_preset_trees: set[str] = set()
         self._user_choice_overrides: dict[tuple[str, int], int] = {}
-        self._selected_master_id: str = "doryani"
-        self._selected_glyph_id: str = "stitch_the_flesh"
+
+        saved_master, self._master_allocations = load_master_allocations(self._checklist_path)
+        self._selected_master_id: str = saved_master or "doryani"
+        init_alloc = self._master_allocations.get(self._selected_master_id) or []
+        if init_alloc:
+            self._selected_glyph_id: str = init_alloc[0]
+        else:
+            init_master = next(
+                (m for m in self._data.atlas_masters if m.id == self._selected_master_id),
+                None,
+            )
+            self._selected_glyph_id = (
+                init_master.glyphs[0].id
+                if (init_master is not None and init_master.glyphs and init_master.id != "doryani")
+                else "stitch_the_flesh"
+            )
+        self._master_rules_visible: bool = True
+        self._last_responsive_width: int = 1210
+
         self._npc_category: str = "all"
+        self._npc_grid_cols: int = 2
+        self._npc_card_widgets: list[QWidget] = []
         self._checked_ids: set[str] = load_endgame_checklist(self._checklist_path)
         self._rec: EndgameRecommendation = recommend_endgame_for_build(None, self._goal)
 
@@ -207,6 +293,7 @@ class EndgameTabWidget(QWidget):
         self._choice_opt_refs: dict[int, _ChoiceOptionRowFrame] = {}
         self._master_btn_refs: dict[str, QPushButton] = {}
         self._glyph_btn_refs: dict[str, QPushButton] = {}
+        self._loadout_btn_refs: list[_MasterLoadoutCard] = []
         self._npc_chip_refs: dict[str, QPushButton] = {}
         self._checkbox_refs: dict[str, QCheckBox] = {}
         self._conq_fac_chips: dict[str, QPushButton] = {}
@@ -328,6 +415,8 @@ class EndgameTabWidget(QWidget):
         if index == 3 and self._conquerors_snapshot is None and not self._conquerors_auto_requested:
             self._conquerors_auto_requested = True
             self.conquerors_refresh_requested.emit(False)
+        elif index == 4:
+            self.apply_responsive_width(self._effective_responsive_width())
 
     # --- Sayfa Yapıları ---
 
@@ -671,9 +760,90 @@ class EndgameTabWidget(QWidget):
 
     def _build_npcs_page(self) -> None:
         self.npcs_inner = QWidget()
+        self.npcs_inner.setMinimumWidth(0)
         self.npcs_lay = QVBoxLayout(self.npcs_inner)
         self.npcs_lay.setContentsMargins(4, 4, 4, 8)
         self.npcs_lay.setSpacing(8)
+
+        # 1. Toggleable / compact PoE 2 1.0 Master Rules Banner (visible by default; `(i)` button toggles it)
+        self.master_rules_banner = _card_frame("GoldCard")
+        self.master_rules_banner.setMinimumWidth(0)
+        rb = QVBoxLayout(self.master_rules_banner)
+        rb.setContentsMargins(12, 7, 12, 7)
+        rb.setSpacing(2)
+        self.master_rules_title_lbl = _MastersWrapLabel()
+        self.master_rules_title_lbl.setStyleSheet(
+            "color:#F3CA63;font-size:12px;font-weight:700;background:transparent;"
+        )
+        self.master_rules_body_lbl = _MastersWrapLabel()
+        self.master_rules_body_lbl.setStyleSheet(
+            "color:#D4DDF0;font-size:11px;background:transparent;"
+        )
+        rb.addWidget(self.master_rules_title_lbl)
+        rb.addWidget(self.master_rules_body_lbl)
+        self.npcs_lay.addWidget(self.master_rules_banner)
+
+        # 2. Persistent Carved Stone Tablet (Left) + Dynamic Master Strategy & Loadout Cards (Right)
+        self.master_outer_card = _card_frame("SurfaceCard")
+        self.master_outer_card.setMinimumWidth(0)
+        self._master_panel_box = QBoxLayout(
+            QBoxLayout.Direction.LeftToRight,
+            self.master_outer_card,
+        )
+        self._master_panel_box.setContentsMargins(10, 9, 10, 9)
+        self._master_panel_box.setSpacing(12)
+
+        self.master_tablet = MasterStoneTabletWidget(self.master_outer_card)
+        self.master_tablet.master_selected.connect(self._on_master_crest_clicked)
+        self.master_tablet.glyph_clicked.connect(self._on_master_glyph_clicked)
+        self.master_tablet.glyph_right_clicked.connect(self._on_master_glyph_right_clicked)
+        self.master_tablet.inspector_toggle_clicked.connect(self._on_master_glyph_clicked)
+        self.master_tablet.reset_points_requested.connect(self._reset_master_points)
+        self.master_tablet.rules_clicked.connect(self._toggle_master_rules_banner)
+        self._master_panel_box.addWidget(self.master_tablet, 0)
+
+        self.master_info_lay = QVBoxLayout()
+        self.master_info_lay.setContentsMargins(0, 0, 0, 0)
+        self.master_info_lay.setSpacing(6)
+        self._master_panel_box.addLayout(self.master_info_lay, 1)
+
+        self.npcs_lay.addWidget(self.master_outer_card)
+
+        # 3. Bottom Endgame NPCs Section (responsive header + reflowable 2-col / 1-col grid)
+        self._npc_hdr_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._npc_hdr_box.setContentsMargins(2, 2, 2, 0)
+        self._npc_hdr_box.setSpacing(6)
+
+        self.npc_section_title_lbl = _MastersWrapLabel()
+        self.npc_section_title_lbl.setStyleSheet(
+            "color:#F3CA63;font-size:13px;font-weight:700;background:transparent;"
+        )
+        self._npc_hdr_box.addWidget(self.npc_section_title_lbl, 1)
+
+        npc_chips_row = QHBoxLayout()
+        npc_chips_row.setContentsMargins(0, 0, 0, 0)
+        npc_chips_row.setSpacing(5)
+        for cat_key in ("all", "conquerors", "trade_craft", "league"):
+            cb = _MastersChipButton()
+            cb.setObjectName("ChipButton")
+            cb.setCheckable(True)
+            cb.setChecked(self._npc_category == cat_key)
+            cb.setMinimumWidth(0)
+            cb.setFixedHeight(24)
+            cb.clicked.connect(lambda _c=False, ck=cat_key: self._set_npc_category(ck))
+            npc_chips_row.addWidget(cb)
+            self._npc_chip_refs[cat_key] = cb
+        self._npc_hdr_box.addLayout(npc_chips_row, 0)
+        self.npcs_lay.addLayout(self._npc_hdr_box)
+
+        self.npc_grid_wrap = QWidget()
+        self.npc_grid_wrap.setMinimumWidth(0)
+        self.npc_grid_lay = QGridLayout(self.npc_grid_wrap)
+        self.npc_grid_lay.setContentsMargins(0, 0, 0, 0)
+        self.npc_grid_lay.setSpacing(8)
+        self.npcs_lay.addWidget(self.npc_grid_wrap)
+
+        self.npcs_lay.addStretch(1)
         self.npcs_scroll = _make_scroll_area(self.npcs_inner, min_h=120)
         self.sub_stack.addWidget(self.npcs_scroll)
 
@@ -713,6 +883,8 @@ class EndgameTabWidget(QWidget):
             if index == 3 and self._conquerors_snapshot is None and not self._conquerors_auto_requested:
                 self._conquerors_auto_requested = True
                 self.conquerors_refresh_requested.emit(False)
+            elif index == 4:
+                self.apply_responsive_width(self._effective_responsive_width())
 
     def focus_atlas_node(self, tree_id: str, node_name: str) -> None:
         """Verilen Atlas ağacına geçip adı eşleşen gerçek düğümü görsel tuvalde odaklar."""
@@ -756,10 +928,38 @@ class EndgameTabWidget(QWidget):
     def reload_data(self) -> None:
         reset_atlas_tree_map_cache()
         clear_endgame_cache()
+        clear_glyph_pixmap_cache()
         self._atlas_map = load_atlas_tree_map()
         self.atlas_canvas.set_tree_map(self._atlas_map)
         self._data = load_endgame_guide()
         self._tree_guides = load_atlas_tree_guides()
+
+        valid_masters = {
+            m.id: {g.id for g in m.glyphs if g.id}
+            for m in self._data.atlas_masters
+            if m.id
+        }
+        revalidated: dict[str, list[str]] = {}
+        for mid, valid_gids in valid_masters.items():
+            clean_list: list[str] = []
+            for gid in self._master_allocations.get(mid, []):
+                if gid in valid_gids and gid not in clean_list:
+                    clean_list.append(gid)
+                if len(clean_list) >= MAX_MASTER_POINTS:
+                    break
+            revalidated[mid] = clean_list
+        self._master_allocations = revalidated
+        if valid_masters and self._selected_master_id not in valid_masters:
+            self._selected_master_id = (
+                "doryani" if "doryani" in valid_masters else next(iter(valid_masters))
+            )
+        cur_m = self._current_master()
+        if cur_m is not None and cur_m.glyphs:
+            valid_cur = {g.id for g in cur_m.glyphs}
+            if self._selected_glyph_id not in valid_cur:
+                cur_alloc = self._master_allocations.get(cur_m.id, [])
+                self._selected_glyph_id = cur_alloc[0] if cur_alloc else cur_m.glyphs[0].id
+
         self._recompute_recommendations()
         self._render_all()
 
@@ -769,6 +969,8 @@ class EndgameTabWidget(QWidget):
         self.jump_build_btn.setText(t("dash.endgame.btn_build"))
         self.search_edit.setPlaceholderText(t("dash.endgame.search_ph"))
         self.boss_guide_btn.setText(t("dash.endgame.btn_boss_guide"))
+        if hasattr(self, "master_tablet"):
+            self.master_tablet.retranslate_ui()
 
         self.atlas_view_single_btn.setText(t("dash.endgame.atlas.view_single"))
         self.atlas_view_all_btn.setText(t("dash.endgame.atlas.view_all7"))
@@ -927,7 +1129,12 @@ class EndgameTabWidget(QWidget):
                 m.id,
                 loc_text(m.name),
                 loc_text(m.role),
-                " ".join(g.name + " " + loc_text(g.effect) for g in m.glyphs),
+                loc_text(m.shop_note),
+                " ".join(
+                    f"{g.id} {g.name} {glyph_display_name(g)} {loc_text(g.effect)} {loc_text(g.tip)}"
+                    for g in m.glyphs
+                ),
+                " ".join(loc_text(lo.title) for lo in m.loadouts),
             )
         ) + sum(
             1
@@ -2313,92 +2520,283 @@ class EndgameTabWidget(QWidget):
                 tl_lay.addLayout(mr)
             self.conq_guide_lay.addWidget(tc)
 
-    # --- Sub-Tab 4: Atlas Masters (4×3 Interactive Grid) & Endgame NPCs ---
+    # --- Sub-Tab 4: Atlas Masters (Carved Stone Tablet) & Endgame NPCs ---
 
-    def _select_master(self, master_id: str) -> None:
-        self._selected_master_id = master_id
-        master = next((m for m in self._data.atlas_masters if m.id == master_id), None)
-        if master and master.glyphs:
-            self._selected_glyph_id = master.glyphs[0].id
-        self._render_npcs_page()
-
-    def _select_glyph(self, glyph_id: str) -> None:
-        self._selected_glyph_id = glyph_id
-        self._render_npcs_page()
-
-    def _set_npc_category(self, category: str) -> None:
-        self._npc_category = category
-        self._render_npcs_page()
-
-    def _render_npcs_page(self) -> None:
-        _clear_layout_safe(self.npcs_lay)
-        self._master_btn_refs.clear()
-        self._glyph_btn_refs.clear()
-        self._npc_chip_refs.clear()
-
-        rules_banner = _card_frame("GoldCard")
-        rb = QVBoxLayout(rules_banner)
-        rb.setContentsMargins(12, 8, 12, 8)
-        rb.setSpacing(2)
-        rt = QLabel(t("dash.endgame.masters.banner_title"))
-        rt.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
-        rd = QLabel(t("dash.endgame.masters.banner_body"))
-        rd.setWordWrap(True)
-        rd.setStyleSheet("color:#D4DDF0;font-size:11px;background:transparent;")
-        rb.addWidget(rt)
-        rb.addWidget(rd)
-        self.npcs_lay.addWidget(rules_banner)
-
-        m_row = QHBoxLayout()
-        m_row.setSpacing(8)
-        for master in self._data.atlas_masters:
-            is_sel = master.id == self._selected_master_id
-            is_rec = master.id == self._rec.recommended_master
-            star = "★ " if is_rec else ""
-            btn = QPushButton(f"{star}{loc_text(master.name)}  ·  {loc_text(master.priority_badge)}")
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setFixedHeight(34)
-            border = master.accent if is_sel else "#2C354B"
-            bg = "#212536" if is_sel else "#131823"
-            fg = "#FFF3CE" if is_sel else "#C7D2E8"
-            btn.setStyleSheet(
-                f"QPushButton {{ border:1px solid {border}; border-bottom:3px solid {master.accent};"
-                f" border-radius:6px; padding:4px 10px; background:{bg}; color:{fg}; font-size:11px;"
-                f" font-weight:{'700' if is_sel else '600'}; }}"
-                f" QPushButton:hover {{ background:#262C42; }}"
-            )
-            btn.clicked.connect(lambda _c=False, mid=master.id: self._select_master(mid))
-            m_row.addWidget(btn, 1)
-            self._master_btn_refs[master.id] = btn
-        self.npcs_lay.addLayout(m_row)
-
-        cur_master = next(
+    def _current_master(self) -> AtlasMasterGuide | None:
+        if not self._data.atlas_masters:
+            return None
+        return next(
             (m for m in self._data.atlas_masters if m.id == self._selected_master_id),
             self._data.atlas_masters[0],
         )
-        self._render_master_panel(cur_master)
 
-        npc_hdr_row = QHBoxLayout()
-        npc_hdr_row.setSpacing(6)
-        nh = QLabel(t("dash.endgame.npcs.section_title"))
-        nh.setStyleSheet("color:#F3CA63;font-size:13px;font-weight:700;background:transparent;")
-        npc_hdr_row.addWidget(nh)
-        npc_hdr_row.addStretch(1)
-        for cat_key in ("all", "conquerors", "trade_craft", "league"):
-            cb = QPushButton(t(f"dash.endgame.npcs.cat.{cat_key}"))
-            cb.setObjectName("ChipButton")
-            cb.setCheckable(True)
+    def _toggle_master_rules_banner(self) -> None:
+        self._master_rules_visible = not self._master_rules_visible
+        if hasattr(self, "master_rules_banner"):
+            self.master_rules_banner.setVisible(self._master_rules_visible)
+        self._sync_npcs_scroll_geometry()
+
+    def _select_master(self, master_id: str) -> None:
+        master = next((m for m in self._data.atlas_masters if m.id == master_id), None)
+        if master is None:
+            if not self._data.atlas_masters:
+                return
+            master = self._data.atlas_masters[0]
+        self._selected_master_id = master.id
+        cur_alloc = list(self._master_allocations.get(master.id, []))
+        valid_gids = {g.id for g in master.glyphs}
+        first_alloc = next((gid for gid in cur_alloc if gid in valid_gids), "")
+        if first_alloc:
+            self._selected_glyph_id = first_alloc
+        elif master.glyphs:
+            self._selected_glyph_id = master.glyphs[0].id
+        self._sync_master_tablet_and_info(master)
+        self._sync_npcs_scroll_geometry()
+
+    def _on_master_crest_clicked(self, master_id: str) -> None:
+        self._select_master(master_id)
+        save_master_allocations(
+            self._master_allocations,
+            active_master=self._selected_master_id,
+            checklist_path=self._checklist_path,
+        )
+
+    def _select_glyph(self, glyph_id: str) -> None:
+        """Non-mutating inspection setter (updates selection ring & live inspector without changing points)."""
+        self._selected_glyph_id = glyph_id
+        cur_alloc = list(self._master_allocations.get(self._selected_master_id, []))
+        self.master_tablet.update_allocation_visuals(
+            cur_alloc,
+            self._master_allocations,
+            selected_glyph_id=self._selected_glyph_id,
+        )
+        self._sync_npcs_scroll_geometry()
+
+    def _persist_and_refresh_master_allocations(self) -> None:
+        save_master_allocations(
+            self._master_allocations,
+            active_master=self._selected_master_id,
+            checklist_path=self._checklist_path,
+        )
+        cur_alloc = list(self._master_allocations.get(self._selected_master_id, []))
+        self.master_tablet.update_allocation_visuals(
+            cur_alloc,
+            self._master_allocations,
+            selected_glyph_id=self._selected_glyph_id,
+        )
+        for card in self._loadout_btn_refs:
+            card.set_allocated_ids(cur_alloc)
+        self._sync_npcs_scroll_geometry()
+
+    def _on_master_glyph_clicked(self, glyph_id: str) -> None:
+        master = self._current_master()
+        valid_ids = {g.id for g in master.glyphs} if master is not None else set()
+        if valid_ids and glyph_id not in valid_ids:
+            return
+        self._selected_glyph_id = glyph_id
+        alloc = [
+            gid
+            for gid in self._master_allocations.get(self._selected_master_id, [])
+            if not valid_ids or gid in valid_ids
+        ]
+        if glyph_id in alloc:
+            self._master_allocations[self._selected_master_id] = [
+                gid for gid in alloc if gid != glyph_id
+            ]
+            self._persist_and_refresh_master_allocations()
+        elif len(alloc) < MAX_MASTER_POINTS:
+            alloc.append(glyph_id)
+            self._master_allocations[self._selected_master_id] = alloc
+            self._persist_and_refresh_master_allocations()
+        else:
+            self.master_tablet.update_allocation_visuals(
+                alloc,
+                self._master_allocations,
+                selected_glyph_id=self._selected_glyph_id,
+            )
+            self.master_tablet.flash_points_cap_warning()
+            self._sync_npcs_scroll_geometry()
+
+    def _on_master_glyph_right_clicked(self, glyph_id: str) -> None:
+        master = self._current_master()
+        valid_ids = {g.id for g in master.glyphs} if master is not None else set()
+        if valid_ids and glyph_id not in valid_ids:
+            return
+        self._selected_glyph_id = glyph_id
+        alloc = [
+            gid
+            for gid in self._master_allocations.get(self._selected_master_id, [])
+            if not valid_ids or gid in valid_ids
+        ]
+        if glyph_id in alloc:
+            self._master_allocations[self._selected_master_id] = [
+                gid for gid in alloc if gid != glyph_id
+            ]
+            self._persist_and_refresh_master_allocations()
+        else:
+            self.master_tablet.update_allocation_visuals(
+                alloc,
+                self._master_allocations,
+                selected_glyph_id=self._selected_glyph_id,
+            )
+            self._sync_npcs_scroll_geometry()
+
+    def _reset_master_points(self) -> None:
+        self._master_allocations[self._selected_master_id] = []
+        self._persist_and_refresh_master_allocations()
+
+    def apply_master_loadout(self, glyph_ids: tuple[str, ...] | list[str]) -> None:
+        master = self._current_master()
+        valid_ids = {g.id for g in master.glyphs} if master is not None else set()
+        cleaned: list[str] = []
+        for raw_gid in glyph_ids:
+            gid = str(raw_gid or "").strip()
+            if gid and (not valid_ids or gid in valid_ids) and gid not in cleaned:
+                cleaned.append(gid)
+            if len(cleaned) >= MAX_MASTER_POINTS:
+                break
+        self._master_allocations[self._selected_master_id] = cleaned
+        if cleaned:
+            self._selected_glyph_id = cleaned[0]
+        self._persist_and_refresh_master_allocations()
+
+    def _set_npc_category(self, category: str) -> None:
+        self._npc_category = category
+        self._render_npcs_section()
+        self._sync_npcs_scroll_geometry()
+
+    def _render_npcs_page(self) -> None:
+        self.master_rules_title_lbl.setText(t("dash.endgame.masters.banner_title"))
+        self.master_rules_body_lbl.setText(t("dash.endgame.masters.banner_body"))
+        self.master_rules_banner.setVisible(self._master_rules_visible)
+
+        cur_master = self._current_master()
+        if cur_master is not None:
+            self._selected_master_id = cur_master.id
+            valid_gids = {g.id for g in cur_master.glyphs}
+            if self._selected_glyph_id not in valid_gids:
+                cur_alloc = self._master_allocations.get(cur_master.id, [])
+                first_alloc = next((gid for gid in cur_alloc if gid in valid_gids), "")
+                if first_alloc:
+                    self._selected_glyph_id = first_alloc
+                elif cur_master.glyphs:
+                    self._selected_glyph_id = cur_master.glyphs[0].id
+            self._sync_master_tablet_and_info(cur_master)
+
+        self._render_npcs_section()
+        self._sync_npcs_scroll_geometry()
+
+    def _sync_master_tablet_and_info(self, master: AtlasMasterGuide) -> None:
+        self.master_tablet.set_masters_catalog(
+            self._data.atlas_masters,
+            recommended_master=self._rec.recommended_master,
+            master_reason=loc_text(self._rec.master_reason),
+        )
+        cur_alloc = list(self._master_allocations.get(master.id, []))
+        self.master_tablet.set_master_state(
+            master,
+            allocated_ids=cur_alloc,
+            all_allocations=self._master_allocations,
+            selected_glyph_id=self._selected_glyph_id,
+            recommended_master=self._rec.recommended_master,
+            search_query=self._search_query,
+        )
+        self._selected_glyph_id = self.master_tablet.selected_glyph_id
+        self._master_btn_refs = dict(self.master_tablet.crest_buttons)
+        self._glyph_btn_refs = dict(self.master_tablet.glyph_buttons)
+        self._render_master_info_panel(master, cur_alloc)
+
+    def _render_master_info_panel(self, master: AtlasMasterGuide, cur_alloc: list[str]) -> None:
+        _clear_layout_safe(self.master_info_lay)
+        self._loadout_btn_refs.clear()
+
+        hdr_row = QHBoxLayout()
+        hdr_row.setContentsMargins(0, 0, 0, 0)
+        hdr_row.setSpacing(6)
+        m_title = _MastersWrapLabel(loc_text(master.name))
+        m_title.setStyleSheet(
+            f"color:{master.accent};font-size:13px;font-weight:800;background:transparent;"
+        )
+        hdr_row.addWidget(m_title, 1)
+
+        prio_txt = loc_text(master.priority_badge)
+        if prio_txt:
+            prio_pill = _MastersPillLabel(
+                prio_txt,
+                _pill_style(master.accent, "#F2F6FC", "#161B28"),
+            )
+            hdr_row.addWidget(prio_pill, 0, Qt.AlignmentFlag.AlignTop)
+        self.master_info_lay.addLayout(hdr_row)
+
+        if master.id == self._rec.recommended_master:
+            rec_card = _card_frame(
+                "MasterRecCallout",
+                "QFrame#MasterRecCallout { background:#211B10; border:1px solid #9E7B32;"
+                " border-left:3px solid #F3CA63; border-radius:5px; }",
+            )
+            rec_card.setMinimumWidth(0)
+            rec_lay = QVBoxLayout(rec_card)
+            rec_lay.setContentsMargins(8, 5, 8, 6)
+            rec_lay.setSpacing(3)
+            rec_badge = _MastersPillLabel(
+                t("dash.endgame.masters.rec_master_badge"),
+                _pill_style("#D6A848", "#FFF1B8", "#2E2410"),
+            )
+            rec_lay.addWidget(rec_badge, 0, Qt.AlignmentFlag.AlignLeft)
+            reason_txt = loc_text(self._rec.master_reason)
+            if reason_txt:
+                reason_lbl = _MastersWrapLabel(reason_txt)
+                reason_lbl.setStyleSheet(
+                    "color:#F6E7C1;font-size:10px;font-weight:600;background:transparent;"
+                )
+                rec_lay.addWidget(reason_lbl)
+            self.master_info_lay.addWidget(rec_card)
+
+        role_lbl = _MastersWrapLabel(loc_text(master.role))
+        role_lbl.setStyleSheet("color:#E6ECF8;font-size:11px;font-weight:600;background:transparent;")
+        self.master_info_lay.addWidget(role_lbl)
+
+        shop_txt = loc_text(master.shop_note)
+        if shop_txt:
+            shop_lbl = _MastersWrapLabel(shop_txt)
+            shop_lbl.setStyleSheet(
+                "color:#F5C878;font-size:10px;background:#201B12;border:1px solid #765B26;"
+                "border-radius:5px;padding:5px 7px;"
+            )
+            self.master_info_lay.addWidget(shop_lbl)
+
+        lo_hdr = _MastersWrapLabel(t("dash.endgame.masters.loadouts_title"))
+        lo_hdr.setStyleSheet("color:#5CE09A;font-size:11px;font-weight:700;background:transparent;")
+        self.master_info_lay.addWidget(lo_hdr)
+        for lo in master.loadouts:
+            card = _MasterLoadoutCard(master, lo, allocated_ids=cur_alloc)
+            card.loadout_selected.connect(self.apply_master_loadout)
+            self.master_info_lay.addWidget(card)
+            self._loadout_btn_refs.append(card)
+
+        q_hdr = _MastersWrapLabel(t("dash.endgame.masters.unlock_title"))
+        q_hdr.setStyleSheet(
+            f"color:{master.accent};font-size:11px;font-weight:700;background:transparent;"
+        )
+        self.master_info_lay.addWidget(q_hdr)
+        for st in master.unlock_steps:
+            sl = _MastersWrapLabel(
+                f"<b style='color:#F3CA63;'>P{html.escape(st.pt)}:</b> {html.escape(loc_text(st.text))}"
+            )
+            sl.setStyleSheet("color:#CBD5E8;font-size:10px;background:transparent;")
+            self.master_info_lay.addWidget(sl)
+
+        self.master_info_lay.addStretch(1)
+
+    def _render_npcs_section(self) -> None:
+        self.npc_section_title_lbl.setText(t("dash.endgame.npcs.section_title"))
+        for cat_key, cb in self._npc_chip_refs.items():
+            cb.setText(t(f"dash.endgame.npcs.cat.{cat_key}").replace("&", "&&"))
             cb.setChecked(self._npc_category == cat_key)
-            cb.setFixedHeight(24)
-            cb.clicked.connect(lambda _c=False, ck=cat_key: self._set_npc_category(ck))
-            npc_hdr_row.addWidget(cb)
-            self._npc_chip_refs[cat_key] = cb
-        self.npcs_lay.addLayout(npc_hdr_row)
 
-        npc_wrap = QWidget()
-        npc_grid = QGridLayout(npc_wrap)
-        npc_grid.setContentsMargins(0, 0, 0, 0)
-        npc_grid.setSpacing(8)
+        self._npc_card_widgets.clear()
+        _clear_layout_safe(self.npc_grid_lay)
+
         shown_npcs = [
             n
             for n in self._data.endgame_npcs
@@ -2410,155 +2808,137 @@ class EndgameTabWidget(QWidget):
                 " ".join(loc_list(n.bullets)),
             )
         ]
-        for idx, npc in enumerate(shown_npcs):
+        for npc in shown_npcs:
             nc = _card_frame("SurfaceCard")
+            nc.setMinimumWidth(0)
             nl = QVBoxLayout(nc)
             nl.setContentsMargins(10, 8, 10, 8)
             nl.setSpacing(4)
             nhr = QHBoxLayout()
-            nn = QLabel(npc.name)
+            nhr.setContentsMargins(0, 0, 0, 0)
+            nhr.setSpacing(6)
+            nn = _MastersWrapLabel(npc.name)
             nn.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
             nhr.addWidget(nn, 1)
-            loc_p = QLabel(loc_text(npc.location))
-            loc_p.setStyleSheet(_pill_style("#39445E", "#B8C4DC", "#141925"))
-            nhr.addWidget(loc_p)
+            loc_p = _MastersPillLabel(
+                loc_text(npc.location),
+                _pill_style("#39445E", "#B8C4DC", "#141925"),
+            )
+            nhr.addWidget(loc_p, 0, Qt.AlignmentFlag.AlignTop)
             nl.addLayout(nhr)
 
-            nr = QLabel(loc_text(npc.role))
-            nr.setWordWrap(True)
+            nr = _MastersWrapLabel(loc_text(npc.role))
             nr.setStyleSheet("color:#8FB8FF;font-size:10px;font-weight:600;background:transparent;")
             nl.addWidget(nr)
             for b in loc_list(npc.bullets):
-                bl = QLabel(f"• {b}")
-                bl.setWordWrap(True)
+                bl = _MastersWrapLabel(f"• {b}")
                 bl.setStyleSheet("color:#CBD5E8;font-size:10px;background:transparent;")
                 nl.addWidget(bl)
             if npc.jump == "exchange":
-                jb = QPushButton(t("dash.endgame.btn_open_exchange"))
+                jb = _MastersChipButton(t("dash.endgame.btn_open_exchange").replace("&", "&&"))
                 jb.setObjectName("ChipButton")
+                jb.setMinimumWidth(0)
                 jb.setFixedHeight(23)
                 jb.clicked.connect(self.open_exchange_subtab_requested.emit)
                 nl.addWidget(jb, 0, Qt.AlignmentFlag.AlignLeft)
             elif npc.jump == "shop":
-                jb = QPushButton(t("dash.endgame.btn_open_shop"))
+                jb = _MastersChipButton(t("dash.endgame.btn_open_shop").replace("&", "&&"))
                 jb.setObjectName("ChipButton")
+                jb.setMinimumWidth(0)
                 jb.setFixedHeight(23)
                 jb.clicked.connect(self.open_shop_tab_requested.emit)
                 nl.addWidget(jb, 0, Qt.AlignmentFlag.AlignLeft)
-            npc_grid.addWidget(nc, idx // 2, idx % 2)
-        npc_grid.setColumnStretch(0, 1)
-        npc_grid.setColumnStretch(1, 1)
-        if shown_npcs:
-            self.npcs_lay.addWidget(npc_wrap)
+            nl.addStretch(1)
+            self._npc_card_widgets.append(nc)
 
-        self.npcs_lay.addStretch(1)
+        target_cols = 2 if self._effective_responsive_width() >= 760 else 1
+        self._reflow_npc_grid(cols=target_cols, force=True)
+        self.npc_grid_wrap.setVisible(bool(self._npc_card_widgets))
 
-    def _render_master_panel(self, master: AtlasMasterGuide) -> None:
-        outer = _card_frame("SurfaceCard")
-        o_lay = QHBoxLayout(outer)
-        o_lay.setContentsMargins(10, 9, 10, 9)
-        o_lay.setSpacing(10)
+    def _reflow_npc_grid(self, *, cols: int, force: bool = False) -> None:
+        cols = 2 if cols >= 2 else 1
+        if not force and self._npc_grid_cols == cols:
+            return
+        self._npc_grid_cols = cols
+        while self.npc_grid_lay.count():
+            self.npc_grid_lay.takeAt(0)
+        self.npc_grid_lay.setColumnStretch(0, 0)
+        self.npc_grid_lay.setColumnStretch(1, 0)
+        for idx, card in enumerate(self._npc_card_widgets):
+            self.npc_grid_lay.addWidget(card, idx // cols, idx % cols)
+        for c in range(cols):
+            self.npc_grid_lay.setColumnStretch(c, 1)
+        self.npc_grid_lay.invalidate()
+        self.npc_grid_wrap.updateGeometry()
 
-        grid_col = QVBoxLayout()
-        grid_col.setSpacing(5)
-        gh = QLabel(f"{loc_text(master.name)} — {t('dash.endgame.masters.grid_hint')}")
-        gh.setStyleSheet(f"color:{master.accent};font-size:11px;font-weight:700;background:transparent;")
-        grid_col.addWidget(gh)
+    def _sync_npcs_scroll_geometry(self) -> None:
+        """Synchronizes Sub-Tab 4 scroll inner width & height on Frame 0 & Frame 1 with zero overflow."""
+        if not hasattr(self, "npcs_inner") or not hasattr(self, "npcs_scroll"):
+            return
+        if self.npcs_inner.isVisible():
+            for ch in self.npcs_inner.findChildren(QWidget):
+                if (
+                    ch is self.master_rules_banner
+                    or ch is self.npc_grid_wrap
+                    or ch is self.master_tablet
+                ):
+                    continue
+                anc = ch.parentWidget()
+                skip = False
+                while anc is not None and anc is not self.npcs_inner:
+                    if anc is self.master_tablet:
+                        skip = True
+                        break
+                    if (anc is self.master_rules_banner or anc is self.npc_grid_wrap) and anc.isHidden():
+                        skip = True
+                        break
+                    anc = anc.parentWidget()
+                if not skip:
+                    ch.show()
 
-        glyph_grid = QGridLayout()
-        glyph_grid.setSpacing(6)
-        cur_glyph = next((g for g in master.glyphs if g.id == self._selected_glyph_id), master.glyphs[0])
+        for ch in self.npcs_inner.findChildren(QWidget):
+            if ch is self.master_tablet or self.master_tablet.isAncestorOf(ch):
+                continue
+            lay = ch.layout()
+            if lay is not None:
+                lay.invalidate()
 
-        for g in master.glyphs:
-            is_sel = g.id == cur_glyph.id
-            star = "★ " if g.recommended else ""
-            gb = QPushButton(f"T{g.row} · {star}{g.name}")
-            gb.setCursor(Qt.CursorShape.PointingHandCursor)
-            gb.setMinimumSize(145, 42)
-            gb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            if is_sel:
-                g_qss = (
-                    "QPushButton { background:#2B1416; border:2px solid #F05252;"
-                    " border-radius:6px; color:#FFF3E0; font-size:10px; font-weight:700; padding:4px 6px; }"
-                )
-            elif g.recommended:
-                g_qss = (
-                    "QPushButton { background:#211F16; border:1px solid #B58E38;"
-                    " border-radius:6px; color:#F8D476; font-size:10px; font-weight:600; padding:4px 6px; }"
-                    " QPushButton:hover { border-color:#F3CA63; background:#2B271A; }"
-                )
-            else:
-                g_qss = (
-                    "QPushButton { background:#161A24; border:1px solid #30394E;"
-                    " border-radius:6px; color:#C4CEE4; font-size:10px; font-weight:500; padding:4px 6px; }"
-                    f" QPushButton:hover {{ border-color:{master.accent}; background:#1F2536; }}"
-                )
-            gb.setStyleSheet(g_qss)
-            gb.clicked.connect(lambda _c=False, gid=g.id: self._select_glyph(gid))
-            glyph_grid.addWidget(gb, g.row - 1, g.col - 1)
-            self._glyph_btn_refs[g.id] = gb
-        grid_col.addLayout(glyph_grid)
+        if self.master_tablet.layout() is not None:
+            self.master_tablet.layout().invalidate()
+        self.master_tablet.updateGeometry()
+        self._master_panel_box.invalidate()
+        self.master_outer_card.updateGeometry()
+        self._npc_hdr_box.invalidate()
+        self.npc_grid_lay.invalidate()
+        self.npc_grid_wrap.updateGeometry()
+        self.npcs_lay.invalidate()
+        self.npcs_inner.updateGeometry()
 
-        insp = _card_frame(
-            "SurfaceCard",
-            "QFrame#SurfaceCard { background:#1B1618; border:1px solid #F05252; border-radius:6px; }",
-        )
-        il = QVBoxLayout(insp)
-        il.setContentsMargins(9, 7, 9, 7)
-        il.setSpacing(3)
-        it = QLabel(f"T{cur_glyph.row} · {cur_glyph.name}")
-        it.setStyleSheet("color:#FFE0C2;font-size:12px;font-weight:700;background:transparent;")
-        ie = QLabel(loc_text(cur_glyph.effect))
-        ie.setWordWrap(True)
-        ie.setStyleSheet("color:#E6ECF8;font-size:11px;background:transparent;")
-        itip = QLabel(loc_text(cur_glyph.tip))
-        itip.setWordWrap(True)
-        itip.setStyleSheet("color:#F8D476;font-size:10px;font-weight:600;background:transparent;")
-        il.addWidget(it)
-        il.addWidget(ie)
-        il.addWidget(itip)
-        grid_col.addWidget(insp)
-        o_lay.addLayout(grid_col, 3)
-
-        info_col = QVBoxLayout()
-        info_col.setSpacing(6)
-        role_lbl = QLabel(loc_text(master.role))
-        role_lbl.setWordWrap(True)
-        role_lbl.setStyleSheet("color:#E6ECF8;font-size:11px;font-weight:600;background:transparent;")
-        info_col.addWidget(role_lbl)
-
-        shop_lbl = QLabel(loc_text(master.shop_note))
-        shop_lbl.setWordWrap(True)
-        shop_lbl.setStyleSheet(
-            "color:#F5C878;font-size:10px;background:#201B12;border:1px solid #765B26;"
-            "border-radius:5px;padding:5px 7px;"
-        )
-        info_col.addWidget(shop_lbl)
-
-        q_hdr = QLabel(t("dash.endgame.masters.unlock_title"))
-        q_hdr.setStyleSheet(f"color:{master.accent};font-size:11px;font-weight:700;background:transparent;")
-        info_col.addWidget(q_hdr)
-        for st in master.unlock_steps:
-            sl = QLabel(f"<b style='color:#F3CA63;'>P{st.pt}:</b> {loc_text(st.text)}")
-            sl.setWordWrap(True)
-            sl.setStyleSheet("color:#CBD5E8;font-size:10px;background:transparent;")
-            info_col.addWidget(sl)
-
-        lo_hdr = QLabel(t("dash.endgame.masters.loadouts_title"))
-        lo_hdr.setStyleSheet("color:#5CE09A;font-size:11px;font-weight:700;background:transparent;")
-        info_col.addWidget(lo_hdr)
-        for lo in master.loadouts:
-            ll = QLabel(
-                f"• <b style='color:#DCE4F5;'>{loc_text(lo.title)}:</b> "
-                f"<span style='color:#F8D476;'>{' + '.join(lo.glyphs)}</span>"
-            )
-            ll.setWordWrap(True)
-            ll.setStyleSheet("color:#C5CEE2;font-size:10px;background:transparent;")
-            info_col.addWidget(ll)
-
-        info_col.addStretch(1)
-        o_lay.addLayout(info_col, 2)
-        self.npcs_lay.addWidget(outer)
+        vp = self.npcs_scroll.viewport()
+        vp_w = vp.width()
+        vp_h = vp.height()
+        min_w = self.npcs_lay.totalMinimumSize().width()
+        target_w = max(min_w, vp_w) if vp_w > 160 else max(min_w, self.npcs_inner.width(), 320)
+        if self.npcs_lay.hasHeightForWidth() and target_w > 0:
+            req_h = self.npcs_lay.totalHeightForWidth(target_w)
+        else:
+            req_h = self.npcs_lay.totalMinimumSize().height()
+        req_h = max(req_h, self.npcs_lay.totalSizeHint().height(), vp_h)
+        if target_w > 0 and req_h > 0:
+            self.npcs_inner.resize(target_w, req_h)
+            vp_w2 = vp.width()
+            if 160 < vp_w2 < target_w:
+                target_w2 = max(min_w, vp_w2)
+                if self.npcs_lay.hasHeightForWidth():
+                    req_h2 = max(
+                        self.npcs_lay.totalHeightForWidth(target_w2),
+                        self.npcs_lay.totalMinimumSize().height(),
+                        vp.height(),
+                    )
+                else:
+                    req_h2 = req_h
+                self.npcs_inner.resize(target_w2, req_h2)
+        self.npcs_lay.activate()
 
     # --- Sub-Tab 5: Rules, Waystone Table & Persistent Checklist ---
 
@@ -2802,7 +3182,15 @@ class EndgameTabWidget(QWidget):
             for c in range(4):
                 self._mode_grid.setColumnStretch(c, 1)
 
+    def _effective_responsive_width(self) -> int:
+        if self.isVisible() and self.width() > 0:
+            return self.width()
+        return self._last_responsive_width
+
     def apply_responsive_width(self, width: int) -> None:
+        if width <= 0:
+            return
+        self._last_responsive_width = int(width)
         if hasattr(self, "_endgame_hdr_box"):
             hdr_dir = QBoxLayout.Direction.TopToBottom if width < 860 else QBoxLayout.Direction.LeftToRight
             if self._endgame_hdr_box.direction() != hdr_dir:
@@ -2814,6 +3202,33 @@ class EndgameTabWidget(QWidget):
             sp = getattr(self, sp_name, None)
             if sp is not None and sp.orientation() != sp_orient:
                 sp.setOrientation(sp_orient)
+
+        if hasattr(self, "_master_panel_box"):
+            mp_dir = (
+                QBoxLayout.Direction.LeftToRight
+                if width >= 930
+                else QBoxLayout.Direction.TopToBottom
+            )
+            if self._master_panel_box.direction() != mp_dir:
+                self._master_panel_box.setDirection(mp_dir)
+        if hasattr(self, "master_tablet"):
+            self.master_tablet.set_compact_portrait_mode(width < 690)
+        if hasattr(self, "_npc_hdr_box"):
+            nh_dir = (
+                QBoxLayout.Direction.LeftToRight
+                if width >= 760
+                else QBoxLayout.Direction.TopToBottom
+            )
+            if self._npc_hdr_box.direction() != nh_dir:
+                self._npc_hdr_box.setDirection(nh_dir)
+        if hasattr(self, "npc_grid_lay"):
+            self._reflow_npc_grid(cols=(2 if width >= 760 else 1))
+        self._sync_npcs_scroll_geometry()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if self.width() > 0:
+            self.apply_responsive_width(self.width())
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

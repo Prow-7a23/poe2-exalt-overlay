@@ -2029,4 +2029,15 @@ STRINGS: dict[str, str] = {
     'char.oauth.open_copy_tip': 'Повторно открыть ссылку авторизации GGG OAuth в браузере и скопировать её в буфер обмена',
     'char.oauth.url_opened_copied': 'Ссылка авторизации скопирована — ожидание подтверждения GGG в браузере...',
     'char.oauth.cancelled': 'Авторизация OAuth отменена.',
+    # Atlas Masters Carved Stone Tablet, 4-Point Allocation & Loadouts
+    "dash.endgame.masters.points_fmt": "Очки: {rem} (4)",
+    "dash.endgame.masters.allocated_fmt": "{used}/4 Активно",
+    "dash.endgame.masters.reset_pts": "Сброс",
+    "dash.endgame.masters.btn_allocate": "+ Выбрать ({used}/4)",
+    "dash.endgame.masters.btn_deallocate": "✓ Активен (Убрать)",
+    "dash.endgame.masters.btn_cap_full": "4/4 Занято — Снимите 1",
+    "dash.endgame.masters.loadout_apply": "Загрузить связку",
+    "dash.endgame.masters.loadout_active": "✓ Активная связка",
+    "dash.endgame.masters.rec_master_badge": "★ РЕКОМЕНДУЕМЫЙ МАСТЕР",
+    "dash.endgame.masters.tip_click_hint": "ЛКМ: Вкл./выкл. очко и осмотр · ПКМ: Снять очко",
 }

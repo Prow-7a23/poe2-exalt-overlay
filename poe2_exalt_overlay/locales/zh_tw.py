@@ -2029,4 +2029,15 @@ STRINGS: dict[str, str] = {
     'char.oauth.open_copy_tip': '在瀏覽器中重新開啟 GGG OAuth 授權連結並複製到剪貼簿',
     'char.oauth.url_opened_copied': '授權連結已複製到剪貼簿 — 正在等待瀏覽器中的 GGG 授權確認...',
     'char.oauth.cancelled': '已取消 OAuth 授權。',
+    # Atlas Masters Carved Stone Tablet, 4-Point Allocation & Loadouts
+    "dash.endgame.masters.points_fmt": "點數: {rem} (4)",
+    "dash.endgame.masters.allocated_fmt": "已點 {used}/4",
+    "dash.endgame.masters.reset_pts": "重設",
+    "dash.endgame.masters.btn_allocate": "+ 啟用 ({used}/4)",
+    "dash.endgame.masters.btn_deallocate": "✓ 已啟用（點擊取消）",
+    "dash.endgame.masters.btn_cap_full": "4/4 已滿 — 請先取消 1 個",
+    "dash.endgame.masters.loadout_apply": "一鍵載入石板",
+    "dash.endgame.masters.loadout_active": "✓ 目前配置",
+    "dash.endgame.masters.rec_master_badge": "★ 推薦大師",
+    "dash.endgame.masters.tip_click_hint": "左鍵：配置/取消並檢視 · 右鍵：取消點數",
 }

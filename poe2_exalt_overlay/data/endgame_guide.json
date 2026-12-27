@@ -1567,24 +1567,24 @@
   "atlas_masters": [
     {
       "id": "doryani",
-      "accent": "#E85C5C",
+      "accent": "#FF2A1F",
       "name": {
-        "tr": "Doryani's Science",
+        "tr": "Doryani's Science (Doryani'nin Bilimi)",
         "en": "Doryani's Science",
-        "zh": "多里亚尼的科学"
+        "zh": "多里亚尼的科学之道"
       },
       "role": {
-        "tr": "Güvenlik (+1 Revive), Irradiated, Waystone Dükkanı & Toplu Tanımlama (ID)",
-        "en": "Safety (+1 Revive), Auto-Irradiated, Waystone Shop & Bulk ID",
-        "zh": "生存（+1复活）、自动辐照、引路石商店与批量鉴定"
+        "tr": "Güvenlik (+1 Dirilme), Otomatik Irradiated, 6-Mod Waystone Çarpanı & Waystone Dükkanı",
+        "en": "Safety (+1 Revival), Auto-Irradiated, 6-Mod Waystone Scaling & Waystone Shop",
+        "zh": "生存（+1复活）、自动能量辐照、6词缀引路石强化与引路石商店"
       },
       "shop_note": {
-        "tr": "Tek dükkanı olan Atlas Ustası! Her level atladığında yenilenir (10 Waystone; T15 bitince kalıcı T14 satar). Hideout'ta Hooded One yerine toplu ID yapar.",
-        "en": "ONLY Atlas Master with a shop! Restocks every level-up (10 Waystones; permanently sells T14 after T15). Replaces Hooded One for bulk ID in Hideout.",
-        "zh": "唯一带商店的异界大师！每次升级补货（10张引路石，通T15后常驻T14）。藏身处代替兜帽人批量鉴定。"
+        "tr": "Dükkanı olan TEK Atlas Ustası! Her seviye atladığında yenilenir (10 adede kadar Waystone; T15 tamamlanınca kalıcı T14 Waystone satar). Ayrıca eşyaları toplu tanımlar (ID) ve bozulma görevlerinde 5'er Core Atlas puanlık Crystalline Core of Knowledge verir.",
+        "en": "The ONLY Atlas Master with a shop! Restocks every level-up (up to 10 Waystones; permanently sells Tier 14 Waystones once Tier 15 is completed). Also bulk-identifies items and rewards Crystalline Cores of Knowledge (+5 Core Atlas points) along his corruption questline.",
+        "zh": "唯一拥有商店的异界大师！每次升级补货（最多10张引路石；通关T15后常驻出售T14引路石）。同时提供批量鉴定，并在腐化任务线中奖励知识结晶核心（+5核心异界天赋点）。"
       },
       "priority_badge": {
-        "tr": "2. Öncelik (1. puanı erken al!)",
+        "tr": "2. Öncelik (1. puanı erken aç!)",
         "en": "2nd Priority (Grab Pt 1 early!)",
         "zh": "第2优先（尽早拿第1点！）"
       },
@@ -1592,159 +1592,247 @@
         {
           "pt": "1",
           "text": {
-            "tr": "Ziggurat yakınındaki kırmızı Corrupted Nexus'a EN AZ 4 modlu Waystone ile gir → Boss + Source of Corruption'ı kes → Doryani ile konuş (Tahta + 1. satır açılır).",
-            "en": "Open a red Corrupted Nexus near Ziggurat with a ≥4-mod Waystone → kill boss + Source of Corruption → talk to Doryani.",
-            "zh": "用至少4词缀引路石开启齐格拉特附近的腐化枢纽 → 击杀首领与腐化之源 → 对话多里亚尼。"
+            "tr": "1. Corrupted Nexus'u temizle: Kırmızı bozulmuş bölgenin merkezindeki Nexus haritasında Harita Boss'unu ve içinden çıkan Source of Corruption'ı öldür → Doryani ile konuş (1. puan + Satır 1 açılır).",
+            "en": "Cleanse your 1st Corrupted Nexus: Defeat the Map Boss and the Source of Corruption that bursts from it at the center of a red corrupted region → talk to Doryani (Point 1 + Row 1).",
+            "zh": "净化第1个腐化枢纽：在红色腐化区中心的枢纽地图击败地图首领及涌出的腐化之源 → 与多里亚尼对话（第1点 + 解锁第1行）。"
           }
         },
         {
           "pt": "2",
           "text": {
-            "tr": "2. Corrupted Nexus'u temizle → Doryani ile konuş (2. puan + 2. satır + Cleansed haritalar + Crystalline Core!).",
-            "en": "Cleanse a 2nd Corrupted Nexus → talk to Doryani (Row 2 + Cleansed maps + Crystalline Core!).",
-            "zh": "净化第2个腐化枢纽 → 对话多里亚尼（解锁第2行与结晶核心！）。"
+            "tr": "2. Corrupted Nexus'u temizle (artan Waystone kademesi) → Doryani ile konuş (2. puan + Satır 2 + Cleansed haritalar açılır).",
+            "en": "Cleanse a 2nd Corrupted Nexus → talk to Doryani (Point 2 + Row 2 + Cleansed maps).",
+            "zh": "净化第2个腐化枢纽 → 与多里亚尼对话（第2点 + 解锁第2行与已净化地图）。"
           }
         },
         {
           "pt": "3",
           "text": {
-            "tr": "3. Corrupted Nexus'u temizle → Doryani ile konuş (3. puan + 3. satır).",
-            "en": "Cleanse a 3rd Corrupted Nexus → talk to Doryani (Row 3).",
-            "zh": "净化第3个腐化枢纽 → 对话多里亚尼（解锁第3行）。"
+            "tr": "3. Corrupted Nexus'u temizle → Doryani ile konuş (3. puan + Satır 3 açılır ve Immured Fury işaretlenir).",
+            "en": "Cleanse a 3rd Corrupted Nexus → talk to Doryani (Point 3 + Row 3; marks The Immured Fury).",
+            "zh": "净化第3个腐化枢纽 → 与多里亚尼对话（第3点 + 解锁第3行，并标记禁锢之怒）。"
           }
         },
         {
           "pt": "4",
           "text": {
-            "tr": "Atlas aramasına 'fury' yaz → işaretli Cleansed haritada The Immured Fury'yi HARİTA BOSS'UNDAN ÖNCE uyandırıp öldür!",
-            "en": "Type 'fury' in Atlas search → awaken & kill The Immured Fury BEFORE killing the map boss!",
-            "zh": "在异界搜索“fury”→ 在击杀地图首领之前先唤醒并击杀 The Immured Fury！"
+            "tr": "Atlas aramasına 'fury' yaz → Doryani'nin işaretlediği Cleansed haritada (T15+) kristal formasyondaki The Immured Fury'yi HARİTA BOSS'UNDAN ÖNCE uyandırıp öldür! (4. puan + Satır 4 tamamlanır).",
+            "en": "Search 'fury' on the Atlas → in the Cleansed map Doryani marks (T15+), awaken The Immured Fury at its crystal formation and kill it BEFORE the Map Boss! (Point 4 + Row 4).",
+            "zh": "在异界图鉴搜索“fury”→ 在多里亚尼标记的已净化地图（T15+）中，务必在击杀地图首领之前唤醒水晶处的禁锢之怒并将其击败！（第4点 + 解锁第4行）。"
           }
         }
       ],
       "loadouts": [
         {
+          "id": "doryani_6mod_juiced",
           "title": {
-            "tr": "Erken / Güvenli (Ekran görüntündeki 1. puan!)",
-            "en": "Early / Safety (Your glowing Pt 1!)",
-            "zh": "前期 / 安全（你截图中已点的第1点！）"
+            "tr": "6-Mod Güvenli Juiced Harita (Günlük Meta)",
+            "en": "6-Mod Safe Juiced Mapping (Daily Meta)",
+            "zh": "6词缀稳健高收益刷图（日常主流）"
           },
+          "glyph_ids": [
+            "evolutionary_pressure",
+            "stitch_the_flesh",
+            "disengaged_safeties",
+            "improved_calibration"
+          ],
           "glyphs": [
-            "Stitch the Flesh",
-            "Disengaged Safeties"
-          ]
-        },
-        {
-          "title": {
-            "tr": "6-Mod Juiced Farm (4 puan)",
-            "en": "6-Mod Juiced Farm (4 pts)",
-            "zh": "6词缀高收益刷图（4点）"
-          },
-          "glyphs": [
-            "Stitch the Flesh",
             "Evolutionary Pressure",
-            "Improved Calibration",
-            "Disengaged Safeties"
-          ]
+            "Stitch the Flesh",
+            "Disengaged Safeties",
+            "Improved Calibration"
+          ],
+          "summary": {
+            "tr": "6-mod Waystone'da 0→1 dirilme güvencesi, bedava +1 canavar seviyesi (Irradiated), +%25 Waystone prefix/suffix etkisi ve mod başına Rarity/Effectiveness.",
+            "en": "0→1 revive safety net on 6-mod Waystones, free +1 monster level (Irradiated), 25% more Waystone prefix/suffix effect, and Rarity/Effectiveness per map mod.",
+            "zh": "6词缀引路石0→1复活容错、免费能量辐照（+1区域等级）、引路石前后缀总增25%以及按词缀数叠加稀有度与效能。"
+          }
         },
         {
+          "id": "doryani_citadel_pinnacle",
           "title": {
-            "tr": "Boss / Citadel Rush (Dikkat: Pinnacle'da revive yok!)",
-            "en": "Boss / Citadel Rush (No Pinnacle revives!)",
-            "zh": "首领/堡垒速冲（注意：终极首领禁复活！）"
+            "tr": "Citadel Keşfi & Pinnacle Boss Rush",
+            "en": "Citadel Reveal & Pinnacle Boss Rush",
+            "zh": "城塞探索与巅峰首领速刷"
           },
+          "glyph_ids": [
+            "evolutionary_pressure",
+            "disengaged_safeties",
+            "hidden_patterns",
+            "head_of_the_snake"
+          ],
           "glyphs": [
-            "Head of the Snake",
+            "Evolutionary Pressure",
+            "Disengaged Safeties",
             "Hidden Patterns",
+            "Head of the Snake"
+          ],
+          "summary": {
+            "tr": "Atlas'ta hızlı sıçrama (%10 Hidden Patterns), Powerful Boss'lardan %5 Citadel açığa çıkarma ve Pinnacle Boss'lardan %25 ekstra Unique (Dikkat: Pinnacle'da dirilme kapalı!).",
+            "en": "Fast Atlas traversal (10% Hidden Patterns), 5% Citadel reveal on Powerful Boss kills, and 25% extra Pinnacle Unique drop (Note: disables Pinnacle revives!).",
+            "zh": "10%跳图加速探索、强力首领5%揭示城塞、巅峰首领25%额外传奇掉落（注意：巅峰首领战禁止复活！）。"
+          }
+        },
+        {
+          "id": "doryani_grand_expedition_cleansed",
+          "title": {
+            "tr": "Grand Expedition & Fracturing Orb (Cleansed)",
+            "en": "Grand Expedition & Fracturing Orb (Cleansed)",
+            "zh": "大型远征与破裂石（净化图）"
+          },
+          "glyph_ids": [
+            "evolutionary_pressure",
+            "stitch_the_flesh",
+            "improved_calibration",
+            "volatile_connection"
+          ],
+          "glyphs": [
+            "Evolutionary Pressure",
             "Stitch the Flesh",
-            "Disengaged Safeties"
-          ]
+            "Improved Calibration",
+            "Volatile Connection"
+          ],
+          "summary": {
+            "tr": "Grand Expedition'da tek ölümle harita yanmasını +1 dirilme ile önler, Remnant canavarlarını güçlendirir ve %15 şansla Cleansed/Corrupted alan üretir.",
+            "en": "Protects high-stakes Grand Expeditions with +1 revive, scales Remnant monster drops, and generates 15% Cleansed/Corrupted areas for Fracturing Orbs.",
+            "zh": "+1复活防止大型远征暴毙翻车，强化残骸怪物收益，并有15%几率生成已净化/腐化区域产出破裂石。"
+          }
+        },
+        {
+          "id": "doryani_essence_terraform",
+          "title": {
+            "tr": "Çifte Corrupt Essence & Biome Terraform",
+            "en": "Double-Corrupt Essence & Biome Terraform",
+            "zh": "双重腐化精华与地貌改造"
+          },
+          "glyph_ids": [
+            "evolutionary_pressure",
+            "archaic_corruption",
+            "disengaged_safeties",
+            "remnants_of_greatness"
+          ],
+          "glyphs": [
+            "Evolutionary Pressure",
+            "Archaic Corruption",
+            "Disengaged Safeties",
+            "Remnants of Greatness"
+          ],
+          "summary": {
+            "tr": "1.0'da güçlenen %13 çifte Essence bozulması + %20 Precursor Terraformer ile komşu haritaları Çöl/Bataklık Essence biome'una çevirme.",
+            "en": "1.0-buffed 13% double Essence corruption + 20% Precursor Terraformer to convert nearby map clusters into Desert/Swamp Essence biomes.",
+            "zh": "1.0增强的13%精华双重腐化 + 20%先驱地貌改造者将周边地图改为沙漠/沼泽精华生态。"
+          }
         }
       ],
       "glyphs": [
         {
           "row": 1,
           "col": 1,
-          "id": "stitch_the_flesh",
+          "id": "evolutionary_pressure",
           "recommended": true,
-          "name": "Stitch the Flesh",
+          "name": "Evolutionary Pressure",
+          "name_i18n": {
+            "tr": "Evrimsel Baskı",
+            "en": "Evolutionary Pressure",
+            "zh": "进化压力"
+          },
           "effect": {
-            "tr": "Haritalarda +1 ekstra Revive verir (maksimum 6). 6-mod Waystone'da normalde 0 olan hakkı 1 yapar!",
-            "en": "Your Maps have an additional Revival, up to 6. Turns 6-mod Waystones from 0 revives into 1!",
-            "zh": "地图额外 +1 复活次数（上限6）。将6词缀引路石从0复活变为1复活！"
+            "tr": "Haritadaki her açık (Explicit) değiştirici başına: canavarlardan düşen eşya Nadirliği (Rarity) +%1, canavar Etkinliği (Effectiveness) +%2, Nadir canavarların değiştirici alma şansı +%3.",
+            "en": "Per Explicit Modifier on the Map: 1% increased Rarity of Items Dropped by Monsters, 2% increased Effectiveness of Monsters, and Rare Monsters have 3% increased chance of Monster Modifiers.",
+            "zh": "地图上每有一个外延词缀：怪物掉落物品稀有度提高1%、怪物效能提高2%、稀有怪物拥有怪物词缀的几率提高3%。"
           },
           "tip": {
-            "tr": "★ Tüm Masters sisteminin en iyi güvenlik glifi! Grand Expedition ve zor haritalarda hep açık tut.",
-            "en": "★ Best safety glyph across all Masters! Always keep on for Grand Expeditions and rippy maps.",
-            "zh": "★ 全体大师中最强保命符文！大型远征与高危图必开。"
+            "tr": "★ S-Tier: 6-modlu ve Tabletli Waystone'larda hem Item Quantity (Effectiveness) hem Rarity çarpanını bedavaya katlar.",
+            "en": "★ S-Tier: Core scaling glyph on 6-modifier Waystones, stacking free Rarity, Monster Effectiveness, and Rare modifiers.",
+            "zh": "★ S级核心：在6词缀引路石上同时免费放大稀有度、怪物效能与稀有怪词缀数。"
           }
         },
         {
           "row": 1,
           "col": 2,
-          "id": "archaic_corruption",
-          "recommended": false,
-          "name": "Archaic Corruption",
+          "id": "stitch_the_flesh",
+          "recommended": true,
+          "name": "Stitch the Flesh",
+          "name_i18n": {
+            "tr": "Eti Dik",
+            "en": "Stitch the Flesh",
+            "zh": "缝合血肉"
+          },
           "effect": {
-            "tr": "Essence'leri Corrupt ederken %13 şansla 1 kez daha Corrupt eder; çıkan canavarlar Corrupted olur.",
-            "en": "13% chance when Corrupting Essences to Corrupt them an additional time; Essence monsters are Corrupted.",
-            "zh": "腐化精华时13%概率额外再腐化一次；释放的怪物视为已腐化。"
+            "tr": "Haritalarında en fazla 6 olacak şekilde fazladan +1 dirilme (Revival) hakkı bulunur. 6-modlu Waystone'u 0 dirilmeden 1 dirilmeye çıkarır!",
+            "en": "Your Maps have an additional Revival, up to 6. Turns 6-modifier Waystones from 0 revives into 1 revive!",
+            "zh": "你的地图有一次额外复活，最多6次（可将6词缀引路石从0次复活提升至1次！）。"
           },
           "tip": {
-            "tr": "Sadece Essence kasıyorsan tak.",
-            "en": "Swap in only when target-farming Essences.",
-            "zh": "仅专刷精华时切换。"
+            "tr": "★ En güçlü güvenlik ağı: 6-modlu zorlu haritalarda ve Grand Expedition'larda tek ölümle tüm haritayı kaybetmeyi önler.",
+            "en": "★ Best safety net in 1.0: Prevents losing rippy 6-mod Waystones and Grand Expeditions to a single death.",
+            "zh": "★ 最强容错保障：防止在6词缀高危图或大型远征中因一次失误直接作废整张图。"
           }
         },
         {
           "row": 1,
           "col": 3,
-          "id": "evolutionary_pressure",
-          "recommended": true,
-          "name": "Evolutionary Pressure",
+          "id": "archaic_corruption",
+          "recommended": false,
+          "name": "Archaic Corruption",
+          "name_i18n": {
+            "tr": "Kadim Bozulma",
+            "en": "Archaic Corruption",
+            "zh": "陈年腐化"
+          },
           "effect": {
-            "tr": "Haritadaki her Explicit Mod başına: +%1 Rarity, +%2 Monster Effectiveness, Rare canavarlara +%3 mod şansı.",
-            "en": "Per Explicit Modifier on Map: +1% Rarity, +2% Monster Effectiveness, +3% Rare mod chance.",
-            "zh": "每条地图显性词缀：+1%稀有度、+2%怪物强度、稀有怪额外词缀概率+3%。"
+            "tr": "Essence'leri Corrupt ederken %13 şansla fazladan bir kez daha Corrupt eder; Essence'lerden serbest kalan canavarlar Corrupted olur.",
+            "en": "13% chance when Corrupting Essences to Corrupt them an additional time; Monsters released from Essences are Corrupted.",
+            "zh": "腐化精华时有13%的几率使其额外腐化一次；精华释放的怪物被腐化。"
           },
           "tip": {
-            "tr": "6–8 modlu Waystone'larda ücretsiz MF ve yoğunluk sağlar.",
-            "en": "Great scaling on 6–8 mod juiced Waystones.",
-            "zh": "6–8词缀高配引路石收益显著。"
+            "tr": "1.0'da %13 çifte bozulma satırı eklendi; yalnızca Vaal Orb ile özel/yüksek kademe Essence farmı yaparken seç.",
+            "en": "Buffed in 1.0 with 13% double Essence corruption; slot it specifically during dedicated Essence farming runs.",
+            "zh": "1.0新增13%双重腐化机制；仅在专刷高阶腐化精华时启用。"
           }
         },
         {
           "row": 2,
           "col": 1,
-          "id": "improved_calibration",
+          "id": "disengaged_safeties",
           "recommended": true,
-          "name": "Improved Calibration",
+          "name": "Disengaged Safeties",
+          "name_i18n": {
+            "tr": "Devre Dışı Emniyetler",
+            "en": "Disengaged Safeties",
+            "zh": "解除保险"
+          },
           "effect": {
-            "tr": "Harita açarken Waystone Prefix VEYA Suffix modlarının etkisini %25 daha fazla uygular.",
-            "en": "Waystones have 25% more effect of Prefix OR Suffix modifiers when opening Maps.",
-            "zh": "开启地图时，引路石前缀或后缀词缀效果提升25%。"
+            "tr": "Harita bölgeleri otomatik olarak Işın Almış (Irradiated / +1 canavar seviyesi) hâldedir.",
+            "en": "Map Areas are Irradiated (+1 Monster Level automatically without needing an Irradiated Tablet).",
+            "zh": "地图区域为能量辐照（无需辐照石板即可自动+1怪物等级）。"
           },
           "tip": {
-            "tr": "Ölümcül Suffix modlarında tehlikelidir; build zayıfsa kapat.",
-            "en": "Amplifies lethal suffixes too — turn off if struggling.",
-            "zh": "同样会放大致命后缀，练度不足时慎开。"
+            "tr": "★ Irradiated Tablet slotunu boşa çıkararak 3. bir lig mekaniği Tableti takmanı ve T15/T16'da ilvl 81–82 eşiklerine ulaşmanı sağlar!",
+            "en": "★ Frees up an Irradiated Tablet slot for a 3rd league Tablet while hitting ilvl 81–82 mod breakpoints in T15/T16!",
+            "zh": "★ 省下一张辐照石板槽位改放第3张机制石板，并在T15/T16轻松达到81–82物品等级词缀线！"
           }
         },
         {
           "row": 2,
           "col": 2,
-          "id": "disengaged_safeties",
+          "id": "improved_calibration",
           "recommended": true,
-          "name": "Disengaged Safeties",
+          "name": "Improved Calibration",
+          "name_i18n": {
+            "tr": "İyileştirilmiş Kalibrasyon",
+            "en": "Improved Calibration",
+            "zh": "改良校准"
+          },
           "effect": {
-            "tr": "Haritalar otomatik olarak Irradiated (+1 alan seviyesi) olur; Irradiated Tablet gerekmez!",
-            "en": "Map Areas are automatically Irradiated (+1 area level, no Irradiated Tablet needed).",
-            "zh": "地图区域自动获得辐照（+1区域等级，无需辐照碑）。"
+            "tr": "Yoltaşları (Waystones) harita açarken %25 daha etkili Ön Ek (Prefix) VEYA %25 daha etkili Son Ek (Suffix) değiştiricilerine sahip olur.",
+            "en": "Waystones have 25% more effect of Prefix Modifiers or 25% more effect of Suffix Modifiers when opening Maps.",
+            "zh": "打开地图时，引路石的前缀效果总增25%，或者后缀效果总增25%。"
           },
           "tip": {
-            "tr": "★ Çok güçlü! Tablet slotunu tamamen lig mekaniğine ayırmanı sağlar.",
-            "en": "★ Huge QOL — frees up your Tablet slot for pure league juice.",
-            "zh": "★ 极大解放碑槽，可将全部槽位留给赛季机制！"
+            "tr": "★ S-Tier: Waystone üzerindeki Rarity / Pack Size ödüllerini %25 çarpar; tehlikeli modları da güçlendirdiği için güçlü build'lerle kullan.",
+            "en": "★ S-Tier: Multiplies Waystone Rarity/Pack Size rolls by 1.25×; scales dangerous mods too, so run on comfortable builds.",
+            "zh": "★ S级收益：将引路石稀有度/怪群词缀总增25%，同时也会放大负面词缀，成型流派必点。"
           }
         },
         {
@@ -1753,203 +1841,313 @@
           "id": "careful_procurement",
           "recommended": false,
           "name": "Careful Procurement",
+          "name_i18n": {
+            "tr": "Dikkatli Tedarik",
+            "en": "Careful Procurement",
+            "zh": "谨慎采购"
+          },
           "effect": {
-            "tr": "Magic canavar sürülerinin %35 şansla +1 ekstra modifikasyon almasını sağlar.",
+            "tr": "Büyülü (Magic) canavar sürülerinin fazladan 1 değiştiriciye sahip olması için %35 şansı vardır.",
             "en": "Magic Monster Packs have 35% chance to have an additional Modifier.",
-            "zh": "魔法怪群有35%概率获得额外1条词缀。"
+            "zh": "魔法怪物群落有35%的几率拥有一个额外的词缀。"
           },
           "tip": {
-            "tr": "XP/Pack density destekleyici; çoğu zaman Disengaged Safeties daha iyidir.",
-            "en": "Solid XP filler, usually beaten by Disengaged Safeties.",
-            "zh": "经验补强，多数情况不如自动辐照。"
+            "tr": "Magic Pack Size odaklı haritalarda ek XP ve ham currency verir ama genellikle Evolutionary Pressure ve Improved Calibration daha üstündür.",
+            "en": "Solid filler for Magic pack size strategies, though outclassed by Evolutionary Pressure and Improved Calibration.",
+            "zh": "配合魔法怪群规模有一定收益，但优先级通常低于进化压力与改良校准。"
           }
         },
         {
           "row": 3,
           "col": 1,
-          "id": "volatile_connection",
-          "recommended": false,
-          "name": "Volatile Connection",
-          "effect": {
-            "tr": "Alanların %15 ihtimalle Cleansed veya Corrupted olarak açılmasını sağlar.",
-            "en": "15% chance for areas to be Cleansed or Corrupted.",
-            "zh": "区域有15%概率变为已净化或已腐化。"
-          },
-          "tip": {
-            "tr": "Fracturing Orb ararken Cleansed harita kovalamak için niş tercih.",
-            "en": "Niche pick when chasing Cleansed maps for Fracturing Orbs.",
-            "zh": "适合专刷净化图找分裂石。"
-          }
-        },
-        {
-          "row": 3,
-          "col": 2,
           "id": "mechanical_guardians",
           "recommended": false,
           "name": "Mechanical Guardians",
+          "name_i18n": {
+            "tr": "Mekanik Muhafızlar",
+            "en": "Mechanical Guardians",
+            "zh": "机械守卫"
+          },
           "effect": {
-            "tr": "Unique olmayan Strongbox'lar uyuyan Construct ile korunur; mod başına +%2 Item Quantity verir.",
-            "en": "Non-Unique Strongboxes are guarded by a dormant Construct; +2% Item Quantity per modifier.",
-            "zh": "非暗金保险箱由沉睡构装体守卫，每词缀 +2% 物品数量。"
+            "tr": "Eşsiz olmayan Kasalar (Strongbox) uyuyan bir Construct tarafından korunur, sadece Construct'a uygulanan modları alır, açılınca Construct uyanır ve mod başına +%2 Eşya Miktarı (Item Quantity) verir.",
+            "en": "Non-Unique Strongboxes are guarded by a dormant Construct, only roll Modifiers applying to the Construct, activate it on open, and gain 2% increased Item Quantity per Modifier.",
+            "zh": "非传奇保险箱由休眠构造体看守，仅随机出作用于构造体的词缀，开启时激活构造体，且每词缀使保险箱物品数量提高2%。"
           },
           "tip": {
-            "tr": "Strongbox farmında genellikle Jado daha güçlüdür.",
-            "en": "Jado generally outperforms Doryani for pure Strongbox farms.",
-            "zh": "纯保险箱流通常 Jado 更强。"
+            "tr": "Strongbox farmı yapıyorsan Jado'nun 3'lü Strongbox seti bu düğümden çok daha yüksek kâr üretir.",
+            "en": "Niche construct brawl; dedicated Strongbox farmers get much higher returns switching to Jado's Spycraft.",
+            "zh": "偏娱乐向保险箱节点；专刷保险箱建议直接切贾多三件套。"
+          }
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "id": "hidden_patterns",
+          "recommended": true,
+          "name": "Hidden Patterns",
+          "name_i18n": {
+            "tr": "Gizli Örüntüler",
+            "en": "Hidden Patterns",
+            "zh": "暗藏规律"
+          },
+          "effect": {
+            "tr": "Bir haritayı tamamladığında %10 şansla yakındaki haritaları doğrudan erişilebilir kılar.",
+            "en": "10% chance when completing a Map to make nearby Maps accessible.",
+            "zh": "完成一张地图后有10%的几率解锁附近的地图。"
+          },
+          "tip": {
+            "tr": "Citadel, Corrupted Nexus veya Anomaly hedeflerine sis içinde çok daha hızlı sıçrayarak ilerlemek için harika.",
+            "en": "Great Atlas mobility pick for leapfrogging toward distant Citadels, Nexuses, or Anomaly beacons.",
+            "zh": "跑图拓荒利器，可跨连线跳图快速直达远处的城塞或腐化枢纽。"
           }
         },
         {
           "row": 3,
           "col": 3,
-          "id": "hidden_patterns",
-          "recommended": true,
-          "name": "Hidden Patterns",
+          "id": "volatile_connection",
+          "recommended": false,
+          "name": "Volatile Connection",
+          "name_i18n": {
+            "tr": "Dengesiz Bağlantı",
+            "en": "Volatile Connection",
+            "zh": "易爆链路"
+          },
           "effect": {
-            "tr": "Harita bitince %10 şansla yakındaki erişilemeyen haritaları açığa çıkarır.",
-            "en": "10% chance when completing a Map to make nearby Maps accessible.",
-            "zh": "完成地图时10%概率解锁附近地图。"
+            "tr": "Bölgelerin Arındırılmış (Cleansed) veya Bozulmuş (Corrupted) olması için %15 şans.",
+            "en": "15% chance areas are Cleansed or Corrupted.",
+            "zh": "区域有15%的几率已净化或被腐化。"
           },
           "tip": {
-            "tr": "Citadel, Anomaly veya Atlas keşfi yaparken çok hızlandırır.",
-            "en": "Great for hunting Citadels and exploring the Atlas faster.",
-            "zh": "寻找堡垒与探索异界时提速明显。"
+            "tr": "Cleansed harita pasifleriyle Fracturing Orb kovalamak veya Coalesced Corruption yoğunluğu eklemek için güçlü A-tier seçenek.",
+            "en": "Strong A-tier pick when farming Fracturing Orbs via Cleansed Atlas passives or extra Corrupted pack density.",
+            "zh": "配合异界净化天赋刷破裂石（Fracturing Orb）或腐化怪群时非常好用。"
           }
         },
         {
           "row": 4,
           "col": 1,
-          "id": "dam_the_river",
+          "id": "head_of_the_snake",
           "recommended": false,
-          "name": "Dam the River",
+          "name": "Head of the Snake",
+          "name_i18n": {
+            "tr": "Yılanın Başı",
+            "en": "Head of the Snake",
+            "zh": "斩首蛇头"
+          },
           "effect": {
-            "tr": "Azmeri Spirit'ler sadece maksimum güçlenmede ele geçirir ve Rare canavarları etkileyebilir.",
-            "en": "Azmeri Spirits only Possess at maximum empowerment and may Influence Rare monsters.",
-            "zh": "阿兹梅里之灵仅在满充能时附身，并可影响稀有怪。"
+            "tr": "Zirve (Pinnacle) Boss'lar %25 şansla fazladan 1 Unique eşya düşürür; Powerful Map Boss'lar yenildiğinde %5 şansla yakındaki Citadel'i açığa çıkarır. UYARI: Pinnacle Boss savaşlarında dirilme (Revive) KULLANILAMAZ!",
+            "en": "Pinnacle Bosses have 25% chance to drop an additional Unique item; Powerful Map Bosses have 5% chance when defeated to reveal a nearby Citadel. Players may NOT Revive during Pinnacle Boss Encounters!",
+            "zh": "巅峰首领有25%的几率额外掉落一件传奇物品；强力地图首领被击败时有5%的几率破解附近的城塞。警告：玩家在巅峰首领遭遇战中无法复活！"
           },
           "tip": {
-            "tr": "Özel Spirit / Wisp farmı için niş.",
-            "en": "Niche pick for Azmeri Spirit setups.",
-            "zh": "适合专刷之灵组合。"
+            "tr": "Citadel ararken harika; ancak Pinnacle Boss'a girmeden önce tek hatada ölmeyeceğinden %100 emin değilsen kapat!",
+            "en": "Top-tier for finding Citadels and deathless Pinnacle bossing — untick before Pinnacle fights unless you are 100% deathless!",
+            "zh": "找城塞与无伤刷巅峰首领神器；若对巅峰首领无伤没把握，进门前务必取消勾选！"
           }
         },
         {
           "row": 4,
           "col": 2,
-          "id": "remnants_of_greatness",
+          "id": "dam_the_river",
           "recommended": false,
-          "name": "Remnants of Greatness",
+          "name": "Dam the River",
+          "name_i18n": {
+            "tr": "Nehre Set Çek",
+            "en": "Dam the River",
+            "zh": "截断江河"
+          },
           "effect": {
-            "tr": "Map Boss'ların %20 şansla yakındaki harita biome'unu değiştiren Precursor Terraformer korumasını sağlar.",
-            "en": "Map Bosses have 20% chance to guard a Precursor Terraformer (changes biome of nearby maps).",
-            "zh": "首领20%概率守卫先驱地形改造器（改变周边地图生态）。"
+            "tr": "Azmeri Ruhları yalnızca maksimum güçlendirmeye ulaştıktan sonra canavarları ele geçirir; Nadir (Rare) canavarları etkileyebilir ve etkilenen Nadir canavarlar öldürüldüğünde +%100 Power sayılır.",
+            "en": "Azmeri Spirits only Possess monsters after reaching maximum empowerment, may Influence Rare monsters, and Spirit-touched Rare monsters grant +100% Power when slain.",
+            "zh": "阿兹莫里之灵只有在达到最大强化后才会附身怪物；可以影响稀有怪物，且受影响的稀有怪物被击败时威力值提高100%。"
           },
           "tip": {
-            "tr": "Forest / Water gibi değerli biome kümesi kurarken kullanılır.",
-            "en": "Useful for shaping high-value biome clusters.",
-            "zh": "用于定制高价值地形集群。"
+            "tr": "1.0'da Rare etkileme eklendi; yalnızca Azmeri Wisp / Idol odaklı Core Atlas ağacı oynarken tercih et.",
+            "en": "Updated in 1.0 to let Spirits influence Rares; situational pick solely for dedicated Azmeri Spirit / Idol trees.",
+            "zh": "1.0新增对稀有怪影响；仅在专走阿兹莫里之灵/偶像路线时考虑。"
           }
         },
         {
           "row": 4,
           "col": 3,
-          "id": "head_of_the_snake",
+          "id": "remnants_of_greatness",
           "recommended": false,
-          "name": "Head of the Snake",
+          "name": "Remnants of Greatness",
+          "name_i18n": {
+            "tr": "İhtişamın Kalıntıları",
+            "en": "Remnants of Greatness",
+            "zh": "伟大遗迹"
+          },
           "effect": {
-            "tr": "Pinnacle Boss'larda +%25 ekstra Unique şansı; Powerful Boss'larda %5 yakındaki Citadel'i açığa çıkarır. UYARI: Pinnacle Boss'larda Revive YAPILAMAZ!",
-            "en": "Pinnacle Bosses: +25% extra Unique chance; Powerful Bosses: 5% reveal nearby Citadel. WARNING: Disables revives in Pinnacle Boss fights!",
-            "zh": "终极首领 +25% 额外暗金；强力首领 5% 显露堡垒。警告：终极首领战禁止复活！"
+            "tr": "Harita Boss'ları %20 şansla yakındaki bir grup haritanın biome'unu değiştirmek için kullanılabilen Precursor Terraformer korur.",
+            "en": "Map Bosses have 20% chance to be guarding a Precursor Terraformer which can be used to change the biome of a group of maps nearby.",
+            "zh": "地图首领有20%的几率看守先驱地貌改造者，可用于改造一组邻近地图的地貌。"
           },
           "tip": {
-            "tr": "Sadece Boss/Citadel rush'ta ve boss'ları tek denemede rahat kesiyorsan aç!",
-            "en": "Only toggle on when you confidently deathless-clear Pinnacle bosses!",
-            "zh": "仅在你稳过无伤终极首领时开启！"
+            "tr": "Belirli bir biome (ör. Çöl = Essence/Rare, Orman = Rogue Exile/Beast) pasifine yatırım yaptıysan harita kümesini dönüştürmek için kullan.",
+            "en": "Use when stacking Biome-specific Atlas passives (e.g., Desert for Essences/Rares or Forest for Rogue Exiles/Beasts).",
+            "zh": "点出特定地貌异界天赋（如沙漠刷精华/稀有怪、森林刷流放者/野兽）时用于批量改地貌。"
           }
         }
       ]
     },
     {
       "id": "hilda",
-      "accent": "#E8A84C",
+      "accent": "#2CE2FF",
       "name": {
-        "tr": "Hilda's Hunting",
+        "tr": "Hilda's Hunting (Hilda'nın Avı)",
         "en": "Hilda's Hunting",
-        "zh": "希尔达的狩猎"
+        "zh": "希尔达的狩猎之道"
       },
       "role": {
-        "tr": "En Hızlı Açılan Usta · Waystone Tırmanışı, Boss & Karışık Tablet",
-        "en": "Fastest Unlock · Waystone Climb, Bossing & Mixed Tablets",
-        "zh": "最快解锁 · 引路石冲阶、首领与混搭碑"
+        "tr": "En Hızlı Açılan Usta · Waystone Tırmanışı, Çoklu Harita Boss'u & 3× Karışık Tablet (+%24)",
+        "en": "Fastest Unlock · Waystone Tier Climb, Extra Map Bosses & 3× Mixed Tablets (+24%)",
+        "zh": "最快解锁 · 引路石冲阶、额外地图首领与3种混搭石板（+24%）"
       },
       "shop_note": {
-        "tr": "Dükkanı yoktur. Great Beast kesimleri Powerful Boss olduğundan her biri garantili +1 tier Waystone düşürür.",
-        "en": "No shop. Every Great Beast is a Powerful Map Boss that guarantees +1 tier Waystone drops.",
-        "zh": "无商店。每只巨兽都是强力首领，必掉 +1 阶引路石。"
+        "tr": "Dükkanı yoktur. Görevindeki her Great Beast bir Powerful Map Boss olduğundan kesildiğinde +1 üst kademe Waystone düşürerek erken Atlas tırmanışını hızlandırır.",
+        "en": "No shop. Every Great Beast in her questline is a Powerful Map Boss, dropping a Waystone one tier higher to accelerate your early Atlas climb.",
+        "zh": "无商店。任务线中的每只巨兽均为强力地图首领，击败后掉落高1阶的引路石，大幅加速开荒冲阶。"
       },
       "priority_badge": {
-        "tr": "1. Öncelik (İlk bunu aç!)",
+        "tr": "1. Öncelik (Lig başında İLK aç!)",
         "en": "1st Priority (Unlock FIRST!)",
-        "zh": "第1优先（最先解锁！）"
+        "zh": "第1优先（开荒最先解锁！）"
       },
       "unlock_steps": [
         {
           "pt": "1",
           "text": {
-            "tr": "İlk haritadan sonra güneybatıdaki Hilda's Campsite'a git → 1. Great Beast (herhangi bir tier).",
-            "en": "Path SW to Hilda's Campsite → slay 1st Great Beast (any tier).",
-            "zh": "向西南前往希尔达营地 → 击杀第1只巨兽（任意阶级）。"
+            "tr": "Ziggurat Refuge'un hemen güneybatısındaki Hilda's Campsite'a git ve Hilda ile konuş → işaretlediği haritada 1. Great Beast'i öldür (1. puan + Satır 1 açılır).",
+            "en": "Visit Hilda's Campsite just southwest of Ziggurat Refuge and speak to Hilda → kill the 1st Great Beast in the marked map (Point 1 + Row 1).",
+            "zh": "前往齐格拉特避难所西南侧的希尔达营地对话 → 在标记地图击败第1只巨兽（第1点 + 解锁第1行）。"
           }
         },
         {
           "pt": "2",
           "text": {
-            "tr": "2. Great Beast (EN AZ T5 Waystone!) → Hilda ile konuş.",
-            "en": "Slay 2nd Great Beast with a Tier 5+ Waystone.",
-            "zh": "用 T5+ 引路石击杀第2只巨兽。"
+            "tr": "İşaretli haritada EN AZ Kademe 5 (Tier 5+) Waystone ile 2. Great Beast'i öldür → Hilda ile konuş (2. puan + Satır 2).",
+            "en": "Kill the 2nd Great Beast using a Waystone of Tier 5 or higher → talk to Hilda (Point 2 + Row 2).",
+            "zh": "使用阶级5或更高（T5+）的引路石击败第2只巨兽 → 与希尔达对话（第2点 + 解锁第2行）。"
           }
         },
         {
           "pt": "3",
           "text": {
-            "tr": "3. Great Beast (EN AZ T10 Waystone!) → Hilda ile konuş.",
-            "en": "Slay 3rd Great Beast with a Tier 10+ Waystone.",
-            "zh": "用 T10+ 引路石击杀第3只巨兽。"
+            "tr": "İşaretli haritada EN AZ Kademe 10 (Tier 10+) Waystone ile 3. Great Beast'i öldür → Hilda ile konuş (3. puan + Satır 3).",
+            "en": "Kill the 3rd Great Beast using a Waystone of Tier 10 or higher → talk to Hilda (Point 3 + Row 3).",
+            "zh": "使用阶级10或更高（T10+）的引路石击败第3只巨兽 → 与希尔达对话（第3点 + 解锁第3行）。"
           }
         },
         {
           "pt": "4",
           "text": {
-            "tr": "4. Great Beast (EN AZ T15 Waystone!) → Hilda ile konuş.",
-            "en": "Slay 4th Great Beast with a Tier 15+ Waystone.",
-            "zh": "用 T15+ 引路石击杀第4只巨兽。"
+            "tr": "İşaretli haritada EN AZ Kademe 15 (Tier 15+) Waystone ile 4. Great Beast'i öldür → Hilda ile konuş (4. puan + Satır 4 tamamlanır).",
+            "en": "Kill the 4th Great Beast using a Waystone of Tier 15 or higher → talk to Hilda (Point 4 + Row 4 complete).",
+            "zh": "使用阶级15或更高（T15+）的引路石击败第4只巨兽 → 与希尔达对话（第4点 + 解锁第4行）。"
           }
         }
       ],
       "loadouts": [
         {
+          "id": "hilda_mixed_tablets_boss",
           "title": {
-            "tr": "Lig Başı Tier Tırmanışı",
-            "en": "League-Start Tier Climb",
-            "zh": "开荒冲阶"
+            "tr": "3× Karışık Tablet (+%24 Sabit!) & Çoklu Boss (Meta)",
+            "en": "3× Mixed Tablets (+24% Flat!) & Multi-Boss (Meta)",
+            "zh": "3种混搭石板（固定+24%！）与多首领速刷"
           },
-          "glyphs": [
-            "Mighty Prey",
-            "Breeding Season",
-            "Dangerous Game"
-          ]
-        },
-        {
-          "title": {
-            "tr": "Karışık Tablet (3 farklı tip = +%24!) & Bossing",
-            "en": "Mixed Tablets (3 types = +24%!) & Bossing",
-            "zh": "混搭碑（3种=+24%！）与首领"
-          },
+          "glyph_ids": [
+            "breeding_season",
+            "mighty_prey",
+            "ancient_inscriptions",
+            "patient_battue"
+          ],
           "glyphs": [
             "Breeding Season",
             "Mighty Prey",
             "Ancient Inscriptions",
             "Patient Battue"
-          ]
+          ],
+          "summary": {
+            "tr": "3 farklı tür Tablet takıldığında (ör. Breach + Ritual + Abyss) garantili +%24 Tablet etkisi, +%15 Rare canavar ve harita içinde 1–4 ekstra Harita Boss'u!",
+            "en": "Guaranteed +24% explicit Tablet effect with 3 different Tablet types (e.g. Breach + Ritual + Abyss), +15% Rares, and 1–4 extra Map Bosses per map!",
+            "zh": "搭配3种不同类型石板（如裂痕+仪式+深渊）稳定获得+24%石板词缀效果，+15%稀有怪并在图内刷出1–4只额外首领！"
+          }
+        },
+        {
+          "id": "hilda_league_start_climb",
+          "title": {
+            "tr": "Lig Başı Güvenli Waystone Kademe Tırmanışı",
+            "en": "League-Start Waystone Tier Climber",
+            "zh": "开荒安全引路石冲阶"
+          },
+          "glyph_ids": [
+            "breeding_season",
+            "mighty_prey",
+            "dangerous_game",
+            "ancient_inscriptions"
+          ],
+          "glyphs": [
+            "Breeding Season",
+            "Mighty Prey",
+            "Dangerous Game",
+            "Ancient Inscriptions"
+          ],
+          "summary": {
+            "tr": "Patient Battue'nun ani çoklu boss riskini almadan Mighty Prey (%25 Powerful Boss) ile hızlı T1→T15 Waystone düşürme ve güçlenmiş Rogue Exile loot'u.",
+            "en": "Fast T1→T15 Waystone sustain via Mighty Prey (25% Powerful Boss) and upgraded Rogue Exiles without risking surprise Patient Battue boss ambushes.",
+            "zh": "不点耐心驱猎避免开荒暴毙，靠强横猎物（25%强力首领）快速断层冲T15并顺带拿升级流放者装备。"
+          }
+        },
+        {
+          "id": "hilda_boss_unique_scavenger",
+          "title": {
+            "tr": "Boss Tufanı & Unique Eşya Deri Yüzme",
+            "en": "Boss Flood & Unique Scavenger",
+            "zh": "首领海与传奇剥取流"
+          },
+          "glyph_ids": [
+            "breeding_season",
+            "mighty_prey",
+            "gutting_and_skinning",
+            "patient_battue"
+          ],
+          "glyphs": [
+            "Breeding Season",
+            "Mighty Prey",
+            "Gutting and Skinning",
+            "Patient Battue"
+          ],
+          "summary": {
+            "tr": "Haritadaki Rare'leri Boss'a çevirir, Powerful Boss oranını artırır ve hem Pinnacle (%5) hem Unique canavarlardan (%1) ekstra Unique eşya soyar.",
+            "en": "Converts Rares into extra Map Bosses, upgrades them to Powerful Bosses, and scavenges bonus Uniques from Pinnacle (5%) and Unique (1%) kills.",
+            "zh": "稀有怪变首领+晋升强力首领，配合开膛破肚从巅峰首领（5%）与传奇怪（1%）身上额外搜刮传奇物品。"
+          }
+        },
+        {
+          "id": "hilda_azmeri_overlord",
+          "title": {
+            "tr": "Azmeri Boss Yönlendirme & Overlord Çifte İçerik",
+            "en": "Azmeri Boss Herding & Overlord Double Content",
+            "zh": "阿兹莫里首领附身与霸主双倍内容"
+          },
+          "glyph_ids": [
+            "mighty_prey",
+            "soul_eaters",
+            "will_of_the_draiocht",
+            "claimed_territories"
+          ],
+          "glyphs": [
+            "Mighty Prey",
+            "Soul Eaters",
+            "Will of the Draíocht",
+            "Claimed Territories"
+          ],
+          "summary": {
+            "tr": "Azmeri ruhlarının Rare'lere girmesini engelleyip Boss/Rogue Exile'a yönlendirir, Soul Eaters ile Boss loot'unu büyütür ve Overlord içeriğini %45 şansla ikiye katlar.",
+            "en": "Blocks Spirits from Rares so they empower Unique Bosses/Exiles, scales Boss effectiveness via Soul Eaters, and doubles Overlord passives 45% of the time.",
+            "zh": "禁止之灵附身稀有怪使其直奔首领/流放者，配合噬魂者叠高首领效能，并有45%几率使霸主天赋内容翻倍。"
+          }
         }
       ],
       "glyphs": [
@@ -1959,15 +2157,20 @@
           "id": "breeding_season",
           "recommended": true,
           "name": "Breeding Season",
+          "name_i18n": {
+            "tr": "Üreme Mevsimi",
+            "en": "Breeding Season",
+            "zh": "繁殖季节"
+          },
           "effect": {
-            "tr": "+%15 Rare canavar ve Rare canavarlara +%25 modifikasyon şansı.",
-            "en": "15% increased Rare Monsters; Rare Monsters have 25% increased chance of Modifiers.",
-            "zh": "稀有怪+15%，且额外词缀概率+25%。"
+            "tr": "Nadir (Rare) canavarlar için +%15 artırılmış miktar; Nadir canavarların canavar değiştiricilerine sahip olma şansı +%25 artar.",
+            "en": "15% increased Rare Monsters; Rare Monsters have 25% increased chance of Monster Modifiers.",
+            "zh": "稀有怪物数量提高15%；稀有怪物有怪物词缀的几率提高25%。"
           },
           "tip": {
-            "tr": "Haritadaki genel loot ve XP için temel güçlü node.",
-            "en": "Strong staple node for general loot & XP.",
-            "zh": "泛用高收益常驻节点。"
+            "tr": "★ PoE 2'de ana currency ve yüksek kademe eşyalar çok modlu Rare canavarlardan düşer; Patient Battue ile birleşince daha çok Boss üretir!",
+            "en": "★ Multi-mod Rares drive PoE 2 currency/loot drops, and extra Rares directly give Patient Battue more chances to spawn Map Bosses!",
+            "zh": "★ PoE 2 核心通货主要产自多词缀稀有怪，且更多稀有怪能直接联动耐心驱猎刷出更多首领！"
           }
         },
         {
@@ -1976,15 +2179,20 @@
           "id": "mighty_prey",
           "recommended": true,
           "name": "Mighty Prey",
+          "name_i18n": {
+            "tr": "Kudretli Av",
+            "en": "Mighty Prey",
+            "zh": "强横猎物"
+          },
           "effect": {
-            "tr": "Map Boss'ların %25 şansla Powerful Map Boss'a dönüşmesini sağlar.",
+            "tr": "Harita Boss'larını Powerful Map Boss'a yükseltmek için %25 şans.",
             "en": "25% chance to upgrade Map Bosses to Powerful Map Bosses.",
-            "zh": "25%概率将地图首领强化为强力首领。"
+            "zh": "地图首领有25%的几率升级为强力地图首领。"
           },
           "tip": {
-            "tr": "★ Erken Waystone tier tırmanışı için EN İYİ node (+1 tier düşüşü!).",
-            "en": "★ #1 early progression glyph (+1 tier Waystone drops!).",
-            "zh": "★ 前期冲阶最强节点（必掉+1阶引路石！）。"
+            "tr": "★ Lig başında Overseer Tablet harcamadan T1→T15 Waystone tırmanışını ve yüksek tier harita sürekliliğini sağlayan 1 numaralı düğüm.",
+            "en": "★ #1 league-start glyph: upgrades bosses to Powerful Map Bosses for +1 tier Waystone drops without spending Overseer Tablets.",
+            "zh": "★ 开荒第一神技：无需消耗督军石板即可将首领升为强力首领，稳定产出+1阶引路石。"
           }
         },
         {
@@ -1993,49 +2201,64 @@
           "id": "contagious_carrion",
           "recommended": false,
           "name": "Contagious Carrion",
+          "name_i18n": {
+            "tr": "Bulaşıcı Leş",
+            "en": "Contagious Carrion",
+            "zh": "传疫腐尸"
+          },
           "effect": {
-            "tr": "Essence canavarı ölünce %25 şansla Essence rastgele bir Unique canavara geçer.",
-            "en": "25% chance for Essences to transfer to a random Unique Monster on kill.",
-            "zh": "击杀精华怪时25%概率将精华转移给随机暗金怪。"
+            "tr": "Essence canavarı öldürüldüğünde Essence'lerin rastgele bir Unique canavara aktarılması için %25 şans.",
+            "en": "Essences have 25% chance to transfer to a random Unique Monster when the Essence Monster is slain.",
+            "zh": "击杀精华怪物时，精华有25%的几率转移至一个随机传奇怪物。"
           },
           "tip": {
-            "tr": "Essence odaklı niş tercih.",
-            "en": "Niche Essence option.",
-            "zh": "精华专精向。"
+            "tr": "Eski Scarred Lands'in yerini aldı; Essence'leri Harita Boss'una taşıyıp çifte Essence düşürebilir ama boss'u tehlikeli biçimde güçlendirir.",
+            "en": "Replaced old Scarred Lands; can duplicate Essence rewards onto the Map Boss, at the cost of a much deadlier boss fight.",
+            "zh": "替代了旧版Scarred Lands；可将精华转移至地图首领获取双份精华，但会大幅提高首领战危险度。"
           }
         },
         {
           "row": 2,
           "col": 1,
-          "id": "dangerous_game",
-          "recommended": true,
-          "name": "Dangerous Game",
+          "id": "soul_eaters",
+          "recommended": false,
+          "name": "Soul Eaters",
+          "name_i18n": {
+            "tr": "Tin Yiyenler",
+            "en": "Soul Eaters",
+            "zh": "噬魂者"
+          },
           "effect": {
-            "tr": "Rogue Exile'lar %20 şansla bitişik haritaya kaçar ve ekipmanını yükseltir.",
-            "en": "Rogue Exiles have 20% chance to flee to an adjacent Map and upgrade gear.",
-            "zh": "流亡者20%概率逃至邻图并强化装备。"
+            "tr": "Bölgede öldürülen canavarların her 100 Gücü (Power) başına Harita Boss'ları +%2 artırılmış Etkinlik (Effectiveness) kazanır.",
+            "en": "Map Bosses have 2% increased Effectiveness per 100 Power of Monsters slain in the Area.",
+            "zh": "在区域内击杀的怪物每有100点威力值，地图首领的效能提高2%。"
           },
           "tip": {
-            "tr": "Exile / Heart of the Well kovalamak için eğlenceli ve kârlı.",
-            "en": "Fun loot ramp for Exile farming.",
-            "zh": "适合刷流亡者。"
+            "tr": "Önce tüm haritayı temizleyip en son Boss'u kesen yüksek DPS'li build'lerde Boss ödülünü büyütür.",
+            "en": "Rewards full-clearing dense maps before killing the final Map Boss on high single-target DPS builds.",
+            "zh": "适合先清光全图怪群最后击杀首领的高单体DPS流派，放大首领掉落。"
           }
         },
         {
           "row": 2,
           "col": 2,
-          "id": "soul_eaters",
-          "recommended": false,
-          "name": "Soul Eaters",
+          "id": "dangerous_game",
+          "recommended": true,
+          "name": "Dangerous Game",
+          "name_i18n": {
+            "tr": "Tehlikeli Av",
+            "en": "Dangerous Game",
+            "zh": "危险游戏"
+          },
           "effect": {
-            "tr": "Alanda öldürülen her 100 Power başına Map Boss +%2 Effectiveness kazanır.",
-            "en": "Map Bosses gain 2% Effectiveness per 100 Power of monsters slain in Area.",
-            "zh": "每击杀100强度怪物，首领强度+2%。"
+            "tr": "Haydut Sürgünler (Rogue Exiles) %20 şansla bitişik bir haritaya kaçarak ekipmanlarını yükseltir.",
+            "en": "Rogue Exiles have 20% chance to Flee to an adjacent Map and upgrade their Equipment.",
+            "zh": "盗贼流放者有20%的几率逃往相邻地图，并升级其装备。"
           },
           "tip": {
-            "tr": "Zorlu boss'larda hasar/riski gereksiz artırabilir.",
-            "en": "Can make map bosses significantly deadlier.",
-            "zh": "会显著提升首领危险度。"
+            "tr": "Orman (Forest) Rogue Exile pasifleriyle ve erken 3 puanlık Hilda tırmanışında güzel ek ekipman/Unique değeri üretir.",
+            "en": "Good early 3rd-point filler and pairs nicely with Forest biome Rogue Exile Atlas passives.",
+            "zh": "前期第3点优质过渡，配合森林地貌盗贼流放者天赋可产出高阶装备。"
           }
         },
         {
@@ -2044,235 +2267,336 @@
           "id": "will_of_the_draiocht",
           "recommended": false,
           "name": "Will of the Draíocht",
+          "name_i18n": {
+            "tr": "Draíocht'ın İradesi",
+            "en": "Will of the Draíocht",
+            "zh": "德莱契之意志"
+          },
           "effect": {
-            "tr": "Azmeri Spirit'ler Rare canavarları ele geçiremez (Unique / Boss'lara yönlendirir).",
-            "en": "Azmeri Spirits cannot Possess Rare Monsters (forces them into Uniques/Bosses).",
-            "zh": "阿兹梅里之灵无法附身稀有怪（强制进入暗金/首领）。"
+            "tr": "Azmeri Ruhları Nadir (Rare) canavarları ele geçiremez.",
+            "en": "Azmeri Spirits cannot Possess Rare Monsters.",
+            "zh": "阿兹莫里之灵无法附身稀有怪物。"
           },
           "tip": {
-            "tr": "Spirit boss stack'leme için.",
-            "en": "For Spirit-juiced boss strategies.",
-            "zh": "用于之灵强化首领。"
+            "tr": "Core Atlas'ta Unique ele geçirme pasifin açıksa Wisp'lerin ilk Rare'de harcanmayıp Boss veya Rogue Exile'a kadar şarj olmasını sağlar.",
+            "en": "Prevents Spirits from stopping on early Rares, herding them into Unique Monsters/Map Bosses when paired with Spirit Atlas passives.",
+            "zh": "防止之灵中途附身普通稀有怪，配合异界天赋可将其一路充能引导至地图首领或流放者。"
           }
         },
         {
           "row": 3,
           "col": 1,
-          "id": "call_of_the_spirits",
-          "recommended": false,
-          "name": "Call of the Spirits",
-          "effect": {
-            "tr": "Ele geçirilmiş Unique'ler ölünce empowerment başına %0.5 şansla yeni Spirit salar.",
-            "en": "Possessed Uniques have 0.5% chance per empowerment to release Spirits on death.",
-            "zh": "被附身的暗金怪死亡时按充能释放新之灵。"
-          },
-          "tip": {
-            "tr": "Will of the Draíocht ile sinerji kurar.",
-            "en": "Pairs with Will of the Draíocht.",
-            "zh": "与 Will of the Draíocht 联动。"
-          }
-        },
-        {
-          "row": 3,
-          "col": 2,
-          "id": "ancient_inscriptions",
-          "recommended": true,
-          "name": "Ancient Inscriptions",
-          "effect": {
-            "tr": "Haritayı etkileyen HER FARKLI Tablet türü başına Tablet Explicit etkisini +%8 artırır (3 farklı tür = net +%24!).",
-            "en": "+8% effect of Explicit Modifiers on Tablets per DIFFERENT Tablet type (+24% flat with 3 types!).",
-            "zh": "每多1种不同类型的先驱碑，碑显性词缀效果+8%（3种不同碑固定+24%！）。"
-          },
-          "tip": {
-            "tr": "★ 3 FARKLI lig Tableti kullanıyorsan Hilda en iyisi! (3 AYNI Tablet için Jado 'Partial Translations' kullan.)",
-            "en": "★ Best when mixing 3 DIFFERENT Tablet types! (For 3× SAME Tablet, use Jado's Partial Translations.)",
-            "zh": "★ 混搭3种不同碑时首选希尔达！（3张同种碑请选 Jado。）"
-          }
-        },
-        {
-          "row": 3,
-          "col": 3,
           "id": "lethal_adaptation",
           "recommended": false,
           "name": "Lethal Adaptation",
+          "name_i18n": {
+            "tr": "Ölümcül Adaptasyon",
+            "en": "Lethal Adaptation",
+            "zh": "致命适应"
+          },
           "effect": {
-            "tr": "Modifikasyonlu Unique canavarların Effectiveness'ını +%40 artırır.",
+            "tr": "Değiştiricilere (Modifiers) sahip Unique canavarların Etkinliğini (Effectiveness) +%40 artırır.",
             "en": "40% increased Effectiveness of Unique Monsters with Modifiers.",
-            "zh": "带词缀暗金怪强度+40%。"
+            "zh": "带有词缀的传奇怪物效能提高40%。"
           },
           "tip": {
-            "tr": "Çok yüksek risk/ödül — sadece çok güçlü build'lerle.",
-            "en": "High risk/reward — geared builds only.",
-            "zh": "高风险高回报，成型后开启。"
+            "tr": "Yalnızca Tablet veya Atlas pasifleriyle Unique/Boss'lara ekstra mod eklediğin ileri seviye boss setup'larında çalışır.",
+            "en": "Requires Atlas passives or Tablets that add explicit modifiers to Unique Monsters/Bosses; risky for modest builds.",
+            "zh": "需配合给传奇怪/首领附加词缀的异界天赋或石板才能生效，风险较高。"
+          }
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "id": "call_of_the_spirits",
+          "recommended": false,
+          "name": "Call of the Spirits",
+          "name_i18n": {
+            "tr": "Ruhların Çağrısı",
+            "en": "Call of the Spirits",
+            "zh": "万灵召唤"
+          },
+          "effect": {
+            "tr": "Ele geçirilmiş Unique canavarlar öldüğünde her güçlendirme (empowerment) başına %0.5 şansla Ruhları serbest bırakır.",
+            "en": "Possessed Unique Monsters have 0.5% chance per empowerment to Release Spirits on death.",
+            "zh": "每有一点强化，被附身的传奇怪物被击败时有0.5%的几率释放精魂。"
+          },
+          "tip": {
+            "tr": "Will of the Draíocht ile kombolanır ama genel harita farmında Ancient Inscriptions çok daha yüksek getiri sağlar.",
+            "en": "Pairs with Will of the Draíocht, though Ancient Inscriptions offers vastly better consistent returns.",
+            "zh": "需与德莱契之意志联动，常规刷图远不如远古铭文稳定。"
+          }
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "id": "ancient_inscriptions",
+          "recommended": true,
+          "name": "Ancient Inscriptions",
+          "name_i18n": {
+            "tr": "Kadim Yazıtlar",
+            "en": "Ancient Inscriptions",
+            "zh": "远古铭文"
+          },
+          "effect": {
+            "tr": "Harita bölgesini etkileyen her FARKLI Tablet türü başına Tabletlerdeki açık (Explicit) değiştiricilerin etkisini +%8 artırır (3 farklı Tablet = sabit +%24!).",
+            "en": "8% increased effect of Explicit Modifiers on Tablets for each type of Tablet affecting Map area (flat +24% with 3 different Tablet types!).",
+            "zh": "每有一种影响地图区域的石板类型，石板上的外延词缀效果提高8%（3种不同石板稳定提高24%！）。"
+          },
+          "tip": {
+            "tr": "★ S-Tier Hilda İmzası: 3 FARKLI Tablet (ör. Breach + Ritual + Abyss) kullandığında Jado'nun rastgele %0–40 ortalamasını (+%20) geçerek garantili +%24 verir! (3 aynı Tablette ise sadece +%8 verir — o zaman Jado'ya geç!).",
+            "en": "★ S-Tier Hilda Signature: Beats Jado's 20% average with a guaranteed +24% whenever running 3 DIFFERENT Tablet types! (Swap to Jado if stacking 3 identical Tablets).",
+            "zh": "★ S级希尔达核心：使用3种不同石板时稳定+24%（高于贾多20%期望值）！若叠3张同种石板则仅+8%，此时应切贾多。"
           }
         },
         {
           "row": 4,
           "col": 1,
-          "id": "patient_battue",
-          "recommended": true,
-          "name": "Patient Battue",
+          "id": "gutting_and_skinning",
+          "recommended": false,
+          "name": "Gutting and Skinning",
+          "name_i18n": {
+            "tr": "İçini Temizleme ve Deri Yüzme",
+            "en": "Gutting and Skinning",
+            "zh": "开膛破肚"
+          },
           "effect": {
-            "tr": "%25 şansla 1 Rare, %5 şansla 3 ekstra Rare rastgele Map Boss'a dönüşür!",
-            "en": "25% chance 1 Rare is replaced by a random Map Boss; 5% chance 3 additional Rares become Map Bosses!",
-            "zh": "25%概率将1只稀有怪替换为随机首领；5%概率额外替换3只！"
+            "tr": "Zirve (Pinnacle) Boss'lar %5 şansla fazladan 1 Unique eşya için, Unique canavarlar %1 şansla 1 Unique eşya için yüzülebilir/yağmalanabilir (scavenge).",
+            "en": "Pinnacle Bosses may be scavenged for 5% chance to drop an additional Unique item; 1% chance Unique Monsters may be scavenged for a Unique item.",
+            "zh": "巅峰首领可被回收，且有5%的几率额外掉落一件传奇物品；有1%的几率可从传奇怪物身上搜刮一件传奇物品。"
           },
           "tip": {
-            "tr": "★ Boss kesebilen build'ler için devasa loot; zayıf build'lerde tek atar!",
-            "en": "★ Massive loot for strong bossers; lethal on squishy builds!",
-            "zh": "★ 强力攻坚流派巨量掉落，脆皮慎点！"
+            "tr": "Pinnacle dirilmesini kapatmadığı için güvenli bir ek Unique şansıdır; Patient Battue + Ritual boss tekrarlarıyla %1 şansı sık tetikler.",
+            "en": "Safe Pinnacle Unique bonus (unlike Doryani's Head of the Snake, keeps revives intact!) and procs more often alongside Patient Battue.",
+            "zh": "不禁用巅峰首领复活的安全额外传奇掉落，配合耐心驱猎多首领可频繁触发1%搜刮。"
           }
         },
         {
           "row": 4,
           "col": 2,
-          "id": "gutting_and_skinning",
+          "id": "claimed_territories",
           "recommended": false,
-          "name": "Gutting and Skinning",
+          "name": "Claimed Territories",
+          "name_i18n": {
+            "tr": "Sahiplenilmiş Bölgeler",
+            "en": "Claimed Territories",
+            "zh": "占据之地"
+          },
           "effect": {
-            "tr": "Pinnacle Boss'larda %5, Unique canavarlarda %1 ekstra Unique eşya düşürme/soyma şansı.",
-            "en": "5% chance on Pinnacle Bosses / 1% on Uniques to scavenge an additional Unique item.",
-            "zh": "终极首领5% / 暗金怪1%概率额外剥取一件暗金。"
+            "tr": "Overlord's Influence ve Overlord's Domain Atlas pasif becerileri %45 şansla iki kat fazla içerik ekler.",
+            "en": "Overlord's Influence and Overlord's Domain Atlas Passive Skills have 45% chance to add twice as much content.",
+            "zh": "霸主之影响与霸主之域异界天赋有45%的几率使内容数量翻倍。"
           },
           "tip": {
-            "tr": "Unique koleksiyonu ve bossing için.",
-            "en": "Nice extra roll for bossing.",
-            "zh": "适合专刷暗金。"
+            "tr": "Yalnızca Core Atlas ağacında Overlord's Influence ve Overlord's Domain açıkken çalışır; Summoning Circle / Strongbox sayısını katlar.",
+            "en": "Only active once you have allocated Overlord's Influence and Overlord's Domain on the Core Atlas tree.",
+            "zh": "仅在核心异界天赋点出“霸主之影响”与“霸主之域”后生效，可高概率翻倍额外内容。"
           }
         },
         {
           "row": 4,
           "col": 3,
-          "id": "claimed_territories",
-          "recommended": false,
-          "name": "Claimed Territories",
+          "id": "patient_battue",
+          "recommended": true,
+          "name": "Patient Battue",
+          "name_i18n": {
+            "tr": "Sabırlı Sürek Avı",
+            "en": "Patient Battue",
+            "zh": "耐心驱猎"
+          },
           "effect": {
-            "tr": "Overlord's Influence ve Overlord's Domain düğümleri %45 şansla 2 kat içerik ekler.",
-            "en": "Overlord's Influence & Domain Atlas passives have 45% chance to add twice as much content.",
-            "zh": "Overlord's Influence/Domain 有45%概率翻倍增加内容。"
+            "tr": "%25 şansla 1 Nadir (Rare) canavarın yerini rastgele bir Harita Boss'u alır; %5 şansla fazladan 3 Nadir canavarın yerini rastgele bir Harita Boss'u alır!",
+            "en": "25% chance 1 Rare Monster is replaced by a random Map Boss; 5% chance 3 additional Rare Monsters are replaced by a random Map Boss!",
+            "zh": "有25%的几率1个稀有怪物被替换为一个随机地图首领；3个额外稀有怪物有5%的几率被替换为一个随机地图首领！"
           },
           "tip": {
-            "tr": "Powerful Boss zincirleriyle güzel çalışır.",
-            "en": "Synergizes with Powerful Boss farming.",
-            "zh": "与强力首领刷法联动。"
+            "tr": "★ Harita ortasında aniden 1 ila 4 Harita Boss'u çıkarır (Ritual Tribute ve Boss loot'unu uçurur)! Karakterin boss'ları rahat kesene kadar açma.",
+            "en": "★ Can drop up to 4 extra Map Bosses inside a single map (massive Boss loot & Ritual Tribute)! Skip until your build melts map bosses.",
+            "zh": "★ 单图最多可额外刷出4只地图首领（首领掉落与仪式贡品爆炸）！角色单体输出成型前慎点。"
           }
         }
       ]
     },
     {
       "id": "jado",
-      "accent": "#6E8BFF",
+      "accent": "#FFB32C",
       "name": {
-        "tr": "Jado's Spycraft",
+        "tr": "Jado's Spycraft (Jado'nun Casusluğu)",
         "en": "Jado's Spycraft",
-        "zh": "Jado 的谍术"
+        "zh": "贾多的间谍之道"
       },
       "role": {
-        "tr": "En Yüksek Doğrudan Loot · Strongbox, Lineage Support & 3× Aynı Tablet",
-        "en": "Highest Direct Loot · Strongboxes, Lineage Supports & 3× Same Tablet",
-        "zh": "最高直掉收益 · 保险箱、血脉辅助与3同种碑"
+        "tr": "En Yüksek Doğrudan Loot · 3× Aynı Tablet (%0–40), Exceptional Tabanlar, Strongbox & Lineage Support",
+        "en": "Highest Direct Loot · 3× Same-Type Tablets (0–40%), Exceptional Bases, Strongboxes & Lineage Gems",
+        "zh": "最高直掉收益 · 3同种石板（0–40%）、卓越底材、传奇保险箱与血脉辅助"
       },
       "shop_note": {
-        "tr": "UYARI: 4 Anomaly Map'in tamamı T6+ ister ve TEK ÖLÜMDE KALICI BAŞARISIZ OLUR! 1.0'da eski Eastern Knowledge yerine 'Secrets of the Azmeri' geldi.",
-        "en": "WARNING: All 4 Anomaly Maps require T6+ and FAIL ON 1 DEATH! In 1.0, 'Secrets of the Azmeri' replaced Eastern Knowledge.",
-        "zh": "警告：4张异常图均需 T6+ 且死亡1次即永久失败！1.0 中旧节点已替换为“Secrets of the Azmeri”。"
+        "tr": "Dükkanı yoktur. UYARI: 4 Anomaly Map'in tamamı T6+ Waystone ister ve TEK ÖLÜMDE HARİTA YANAR! Ancak bu haritalardaki Deadly Boss'lar Rakiata's Flow ve Garukhan's Resolve gibi çok değerli özel Lineage Support'ların tek kaynağıdır.",
+        "en": "No shop. WARNING: All 4 Anomaly Maps require Tier 6+ Waystones and FAIL ON A SINGLE DEATH! However, their Deadly Bosses are the exclusive drop source for chase Lineage Supports like Rakiata's Flow and Garukhan's Resolve.",
+        "zh": "无商店。警告：4张奇点（异常）地图均需T6+引路石且死亡一次即直接失败！但其致命首领是 Rakiata's Flow 与 Garukhan's Resolve 等高价专属血脉辅助的唯一来源。"
       },
       "priority_badge": {
-        "tr": "3. Öncelik (T11–T15'te hazır olunca!)",
-        "en": "3rd Priority (Once T11–T15 ready!)",
-        "zh": "第3优先（T11–T15 成型后再打！）"
+        "tr": "3. Öncelik (T11–T15'te güçlenince aç!)",
+        "en": "3rd Priority (Once geared for Deadly Bosses!)",
+        "zh": "第3优先（装备成型能稳杀致命首领后再打！）"
       },
       "unlock_steps": [
         {
           "pt": "1",
           "text": {
-            "tr": "Sealed Vault (1 ölüm = iptal!): Bağlı haritada Vessel of Estazunti'yi aç → Ytzara & Maztli'yi öldür (Jado açılır).",
-            "en": "Sealed Vault (1-death fail!): Activate Vessel of Estazunti in connected map → kill Ytzara & Maztli.",
-            "zh": "Sealed Vault（一死失败！）：在邻图激活容器 → 击杀 Ytzara & Maztli。"
+            "tr": "Sealed Vault (Ziggurat kuzeyi, Fortress duvarı yanı — T6+, 1 ölüm = iptal!): Çevre haritalardaki enerji mührünü (Vessel of Estazunti) aç → Deadly Boss'lar Ytzara, Blood Oracle & Maztli, Flesh-Shaper'ı öldür → Jado belirir (1. puan + Satır 1).",
+            "en": "Sealed Vault (north of Ziggurat by the Fortress entrance — T6+, 1-death fail!): Clear adjacent seal maps → defeat Deadly Bosses Ytzara, Blood Oracle & Maztli, Flesh-Shaper → Jado appears (Point 1 + Row 1).",
+            "zh": "Sealed Vault（避难所北侧堡垒入口旁，T6+，一死即败！）：清理周边封印图 → 击败致命首领 Ytzara 与 Maztli → 贾多现身（第1点 + 解锁第1行）。"
           }
         },
         {
           "pt": "2",
           "text": {
-            "tr": "The Jade Isles (Su biome, 1 ölüm = iptal!): Karui Beacon'ı aç → Manoki'yi öldür.",
-            "en": "The Jade Isles (Water biome, 1-death fail!): Activate Karui Beacon → kill Manoki.",
-            "zh": "The Jade Isles（水域，一死失败！）：激活卡鲁信标 → 击杀 Manoki。"
+            "tr": "The Jade Isles (Kingsmarch kalıntıları yanı su biome — T6+, 1 ölüm = iptal!): Çevre haritalarda fırtınayı/Karui Beacon'ı aç → Deadly Boss Manoki'yi öldür (Rakiata's Flow şansı! 2. puan + Satır 2; 2–4. adımlar herhangi bir sırayla yapılabilir).",
+            "en": "The Jade Isles (Water biome near Ruins of Kingsmarch — T6+, 1-death fail!): Calm the storm / Karui Beacon in adjacent maps → defeat Deadly Boss Manoki (Rakiata's Flow source! Point 2 + Row 2; steps 2–4 work in any order).",
+            "zh": "The Jade Isles（金斯马奇废墟旁水域，T6+，一死即败！）：在邻图平息风暴信标 → 击败致命首领 Manoki（专属掉落 Rakiata's Flow！第2点 + 第2行；第2–4步可任意顺序完成）。"
           }
         },
         {
           "pt": "3",
           "text": {
-            "tr": "Sacred Reservoir (Çöl biome, 1 ölüm = iptal!): Temporal Tether'ları aç → Zahmir'i öldür.",
-            "en": "Sacred Reservoir (Desert biome, 1-death fail!): Activate Temporal Tethers → kill Zahmir.",
-            "zh": "Sacred Reservoir（沙漠，一死失败！）：激活时空锚 → 击杀 Zahmir。"
+            "tr": "Sacred Reservoir (Fortress doğusu çöl biome — T6+, 1 ölüm = iptal!): Çevre haritalarda Temporal Tether'ları kır → Deadly Boss Zahmir, the Blade Sovereign'i öldür (Garukhan's Resolve şansı! 3. puan + Satır 3).",
+            "en": "Sacred Reservoir (Desert biome east of Fortress — T6+, 1-death fail!): Break Temporal Tethers in surrounding maps → defeat Deadly Boss Zahmir, the Blade Sovereign (Garukhan's Resolve source! Point 3 + Row 3).",
+            "zh": "Sacred Reservoir（堡垒东侧沙漠，T6+，一死即败！）：破坏周边地图时空锚 → 击败致命首领 Zahmir, the Blade Sovereign（专属掉落 Garukhan's Resolve！第3点 + 第3行）。"
           }
         },
         {
           "pt": "4",
           "text": {
-            "tr": "Derelict Mansion (Orman/Bataklık, 1 ölüm = iptal!): Draíocht Wisp'leri malikaneye çek → Varloch & Avelyne'i öldür.",
-            "en": "Derelict Mansion (Forest/Swamp, 1-death fail!): Lure Draíocht Wisps → kill Varloch & Avelyne.",
-            "zh": "Derelict Mansion（森林/沼泽，一死失败！）：引导鬼火至宅邸 → 击杀 Varloch & Avelyne。"
+            "tr": "Derelict Mansion (Caer Tarth yakını orman/bataklık — T6+, 1 ölüm = iptal!): Mavi Draíocht Wisp'leri takip edip Hengestone'ları kır → Deadly Boss'lar Varloch, the Ashen Lord & Avelyne'i öldür (Rigwald's Ferocity / Ailith's Chimes! 4. puan + Satır 4).",
+            "en": "Derelict Mansion (Forest/Swamp near Caer Tarth — T6+, 1-death fail!): Follow Draíocht Wisps & break Hengestones → defeat Deadly Bosses Varloch, the Ashen Lord & Avelyne (Rigwald's Ferocity / Ailith's Chimes! Point 4 + Row 4).",
+            "zh": "Derelict Mansion（Caer Tarth 附近森林/沼泽，T6+，一死即败！）：跟随蓝色鬼火破坏巨石阵 → 击败致命首领 Varloch 与 Avelyne（掉落 Rigwald's Ferocity / Ailith's Chimes！第4点 + 第4行）。"
           }
         }
       ],
       "loadouts": [
         {
+          "id": "jado_same_tablet_stack",
           "title": {
-            "tr": "Strongbox & Reliquary Key Farmı",
-            "en": "Strongbox & Reliquary Key Farm",
-            "zh": "保险箱与圣物匣钥匙流"
+            "tr": "3× AYNI Tür Tablet Yığınlama (örn. 3× Breach / Ritual / Delirium)",
+            "en": "3× SAME-Type Tablet Stack (e.g. 3× Breach / Ritual / Delirium)",
+            "zh": "3张同种石板极限叠加（如3×裂痕/仪式/迷雾）"
           },
+          "glyph_ids": [
+            "in_the_wrong_hands",
+            "partial_translations",
+            "long_days",
+            "keen_appraisal"
+          ],
+          "glyphs": [
+            "In The Wrong Hands",
+            "Partial Translations",
+            "Long Days",
+            "Keen Appraisal"
+          ],
+          "summary": {
+            "tr": "3 aynı mekanik Tableti takarken Hilda sadece +%8 verirken Jado ortalama +%20 (%0–40) Tablet etkisi + +%50 Exceptional taban + +%20 daha çok ekstra içerik verir!",
+            "en": "When stacking 3 identical Tablets, Hilda gives only +8% while Jado averages +20% (0–40%) Tablet effect + 50% Exceptional bases + 20% more Extra Content!",
+            "zh": "叠3张同机制石板时希尔达仅+8%，而贾多提供均值+20%（0–40%）石板词缀效果 + 50%卓越底材 + 20%总增随机内容！"
+          }
+        },
+        {
+          "id": "jado_strongbox_reliquary",
+          "title": {
+            "tr": "Unique Strongbox, Cryptic Key & Reliquary İkramiyesi",
+            "en": "Unique Strongbox, Cryptic Key & Reliquary Jackpot",
+            "zh": "传奇保险箱、神秘钥匙与圣物厅大奖"
+          },
+          "glyph_ids": [
+            "trove_seekers",
+            "mysterious_gifts",
+            "stolen_relics",
+            "keen_appraisal"
+          ],
           "glyphs": [
             "Trove Seekers",
             "Mysterious Gifts",
             "Stolen Relics",
             "Keen Appraisal"
-          ]
+          ],
+          "summary": {
+            "tr": "+%100 Rare Sandık & Unique Strongbox, kasayı tekrar açtıran Cryptic Key'ler, 1.0'da Ornate tabana geçen Legacy of the Order (Twilight Reliquary Key) ve +%50 Exceptional eşya.",
+            "en": "+100% Rare Chests & Unique Strongboxes, Cryptic Keys to reopen Researcher's/Unique boxes, Ornate Legacy of the Order Reliquary Keys, and +50% Exceptional Items.",
+            "zh": "+100%稀有宝箱与传奇保险箱、可重开保险箱的神秘钥匙、1.0改为华丽底材的教团之遗（暮光圣物厅钥匙）及+50%卓越物品。"
+          }
         },
         {
+          "id": "jado_lineage_anomaly",
           "title": {
-            "tr": "3× AYNI Tablet Yığınlama (örn. 3× Breach / Ritual)",
-            "en": "3× SAME Tablet Stack (e.g. 3× Breach/Ritual)",
-            "zh": "3张同种碑叠加（如3×裂痕/仪式）"
+            "tr": "Lineage Support & Anomaly Haritası Avı",
+            "en": "Lineage Support & Anomaly Map Hunt",
+            "zh": "血脉辅助与奇点地图专刷"
           },
+          "glyph_ids": [
+            "in_the_wrong_hands",
+            "unforeseen_threats",
+            "keen_appraisal",
+            "untold_histories"
+          ],
           "glyphs": [
-            "Partial Translations",
             "In The Wrong Hands",
-            "Long Days",
-            "Keen Appraisal"
-          ]
-        },
-        {
-          "title": {
-            "tr": "Lineage Support & Anomaly Avı",
-            "en": "Lineage Support & Anomaly Hunt",
-            "zh": "血脉辅助与异常图狩猎"
-          },
-          "glyphs": [
-            "Untold Histories",
             "Unforeseen Threats",
+            "Keen Appraisal",
+            "Untold Histories"
+          ],
+          "summary": {
+            "tr": "Harita bitiminde %5 yeni Anomaly açığa çıkarma, +%35 genel / +%50 Pinnacle Lineage Support düşürme ve Powerful Boss'lardan garantili ekstra Unique (Dikkat: Pinnacle -%35 hasar alır!).",
+            "en": "5% Anomaly Map reveal on completion, +35% global / +50% Pinnacle Lineage Support drop chance, and +1 Unique per Powerful Boss (Note: Pinnacle Bosses take 35% less damage!).",
+            "zh": "完图5%揭示邻近奇点地图、全局+35%/巅峰首领+50%血脉辅助掉落及强力首领额外传奇（注意：巅峰首领减伤35%！）。"
+          }
+        },
+        {
+          "id": "jado_corrupted_waystone_blast",
+          "title": {
+            "tr": "Corrupted Waystone (+1 Mod) & Yüksek Yoğunluk Blast",
+            "en": "Corrupted Waystone (+1 Mod) & High-Juice Blast",
+            "zh": "腐化引路石（+1词缀）高密度速刷"
+          },
+          "glyph_ids": [
+            "unexpected_missions",
+            "in_the_wrong_hands",
+            "partial_translations",
+            "keen_appraisal"
+          ],
+          "glyphs": [
+            "Unexpected Missions",
             "In The Wrong Hands",
+            "Partial Translations",
             "Keen Appraisal"
-          ]
+          ],
+          "summary": {
+            "tr": "Corrupted T15/T16 Waystone'lara +1 ekstra mod ekler (Basic Map'lerde kötü harita düzenini rastgele değiştirir), Tablet etkisini %0–40 artırır ve +%50 Exceptional taban üretir.",
+            "en": "Adds +1 random modifier to Corrupted T15/T16 Waystones (rerolling bad Basic Map layouts), scales stacked Tablets by 0–40%, and boosts Exceptional bases by +50%.",
+            "zh": "为腐化T15/T16引路石额外+1随机词缀（在基础地图上随机换图洗掉烂地形），配合0–40%石板加成与+50%卓越底材。"
+          }
         }
       ],
       "glyphs": [
         {
           "row": 1,
           "col": 1,
-          "id": "trove_seekers",
-          "recommended": true,
-          "name": "Trove Seekers",
+          "id": "unexpected_missions",
+          "recommended": false,
+          "name": "Unexpected Missions",
+          "name_i18n": {
+            "tr": "Beklenmedik Görevler",
+            "en": "Unexpected Missions",
+            "zh": "意外使命"
+          },
           "effect": {
-            "tr": "+%100 Rare Sandık miktarı ve Unique Strongbox çıkma şansı.",
-            "en": "100% increased Rare Chests and Unique Strongbox chance.",
-            "zh": "稀有宝箱数量与暗金保险箱概率均+100%。"
+            "tr": "Bozulmuş (Corrupted) Waystone'lar Temel Haritalarda (Basic Maps) kullanıldığında rastgele bir Harita Bölgesi açar ve açılan haritalara +1 fazladan rastgele değiştirici ekler.",
+            "en": "Corrupted Waystones open a Random Map Area when used on Basic Maps, and open Maps with 1 additional random Modifier.",
+            "zh": "被腐化引路石用于基础地图时会开启随机地图区域，且由被腐化引路石开启的地图拥有额外1个随机词缀。"
           },
           "tip": {
-            "tr": "Strongbox farmının temel taşı.",
-            "en": "Cornerstone for Strongbox farming.",
-            "zh": "保险箱流核心。"
+            "tr": "Rastgele harita etkisi SADECE Basic Map'lerde çalışır (Anomaly/Özel haritaları bozmaz!); kötü harita düzenlerini değiştirmek ve 7-8 modlu Corrupted T16 basmak için idealdir.",
+            "en": "Random layout applies ONLY to Basic Maps (safe on Anomaly/Special maps!); great for rerolling bad map layouts while gaining +1 free map modifier.",
+            "zh": "随机换图仅对基础地图生效（不会弄乱奇点图/特殊图！），非常适合洗掉烂地形并白拿+1地图词缀。"
           }
         },
         {
@@ -2281,83 +2605,108 @@
           "id": "in_the_wrong_hands",
           "recommended": true,
           "name": "In The Wrong Hands",
+          "name_i18n": {
+            "tr": "Yanlış Ellerde",
+            "en": "In The Wrong Hands",
+            "zh": "落入错手"
+          },
           "effect": {
-            "tr": "Powerful Map Boss'lar ekstra 1 Unique eşya düşürür.",
-            "en": "Powerful Map Bosses drop an additional Unique item.",
-            "zh": "强力首领额外掉落一件暗金。"
+            "tr": "Powerful Map Boss'lar fazladan 1 Unique eşya düşürür.",
+            "en": "Powerful Map Bosses drop an additional unique item.",
+            "zh": "强力地图首领掉落一件额外的传奇物品。"
           },
           "tip": {
-            "tr": "Overseer Tablet veya bosslu haritalarda çok rahat değer üretir.",
-            "en": "Easy consistent value on boss-focused loops.",
-            "zh": "首领速刷稳定加值。"
+            "tr": "★ Overseer Tablet'li haritalarda ve tüm Anomaly Boss'larında her kesimde %100 garantili ekstra Unique (veya Chance Shard kaynağı) verir.",
+            "en": "★ Guaranteed +1 Unique on every Powerful Map Boss (great with Overseer Tablets, Anomaly Bosses, or disenchanting into Chance Shards).",
+            "zh": "★ 每次击败强力首领100%必掉额外1件传奇（配合督军石板、奇点首领或分解机会石碎片极稳）。"
           }
         },
         {
           "row": 1,
           "col": 3,
-          "id": "unexpected_missions",
-          "recommended": false,
-          "name": "Unexpected Missions",
+          "id": "trove_seekers",
+          "recommended": true,
+          "name": "Trove Seekers",
+          "name_i18n": {
+            "tr": "Hazine Arayıcıları",
+            "en": "Trove Seekers",
+            "zh": "宝藏寻猎者"
+          },
           "effect": {
-            "tr": "Corrupted Waystone'lar rastgele bir harita açar ve +1 ekstra rastgele mod ekler.",
-            "en": "Corrupted Waystones open a random Map Area with 1 additional random Modifier.",
-            "zh": "已腐化引路石开启随机地图并额外+1随机词缀。"
+            "tr": "Nadir Sandıklar (Rare Chests) için +%100 artırılmış miktar; Kasaların (Strongboxes) Unique olma şansı +%100 artar.",
+            "en": "100% increased amount of Rare Chests; Strongboxes have 100% increased chance to be Unique.",
+            "zh": "稀有宝箱数量提高100%；保险箱为传奇的几率提高100%。"
           },
           "tip": {
-            "tr": "Rastgele harita açması hedef odaklı farmı bozabilir.",
-            "en": "Random map target can disrupt focused routes.",
-            "zh": "随机开图可能打乱定向路线。"
+            "tr": "★ Strongbox farmının temel taşıdır; ayrıca Abyssal Depths içindeki Nadir Sandık sayısını da katlayarak Omen şansını artırır!",
+            "en": "★ Cornerstone of Strongbox setups — and its +100% Rare Chests bonus also doubles Rare Chests inside Abyssal Depths!",
+            "zh": "★ 保险箱流核心基石，且+100%稀有宝箱同样能翻倍深渊地穴内的稀有宝箱产出！"
           }
         },
         {
           "row": 2,
           "col": 1,
-          "id": "unforeseen_threats",
+          "id": "mysterious_gifts",
           "recommended": true,
-          "name": "Unforeseen Threats",
+          "name": "Mysterious Gifts",
+          "name_i18n": {
+            "tr": "Gizemli Armağanlar",
+            "en": "Mysterious Gifts",
+            "zh": "神秘馈赠"
+          },
           "effect": {
-            "tr": "Harita tamamlanınca %5 şansla yakındaki Anomaly Map'i ortaya çıkarır.",
-            "en": "5% chance on Map completion to reveal a nearby Anomaly Map.",
-            "zh": "完成地图5%概率显露附近异常图。"
+            "tr": "Nadir Strongbox canavarları %5, haritadaki TÜM Unique canavarlar %1 şansla Cryptic Key düşürür (kapalı bir Strongbox'ı yeniden açar!).",
+            "en": "Rare Strongbox Monsters have 5% chance to drop a Cryptic Key; Unique Monsters have 1% chance to drop a Cryptic Key (reopens a Strongbox!).",
+            "zh": "稀有保险箱怪物有5%的几率掉落一把神秘钥匙；传奇怪物有1%的几率掉落一把神秘钥匙（可重开保险箱！）。"
           },
           "tip": {
-            "tr": "Lineage Support ve Anomaly kovalamak için ideal.",
-            "en": "Great for hunting Anomaly Maps & Lineage Gems.",
-            "zh": "专找异常图与血脉宝石利器。"
+            "tr": "Düşen Cryptic Key'leri bol currency veren Researcher's Strongbox veya değerli Unique Strongbox'ları ikinci kez açmak için sakla!",
+            "en": "Save your Cryptic Keys to reopen high-currency Researcher's Strongboxes or valuable Unique Strongboxes!",
+            "zh": "掉落的神秘钥匙建议留给高通货的研究员保险箱（Researcher's）或高价值传奇保险箱二次开启！"
           }
         },
         {
           "row": 2,
           "col": 2,
-          "id": "mysterious_gifts",
-          "recommended": true,
-          "name": "Mysterious Gifts",
+          "id": "secrets_of_the_azmeri",
+          "recommended": false,
+          "name": "Secrets of the Azmeri",
+          "name_i18n": {
+            "tr": "Azmeri Sırları",
+            "en": "Secrets of the Azmeri",
+            "zh": "阿兹莫里秘辛"
+          },
           "effect": {
-            "tr": "Rare Strongbox canavarları %5, Unique'ler %1 şansla Cryptic Key düşürür (sandığı tekrar açmanı sağlar!).",
-            "en": "Rare Strongbox monsters 5% / Uniques 1% chance to drop a Cryptic Key (reopen a Strongbox).",
-            "zh": "稀有保险箱怪5%/暗金1%掉落神秘钥匙（可重开保险箱！）。"
+            "tr": "Ele geçirilmiş (Possessed) canavar öldüren oyuncu, Azmeri Ruhu'nun her 10 güçlendirmesi (empowerment) başına 2 sn boyunca 1 serbest kalmamış Ruh tarafından ele geçirilir (aynı anda maks 1 Ruh); Azmeri Ruhlarının maksimum güçlendirmesi %50 azalır.",
+            "en": "Players that kill Possessed monsters are Possessed by one Non-Released Spirit for 2 seconds per 10 empowerment of the Azmeri Spirit (max 1 Spirit at a time); 50% reduced maximum empowerment of Azmeri Spirits.",
+            "zh": "击败被附身怪物时，玩家会被一个未释放的阿兹莫里之灵附身（每10点强化持续2秒，同时最多1个）；阿兹莫里之灵的强化上限降低50%。"
           },
           "tip": {
-            "tr": "Trove Seekers ve Stolen Relics ile muhteşem kombo.",
-            "en": "Combos brilliantly with Trove Seekers & Stolen Relics.",
-            "zh": "与保险箱双天赋绝配。"
+            "tr": "1.0'da eski Eastern Knowledge'ın yerini aldı; oyuncuya kısa süreli kişisel buff verir ama -%50 maks empowerment canavar Wisp loot'unu düşürür.",
+            "en": "Replaced old Eastern Knowledge in 1.0; grants a short personal buff on kill, but -50% max empowerment reduces monster Spirit loot.",
+            "zh": "1.0替代了旧版Eastern Knowledge；提供短暂自身附身增益，但-50%强化上限会降低之灵怪物掉落。"
           }
         },
         {
           "row": 2,
           "col": 3,
-          "id": "secrets_of_the_azmeri",
-          "recommended": false,
-          "name": "Secrets of the Azmeri (1.0)",
+          "id": "unforeseen_threats",
+          "recommended": true,
+          "name": "Unforeseen Threats",
+          "name_i18n": {
+            "tr": "Öngörülemeyen Tehditler",
+            "en": "Unforeseen Threats",
+            "zh": "未卜之患"
+          },
           "effect": {
-            "tr": "1.0 YENİ: Possessed canavar öldürmek seni 1 Spirit ile ele geçirir (her 10 empowerment = 2 sn); maks empowerment -%50.",
-            "en": "NEW in 1.0: Killing a Possessed monster possesses you with a Spirit (2s per 10 empowerment); 50% reduced max Spirit empowerment.",
-            "zh": "1.0新增：击杀被附身怪使自身获得之灵增益；最大充能降低50%。"
+            "tr": "Haritaları tamamladığında yakındaki bir Anomaly Map'in açığa çıkması için %5 şans.",
+            "en": "5% chance on completing Maps for a nearby Anomaly Map to be revealed.",
+            "zh": "完成地图后，有5%的几率揭示一张邻近的奇点地图。"
           },
           "tip": {
-            "tr": "Eski Expedition Remnant reroll düğümünün yerine geldi.",
-            "en": "Replaced old Eastern Knowledge (Remnant reroll) in 1.0.",
-            "zh": "1.0中替代了旧版残骸重洗节点。"
+            "tr": "★ hem Jado görevini bitirirken hem de Rakiata's Flow / Garukhan's Resolve düşüren Anomaly Boss'larını hedef farm yaparken A-tier seçim.",
+            "en": "★ Essential for target-farming Anomaly Map Deadly Bosses and their exclusive high-value Lineage Support Gems.",
+            "zh": "★ 定向速刷奇点地图致命首领与高价专属血脉辅助宝石的核心A级节点。"
           }
         },
         {
@@ -2366,100 +2715,130 @@
           "id": "partial_translations",
           "recommended": true,
           "name": "Partial Translations",
+          "name_i18n": {
+            "tr": "Kısmi Çeviriler",
+            "en": "Partial Translations",
+            "zh": "残篇译解"
+          },
           "effect": {
-            "tr": "Tablet Explicit etkisini rastgele %0–40 (ortalama +%20!) artırır.",
-            "en": "Randomly gain 0–40% increased effect of Explicit Modifiers on Tablets (avg +20%!).",
-            "zh": "先驱碑显性词缀效果随机+0–40%（均值+20%！）。"
+            "tr": "Tabletlerdeki açık (Explicit) değiştiricilerin etkisini rastgele %0 ile %40 arasında artırır (ortalama +%20!).",
+            "en": "Randomly gain between 0 and 40% increased effect of Explicit Modifiers on Tablets (averages +20%!).",
+            "zh": "石板上的外延词缀效果随机提高0至40%（期望均值+20%！）。"
           },
           "tip": {
-            "tr": "★ 3× AYNI lig Tabletini (ör. 3× Breach veya 3× Ritual) yığınlıyorsan Hilda'dan ÜSTÜNDÜR!",
-            "en": "★ Beats Hilda whenever stacking 3× IDENTICAL Tablets (e.g., 3× Breach/Ritual)!",
-            "zh": "★ 叠3张相同碑时强于希尔达！"
+            "tr": "★ S-Tier Jado İmzası: 3× AYNI mekanik Tabletini (ör. 3× Breach, 3× Ritual veya 3× Delirium) üst üste yığdığında Hilda (+%8) yerine mutlaka Jado'nun bu düğümünü kullan!",
+            "en": "★ S-Tier Jado Signature: Always run this over Hilda whenever stacking 3× IDENTICAL league Tablets (avg +20% vs Hilda's +8%)!",
+            "zh": "★ S级贾多核心：叠加3张相同机制石板（如3裂痕/3仪式/3迷雾）时必选，期望+20%远超希尔达的+8%！"
           }
         },
         {
           "row": 3,
           "col": 2,
-          "id": "stolen_relics",
+          "id": "long_days",
           "recommended": true,
-          "name": "Stolen Relics",
+          "name": "Long Days",
+          "name_i18n": {
+            "tr": "Uzun Günler",
+            "en": "Long Days",
+            "zh": "悠长岁月"
+          },
           "effect": {
-            "tr": "Unique Strongbox'lar Twilight Reliquary Key düşüren 'Legacy of the Order' olabilir.",
-            "en": "Unique Strongboxes may spawn as Legacy of the Order, dropping a Twilight Reliquary Key.",
-            "zh": "暗金保险箱可能刷出 Legacy of the Order，掉落暮光圣物匣钥匙。"
+            "tr": "Rastgele Ekstra İçerik (Random Extra Content) için %20 daha fazla (more) şans.",
+            "en": "20% more chance of Random Extra Content.",
+            "zh": "随机额外内容出现几率总增20%。"
           },
           "tip": {
-            "tr": "Büyük ikramiye Strongbox avı için.",
-            "en": "Jackpot multiplier for Strongbox farms.",
-            "zh": "保险箱大奖来源。"
+            "tr": "Core Atlas'taki The Chosen Path ile birleştiğinde istediğin ekstra içeriğin (Strongbox, Shrine, Essence, Spirit) çıkma şansını çarpar.",
+            "en": "Multiplicative 1.2× boost to Extra Content spawns — shines alongside The Chosen Path keystone on the Core Atlas tree.",
+            "zh": "1.2倍独立总增额外内容刷新率，配合核心异界天赋“天选之路（The Chosen Path）”定向控内容极佳。"
           }
         },
         {
           "row": 3,
           "col": 3,
-          "id": "long_days",
+          "id": "stolen_relics",
           "recommended": true,
-          "name": "Long Days",
+          "name": "Stolen Relics",
+          "name_i18n": {
+            "tr": "Çalınmış Yadigârlar",
+            "en": "Stolen Relics",
+            "zh": "失窃圣物"
+          },
           "effect": {
-            "tr": "Haritalarda +%20 daha fazla Rastgele Ekstra İçerik şansı.",
-            "en": "20% more chance of Random Extra Content.",
-            "zh": "随机额外内容出现概率20%更多。"
+            "tr": "Unique Strongbox'lar, Twilight Reliquary Key düşüren 'Legacy of the Order' (1.0'da Ornate Strongbox tabanlı!) olabilir.",
+            "en": "Unique Strongboxes may be the Legacy of the Order (Ornate Strongbox base in 1.0), dropping a Twilight Reliquary Key.",
+            "zh": "传奇保险箱可能为教团之遗（1.0改为华丽保险箱底材），并掉落暮光圣物厅钥匙。"
           },
           "tip": {
-            "tr": "Boş Tablet slotu bıraktığında değerini katlar.",
-            "en": "Great passive value whenever leaving empty Tablet slots.",
-            "zh": "留空碑槽时收益极佳。"
+            "tr": "1.0 GÜNCELLEMESİ: Legacy of the Order artık Ornate Strongbox tabanında olduğu için Intriguing Designs / Symbiotic Strongboxes pasifleri tarafından devre dışı bırakılmaz!",
+            "en": "1.0 BUFF: Legacy of the Order is now an Ornate Strongbox, so Intriguing Designs / Symbiotic Strongboxes no longer disables it!",
+            "zh": "1.0增强：教团之遗现改为华丽保险箱底材，不会被 Intriguing Designs 等异界天赋误屏蔽！"
           }
         },
         {
           "row": 4,
           "col": 1,
-          "id": "keen_appraisal",
-          "recommended": true,
-          "name": "Keen Appraisal",
+          "id": "ancient_activations",
+          "recommended": false,
+          "name": "Ancient Activations",
+          "name_i18n": {
+            "tr": "Kadim Etkinleştirmeler",
+            "en": "Ancient Activations",
+            "zh": "远古启动"
+          },
           "effect": {
-            "tr": "Bulunan Exceptional eşya miktarını +%50 artırır.",
-            "en": "50% increased Exceptional Items found.",
-            "zh": "卓越物品掉落+50%。"
+            "tr": "Powerful Map Boss'lar %5 şansla yakındaki bir haritaya Ancient Modifier ekler.",
+            "en": "Powerful Map Bosses have 5% chance to add an Ancient Modifier to a nearby Map.",
+            "zh": "强力地图首领有5%的几率为一张邻近地图添加一个远古词缀。"
           },
           "tip": {
-            "tr": "★ Oyun sonu yüksek kaliteli taban (base) eşya farmında en değerli satırlardan.",
-            "en": "★ Top-tier endgame multiplier for high-value bases.",
-            "zh": "★ 终局高价值底材顶级加成。"
+            "tr": "1.0'da yalnızca gerçekten Powerful Map Boss bulunan haritalarda tetiklenecek şekilde düzeltildi (ve Ancient Mod'lar artık City Biome'da çıkmaz).",
+            "en": "Fixed in 1.0 to strictly require a Powerful Map Boss (note: Ancient Modifiers no longer spawn in City Biomes in 1.0).",
+            "zh": "1.0修复为必须击败强力地图首领才触发（且1.0起城市地貌不再刷新远古词缀）。"
           }
         },
         {
           "row": 4,
           "col": 2,
-          "id": "untold_histories",
-          "recommended": false,
-          "name": "Untold Histories",
+          "id": "keen_appraisal",
+          "recommended": true,
+          "name": "Keen Appraisal",
+          "name_i18n": {
+            "tr": "Titiz Değerlendirme",
+            "en": "Keen Appraisal",
+            "zh": "敏锐鉴识"
+          },
           "effect": {
-            "tr": "Lineage Support bulma şansı +%35; Pinnacle Boss'lar %35 daha az hasar alır ama +%50 Lineage şansı verir.",
-            "en": "+35% Lineage Supports; Pinnacle Bosses take 35% less damage & drop +50% Lineage Supports.",
-            "zh": "血脉辅助掉落+35%；终极首领减伤35%但血脉掉落+50%。"
+            "tr": "Bulunan Exceptional eşya miktarını +%50 artırır.",
+            "en": "50% increased Exceptional Items found.",
+            "zh": "找到卓越物品的几率提高50%。"
           },
           "tip": {
-            "tr": "Sadece çok yüksek DPS'li bossing build'leri açsın!",
-            "en": "Toggle on only if your boss DPS easily absorbs 35% DR.",
-            "zh": "仅在首领DPS溢出时开启！"
+            "tr": "★ T15/T16 oyun sonu farmında >%20 kalite veya ekstra soketli üst düzey craft tabanlarını (Exceptional bases) %50 artıran en değerli Jado düğümlerinden biri!",
+            "en": "★ A/S-Tier endgame profit multiplier: +50% Exceptional items (>20% quality or extra-socket crafting bases) in T15/T16 maps!",
+            "zh": "★ 终局高收益常驻点：大幅提高>20%品质或额外插槽的顶级制作底材（卓越物品）产出！"
           }
         },
         {
           "row": 4,
           "col": 3,
-          "id": "ancient_activations",
+          "id": "untold_histories",
           "recommended": false,
-          "name": "Ancient Activations",
+          "name": "Untold Histories",
+          "name_i18n": {
+            "tr": "Anlatılmamış Hikâyeler",
+            "en": "Untold Histories",
+            "zh": "未闻史册"
+          },
           "effect": {
-            "tr": "Powerful Map Boss'ların %5 şansla yakındaki bir haritaya Ancient Modifier eklemesini sağlar.",
-            "en": "Powerful Map Bosses have 5% chance to add an Ancient Modifier to a nearby Map.",
-            "zh": "强力首领5%概率给邻图添加远古词缀。"
+            "tr": "Lineage Support bulma şansı +%35 artar; Pinnacle Boss'lar %35 daha az hasar alır ve +%50 artırılmış Lineage Support düşürme şansına sahip olur.",
+            "en": "35% increased chance to find Lineage Supports; Pinnacle Bosses take 35% less Damage and have 50% increased chance to drop Lineage Supports.",
+            "zh": "血脉辅助的掉落几率提高35%；巅峰首领受到的伤害总降35%，且掉落血脉辅助的几率提高50%。"
           },
           "tip": {
-            "tr": "75 Core Atlas puanını kasmaya yardımcı olabilir.",
-            "en": "Helps generate extra Ancient Modifier maps.",
-            "zh": "协助补充远古词缀图。"
+            "tr": "Anomaly haritalarında cezasız +%35 Lineage şansı verir! Pinnacle Boss'a girerken ise %35 hasar azaltmayı eritecek yüksek DPS'in varsa açık tut.",
+            "en": "Penalty-free +35% Lineage Support drops in normal & Anomaly maps! Only keep active on Pinnacle Bosses if your DPS easily handles 35% DR.",
+            "zh": "刷普通图与奇点地图时无副作用享受+35%血脉辅助掉落！打巅峰首领时仅在DPS足以无视35%减伤时开启。"
           }
         }
       ]

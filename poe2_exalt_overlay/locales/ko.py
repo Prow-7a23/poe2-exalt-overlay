@@ -2029,4 +2029,15 @@ STRINGS: dict[str, str] = {
     'char.oauth.open_copy_tip': 'GGG OAuth 인증 링크를 브라우저에서 다시 열고 클립보드에 복사합니다',
     'char.oauth.url_opened_copied': '인증 링크가 클립보드에 복사됨 — 브라우저에서 GGG 승인 대기 중...',
     'char.oauth.cancelled': 'OAuth 인증이 취소되었습니다.',
+    # Atlas Masters Carved Stone Tablet, 4-Point Allocation & Loadouts
+    "dash.endgame.masters.points_fmt": "포인트: {rem} (4)",
+    "dash.endgame.masters.allocated_fmt": "{used}/4 활성",
+    "dash.endgame.masters.reset_pts": "초기화",
+    "dash.endgame.masters.btn_allocate": "+ 할당 ({used}/4)",
+    "dash.endgame.masters.btn_deallocate": "✓ 활성 문양 (해제)",
+    "dash.endgame.masters.btn_cap_full": "4/4 가득 참 — 먼저 1개 해제",
+    "dash.endgame.masters.loadout_apply": "석판에 불러오기",
+    "dash.endgame.masters.loadout_active": "✓ 현재 세팅",
+    "dash.endgame.masters.rec_master_badge": "★ 추천 대가",
+    "dash.endgame.masters.tip_click_hint": "좌클릭: 포인트 할당/해제 및 확인 · 우클릭: 포인트 해제",
 }

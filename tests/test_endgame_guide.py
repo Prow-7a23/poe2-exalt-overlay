@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 
 import httpx
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from poe2_exalt_overlay.atlas_tree_map import (
     ATLAS_TREE_ORDER,
@@ -30,19 +32,31 @@ from poe2_exalt_overlay.conquerors_client import (
     resolve_conquerors_league,
 )
 from poe2_exalt_overlay.endgame_guide import (
+    MAX_MASTER_POINTS,
     clear_endgame_cache,
     load_atlas_tree_guides,
     load_endgame_checklist,
     load_endgame_guide,
+    load_master_allocations,
     loc_list,
     loc_text,
+    master_allocations_store_path,
     recommend_choice_option,
     recommend_endgame_for_build,
     recommend_preset_for_tree,
     save_endgame_checklist,
+    save_master_allocations,
 )
 from poe2_exalt_overlay.i18n import set_language
 from poe2_exalt_overlay.ui.dashboard_window import DashboardWindow
+from poe2_exalt_overlay.ui.master_stone_tablet import (
+    MasterStoneTabletWidget,
+    _GlyphTileButton,
+    _MasterCrestTabButton,
+    _MasterLoadoutCard,
+    get_glyph_state_pixmaps,
+    resolve_loadout_glyph_ids,
+)
 from poe2_exalt_overlay.ui.tabs.endgame_tab import EndgameTabWidget
 from poe2_exalt_overlay.ui.theme import DARK_QSS
 
@@ -783,7 +797,41 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
         assert tab.atlas_canvas._map is tab._atlas_map
         assert tab.atlas_canvas._map is not old_map
 
+        # Multi-locale & multi-size zero-overflow check on Sub-Tab 4 (Atlas Masters Carved Stone Tablet & NPCs)
+        dash.open_endgame_tab(4)
+        app.processEvents()
+        assert dash.minimumSizeHint().height() <= 660
+        for w, h in ((1240, 760), (1155, 720), (720, 600), (680, 480)):
+            dash.resize(w, h)
+            app.processEvents()
+            expected_compact = w < 720
+            assert tab.master_tablet.is_compact_portrait_mode() is expected_compact, (
+                f"Expected compact_portrait_mode={expected_compact} at {w}x{h}"
+            )
+            if w >= 1155:
+                assert dash.minimumSizeHint().height() <= 660
+            assert tab.minimumSizeHint().height() <= 360
+            for lang in ("tr", "en", "zh", "de", "ja", "ru"):
+                set_language(lang)
+                tab.retranslate_ui()
+                app.processEvents()
+                assert tab.master_tablet.is_compact_portrait_mode() is expected_compact
+                assert tab.minimumSizeHint().height() <= 360
+                for mid in ("doryani", "hilda", "jado"):
+                    tab._select_master(mid)
+                    app.processEvents()
+                    npcs_inner_w = tab.npcs_inner.width()
+                    npcs_vp_w = tab.npcs_scroll.viewport().width()
+                    assert npcs_inner_w <= npcs_vp_w, (
+                        f"Sub-Tab 4 horizontal overflow at {w}x{h} lang={lang} master={mid}: "
+                        f"inner={npcs_inner_w} > vp={npcs_vp_w}"
+                    )
+
         # Multi-locale & multi-size horizontal fit check across all 7 trees
+        set_language("tr")
+        dash.resize(1240, 760)
+        dash.open_endgame_tab(0)
+        app.processEvents()
         for w, h in ((1240, 760), (1155, 720)):
             dash.resize(w, h)
             app.processEvents()
@@ -806,5 +854,267 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
     finally:
         dash.close()
         set_language("tr")
+
+
+def test_master_allocations_persistence_roundtrip(tmp_path: Path) -> None:
+    chk_path = tmp_path / "chk.json"
+    masters_path = master_allocations_store_path(chk_path)
+    assert masters_path == tmp_path / "chk_masters.json"
+
+    # 1. Non-existent chk.json seeds 4 default recommended glyphs per Master in memory without writing disk
+    active_m, seeded = load_master_allocations(chk_path)
+    assert active_m == "doryani"
+    assert set(seeded.keys()) == {"doryani", "hilda", "jado"}
+    guide = load_endgame_guide()
+    valid_by_master = {m.id: {g.id for g in m.glyphs} for m in guide.atlas_masters}
+    for mid, alloc in seeded.items():
+        assert len(alloc) == MAX_MASTER_POINTS == 4
+        assert len(set(alloc)) == 4
+        assert set(alloc) <= valid_by_master[mid]
+    assert not chk_path.exists()
+    assert not masters_path.exists()
+
+    # Optional unseeded empty load when file is missing
+    active_empty, unseeded = load_master_allocations(chk_path, seed_defaults_if_missing=False)
+    assert active_empty == "doryani"
+    assert unseeded == {"doryani": [], "hilda": [], "jado": []}
+
+    # 2. Saving custom <= 4 glyphs persists atomically to chk_masters.json without touching chk.json
+    custom = {
+        "doryani": ["stitch_the_flesh", "disengaged_safeties"],
+        "hilda": ["mighty_prey"],
+        "jado": ["keen_appraisal", "partial_translations", "long_days"],
+    }
+    save_master_allocations(custom, active_master="hilda", checklist_path=chk_path)
+    assert masters_path.exists()
+    assert not chk_path.exists()
+    loaded_active, loaded_custom = load_master_allocations(chk_path)
+    assert loaded_active == "hilda"
+    assert loaded_custom == custom
+
+    # 3. Clamping > 4 glyphs to 4, deduplicating, and filtering unknown glyph/master IDs
+    dor_all = [g.id for g in next(m for m in guide.atlas_masters if m.id == "doryani").glyphs]
+    noisy = {
+        "doryani": [
+            "nonexistent_glyph_xyz",
+            dor_all[0],
+            dor_all[1],
+            dor_all[0],  # duplicate
+            dor_all[2],
+            dor_all[3],
+            dor_all[4],  # 5th valid -> must be clamped at 4
+            dor_all[5],  # 6th valid -> must be clamped at 4
+        ],
+        "hilda": ["fake_hilda_glyph", "breeding_season"],
+        "jado": ["keen_appraisal"],
+        "unknown_master": ["stitch_the_flesh"],
+    }
+    save_master_allocations(noisy, active_master="unknown_master", checklist_path=chk_path)
+    clamped_active, clamped_allocs = load_master_allocations(chk_path)
+    assert clamped_active == "doryani"
+    assert clamped_allocs["doryani"] == dor_all[:4]
+    assert clamped_allocs["hilda"] == ["breeding_season"]
+    assert clamped_allocs["jado"] == ["keen_appraisal"]
+    assert "unknown_master" not in clamped_allocs
+
+    # 4. Explicit [] Reset persists empty list across subsequent seeded loads
+    save_master_allocations(
+        {"doryani": [], "hilda": [], "jado": []},
+        active_master="jado",
+        checklist_path=chk_path,
+    )
+    reset_active, reset_allocs = load_master_allocations(chk_path, seed_defaults_if_missing=True)
+    assert reset_active == "jado"
+    assert reset_allocs == {"doryani": [], "hilda": [], "jado": []}
+
+    # 5. 100% isolation from load_endgame_checklist / save_endgame_checklist
+    assert load_endgame_checklist(chk_path) == set()
+    save_endgame_checklist({"fix_ele_res_60", "doryani_stitch"}, chk_path)
+    assert load_endgame_checklist(chk_path) == {"fix_ele_res_60", "doryani_stitch"}
+    assert load_master_allocations(chk_path) == ("jado", {"doryani": [], "hilda": [], "jado": []})
+    raw_chk = json.loads(chk_path.read_text(encoding="utf-8"))
+    assert "allocations" not in raw_chk
+
+
+def _send_right_click(widget: QPushButton) -> None:
+    center = widget.rect().center()
+    pos = QPointF(center)
+    gpos = QPointF(widget.mapToGlobal(center))
+    press_ev = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        pos,
+        gpos,
+        Qt.MouseButton.RightButton,
+        Qt.MouseButton.RightButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    release_ev = QMouseEvent(
+        QEvent.Type.MouseButtonRelease,
+        pos,
+        gpos,
+        Qt.MouseButton.RightButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(widget, press_ev)
+    QApplication.sendEvent(widget, release_ev)
+
+
+def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    set_language("tr")
+    guide = load_endgame_guide()
+
+    # 1. All 36 glyph (unallocated, allocated) QPixmap pairs across Doryani, Hilda, Jado must be distinct
+    pair_count = 0
+    for master in guide.atlas_masters:
+        for glyph in master.glyphs:
+            unalloc_pm, alloc_pm = get_glyph_state_pixmaps(master.id, glyph.id)
+            assert not unalloc_pm.isNull(), f"Null unallocated pixmap for {master.id}/{glyph.id}"
+            assert not alloc_pm.isNull(), f"Null allocated pixmap for {master.id}/{glyph.id}"
+            assert unalloc_pm.toImage() != alloc_pm.toImage(), (
+                f"Allocated rune glow did not alter image for {master.id}/{glyph.id}"
+            )
+            pair_count += 1
+        for lo in master.loadouts:
+            resolved = resolve_loadout_glyph_ids(master, lo)
+            assert len(resolved) == MAX_MASTER_POINTS == 4
+    assert pair_count == 36
+
+    # 2. Interactive Stone Tablet point allocation, 4/4 cap guard, right-click removal, and 1-click loadouts
+    chk_path = tmp_path / "chk.json"
+    masters_path = master_allocations_store_path(chk_path)
+    tab = EndgameTabWidget(checklist_path=chk_path)
+    tab.setStyleSheet(DARK_QSS)
+    tab.resize(1240, 760)
+    tab.set_sub_tab(4)
+    tab.show()
+    app.processEvents()
+
+    try:
+        assert not chk_path.exists()
+        assert not masters_path.exists()
+        assert isinstance(tab.master_tablet, MasterStoneTabletWidget)
+        assert len(tab._master_btn_refs) == 3
+        assert all(
+            isinstance(btn, _MasterCrestTabButton) and isinstance(btn, QPushButton)
+            for btn in tab._master_btn_refs.values()
+        )
+        assert len(tab._glyph_btn_refs) == 12
+        assert all(
+            isinstance(btn, _GlyphTileButton) and isinstance(btn, QPushButton)
+            for btn in tab._glyph_btn_refs.values()
+        )
+        assert len(tab.master_tablet.allocated_ids) == 4
+
+        # Toggle rules banner via `(i)` antique-bronze medallion
+        assert tab.master_rules_banner.isVisible() is True
+        tab.master_tablet.rules_btn.click()
+        app.processEvents()
+        assert tab.master_rules_banner.isVisible() is False
+        tab.master_tablet.rules_btn.click()
+        app.processEvents()
+        assert tab.master_rules_banner.isVisible() is True
+
+        # Reset -> 0/4
+        tab.master_tablet.reset_btn.click()
+        app.processEvents()
+        assert len(tab.master_tablet.allocated_ids) == 0
+        assert not tab.master_tablet.reset_btn.isEnabled()
+        assert "0/4" in tab.master_tablet._header_arch.points_lbl.text()
+
+        # Click 4 glyph tiles -> 4/4
+        dor_gids = list(tab._glyph_btn_refs.keys())
+        for gid in dor_gids[:4]:
+            tab._glyph_btn_refs[gid].click()
+            app.processEvents()
+        assert list(tab.master_tablet.allocated_ids) == dor_gids[:4]
+        assert "4/4" in tab.master_tablet._header_arch.points_lbl.text()
+
+        # Click a 5th tile -> cap stays 4/4 while _selected_glyph_id inspects the 5th tile!
+        fifth_gid = dor_gids[4]
+        tab._glyph_btn_refs[fifth_gid].click()
+        app.processEvents()
+        assert list(tab.master_tablet.allocated_ids) == dor_gids[:4]
+        assert tab._selected_glyph_id == fifth_gid
+        assert tab.master_tablet.selected_glyph_id == fifth_gid
+
+        # Right-click an allocated tile -> removes it -> 3/4
+        _send_right_click(tab._glyph_btn_refs[dor_gids[3]])
+        app.processEvents()
+        assert list(tab.master_tablet.allocated_ids) == dor_gids[:3]
+        assert tab._selected_glyph_id == dor_gids[3]
+        assert "3/4" in tab.master_tablet._header_arch.points_lbl.text()
+
+        # Right-click an unallocated tile -> inspects-only without altering 3/4
+        _send_right_click(tab._glyph_btn_refs[dor_gids[5]])
+        app.processEvents()
+        assert list(tab.master_tablet.allocated_ids) == dor_gids[:3]
+        assert tab._selected_glyph_id == dor_gids[5]
+
+        # Click every _MasterLoadoutCard across all 3 Masters + capture crisp 1240x760 previews
+        persisted_expected: dict[str, tuple[str, ...]] = {}
+        for mid in ("doryani", "hilda", "jado"):
+            tab._master_btn_refs[mid].click()
+            app.processEvents()
+            assert tab._selected_master_id == mid
+            assert len(tab._glyph_btn_refs) == 12
+            assert len(tab._loadout_btn_refs) >= 1
+            for card in tab._loadout_btn_refs:
+                assert isinstance(card, _MasterLoadoutCard)
+                assert len(card.glyph_ids) == 4
+                card.click()
+                app.processEvents()
+                assert tuple(tab.master_tablet.allocated_ids) == card.glyph_ids
+                assert all(tab._glyph_btn_refs[g].is_allocated for g in card.glyph_ids)
+                assert card.is_active_loadout is True
+
+            # Leave lead meta loadout [0] active for persistence check & visual preview
+            tab._loadout_btn_refs[0].click()
+            app.processEvents()
+            persisted_expected[mid] = tab._loadout_btn_refs[0].glyph_ids
+            if ARTIFACT_DIR.is_dir():
+                tab.grab().save(str(ARTIFACT_DIR / f"endgame_masters_{mid}_preview.png"))
+
+        # Localized glyph search (Turkish name_i18n) matches Sub-Tab 4
+        tab.search_edit.setText("Eti Dik")
+        app.processEvents()
+        assert "(0)" not in tab.sub_btns[4].text()
+        tab.search_edit.setText("")
+        app.processEvents()
+
+        # Verify persistence across a fresh EndgameTabWidget(checklist_path=chk_path) instance
+        tab_fresh = EndgameTabWidget(checklist_path=chk_path)
+        try:
+            assert tab_fresh._selected_master_id == "jado"
+            assert {k: tuple(v) for k, v in tab_fresh._master_allocations.items()} == persisted_expected
+            assert tuple(tab_fresh.master_tablet.allocated_ids) == persisted_expected["jado"]
+            assert not chk_path.exists()
+        finally:
+            tab_fresh.close()
+
+        # Narrow < 720px DashboardWindow preview (680x560) showing compact top portrait strip & stacked layout
+        dash = DashboardWindow(AppConfig(language="tr"))
+        dash.setStyleSheet(DARK_QSS)
+        dash.resize(680, 560)
+        dash.show()
+        dash.open_endgame_tab(4)
+        app.processEvents()
+        try:
+            assert dash.endgame_tab.master_tablet.is_compact_portrait_mode() is True
+            assert (
+                dash.endgame_tab.npcs_inner.width()
+                <= dash.endgame_tab.npcs_scroll.viewport().width()
+            )
+            if ARTIFACT_DIR.is_dir():
+                dash.endgame_tab.master_tablet.rules_btn.click()
+                app.processEvents()
+                dash.grab().save(str(ARTIFACT_DIR / "endgame_masters_narrow_720_preview.png"))
+        finally:
+            dash.close()
+    finally:
+        tab.close()
+        set_language("tr")
+
 
 

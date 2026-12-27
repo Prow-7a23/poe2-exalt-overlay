@@ -2029,4 +2029,15 @@ STRINGS: dict[str, str] = {
     'char.oauth.open_copy_tip': 'GGG OAuth yetkilendirme bağlantısını tarayıcıda yeniden aç ve panoya kopyala',
     'char.oauth.url_opened_copied': 'Yetkilendirme bağlantısı panoya kopyalandı — tarayıcıda GGG onayı bekleniyor...',
     'char.oauth.cancelled': 'OAuth yetkilendirmesi iptal edildi.',
+    # Atlas Masters Carved Stone Tablet, 4-Point Allocation & Loadouts
+    "dash.endgame.masters.points_fmt": "Points: {rem} (4)",
+    "dash.endgame.masters.allocated_fmt": "{used}/4 Aktif",
+    "dash.endgame.masters.reset_pts": "Sıfırla",
+    "dash.endgame.masters.btn_allocate": "+ Aktifleştir ({used}/4)",
+    "dash.endgame.masters.btn_deallocate": "✓ Aktif Glif (Kaldır)",
+    "dash.endgame.masters.btn_cap_full": "4/4 Dolu — Önce 1 Glif Kaldır",
+    "dash.endgame.masters.loadout_apply": "Tahtaya Yükle",
+    "dash.endgame.masters.loadout_active": "✓ Aktif Dizilim",
+    "dash.endgame.masters.rec_master_badge": "★ ÖNERİLEN USTA",
+    "dash.endgame.masters.tip_click_hint": "Sol tık: Puan ver/kaldır ve incele · Sağ tık: Puanı kaldır",
 }

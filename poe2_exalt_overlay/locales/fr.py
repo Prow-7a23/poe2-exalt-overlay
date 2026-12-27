@@ -2029,4 +2029,15 @@ STRINGS: dict[str, str] = {
     'char.oauth.open_copy_tip': 'Rouvrir le lien d’autorisation OAuth GGG dans le navigateur et le copier dans le presse-papiers',
     'char.oauth.url_opened_copied': 'Lien d’autorisation copié — en attente de validation GGG dans le navigateur...',
     'char.oauth.cancelled': 'Autorisation OAuth annulée.',
+    # Atlas Masters Carved Stone Tablet, 4-Point Allocation & Loadouts
+    "dash.endgame.masters.points_fmt": "Points : {rem} (4)",
+    "dash.endgame.masters.allocated_fmt": "{used}/4 Actifs",
+    "dash.endgame.masters.reset_pts": "Réinit.",
+    "dash.endgame.masters.btn_allocate": "+ Allouer ({used}/4)",
+    "dash.endgame.masters.btn_deallocate": "✓ Glyphe actif (Retirer)",
+    "dash.endgame.masters.btn_cap_full": "4/4 Plein — Retirez-en 1",
+    "dash.endgame.masters.loadout_apply": "Charger tablette",
+    "dash.endgame.masters.loadout_active": "✓ Config. active",
+    "dash.endgame.masters.rec_master_badge": "★ MAÎTRE RECOMMANDÉ",
+    "dash.endgame.masters.tip_click_hint": "Clic gauche : Allouer/retirer et inspecter · Clic droit : Retirer le point",
 }

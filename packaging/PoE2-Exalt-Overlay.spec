@@ -52,6 +52,7 @@ a = Analysis(
     binaries=[],
     datas=[
         (str(ROOT / "poe2_exalt_overlay" / "data"), "poe2_exalt_overlay/data"),
+        (str(ROOT / "poe2_exalt_overlay" / "assets"), "poe2_exalt_overlay/assets"),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],

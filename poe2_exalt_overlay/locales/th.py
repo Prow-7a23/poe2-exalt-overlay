@@ -2029,4 +2029,15 @@ STRINGS: dict[str, str] = {
     'char.oauth.open_copy_tip': 'เปิดลิงก์ยืนยันตัวตน GGG OAuth ในเบราว์เซอร์อีกครั้งและคัดลอกไปยังคลิปบอร์ด',
     'char.oauth.url_opened_copied': 'คัดลอกลิงก์ยืนยันตัวตนแล้ว — กำลังรอการอนุมัติ GGG ในเบราว์เซอร์...',
     'char.oauth.cancelled': 'ยกเลิกการยืนยันตัวตน OAuth แล้ว',
+    # Atlas Masters Carved Stone Tablet, 4-Point Allocation & Loadouts
+    "dash.endgame.masters.points_fmt": "แต้ม: {rem} (4)",
+    "dash.endgame.masters.allocated_fmt": "ใช้งาน {used}/4",
+    "dash.endgame.masters.reset_pts": "รีเซ็ต",
+    "dash.endgame.masters.btn_allocate": "+ เปิดใช้ ({used}/4)",
+    "dash.endgame.masters.btn_deallocate": "✓ ใช้งานอยู่ (ถอดออก)",
+    "dash.endgame.masters.btn_cap_full": "4/4 เต็ม — ถอดออก 1 ชิ้นก่อน",
+    "dash.endgame.masters.loadout_apply": "โหลดลงแผ่นหิน",
+    "dash.endgame.masters.loadout_active": "✓ ชุดที่ใช้งาน",
+    "dash.endgame.masters.rec_master_badge": "★ ปรมาจารย์แนะนำ",
+    "dash.endgame.masters.tip_click_hint": "คลิกซ้าย: อัป/ถอดแต้มและดูข้อมูล · คลิกขวา: ถอดแต้ม",
 }

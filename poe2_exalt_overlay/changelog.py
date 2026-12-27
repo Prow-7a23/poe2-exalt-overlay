@@ -21,6 +21,40 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.61.0",
+        date="2026-12-27",
+        title={
+            "tr": "Oyun İçi Atlas Ustaları Taş Tableti (Doryani, Hilda & Jado), 36 Resmi Glif İkonu ve Etkileşimli 4-Puan Dağıtımı",
+            "en": "In-Game Atlas Masters Carved Stone Tablet (Doryani, Hilda & Jado), All 36 Official Glyph Icons & Interactive 4-Point Allocation",
+            "zh": "游戏原版异界大师石板界面（多里亚尼、希尔达、贾多）、36枚官方符文图标与交互式4点配点",
+        },
+        features={
+            "tr": [
+                "**Oyun İçi Oyma Taş Tablet Arayüzü (`Doryani's Science`, `Hilda's Hunting`, `Jado's Spycraft` — `ui/master_stone_tablet.py`, `ui/tabs/endgame_tab.py`, `assets/masters/`)**: `Oyun Sonu → Atlas Ustaları · NPC` sekmesindeki düz metin butonları yerine Path of Exile 2'nin oyun içi taş ve antik bronz Usta Tableti birebir eklendi; sol dikey Usta portreleri (`<720px` dar pencerede otomatik üst şeride katlanır), sağ kenardaki dikey Usta arma sekmeleri (`1..4` puan rozetli), 36 resmi oyma taş/pirinç glif ikonu ve 3 farklı ışıma efekti (Doryani kan kırmızısı Vaal kabartması, Hilda buz mavisi Ezomyte rün oluğu, Jado altın kehribar Djinn kafesi) içerir.",
+                "**Etkileşimli 4-Puan Dağıtımı (`Points: X (4)`), Kalıcı Kayıt ve 1-Tık 12 Meta Glif Dizilimi (`endgame_guide.py`, `locales/*.py`)**: Taş gliflere sol tıklayarak puan verebilir/kaldırabilir (sağ tık ile hızlı kaldırma, `Sıfırla` ile sıfırlama), alt taş inceleyiciden Türkçe/İngilizce resmi glif etkilerini görebilir ve sağdaki 12 doğrulanmış 1.0 meta dizilim kartına (`Tahtaya Yükle (4P)`) tek tıklayarak 4 glifi anında tahtada yakıp `endgame_masters.json` dosyasına kalıcı kaydedebilirsiniz (12 dil tam uyumlu).",
+            ],
+            "en": [
+                "**Authentic In-Game Carved Stone Tablet UI (`Doryani's Science`, `Hilda's Hunting`, `Jado's Spycraft` — `ui/master_stone_tablet.py`, `ui/tabs/endgame_tab.py`, `assets/masters/`)**: Replaced the flat text-button grid in `Endgame → Atlas Masters · NPC` with PoE 2's carved dark-stone & antique-bronze Master Tablet featuring vertical Master portrait alcoves (auto-compacting to a `44px` top portrait strip below `720px`), right-edge mortised vertical Master crest tabs with `1..4` allocated count badges, all 36 official carved glyph icons, and 3 polarity-accurate C++ `QImage` LUT rune glow shaders (Doryani blood-crimson Vaal relief, Hilda electric cyan-blue incised runes, Jado molten solar-amber brass lattice).",
+                "**Interactive 4-Point Allocation (`Points: X (4)`), Persistent Storage & 1-Click Meta Loadouts (`endgame_guide.py`, `locales/*.py`)**: Left-click glyph tiles to allocate/remove up to 4 points (right-click quick remove, `Reset` button), inspect official localized 1.0 effects & tips in the live carved-stone drawer, and click any of the 12 verified 4-glyph meta loadout cards (`Load to Tablet (4P)`) to light up all 4 runes on the tablet and persist automatically to `endgame_masters.json` across all 12 languages.",
+            ],
+            "zh": [
+                "**原汁原味的游戏内异界大师石板界面（`多里亚尼的科学`、`希尔达的狩猎`、`贾多的谍报` — `ui/master_stone_tablet.py`、`ui/tabs/endgame_tab.py`、`assets/masters/`）**：将 `终局指南 → 异界大师 · NPC` 原先的纯文字按钮升级为 PoE 2 游戏内雕刻黑石与古铜大师石板，包含左侧竖幅大师立绘壁龛（窗口宽度 `<720px` 时自动折叠为顶部紧凑头像条）、右侧带 `1..4` 已分配点数徽章的竖排大师纹章页签、全部 36 枚官方符文石块图标，以及三套高精度发光着色器（多里亚尼绯红瓦尔浮雕、希尔达冰蓝刻痕符文、贾多熔金镂空铜格）。",
+                "**交互式 4 点分配（`点数: X (4)`）、持久化保存与 12 套一键毕业配点（`endgame_guide.py`、`locales/*.py`）**：支持左键点击石块分配/取消最多 4 点（右键快速取消、`重置` 清空），底部石刻详情栏实时展示 1.0 官方词缀与技巧，点击右侧 12 套 1.0 主流 4 点配点卡片（`一键载入石板 (4P)`）即可瞬间点亮石板对应 4 枚符文并自动保存至 `endgame_masters.json`（完整支持 12 种语言）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**PoE 2 1.0 Oyun İçi 4×3 Glif Koordinatları (29/36 Sütun Sırası) ve Usta Işıma Renkleri Düzeltildi (`data/endgame_guide.json`)**: Üç Usta'nın tüm 36 glifinin oyun içi gerçek 4×3 satır/sütun dizilimi (örn. `Stitch the Flesh` R1C2), Hilda (`#2CE2FF`) ve Jado (`#FFB32C`) vurgu renkleri, resmi Türkçe/Çince glif adları ve `Dam the River`, `Stolen Relics` (1.0 Ornate Strongbox), `Unexpected Missions` (Basic Maps) ile `Zahmir, the Blade Sovereign` 1.0 mekanik notları doğrulandı.",
+            ],
+            "en": [
+                "**Corrected PoE 2 1.0 In-Game 4×3 Glyph Coordinates (29/36 Column Permutations) & Master Glow Accents (`data/endgame_guide.json`)**: Aligned all 36 glyphs across all 3 Masters with their exact live in-game 4×3 `(row, col)` positions (e.g. `Stitch the Flesh` at R1C2), fixed swapped Hilda (`#2CE2FF`) and Jado (`#FFB32C`) glow accents, added official localized glyph titles, and updated 1.0 mechanics for `Dam the River`, `Stolen Relics` (Ornate Strongbox), `Unexpected Missions` (Basic Maps), and `Zahmir, the Blade Sovereign`.",
+            ],
+            "zh": [
+                "**修正 PoE 2 1.0 游戏内 4×3 符文真实坐标（29/36 列顺序）与大师发光主题色（`data/endgame_guide.json`）**：逐一核对并修正三位大师全部 36 枚符文在游戏内的真实 4×3 行列位置（如 `缝合血肉` 位于第1行第2列），修正希尔达（`#2CE2FF`）与贾多（`#FFB32C`）对调的主题色，补充官方本地化符文名称，并同步 `筑坝截流`、`失窃圣物`（1.0 华丽保险箱）、`意外任务` 与 `刀锋君主扎米尔` 等 1.0 机制细节。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.60.3",
         date="2026-12-27",
         title={

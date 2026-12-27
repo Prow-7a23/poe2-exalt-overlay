@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -122,12 +123,16 @@ class MasterGlyph:
     name: str
     effect: dict[str, str]
     tip: dict[str, str]
+    name_i18n: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class MasterLoadout:
     title: dict[str, str]
     glyphs: tuple[str, ...]
+    glyph_ids: tuple[str, ...] = ()
+    id: str = ""
+    summary: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -451,6 +456,9 @@ def load_endgame_guide() -> EndgameGuideData:
             MasterLoadout(
                 title=dict(lo.get("title") or {}),
                 glyphs=tuple(str(g) for g in (lo.get("glyphs") or [])),
+                glyph_ids=tuple(str(x) for x in (lo.get("glyph_ids") or [])),
+                id=str(lo.get("id") or ""),
+                summary=dict(lo.get("summary") or {}),
             )
             for lo in (m.get("loadouts") or [])
             if isinstance(lo, dict)
@@ -464,6 +472,7 @@ def load_endgame_guide() -> EndgameGuideData:
                 name=str(g.get("name") or ""),
                 effect=dict(g.get("effect") or {}),
                 tip=dict(g.get("tip") or {}),
+                name_i18n=dict(g.get("name_i18n") or {}),
             )
             for g in (m.get("glyphs") or [])
             if isinstance(g, dict)
@@ -916,6 +925,156 @@ def save_endgame_checklist(checked_ids: set[str] | list[str], path: Path | None 
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(prefix=".endgame_chk_", suffix=".tmp", dir=str(target.parent))
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=2)
+            fh.flush()
+        os.replace(tmp_path, target)
+    except (OSError, PermissionError):
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+MAX_MASTER_POINTS = 4
+
+
+def master_allocations_store_path(checklist_path: Path | None = None) -> Path:
+    if checklist_path is None:
+        return get_config_dir() / "endgame_masters.json"
+    chk = Path(checklist_path)
+    return chk.with_name(f"{chk.stem}_masters.json")
+
+
+def _resolve_master_glyph_id(master: AtlasMasterGuide, token: Any) -> str | None:
+    key = str(token or "").strip()
+    if not key:
+        return None
+    for g in master.glyphs:
+        if g.id == key:
+            return g.id
+    low = key.lower()
+    for g in master.glyphs:
+        if g.name.strip().lower() == low:
+            return g.id
+    return None
+
+
+def default_master_allocations(data: EndgameGuideData | None = None) -> dict[str, list[str]]:
+    """Returns the default 4-point recommended loadout per Master for first-time uninitialized state."""
+    guide = data if data is not None else load_endgame_guide()
+    defaults: dict[str, list[str]] = {}
+    for master in guide.atlas_masters:
+        if not master.id:
+            continue
+        picked: list[str] = []
+        if master.loadouts:
+            first_lo = master.loadouts[0]
+            raw_tokens = first_lo.glyph_ids or first_lo.glyphs
+            for tok in raw_tokens:
+                gid = _resolve_master_glyph_id(master, tok)
+                if gid and gid not in picked:
+                    picked.append(gid)
+                if len(picked) >= MAX_MASTER_POINTS:
+                    break
+        if len(picked) < MAX_MASTER_POINTS:
+            for g in master.glyphs:
+                if g.recommended and g.id and g.id not in picked:
+                    picked.append(g.id)
+                if len(picked) >= MAX_MASTER_POINTS:
+                    break
+        defaults[master.id] = picked[:MAX_MASTER_POINTS]
+    return defaults
+
+
+def _sanitize_master_allocations(
+    raw_active: Any,
+    raw_allocations: Any,
+    guide: EndgameGuideData,
+) -> tuple[str, dict[str, list[str]]]:
+    master_order = tuple(m.id for m in guide.atlas_masters if m.id)
+    valid_by_master = {
+        m.id: {g.id for g in m.glyphs if g.id}
+        for m in guide.atlas_masters
+        if m.id
+    }
+    default_active = "doryani" if "doryani" in valid_by_master else (master_order[0] if master_order else "doryani")
+    active = str(raw_active or "").strip()
+    if active not in valid_by_master:
+        active = default_active
+
+    cleaned: dict[str, list[str]] = {mid: [] for mid in master_order}
+    if isinstance(raw_allocations, dict):
+        for mid in master_order:
+            items = raw_allocations.get(mid)
+            if not isinstance(items, Iterable) or isinstance(items, (str, bytes)):
+                continue
+            valid_gids = valid_by_master[mid]
+            out_list = cleaned[mid]
+            for item in items:
+                gid = str(item or "").strip()
+                if gid in valid_gids and gid not in out_list:
+                    out_list.append(gid)
+                    if len(out_list) >= MAX_MASTER_POINTS:
+                        break
+    return active, cleaned
+
+
+def load_master_allocations(
+    checklist_path: Path | None = None,
+    *,
+    seed_defaults_if_missing: bool = True,
+) -> tuple[str, dict[str, list[str]]]:
+    """
+    Loads (active_master_id, {master_id: [glyph_id, ...]}) validated against load_endgame_guide().
+    - Filters out unknown master_ids or unknown glyph_ids.
+    - Deduplicates while preserving order and caps each master at MAX_MASTER_POINTS (4).
+    - If the store file does not exist yet:
+      * Returns ("doryani", default_master_allocations()) when seed_defaults_if_missing=True.
+      * Returns ("doryani", {m.id: [] for m in data.atlas_masters}) when seed_defaults_if_missing=False.
+    - Once saved on disk (including an explicit empty [] Reset), returns the exact saved lists.
+    """
+    guide = load_endgame_guide()
+    master_order = tuple(m.id for m in guide.atlas_masters if m.id)
+    default_active = "doryani" if "doryani" in master_order else (master_order[0] if master_order else "doryani")
+    target = master_allocations_store_path(checklist_path)
+    try:
+        if not target.exists():
+            if seed_defaults_if_missing:
+                return default_active, default_master_allocations(guide)
+            return default_active, {mid: [] for mid in master_order}
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            raw_allocs = raw.get("allocations") if "allocations" in raw else raw
+            return _sanitize_master_allocations(raw.get("active_master"), raw_allocs, guide)
+    except (OSError, PermissionError, json.JSONDecodeError, ValueError):
+        pass
+    if seed_defaults_if_missing:
+        return default_active, default_master_allocations(guide)
+    return default_active, {mid: [] for mid in master_order}
+
+
+def save_master_allocations(
+    allocations: dict[str, Iterable[str]],
+    *,
+    active_master: str = "doryani",
+    checklist_path: Path | None = None,
+) -> None:
+    """Atomic write via tempfile.mkstemp + os.replace (identical resilience pattern to save_endgame_checklist)."""
+    guide = load_endgame_guide()
+    clean_active, clean_allocs = _sanitize_master_allocations(active_master, allocations, guide)
+    target = master_allocations_store_path(checklist_path)
+    payload = {
+        "schema_version": 1,
+        "active_master": clean_active,
+        "allocations": clean_allocs,
+    }
+    tmp_path: Path | None = None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".endgame_masters_", suffix=".tmp", dir=str(target.parent))
         tmp_path = Path(tmp_name)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, ensure_ascii=False, indent=2)

@@ -2029,4 +2029,15 @@ STRINGS: dict[str, str] = {
     'char.oauth.open_copy_tip': 'GGG OAuth 認証リンクをブラウザで再度開き、クリップボードにコピーします',
     'char.oauth.url_opened_copied': '認証リンクをクリップボードにコピーしました — ブラウザでの GGG 承認を待機中...',
     'char.oauth.cancelled': 'OAuth 認証をキャンセルしました。',
+    # Atlas Masters Carved Stone Tablet, 4-Point Allocation & Loadouts
+    "dash.endgame.masters.points_fmt": "ポイント: {rem} (4)",
+    "dash.endgame.masters.allocated_fmt": "{used}/4 有効",
+    "dash.endgame.masters.reset_pts": "リセット",
+    "dash.endgame.masters.btn_allocate": "+ 割当 ({used}/4)",
+    "dash.endgame.masters.btn_deallocate": "✓ 有効グリフ（解除）",
+    "dash.endgame.masters.btn_cap_full": "4/4 上限 — 先に1つ解除",
+    "dash.endgame.masters.loadout_apply": "石板に適用",
+    "dash.endgame.masters.loadout_active": "✓ 適用中の構成",
+    "dash.endgame.masters.rec_master_badge": "★ おすすめマスター",
+    "dash.endgame.masters.tip_click_hint": "左クリック: 割当/解除と詳細確認 · 右クリック: ポイント解除",
 }
