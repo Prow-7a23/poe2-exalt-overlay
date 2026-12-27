@@ -39,6 +39,8 @@ from ..craft_advisor import CraftAdvisor, load_craft_pools
 from ..data_updater import DataUpdateInfo, HotDataUpdater
 from ..dump_triage import triage_items, triage_map_by_id
 from ..economy_client import EconomyClient
+from ..atlas_tree_map import reset_atlas_tree_map_cache
+from ..conquerors_client import ConquerorsClient
 from ..endgame_guide import clear_endgame_cache
 from ..i18n import get_language, set_language, slot_label, t
 from ..icon_resolver import get_icon_resolver
@@ -267,6 +269,8 @@ class PoE2OverlayController(QObject):
         self._update_check_in_flight = False
         self.data_updater = HotDataUpdater()
         self._data_update_in_flight = False
+        self.conquerors = ConquerorsClient()
+        self._conquerors_in_flight = False
 
         # Faz 2: Session Tracker, Client.txt Tailer, Build Profile & Ledger state
         self._session_state_path = get_config_dir() / "session_state.json"
@@ -457,6 +461,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.reset_data_pack_requested.connect(self.reset_hot_data_pack)
         self.dashboard.cheatsheet_requested.connect(self._open_cheatsheet)
         self.dashboard.endgame_cheatsheet_requested.connect(self._open_cheatsheet)
+        self.dashboard.endgame_conquerors_refresh_requested.connect(self._refresh_conquerors_castles)
         self.dashboard.news_refresh_requested.connect(lambda: self.refresh_news(force=True))
         self.dashboard.news_url_requested.connect(self._open_url)
         self.dashboard.maintenance_notice_dismissed.connect(self._on_maintenance_notice_dismissed)
@@ -3189,6 +3194,31 @@ class PoE2OverlayController(QObject):
         worker.signals.failed.connect(_on_fail)
         QThreadPool.globalInstance().start(worker)
 
+    def _refresh_conquerors_castles(self, force: bool = False) -> None:
+        """GGG Conquerors of Wraeclast canlı kale savaşı API verisini arka planda çeker."""
+        if self._shutting_down or self._conquerors_in_flight or not hasattr(self, "conquerors"):
+            return
+        self._conquerors_in_flight = True
+        league = self.economy.resolve_league(self.config.league)
+        self.dashboard.set_conquerors_loading(True)
+
+        def _task() -> Any:
+            return self.conquerors.fetch_castles(league, force=force)
+
+        def _done(snap: Any) -> None:
+            self._conquerors_in_flight = False
+            if self._shutting_down:
+                return
+            self.dashboard.set_conquerors_snapshot(snap)
+
+        def _err(msg: str) -> None:
+            self._conquerors_in_flight = False
+            logger.debug("_refresh_conquerors_castles failed: %s", msg)
+            if not self._shutting_down:
+                self.dashboard.set_conquerors_loading(False)
+
+        self._spawn(_task, _done, _err)
+
     def _reload_hot_data_caches(self) -> None:
         """Sıcak veri paketi değiştiğinde bellek içi katalog ve sözlük önbelleklerini tazeler."""
         self.matcher.reload_data_catalogs()
@@ -3196,6 +3226,7 @@ class PoE2OverlayController(QObject):
         get_icon_resolver().reload_bundled()
         load_craft_pools.cache_clear()
         clear_endgame_cache()
+        reset_atlas_tree_map_cache()
         load_client_lang_map.cache_clear()
         self.dashboard.set_item_name_catalog(self.matcher.all_item_names())
         self.dashboard.set_stat_catalog_provider(self.matcher)
@@ -3362,6 +3393,7 @@ class PoE2OverlayController(QObject):
             ("updater", self.updater),
             ("data_updater", getattr(self, "data_updater", None)),
             ("news_client", getattr(self, "news_client", None)),
+            ("conquerors", getattr(self, "conquerors", None)),
         ):
             if client is None:
                 continue

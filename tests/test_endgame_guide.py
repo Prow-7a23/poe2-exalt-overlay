@@ -1,13 +1,33 @@
-"""PoE 2 1.0 Oyun Sonu (Endgame) veri bütünlüğü, Build DNA öneri ve UI smoke testleri."""
+"""PoE 2 1.0 Oyun Sonu (Endgame) veri bütünlüğü, Atlas haritası, Conquerors API ve UI testleri."""
 
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 from pathlib import Path
 
+import httpx
 from PySide6.QtWidgets import QApplication
 
+from poe2_exalt_overlay.atlas_tree_map import (
+    ATLAS_TREE_ORDER,
+    find_nearest_atlas_node,
+    load_atlas_tree_map,
+    match_recommended_node_ids,
+    reset_atlas_tree_map_cache,
+    search_atlas_nodes,
+)
 from poe2_exalt_overlay.build_profile import BuildProfile
 from poe2_exalt_overlay.config import AppConfig
+from poe2_exalt_overlay.conquerors_client import (
+    CONQUERORS_DEFAULT_LEAGUE,
+    ConquerorsClient,
+    build_castles_api_url,
+    filter_castles,
+    parse_castles_payload,
+    resolve_conquerors_league,
+)
 from poe2_exalt_overlay.endgame_guide import (
     clear_endgame_cache,
     load_endgame_checklist,
@@ -25,6 +45,162 @@ from poe2_exalt_overlay.ui.theme import DARK_QSS
 ARTIFACT_DIR = Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/ca523889-718d-48fe-929e-f06a9b1f1e25"
 )
+
+
+def _sample_castles_payload(count: int = 100) -> dict:
+    factions = ("Maraketh", "Ezomyte", "Karui")
+    data: list[dict] = []
+    idx = 0
+    for row in range(10):
+        for col in range(10):
+            if idx >= count:
+                break
+            bx = -18 + col * 4
+            by = 2 + row * 2
+            if col < 4 and row < 7:
+                fac = "Maraketh"
+            elif col >= 6 or (col >= 4 and row < 4):
+                fac = "Ezomyte"
+            else:
+                fac = "Karui"
+            adj: list[int] = []
+            if col > 0:
+                adj.append(idx - 1)
+            if col < 9:
+                adj.append(idx + 1)
+            if row > 0:
+                adj.append(idx - 10)
+            if row < 9:
+                adj.append(idx + 10)
+            flags: dict[str, bool] = {}
+            if idx in (13, 34, 65):
+                flags["UnderAttack"] = True
+            if idx in (44, 55):
+                flags["BloodMoon"] = True
+            if idx in (72,):
+                flags["Destroyed"] = True
+            data.append(
+                {
+                    "index": idx,
+                    "block_x": bx,
+                    "block_y": by,
+                    "faction": fac,
+                    "account": f"Exile#{1000 + idx}" if idx % 3 == 0 else None,
+                    "captured": "2026-12-26T20:00:00Z",
+                    "relative_strength": round(0.2 + ((idx * 17) % 80) / 100.0, 2),
+                    "commanders": 1 + (idx % 9),
+                    "adjacent_castle_indices": adj,
+                    "flags": flags,
+                }
+            )
+            idx += 1
+    assert len({d["faction"] for d in data}) == len(factions)
+    return {"data": data, "meta": {"last_update": "2026-12-26T23:55:00Z"}}
+
+
+def test_pure_python_endgame_modules_have_no_qt_imports() -> None:
+    code = (
+        "import sys\n"
+        "import poe2_exalt_overlay.atlas_tree_map\n"
+        "import poe2_exalt_overlay.conquerors_client\n"
+        "import poe2_exalt_overlay.endgame_guide\n"
+        "qt = [m for m in sys.modules if m.startswith('PySide6') or m.startswith('shiboken6')]\n"
+        "assert not qt, f'Unexpected Qt imports: {qt}'\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_atlas_tree_map_and_helpers(monkeypatch) -> None:
+    reset_atlas_tree_map_cache()
+    amap = load_atlas_tree_map()
+    assert list(amap.trees.keys()) == list(ATLAS_TREE_ORDER)
+
+    expected_counts = {
+        "core": 337,
+        "breach": 33,
+        "expedition": 25,
+        "delirium": 32,
+        "ritual": 37,
+        "abyss": 36,
+        "temple": 37,
+    }
+    for tid, count in expected_counts.items():
+        tree = amap.trees[tid]
+        assert len(tree.nodes) == count, f"{tid}: {len(tree.nodes)} != {count}"
+        assert tree.start_id in tree.nodes
+        assert tree.start_label.startswith("Atlas ")
+        assert tree.start_label.endswith("Start")
+        for nd in tree.nodes.values():
+            for st in nd.stats:
+                assert "[" not in st or "|" not in st, f"Raw PoE2DB bracket left in stat: {st!r}"
+
+    # Match recommended nodes, nearest lookup, and stat/name search
+    ritual = amap.trees["ritual"]
+    start_node = ritual.nodes[ritual.start_id]
+    nearest = find_nearest_atlas_node(ritual, start_node.x + 5, start_node.y - 5, max_dist=50.0)
+    assert nearest is not None and nearest.node_id == start_node.node_id
+    assert search_atlas_nodes(ritual, "Ritual")
+
+    sample_notable = next(n for n in ritual.nodes.values() if n.kind in ("notable", "keystone") and len(n.name) >= 5)
+    assert sample_notable.node_id in match_recommended_node_ids(ritual, [f"Pick {sample_notable.name} first"])
+
+    # PermissionError resilience on hot data lookup
+    def _deny(_name: str):
+        raise PermissionError("simulated denied hot data")
+
+    monkeypatch.setattr("poe2_exalt_overlay.atlas_tree_map.resolve_data_file", _deny)
+    reset_atlas_tree_map_cache()
+    fallback_map = load_atlas_tree_map()
+    assert len(fallback_map.trees) == 7
+    reset_atlas_tree_map_cache()
+
+
+def test_conquerors_client_parser_filters_and_cache() -> None:
+    assert resolve_conquerors_league("Standard") == CONQUERORS_DEFAULT_LEAGUE
+    assert resolve_conquerors_league("HC Conquerors of Wraeclast") == "HC Conquerors of Wraeclast"
+    assert build_castles_api_url("Standard").endswith("Conquerors%20of%20Wraeclast")
+
+    payload = _sample_castles_payload(100)
+    snap = parse_castles_payload(payload, league="Standard")
+    assert snap.error is None
+    assert len(snap.castles) == 100
+    assert snap.last_update == "2026-12-26T23:55:00Z"
+    assert snap.under_attack_count == 3
+    assert snap.blood_moon_count == 2
+    assert snap.destroyed_count == 1
+    assert sum(snap.faction_counts.values()) == 100
+    assert len(filter_castles(snap, status="under_attack")) == 3
+    assert len(filter_castles(snap, status="blood_moon")) == 2
+    assert len(filter_castles(snap, status="destroyed")) == 1
+    assert len(filter_castles(snap, status="frontline")) > 0
+    assert len(filter_castles(snap, faction="Maraketh")) == snap.faction_counts["Maraketh"]
+    assert len(filter_castles(snap, search="#13")) == 1
+
+    calls = {"n": 0}
+    fail_mode = {"on": False}
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if fail_mode["on"]:
+            return httpx.Response(503, text="unavailable")
+        return httpx.Response(200, json=payload)
+
+    http = httpx.Client(transport=httpx.MockTransport(_handler))
+    client = ConquerorsClient(http_client=http)
+    try:
+        s1 = client.fetch_castles("Conquerors of Wraeclast")
+        s2 = client.fetch_castles("Conquerors of Wraeclast")
+        assert calls["n"] == 1
+        assert len(s1.castles) == 100 and len(s2.castles) == 100
+
+        fail_mode["on"] = True
+        client._cache.clear()
+        s_err = client.fetch_castles("Conquerors of Wraeclast", force=True)
+        assert s_err.error is not None
+        assert len(s_err.castles) == 0
+    finally:
+        http.close()
 
 
 def test_endgame_guide_json_completeness_and_trilingual_parity() -> None:
@@ -61,11 +237,36 @@ def test_endgame_guide_json_completeness_and_trilingual_parity() -> None:
                 assert loc_text(g.tip, lang)
 
     for tr in data.atlas_trees:
+        assert tr.start_label.startswith("Atlas ")
         for lang in ("tr", "en", "zh"):
             assert loc_text(tr.name, lang)
             assert loc_text(tr.summary, lang)
             assert loc_text(tr.how_to_earn, lang)
             assert len(loc_list(tr.traps, lang)) >= 2
+
+    assert len(data.temple_guide.unlock_steps) == 3
+    assert len(data.temple_guide.rooms) == 5
+    assert len(data.temple_guide.key_notables) == 5
+    for lang in ("tr", "en", "zh"):
+        for step in data.temple_guide.unlock_steps:
+            assert loc_text(step.title, lang)
+            assert loc_text(step.desc, lang)
+        for rm in data.temple_guide.rooms:
+            assert rm.name
+            assert loc_text(rm.tier, lang)
+            assert loc_text(rm.desc, lang)
+
+    assert len(data.conquerors_guide.factions) == 3
+    assert len(data.conquerors_guide.loop_steps) == 4
+    for lang in ("tr", "en", "zh"):
+        assert loc_text(data.conquerors_guide.title, lang)
+        assert len(data.conquerors_guide.loop_steps) == 4
+        assert len(loc_list(data.conquerors_guide.tips, lang)) == 4
+        for cf in data.conquerors_guide.factions:
+            assert loc_text(cf.stronghold, lang)
+            assert loc_text(cf.scaling, lang)
+            assert loc_text(cf.signature_troops, lang)
+            assert loc_text(cf.counter_tip, lang)
 
     for fac in data.abyss_factions:
         for lang in ("tr", "en", "zh"):
@@ -102,7 +303,7 @@ def test_endgame_recommendations_by_build_dna_and_goals() -> None:
     assert rec_la.crafting_abyss_faction == "ulaman"
     assert rec_la.mapping_abyss_faction == "ulaman"
     assert "breach" in rec_la.recommended_trees
-    assert rec_la.recommended_master == "hilda"  # lv < 84 climb
+    assert rec_la.recommended_master == "hilda"
     by_id = {c["id"]: c["status"] for c in rec_la.readiness_checks}
     assert by_id["ele_res"] == "fail"
     assert by_id["chaos_res"] == "warn"
@@ -174,44 +375,89 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
     )
     tab = EndgameTabWidget(checklist_path=chk_path)
     tab.setStyleSheet(DARK_QSS)
-    tab.resize(1180, 680)
+    tab.resize(1220, 700)
     tab.set_build_profile(profile)
     tab.show()
     app.processEvents()
 
     try:
+        assert len(tab.sub_btns) == 6
+        assert tab.sub_btns[1].text() == "Abyss"
+        assert "Temple" in tab.sub_btns[2].text()
+        assert "Conquerors" in tab.sub_btns[3].text()
+
         # Cross-tab signals
         cs_hits: list[tuple[str, str]] = []
         mkt_hits: list[str] = []
         ex_hits: list[int] = []
         shop_hits: list[int] = []
+        url_hits: list[str] = []
+        conq_hits: list[bool] = []
         tab.open_cheatsheet_requested.connect(lambda sec, q: cs_hits.append((sec, q)))
         tab.open_market_search_requested.connect(mkt_hits.append)
         tab.open_exchange_subtab_requested.connect(lambda: ex_hits.append(1))
         tab.open_shop_tab_requested.connect(lambda: shop_hits.append(1))
+        tab.open_url_requested.connect(url_hits.append)
+        tab.conquerors_refresh_requested.connect(conq_hits.append)
 
         tab.boss_guide_btn.click()
         assert cs_hits[-1] == ("bosses", "")
 
-        # Sub-tab 0: Atlas trees
+        # Sub-tab 0: Atlas trees (Single Ritual + All 7 Overview + Node click + Emblems)
         tab.set_sub_tab(0)
+        assert len(tab._tree_btn_refs) == 7
+        for tid, btn in tab._tree_btn_refs.items():
+            assert not btn.icon().isNull(), f"Missing emblem icon on {tid}"
+        tab._select_tree("ritual")
         app.processEvents()
         if ARTIFACT_DIR.is_dir():
             tab.grab().save(str(ARTIFACT_DIR / "endgame_atlas_preview.png"))
-        assert len(tab._tree_btn_refs) == 7
-        tab._select_tree("breach")
+
+        tab.atlas_view_all_btn.click()
         app.processEvents()
+        if ARTIFACT_DIR.is_dir():
+            tab.grab().save(str(ARTIFACT_DIR / "endgame_atlas_all7_preview.png"))
+
+        tab.atlas_view_single_btn.click()
         tab._select_tree("abyss")
         app.processEvents()
 
-        # Sub-tab 1: Abyss & Temple
+        # Sub-tab 1: Dedicated Abyss
         tab.set_sub_tab(1)
         app.processEvents()
         if ARTIFACT_DIR.is_dir():
             tab.grab().save(str(ARTIFACT_DIR / "endgame_abyss_preview.png"))
 
-        # Sub-tab 2: Atlas Masters (4x3 grid) & NPCs
+        # Sub-tab 2: Dedicated Vaal Temple + Notable jump back to Atlas tree
         tab.set_sub_tab(2)
+        app.processEvents()
+        if ARTIFACT_DIR.is_dir():
+            tab.grab().save(str(ARTIFACT_DIR / "endgame_temple_preview.png"))
+        temple_notable = load_endgame_guide().temple_guide.key_notables[0]
+        tab.focus_atlas_node("temple", temple_notable)
+        app.processEvents()
+        assert tab.sub_stack.currentIndex() == 0
+        assert tab._selected_tree_id == "temple"
+
+        # Sub-tab 3: Conquerors (Live War Map) with realistic 100-castle snapshot
+        tab.set_sub_tab(3)
+        snap = parse_castles_payload(_sample_castles_payload(100), league="Conquerors of Wraeclast")
+        tab.set_conquerors_snapshot(snap)
+        tab._on_castle_selected(13)
+        tab.conq_refresh_btn.click()
+        assert conq_hits[-1] is True
+        tab.conq_poe2db_btn.click()
+        assert "Conquerors_of_Wraeclast" in url_hits[-1]
+        app.processEvents()
+        if ARTIFACT_DIR.is_dir():
+            tab.grab().save(str(ARTIFACT_DIR / "endgame_conquerors_preview.png"))
+        tab.conq_search_edit.setText("13")
+        app.processEvents()
+        tab.conq_search_edit.setText("")
+        app.processEvents()
+
+        # Sub-tab 4: Atlas Masters (4x3 grid) & NPCs
+        tab.set_sub_tab(4)
         app.processEvents()
         assert len(tab._master_btn_refs) == 3
         assert len(tab._glyph_btn_refs) == 12
@@ -226,8 +472,8 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
         tab._select_master("doryani")
         app.processEvents()
 
-        # Sub-tab 3: Checklist persistence & progress
-        tab.set_sub_tab(3)
+        # Sub-tab 5: Rules & Checklist persistence
+        tab.set_sub_tab(5)
         app.processEvents()
         tab._checkbox_refs["doryani_stitch"].setChecked(True)
         tab._checkbox_refs["fix_ele_res_60"].setChecked(True)
@@ -261,6 +507,10 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
             dash.open_endgame_tab(2)
             assert dash.tabs.currentIndex() == 8
             assert dash.endgame_tab.sub_stack.currentIndex() == 2
+            dash.open_endgame_tab(4)
+            assert dash.endgame_tab.sub_stack.currentIndex() == 4
+            dash.set_conquerors_snapshot(snap)
+            assert len(dash.endgame_tab.castle_canvas._snapshot.castles) == 100
         finally:
             dash.close()
     finally:

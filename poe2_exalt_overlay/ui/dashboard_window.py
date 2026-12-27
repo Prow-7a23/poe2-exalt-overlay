@@ -402,6 +402,7 @@ class DashboardWindow(QMainWindow):
     whats_new_requested = Signal()
     cheatsheet_requested = Signal()
     endgame_cheatsheet_requested = Signal(str, str)
+    endgame_conquerors_refresh_requested = Signal(bool)
     news_refresh_requested = Signal()
     news_url_requested = Signal(str)
     maintenance_notice_dismissed = Signal(str)
@@ -2234,6 +2235,8 @@ class DashboardWindow(QMainWindow):
         self.endgame_tab.open_craft_tab_requested.connect(self.open_craft_tab)
         self.endgame_tab.open_shop_tab_requested.connect(self.open_shop_tab)
         self.endgame_tab.open_exchange_subtab_requested.connect(self._open_exchange_subtab)
+        self.endgame_tab.conquerors_refresh_requested.connect(self.endgame_conquerors_refresh_requested.emit)
+        self.endgame_tab.open_url_requested.connect(self.open_trade_url_requested.emit)
         self._register_splitter("endgame_atlas", self.endgame_tab.atlas_splitter)
         self.tabs.addTab(self.endgame_tab, t("dash.tab.endgame"))
 
@@ -3358,6 +3361,14 @@ class DashboardWindow(QMainWindow):
     def reload_endgame_data(self) -> None:
         if hasattr(self, "endgame_tab"):
             self.endgame_tab.reload_data()
+
+    def set_conquerors_snapshot(self, snapshot: Any | None) -> None:
+        if hasattr(self, "endgame_tab"):
+            self.endgame_tab.set_conquerors_snapshot(snapshot)
+
+    def set_conquerors_loading(self, loading: bool) -> None:
+        if hasattr(self, "endgame_tab"):
+            self.endgame_tab.set_conquerors_loading(loading)
 
     def _open_exchange_subtab(self) -> None:
         self.tabs.setCurrentIndex(0)

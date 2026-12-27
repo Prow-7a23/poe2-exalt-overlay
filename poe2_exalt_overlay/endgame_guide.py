@@ -90,6 +90,7 @@ class AtlasTreeGuide:
     rules_note: dict[str, str]
     stages: tuple[AtlasStage, ...]
     traps: dict[str, list[str]]
+    start_label: str = ""
 
 
 @dataclass(frozen=True)
@@ -195,11 +196,45 @@ class WellOfSoulsStep:
 
 
 @dataclass(frozen=True)
+class TempleRoomGuide:
+    name: str
+    tier: dict[str, str]
+    accent: str
+    desc: dict[str, str]
+
+
+@dataclass(frozen=True)
 class TempleGuide:
     title: dict[str, str]
     cost_badge: dict[str, str]
     bullets: dict[str, list[str]]
     hotfix_note: dict[str, str]
+    unlock_steps: tuple[WellOfSoulsStep, ...] = ()
+    rooms: tuple[TempleRoomGuide, ...] = ()
+    key_notables: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ConquerorFactionGuide:
+    id: str
+    name: str
+    accent: str
+    stronghold: dict[str, str]
+    style_badge: dict[str, str]
+    scaling: dict[str, str]
+    signature_troops: dict[str, str]
+    counter_tip: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ConquerorsGuide:
+    title: dict[str, str] = field(default_factory=dict)
+    subtitle: dict[str, str] = field(default_factory=dict)
+    api_note: dict[str, str] = field(default_factory=dict)
+    factions: tuple[ConquerorFactionGuide, ...] = ()
+    loop_steps: tuple[WellOfSoulsStep, ...] = ()
+    tips: dict[str, list[str]] = field(default_factory=dict)
+    market_queries: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -217,6 +252,7 @@ class EndgameGuideData:
     fail_on_death_maps: tuple[str, ...]
     quick_rules: tuple[QuickRuleCard, ...]
     checklist_items: tuple[ChecklistItem, ...]
+    conquerors_guide: ConquerorsGuide = field(default_factory=ConquerorsGuide)
 
 
 @dataclass(frozen=True)
@@ -299,6 +335,7 @@ def load_endgame_guide() -> EndgameGuideData:
                 rules_note=dict(item.get("rules_note") or {}),
                 stages=tuple(stages),
                 traps=dict(item.get("traps") or {}),
+                start_label=str(item.get("start_label") or ""),
             )
         )
     trees.sort(key=lambda t: t.order)
@@ -335,11 +372,68 @@ def load_endgame_guide() -> EndgameGuideData:
     )
 
     raw_temple = raw.get("temple_guide") or {}
+    temple_steps = tuple(
+        WellOfSoulsStep(
+            num=str(s.get("num") or ""),
+            title=dict(s.get("title") or {}),
+            desc=dict(s.get("desc") or {}),
+        )
+        for s in (raw_temple.get("unlock_steps") or [])
+        if isinstance(s, dict)
+    )
+    temple_rooms = tuple(
+        TempleRoomGuide(
+            name=str(rm.get("name") or ""),
+            tier=dict(rm.get("tier") or {}),
+            accent=str(rm.get("accent") or "#E8A84C"),
+            desc=dict(rm.get("desc") or {}),
+        )
+        for rm in (raw_temple.get("rooms") or [])
+        if isinstance(rm, dict)
+    )
+    temple_notables = tuple(str(x) for x in (raw_temple.get("key_notables") or []) if str(x).strip())
     temple = TempleGuide(
         title=dict(raw_temple.get("title") or {}),
         cost_badge=dict(raw_temple.get("cost_badge") or {}),
         bullets=dict(raw_temple.get("bullets") or {}),
         hotfix_note=dict(raw_temple.get("hotfix_note") or {}),
+        unlock_steps=temple_steps,
+        rooms=temple_rooms,
+        key_notables=temple_notables,
+    )
+
+    raw_conq = raw.get("conquerors_guide") or {}
+    conq_factions = tuple(
+        ConquerorFactionGuide(
+            id=str(cf.get("id") or ""),
+            name=str(cf.get("name") or ""),
+            accent=str(cf.get("accent") or "#E8B84B"),
+            stronghold=dict(cf.get("stronghold") or {}),
+            style_badge=dict(cf.get("style_badge") or {}),
+            scaling=dict(cf.get("scaling") or {}),
+            signature_troops=dict(cf.get("signature_troops") or {}),
+            counter_tip=dict(cf.get("counter_tip") or {}),
+        )
+        for cf in (raw_conq.get("factions") or [])
+        if isinstance(cf, dict)
+    )
+    conq_steps = tuple(
+        WellOfSoulsStep(
+            num=str(s.get("num") or ""),
+            title=dict(s.get("title") or {}),
+            desc=dict(s.get("desc") or {}),
+        )
+        for s in (raw_conq.get("loop_steps") or [])
+        if isinstance(s, dict)
+    )
+    conquerors = ConquerorsGuide(
+        title=dict(raw_conq.get("title") or {}),
+        subtitle=dict(raw_conq.get("subtitle") or {}),
+        api_note=dict(raw_conq.get("api_note") or {}),
+        factions=conq_factions,
+        loop_steps=conq_steps,
+        tips=dict(raw_conq.get("tips") or {}),
+        market_queries=tuple(str(q) for q in (raw_conq.get("market_queries") or []) if str(q).strip()),
     )
 
     masters: list[AtlasMasterGuide] = []
@@ -458,6 +552,7 @@ def load_endgame_guide() -> EndgameGuideData:
         fail_on_death_maps=fail_maps,
         quick_rules=quick_rules,
         checklist_items=checklist,
+        conquerors_guide=conquerors,
     )
 
 

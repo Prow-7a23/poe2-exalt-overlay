@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.58.0",
+        date="2026-12-26",
+        title={
+            "tr": "Oyun Sonu (Endgame) 2.0 — İnteraktif 7 Atlas Ağacı, Ayrı Abyss/Vaal Temple ve Canlı Conquerors Haritası",
+            "en": "Endgame 2.0 — Interactive 7 Atlas Trees, Dedicated Abyss/Vaal Temple & Live Conquerors War Map",
+            "zh": "终局内容 2.0 — 交互式 7 棵异界天赋树、独立 Abyss/瓦尔神殿与实时 Conquerors 战局图",
+        },
+        features={
+            "tr": [
+                "**İnteraktif 7 Atlas Ağacı Tuvali (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `data/atlas_tree_map.json`)**: PoE2DB `0.5` geometrisinden oluşturulan çevrimdışı 537 düğüm / 586 bağlantı ile Tek Ağaç ve Tümü (7 Ağaç) görünümleri eklendi. Her etkinlik kendi resmi oyun içi vektör sembolü ve başlangıç etiketi (`Atlas Ritual Start`, `Atlas Abyss Start`, `Atlas Vaal Temple Start` vb.), yakınlaştırma/kaydırma, düğüm inceleyici, arama vurgusu ve önerilen notable/keystone altın halkası ile sunulur.",
+                "**Ayrılmış `Abyss` ve `Vaal Temple` Sekmeleri (`ui/tabs/endgame_tab.py`, `data/endgame_guide.json`)**: Oyun Sonu sekmesi 6 alt sekmeye çıkarıldı (`Atlas Ağaçları (7)`, `Abyss`, `Vaal Temple`, `Conquerors (Canlı)`, `Atlas Ustaları · NPC`, `Kurallar · Kontrol Listesi`). Vaal Temple sekmesi 3 açılış adımı, 5 ana oda ödülü ve Atlas ağacına doğrudan atlayan notable kısayolları içerir.",
+                "**Canlı Conquerors of Wraeclast Kale Savaşı (`conquerors_client.py`, `ui/castle_map_canvas.py`)**: Resmi GGG API (`web.poecdn.com/api/endgame-castles/...`, News #13210) ile 100 kalelik Maraketh/Ezomyte/Karui savaş haritası, `UnderAttack` / `BloodMoon` / `Destroyed` / cephe hattı filtreleri, hesap/kale araması, kale detay inceleyici ve 3 fraksiyon sezon rehberi eklendi.",
+                "**12 Dil Desteği (`locales/*.py`)**: Yeni tüm Oyun Sonu, Atlas, Vaal Temple ve Conquerors arayüz anahtarları 12 dilin tamamında senkronize edildi.",
+            ],
+            "en": [
+                "**Interactive 7-Tree Atlas Canvas (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `data/atlas_tree_map.json`)**: Added offline PoE2DB `0.5` geometry (537 nodes / 586 edges) with Single Tree and All-7 Overview modes, official vector emblems and start labels (`Atlas Ritual Start`, `Atlas Abyss Start`, `Atlas Vaal Temple Start`, etc.), zoom/pan, node inspector, search rings, and recommended notable/keystone halos.",
+                "**Dedicated `Abyss` & `Vaal Temple` Sub-Tabs (`ui/tabs/endgame_tab.py`, `data/endgame_guide.json`)**: Expanded the Endgame tab to 6 dedicated sub-tabs (`Atlas Trees (7)`, `Abyss`, `Vaal Temple`, `Conquerors (Live)`, `Atlas Masters · NPCs`, `Rules · Checklist`). Vaal Temple adds 3 unlock steps, 5 key rooms, and clickable shortcuts that jump directly to the Temple Atlas tree node.",
+                "**Live Conquerors of Wraeclast War Map (`conquerors_client.py`, `ui/castle_map_canvas.py`)**: Integrated the official GGG API (`web.poecdn.com/api/endgame-castles/...`, News #13210) with an interactive 100-castle Maraketh/Ezomyte/Karui map, `UnderAttack` / `BloodMoon` / `Destroyed` / frontline filters, account/castle search, castle inspector, and offline 3-faction league guide.",
+                "**Full 12-Locale Parity (`locales/*.py`)**: Synced all 33 new Endgame/Atlas/Temple/Conquerors UI strings across all 12 supported languages.",
+            ],
+            "zh": [
+                "**交互式 7 棵异界天赋树画布（`atlas_tree_map.py`、`ui/atlas_tree_canvas.py`、`data/atlas_tree_map.json`）**：基于 PoE2DB `0.5` 离线几何数据（537 个节点 / 586 条连线），支持单一树与全部 7 棵总览模式、官方矢量徽章与起点标签（`Atlas Ritual Start`、`Atlas Abyss Start`、`Atlas Vaal Temple Start` 等）、缩放平移、节点详情检查、搜索高亮与推荐核心天赋光环。",
+                "**独立的 `Abyss` 与 `Vaal Temple` 子标签页（`ui/tabs/endgame_tab.py`、`data/endgame_guide.json`）**：终局标签页升级为 6 个独立子页（`异界天赋树 (7)`、`Abyss`、`瓦尔神殿`、`Conquerors（实时）`、`大师 · NPC`、`规则 · 检查表`）。瓦尔神殿新增 3 步解锁流程、5 个关键房间奖励以及直达神殿天赋树节点的快捷按钮。",
+                "**Conquerors of Wraeclast 实时城堡战局图（`conquerors_client.py`、`ui/castle_map_canvas.py`）**：接入 GGG 官方 API（`web.poecdn.com/api/endgame-castles/...`，News #13210），提供 100 座城堡的 Maraketh/Ezomyte/Karui 互动地图、`UnderAttack` / `BloodMoon` / `Destroyed` / 前线筛选、账号与城堡搜索、城堡详情检视以及 3 阵营离线指南。",
+                "**12 语言同步（`locales/*.py`）**：所有新增的终局、异界树、瓦尔神殿与 Conquerors 界面文案已同步至全部 12 种语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.57.1",
         date="2026-12-26",
         title={
