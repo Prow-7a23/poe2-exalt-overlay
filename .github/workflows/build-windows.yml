@@ -29,9 +29,17 @@ jobs:
           pip install -r requirements.txt "pytest>=8.0" "pyinstaller>=6.10"
 
       - name: Run unit tests
+        shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
+          $fontStage = Join-Path $env:RUNNER_TEMP "qt_fonts"
+          New-Item -ItemType Directory -Force -Path $fontStage | Out-Null
+          foreach ($f in @("segoeui.ttf","segoeuib.ttf","segoeuii.ttf","segoeuiz.ttf","seguisym.ttf","arial.ttf","arialbd.ttf")) {
+            $src = Join-Path "$env:WINDIR\Fonts" $f
+            if (Test-Path $src) { Copy-Item $src $fontStage -Force }
+          }
+          $env:QT_QPA_FONTDIR = $fontStage
           pytest -v -k "not live_api"
 
       - name: Generate Windows icon and version metadata

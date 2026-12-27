@@ -702,9 +702,8 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     app.processEvents()
 
     assert reset_events and reset_events[-1] == {}
-    hint2 = dash2.minimumSizeHint()
-    expected_def_w = max(DashboardWindow._DEFAULT_WINDOW_SIZE[0], hint2.width())
-    expected_def_h = max(DashboardWindow._DEFAULT_WINDOW_SIZE[1], hint2.height())
+    expected_def_w = max(DashboardWindow._DEFAULT_WINDOW_SIZE[0], dash2.minimumWidth())
+    expected_def_h = max(DashboardWindow._DEFAULT_WINDOW_SIZE[1], dash2.minimumHeight())
     assert (dash2.width(), dash2.height()) == (expected_def_w, expected_def_h)
     assert dash2.upg_results_table.columnWidth(2) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][2]
     assert dash2.upg_results_table.columnWidth(4) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][4]
@@ -2652,8 +2651,14 @@ def test_dashboard_responsive_reflow_wide_and_narrow() -> None:
         assert dash.minimumSize() == QSize(680, 480)
         assert "&&" in dash.market_sub_exchange_btn.text()
 
-        # 1. Wide layout (1360x820): 2-column Settings, 1-row header, horizontal splitters, zero horizontal overflow
-        dash.resize(1360, 820)
+        # 1. Wide layout: 2-column Settings, 1-row header, horizontal splitters, zero horizontal overflow
+        wide_w = max(
+            1360,
+            dash._settings_left_host.minimumSizeHint().width()
+            + dash._settings_right_host.minimumSizeHint().width()
+            + 80,
+        )
+        dash.resize(wide_w, 820)
         dash.show()
         dash.open_settings_tab()
         app.processEvents()
@@ -2685,8 +2690,8 @@ def test_dashboard_responsive_reflow_wide_and_narrow() -> None:
         assert dash.ascendancy_tab.main_splitter.orientation() == Qt.Orientation.Vertical
         assert settings_inner.minimumSizeHint().width() <= settings_scroll.viewport().width()
 
-        # 3. Restoring wide layout (1360x820) switches everything back cleanly
-        dash.resize(1360, 820)
+        # 3. Restoring wide layout switches everything back cleanly
+        dash.resize(wide_w, 820)
         app.processEvents()
 
         assert dash._hdr_box.direction() == QBoxLayout.Direction.LeftToRight

@@ -1052,19 +1052,38 @@ class EndgameTabWidget(QWidget):
         lbl = QLabel(t("dash.endgame.atlas.preset_lbl"))
         lbl.setStyleSheet("color:#F3CA63;font-size:10px;font-weight:700;background:transparent;")
         top_r.addWidget(lbl)
+        top_r.addStretch(1)
 
-        for pr in tg.presets:
+        free_btn = QPushButton(t("dash.endgame.atlas.preset_none").replace("&", "&&"))
+        free_btn.setObjectName("ChipButton")
+        free_btn.setCheckable(True)
+        free_btn.setChecked(active_pr is None)
+        free_btn.setMinimumWidth(0)
+        free_btn.setFixedHeight(23)
+        free_btn.setStyleSheet("padding:2px 7px;font-size:10px;")
+        free_btn.clicked.connect(lambda _c=False, tid=tree_id: self.select_tree_preset(tid, None))
+        top_r.addWidget(free_btn)
+        self._preset_btn_refs["__free__"] = free_btn
+        self.atlas_preset_lay.addLayout(top_r)
+
+        pr_grid = QGridLayout()
+        pr_grid.setContentsMargins(0, 0, 0, 0)
+        pr_grid.setHorizontalSpacing(5)
+        pr_grid.setVerticalSpacing(4)
+        cols = 2 if len(tg.presets) >= 3 else max(1, len(tg.presets))
+        for idx, pr in enumerate(tg.presets):
             is_act = active_pr is not None and active_pr.id == pr.id
             is_rec = pr.id == rec_pid
             star = "★ " if is_rec else ""
             full_name = loc_text(pr.name)
-            short_title = _truncate_visual_width(full_name, max_units=16)
+            short_title = _truncate_visual_width(full_name, max_units=18)
             btn_txt = f"{star}{short_title} ({pr.points}/{pr.cap})".replace("&", "&&")
             p_btn = QPushButton(btn_txt)
             p_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             p_btn.setCheckable(True)
             p_btn.setChecked(is_act)
             p_btn.setMinimumWidth(0)
+            p_btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             p_btn.setFixedHeight(24)
             p_btn.setToolTip(f"{full_name} ({pr.points}/{pr.cap})\n{loc_text(pr.summary)}\n— {pr.source_credit}")
             if is_act:
@@ -1081,22 +1100,11 @@ class EndgameTabWidget(QWidget):
                     f" QPushButton:hover {{ border-color:{accent}; background:#1E2638; }}"
                 )
             p_btn.clicked.connect(lambda _c=False, tid=tree_id, pid=pr.id: self.select_tree_preset(tid, pid))
-            top_r.addWidget(p_btn)
+            pr_grid.addWidget(p_btn, idx // cols, idx % cols)
             self._preset_btn_refs[pr.id] = p_btn
-
-        free_btn = QPushButton(t("dash.endgame.atlas.preset_none").replace("&", "&&"))
-        free_btn.setObjectName("ChipButton")
-        free_btn.setCheckable(True)
-        free_btn.setChecked(active_pr is None)
-        free_btn.setMinimumWidth(0)
-        free_btn.setFixedHeight(24)
-        free_btn.setStyleSheet("padding:2px 7px;font-size:10px;")
-        free_btn.clicked.connect(lambda _c=False, tid=tree_id: self.select_tree_preset(tid, None))
-        top_r.addWidget(free_btn)
-        self._preset_btn_refs["__free__"] = free_btn
-
-        top_r.addStretch(1)
-        self.atlas_preset_lay.addLayout(top_r)
+        for c in range(cols):
+            pr_grid.setColumnStretch(c, 1)
+        self.atlas_preset_lay.addLayout(pr_grid)
 
         if active_pr is not None:
             bot_r = QHBoxLayout()

@@ -1,0 +1,57 @@
+"""Pytest global fixtures — ensures Windows QT_QPA_PLATFORM=offscreen loads real Segoe UI .ttf fonts."""
+
+from __future__ import annotations
+
+import atexit
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+
+def _configure_windows_offscreen_fonts() -> None:
+    """Populate QT_QPA_FONTDIR with Segoe UI/Arial .ttf files on Windows offscreen QPA.
+
+    On Windows, Qt's qoffscreen.dll uses QBasicFontDatabase without DirectWrite/GDI; if
+    QT_QPA_FONTDIR is unset, Qt falls back to a fixed ~10px/char dummy monospace font (~1.75x wider).
+    Staging only the core UI .ttf files avoids scanning hundreds of .ttc fonts while matching real Windows UI metrics.
+    """
+    if sys.platform != "win32":
+        return
+    if os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
+        return
+    if os.environ.get("QT_QPA_FONTDIR"):
+        return
+
+    win_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    if not win_dir.is_dir():
+        return
+
+    wanted = (
+        "segoeui.ttf",
+        "segoeuib.ttf",
+        "segoeuii.ttf",
+        "segoeuiz.ttf",
+        "seguisym.ttf",
+        "arial.ttf",
+        "arialbd.ttf",
+    )
+    stage_dir = Path(tempfile.mkdtemp(prefix="poe2_qt_fonts_"))
+    copied = 0
+    for fname in wanted:
+        src = win_dir / fname
+        if src.is_file():
+            try:
+                shutil.copy2(src, stage_dir / fname)
+                copied += 1
+            except OSError:
+                pass
+    if copied > 0:
+        os.environ["QT_QPA_FONTDIR"] = str(stage_dir)
+        atexit.register(lambda p=stage_dir: shutil.rmtree(p, ignore_errors=True))
+    else:
+        shutil.rmtree(stage_dir, ignore_errors=True)
+
+
+_configure_windows_offscreen_fonts()

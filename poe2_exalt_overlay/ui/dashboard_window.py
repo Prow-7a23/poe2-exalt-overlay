@@ -2662,6 +2662,7 @@ class DashboardWindow(QMainWindow):
         oauth_form.setSpacing(4)
         oauth_form.setContentsMargins(0, 0, 0, 0)
         oauth_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        oauth_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
         self.oauth_client_id_edit = QLineEdit()
         self.oauth_client_id_edit.setMinimumWidth(90)
@@ -2725,6 +2726,7 @@ class DashboardWindow(QMainWindow):
         gen_form.setSpacing(4)
         gen_form.setContentsMargins(0, 0, 0, 0)
         gen_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        gen_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
         lang_lg_row = QHBoxLayout()
         lang_lg_row.setSpacing(6)
@@ -2909,40 +2911,62 @@ class DashboardWindow(QMainWindow):
         chk_grid.addWidget(self.show_whats_new_chk, 2, 0, 1, 2)
         upd_lay.addLayout(chk_grid)
 
-        upd_btn_row = QHBoxLayout()
-        upd_btn_row.setSpacing(6)
+        self._upd_btn_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._upd_btn_box.setSpacing(6)
+        upd_b1 = QHBoxLayout()
+        upd_b1.setContentsMargins(0, 0, 0, 0)
+        upd_b1.setSpacing(6)
         self.ver_badge_lbl = QLabel(t("dash.set.ver_badge", ver=__version__))
         self.ver_badge_lbl.setObjectName("GoldPill")
         self.check_upd_btn = QPushButton(t("dash.set.check_upd_btn"))
         self.check_upd_btn.clicked.connect(self.check_updates_requested.emit)
+        upd_b1.addWidget(self.ver_badge_lbl)
+        upd_b1.addWidget(self.check_upd_btn)
+        upd_b1.addStretch(1)
+
+        upd_b2 = QHBoxLayout()
+        upd_b2.setContentsMargins(0, 0, 0, 0)
+        upd_b2.setSpacing(6)
         self.whats_new_btn = QPushButton(t("dash.set.whats_new_btn"))
         self.whats_new_btn.clicked.connect(self.whats_new_requested.emit)
         self.upd_status_lbl = QLabel("")
         self.upd_status_lbl.setWordWrap(True)
         self.upd_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upd_status_lbl.setStyleSheet("color:#9DA7BE;background:transparent;font-size:11px;")
-        upd_btn_row.addWidget(self.ver_badge_lbl)
-        upd_btn_row.addWidget(self.check_upd_btn)
-        upd_btn_row.addWidget(self.whats_new_btn)
-        upd_btn_row.addWidget(self.upd_status_lbl, 1)
-        upd_lay.addLayout(upd_btn_row)
+        upd_b2.addWidget(self.whats_new_btn)
+        upd_b2.addWidget(self.upd_status_lbl, 1)
 
-        data_btn_row = QHBoxLayout()
-        data_btn_row.setSpacing(6)
+        self._upd_btn_box.addLayout(upd_b1)
+        self._upd_btn_box.addLayout(upd_b2, 1)
+        upd_lay.addLayout(self._upd_btn_box)
+
+        self._data_btn_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._data_btn_box.setSpacing(6)
+        data_b1 = QHBoxLayout()
+        data_b1.setContentsMargins(0, 0, 0, 0)
+        data_b1.setSpacing(6)
         self.data_ver_badge_lbl = QLabel(t("dash.set.data_badge_bundled"))
         self.data_ver_badge_lbl.setObjectName("SubBadge")
         self.check_data_upd_btn = QPushButton(t("dash.set.data_upd_btn"))
         self.check_data_upd_btn.setToolTip(t("dash.set.data_upd_btn_tip"))
         self.check_data_upd_btn.clicked.connect(self.check_data_update_requested.emit)
+        data_b1.addWidget(self.data_ver_badge_lbl)
+        data_b1.addWidget(self.check_data_upd_btn)
+        data_b1.addStretch(1)
+
+        data_b2 = QHBoxLayout()
+        data_b2.setContentsMargins(0, 0, 0, 0)
+        data_b2.setSpacing(6)
         self.reset_data_btn = QPushButton(t("dash.set.data_reset_btn"))
         self.reset_data_btn.setObjectName("GhostBtn")
         self.reset_data_btn.setEnabled(False)
         self.reset_data_btn.clicked.connect(self.reset_data_pack_requested.emit)
-        data_btn_row.addWidget(self.data_ver_badge_lbl)
-        data_btn_row.addWidget(self.check_data_upd_btn)
-        data_btn_row.addWidget(self.reset_data_btn)
-        data_btn_row.addStretch(1)
-        upd_lay.addLayout(data_btn_row)
+        data_b2.addWidget(self.reset_data_btn)
+        data_b2.addStretch(1)
+
+        self._data_btn_box.addLayout(data_b1)
+        self._data_btn_box.addLayout(data_b2, 1)
+        upd_lay.addLayout(self._data_btn_box)
 
         self.data_upd_status_lbl = QLabel("")
         self.data_upd_status_lbl.setWordWrap(True)
@@ -3022,6 +3046,7 @@ class DashboardWindow(QMainWindow):
         hk_form.setSpacing(4)
         hk_form.setContentsMargins(0, 0, 0, 0)
         hk_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        hk_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
         self.hk_check_edit = QLineEdit()
         self.hk_trade_edit = QLineEdit()
@@ -7784,16 +7809,27 @@ class DashboardWindow(QMainWindow):
             if self._hdr_box.direction() != hdr_dir:
                 self._hdr_box.setDirection(hdr_dir)
 
-        # 2. Settings Tab: 2 columns when >= 1120px, 1 full-width column when < 1120px
+        # 2. Settings Tab: wrap inner rows first, then choose 2 columns vs 1 column dynamically
+        sub_wrap = (1120 <= w < 1500) or (w < 820)
+        sub_dir = QBoxLayout.Direction.TopToBottom if sub_wrap else QBoxLayout.Direction.LeftToRight
+        for sbox_attr in ("_alerts_thresh_box", "_upd_btn_box", "_data_btn_box"):
+            sbox = getattr(self, sbox_attr, None)
+            if sbox is not None and sbox.direction() != sub_dir:
+                sbox.setDirection(sub_dir)
         if hasattr(self, "_settings_cols_box"):
-            set_dir = QBoxLayout.Direction.TopToBottom if w < 1120 else QBoxLayout.Direction.LeftToRight
+            cols_need = 1120
+            if hasattr(self, "_settings_left_host") and hasattr(self, "_settings_right_host"):
+                self._settings_left_host.updateGeometry()
+                self._settings_right_host.updateGeometry()
+                cols_need = max(
+                    1120,
+                    self._settings_left_host.minimumSizeHint().width()
+                    + self._settings_right_host.minimumSizeHint().width()
+                    + 44,
+                )
+            set_dir = QBoxLayout.Direction.TopToBottom if w < cols_need else QBoxLayout.Direction.LeftToRight
             if self._settings_cols_box.direction() != set_dir:
                 self._settings_cols_box.setDirection(set_dir)
-        if hasattr(self, "_alerts_thresh_box"):
-            al_wrap = (1120 <= w < 1300) or (w < 680)
-            al_dir = QBoxLayout.Direction.TopToBottom if al_wrap else QBoxLayout.Direction.LeftToRight
-            if self._alerts_thresh_box.direction() != al_dir:
-                self._alerts_thresh_box.setDirection(al_dir)
 
         # 3. Shop & Upgrade Multi-Group Toolbars
         if hasattr(self, "_shop_ctrl_box"):
