@@ -2023,4 +2023,5 @@ STRINGS: dict[str, str] = {
     "dash.endgame.atlas.preset_tree_btn": "Planejador ↗",
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+ Mapas ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
+    "stat.gem_sockets_label": "Encaixes de Gema: {val}",
 }

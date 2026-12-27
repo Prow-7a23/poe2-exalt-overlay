@@ -1237,8 +1237,16 @@ def apply_extra_filters_to_payload(
 
     if min_sockets and int(min_sockets) > 0:
         filters = q_obj.setdefault("filters", {})
-        equip = filters.setdefault("equipment_filters", {}).setdefault("filters", {})
-        equip["rune_sockets"] = {"min": int(min_sockets)}
+        cat_opt = str(
+            (((filters.get("type_filters") or {}).get("filters") or {}).get("category") or {}).get("option")
+            or ""
+        ).lower()
+        if cat_opt.startswith("gem"):
+            misc = filters.setdefault("misc_filters", {}).setdefault("filters", {})
+            misc["gem_sockets"] = {"min": int(min_sockets)}
+        else:
+            equip = filters.setdefault("equipment_filters", {}).setdefault("filters", {})
+            equip["rune_sockets"] = {"min": int(min_sockets)}
 
     return out
 

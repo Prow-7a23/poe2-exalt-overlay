@@ -129,6 +129,7 @@ _INT_FILTER_KEYS: frozenset[str] = frozenset({
     "ilvl",
     "quality",
     "gem_level",
+    "gem_sockets",
     "rune_sockets",
 })
 
@@ -1809,7 +1810,12 @@ class StatMatcher:
                 )
 
         # 5. Meta filtreler (iLvl, Soket, Gem Level, Corrupted)
-        if item.item_level is not None and not is_unique and item.waystone_tier is None:
+        is_cut_gem = (
+            is_gem
+            and "uncut" not in (item.base_type or "").lower()
+            and "uncut" not in (item.item_class or "").lower()
+        )
+        if item.item_level is not None and not is_unique and not is_gem and item.waystone_tier is None:
             rows.append(
                 TradeFilterRow(
                     label=f"Item Level: {item.item_level}",
@@ -1821,24 +1827,40 @@ class StatMatcher:
                 )
             )
         if item.rune_sockets > 0:
-            rows.append(
-                TradeFilterRow(
-                    label=t("stat.sockets_label", val=item.rune_sockets),
-                    filter_kind="sockets",
-                    value=float(item.rune_sockets),
-                    min_val=float(item.rune_sockets),
-                    enabled=item.corrupted,
-                    origin_tag="SOCK",
+            if is_gem:
+                rows.append(
+                    TradeFilterRow(
+                        label=t("stat.gem_sockets_label", val=item.rune_sockets),
+                        filter_kind="gem_sockets",
+                        value=float(item.rune_sockets),
+                        min_val=float(item.rune_sockets),
+                        enabled=item.rune_sockets >= 3,
+                        origin_tag="SOCK",
+                        is_key_mod=item.rune_sockets >= 3,
+                    )
                 )
-            )
+            else:
+                rows.append(
+                    TradeFilterRow(
+                        label=t("stat.sockets_label", val=item.rune_sockets),
+                        filter_kind="sockets",
+                        value=float(item.rune_sockets),
+                        min_val=float(item.rune_sockets),
+                        enabled=item.corrupted,
+                        origin_tag="SOCK",
+                    )
+                )
         if is_gem and item.gem_level is not None:
+            gem_lvl_enabled = True
+            if is_cut_gem and item.rune_sockets >= 4 and item.gem_level < 19 and not item.corrupted:
+                gem_lvl_enabled = False
             rows.append(
                 TradeFilterRow(
                     label=t("stat.gem_level_label", val=item.gem_level),
                     filter_kind="gem_level",
                     value=float(item.gem_level),
                     min_val=float(item.gem_level),
-                    enabled=True,
+                    enabled=gem_lvl_enabled,
                     origin_tag="GEM",
                 )
             )
@@ -1853,13 +1875,17 @@ class StatMatcher:
                     origin_tag="QUAL",
                 )
             )
-        if not is_gem and item.rarity != "Currency":
+        if (not is_gem and item.rarity != "Currency") or is_cut_gem:
             rows.append(
                 TradeFilterRow(
                     label=t("stat.corrupted_yes") if item.corrupted else t("stat.corrupted_no"),
                     filter_kind="corrupted",
                     value=1.0 if item.corrupted else 0.0,
-                    enabled=(not is_normal and item.waystone_tier is None) or item.corrupted,
+                    enabled=(
+                        item.corrupted
+                        if is_cut_gem
+                        else ((not is_normal and item.waystone_tier is None) or item.corrupted)
+                    ),
                     origin_tag="CORR",
                 )
             )
@@ -2025,8 +2051,13 @@ class StatMatcher:
                     type_filters["quality"] = _cast_filter_range("quality", rng)
                 elif fk == "gem_level":
                     misc_filters["gem_level"] = _cast_filter_range("gem_level", rng)
+                elif fk == "gem_sockets":
+                    misc_filters["gem_sockets"] = _cast_filter_range("gem_sockets", rng)
                 elif fk == "sockets":
-                    equipment_filters["rune_sockets"] = _cast_filter_range("rune_sockets", rng)
+                    if is_gem:
+                        misc_filters["gem_sockets"] = _cast_filter_range("gem_sockets", rng)
+                    else:
+                        equipment_filters["rune_sockets"] = _cast_filter_range("rune_sockets", rng)
                 elif fk in _VALID_EQUIPMENT_FILTERS:
                     equipment_filters[fk] = _cast_filter_range(fk, rng)
                 else:

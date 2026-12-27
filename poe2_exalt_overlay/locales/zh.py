@@ -2023,4 +2023,5 @@ STRINGS: dict[str, str] = {
     "dash.endgame.atlas.preset_tree_btn": "天赋链接 ↗",
     "dash.endgame.abyss.video_btn": "▶ MisoxShiru 170+图实测 ↗",
     "dash.endgame.abyss.vile_btn": "Vile Treasures (1/2/3) →",
+    "stat.gem_sockets_label": "宝石插槽: {val}",
 }

@@ -703,6 +703,8 @@ def parse_item_text(raw_text: str) -> ParsedItem:
             item.rarity = line.split(":", 1)[1].strip()
         else:
             header_lines.append(line)
+    if not item.item_class and item.rarity == "Gem":
+        item.item_class = "Skill Gems"
 
     # Durum bayraklarını, gereksinimleri ve satış fiyatı notunu önceden tara
     for block in blocks[1:]:
@@ -833,7 +835,17 @@ def parse_item_text(raw_text: str) -> ParsedItem:
                     item.max_stack = int(m_stack.group(2))
             elif line.startswith("Sockets:"):
                 tokens = line.split(":", 1)[1].strip()
-                item.rune_sockets = len(re.findall(r"\bS\b", tokens)) or tokens.count("S")
+                is_gem_cls = item.rarity == "Gem" or "Gem" in item.item_class
+                if is_gem_cls:
+                    item.rune_sockets = len([tok for tok in re.split(r"[\s-]+", tokens) if tok])
+                else:
+                    s_cnt = len(re.findall(r"\bS\b", tokens)) or tokens.count("S")
+                    if s_cnt > 0:
+                        item.rune_sockets = s_cnt
+                    elif tokens and re.fullmatch(r"[GWgw](?:[\s-]+[GWgw])*", tokens):
+                        item.rune_sockets = len(re.split(r"[\s-]+", tokens))
+                    else:
+                        item.rune_sockets = 0
             elif line.startswith("Physical Damage:"):
                 phys_avg = _avg_range(line)
             elif line.startswith("Elemental Damage:"):
@@ -969,6 +981,16 @@ def parse_item_text(raw_text: str) -> ParsedItem:
             and item.item_class in _CURRENCY_ITEM_CLASSES
             and not has_header_or_tag
             and not any(_looks_like_mod(ln) for ln in non_prop_lines)
+        ):
+            continue
+
+        # Yetenek / Ruh / Destek taşlarının sabit yetenek açıklamalarını sahte explicit mod olarak ekleme
+        if item.rarity == "Gem" or item.item_class in (
+            "Skill Gems",
+            "Spirit Gems",
+            "Support Gems",
+            "Active Skill Gems",
+            "Meta Gems",
         ):
             continue
 
@@ -1427,7 +1449,10 @@ def parse_trade_api_item(
         unrevealed_desecrated=False,
         stack_size=int(item_obj.get("stackSize") or 1),
         max_stack=int(item_obj.get("maxStackSize") or 1),
-        rune_sockets=len(item_obj.get("sockets") or []),
+        rune_sockets=max(
+            len(item_obj.get("sockets") or []),
+            len(item_obj.get("gemSockets") or []),
+        ),
         icon_url=_normalize_cdn_url(item_obj.get("icon")),
         socket_icons=socket_icons,
         note=note_str,
@@ -2081,8 +2106,9 @@ def parse_trade_api_item(
         if item.req_int is not None:
             synth.append(f"Int: {item.req_int}")
     if item.rune_sockets > 0:
+        sock_tok = "G" if (item.rarity == "Gem" or "Gem" in item.item_class) else "S"
         synth.append("--------")
-        synth.append(f"Sockets: {' '.join(['S'] * item.rune_sockets)}")
+        synth.append(f"Sockets: {' '.join([sock_tok] * item.rune_sockets)}")
     if item.item_level is not None:
         synth.append("--------")
         synth.append(f"Item Level: {item.item_level}")

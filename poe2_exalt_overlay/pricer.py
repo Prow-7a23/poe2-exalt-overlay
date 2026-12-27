@@ -80,11 +80,18 @@ class PriceChecker:
         unid_candidates: list[EconomyQuote] = []
         filter_rows: list[TradeFilterRow] = []
 
+        is_upgraded_cut_gem = (
+            (item.rarity == "Gem" or item.item_class in ("Skill Gems", "Spirit Gems", "Active Skill Gems", "Meta Gems"))
+            and "uncut" not in (item.base_type or "").lower()
+            and "uncut" not in (item.item_class or "").lower()
+            and (item.rune_sockets >= 3 or item.quality >= 15 or (item.gem_level or 0) >= 20)
+        )
+
         if item.unidentified and item.rarity == "Unique":
             mode = "unidentified_unique"
             unid_candidates = self.economy.lookup_unidentified_unique(league, item.base_type)
             filter_rows = self.matcher.build_filter_rows(item, min_roll_ratio=1.0)
-        elif self._is_exchange_item(item.item_class, item.rarity, item.base_type):
+        elif not is_upgraded_cut_gem and self._is_exchange_item(item.item_class, item.rarity, item.base_type):
             economy_quote = self.economy.lookup_item(league, item)
             if economy_quote is not None:
                 mode = "economy"

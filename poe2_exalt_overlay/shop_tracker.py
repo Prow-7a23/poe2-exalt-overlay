@@ -265,8 +265,12 @@ def _round_exalted_price(value: float) -> float:
 
 
 def _is_protected_chase_item(item: ParsedItem) -> bool:
-    """Yüksek roll'lü Unique, fractured/desecrated veya >=2 T1 explicit modlu eşyaları korur."""
+    """Yüksek roll'lü Unique, fractured/desecrated, 5 soketli/Lv20+ Gem veya >=2 T1 explicit modlu eşyaları korur."""
     if item.unrevealed_desecrated:
+        return True
+    if (item.rarity == "Gem" or "Gem" in item.item_class) and (
+        item.rune_sockets >= 5 or (item.gem_level or 0) >= 20
+    ):
         return True
 
     t1_explicit_count = 0

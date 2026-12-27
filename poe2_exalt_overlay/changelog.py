@@ -21,6 +21,37 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.60.1",
+        date="2026-12-27",
+        title={
+            "tr": "Yetenek & Ruh Taşı Destek Soketi (3/4/5 Soket — Perfect Jeweller's) Fiyatlama ve Filtre Düzeltmesi",
+            "en": "Skill & Spirit Gem Support Socket (3/4/5-Socket Perfect Jeweller's) Pricing & Filter Fix",
+            "zh": "技能与精魂宝石辅助插槽（3/4/5 孔完美工匠石）估价与筛选修复",
+        },
+        features={
+            "tr": [
+                "**Yetenek / Ruh Taşı `Destek Soketi` (`misc_filters.gem_sockets`) Filtresi (`stat_matcher.py`, `pricer.py`, `shop_tracker.py`, `locales/*.py`)**: 3, 4 ve 5 destek soketli (Lesser / Greater / Perfect Jeweller's Orb) Yetenek ve Ruh taşlarında `SOCK | Destek Soketi: N` satırı artık 12 dilde otomatik seçili (`enabled=True`) gelir ve resmi PoE 2 Trade2 `misc_filters.gem_sockets` filtresine bağlanır; 5 soketli ve Lv 20+ taşlar `Dükkanım` indirim korumasında yüksek değerli (Chase) eşya olarak korunur.",
+            ],
+            "en": [
+                "**Skill & Spirit Gem `Gem Sockets` (`misc_filters.gem_sockets`) Filter (`stat_matcher.py`, `pricer.py`, `shop_tracker.py`, `locales/*.py`)**: 3-, 4-, and 5-socket Skill and Spirit Gems now automatically enable a localized `SOCK | Gem Sockets: N` filter row wired to PoE 2 Trade2's official `misc_filters.gem_sockets` key, and 5-socket / Lv 20+ gems are protected as high-value chase items in Shop Tracker.",
+            ],
+            "zh": [
+                "**技能与精魂宝石 `宝石插槽`（`misc_filters.gem_sockets`）专属筛选（`stat_matcher.py`、`pricer.py`、`shop_tracker.py`、`locales/*.py`）**：3、4、5 孔技能与精魂宝石现会自动勾选 12 语言本地化的 `SOCK | 宝石插槽: N` 筛选行并映射至官方 `misc_filters.gem_sockets`，同时在商店追踪器中将 5 孔与 20+ 级宝石纳入高价值保护。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**`Sockets: G G G G G` Pano Ayrıştırma ve Sahte `EXP` Satırları Düzeltildi (`item_parser.py`)**: Oyun içi `Ctrl+C` panosunda `G` / `W` harfleriyle kopyalanan yetenek taşı destek soketlerinin `0` sayılması giderildi; ayrıca taşın sabit yetenek açıklamalarının (`Cost: 39 Mana`, `Attack Damage: 154%`, `Sends out 3 Disks` vb.) sahte `EXP | Trade ID eşleşmedi` satırları olarak listeyi doldurması engellendi.",
+            ],
+            "en": [
+                "**Fixed `Sockets: G G G G G` Clipboard Parsing & Spurious `EXP` Skill-Stat Rows (`item_parser.py`)**: Fixed in-game `Ctrl+C` gem socket lines (`G`/`W` tokens) parsing as `0` sockets, and stopped fixed gem skill description/stat lines (`Cost`, `Added Attack Time`, `Attack Damage`, sub-skill lines) from cluttering the overlay as unmatched `EXP` affixes.",
+            ],
+            "zh": [
+                "**修复 `Sockets: G G G G G` 剪贴板解析与无效 `EXP` 技能说明行（`item_parser.py`）**：修复局内 `Ctrl+C` 复制宝石时 `G`/`W` 插槽标记被误判为 `0` 孔的问题，并过滤宝石固有技能面板数值行，避免产生大量未匹配的 `EXP` 词缀行。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.60.0",
         date="2026-12-27",
         title={
