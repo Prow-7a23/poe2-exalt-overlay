@@ -501,11 +501,13 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
         dash.setStyleSheet(DARK_QSS)
         dash.resize(1240, 760)
         try:
-            assert dash.tabs.count() == 12
-            assert dash.tabs.tabText(8) == "Oyun Sonu"
+            assert dash.tabs.count() == 6
+            assert dash.tabs.tabText(3) == "Oyun Sonu · Ascendancy"
+            assert dash._end_asc_btns["endgame"].text() == "Oyun Sonu"
             assert dash.minimumSizeHint().height() <= 660
             dash.open_endgame_tab(2)
-            assert dash.tabs.currentIndex() == 8
+            assert dash.tabs.currentIndex() == 3
+            assert dash._end_asc_stack.currentIndex() == 0
             assert dash.endgame_tab.sub_stack.currentIndex() == 2
             dash.open_endgame_tab(4)
             assert dash.endgame_tab.sub_stack.currentIndex() == 4

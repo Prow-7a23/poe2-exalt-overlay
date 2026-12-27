@@ -301,7 +301,10 @@ class EquippedGearStore:
             if not isinstance(rec, dict) or not rec.get("raw_text"):
                 continue
             try:
-                out[slot] = parse_item_text(str(rec["raw_text"]))
+                parsed = parse_item_text(str(rec["raw_text"]))
+                if rec.get("icon_url") and not parsed.icon_url:
+                    parsed.icon_url = str(rec["icon_url"])
+                out[slot] = parsed
             except Exception:
                 continue
         return out
@@ -324,10 +327,27 @@ class EquippedGearStore:
             "title": item.display_title,
             "item_class": item.item_class,
             "raw_text": item.raw_text,
+            "icon_url": item.icon_url or "",
             "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
         self._write_raw(raw)
         return target_slot
+
+    def replace_all(self, items_by_slot: dict[str, ParsedItem]) -> None:
+        """Atomically replace all equipped slots from an OAuth-synced character."""
+        now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        raw: dict[str, dict[str, Any]] = {}
+        for slot, item in (items_by_slot or {}).items():
+            if not slot or item is None or not item.raw_text:
+                continue
+            raw[slot] = {
+                "title": item.display_title,
+                "item_class": item.item_class,
+                "raw_text": item.raw_text,
+                "icon_url": item.icon_url or "",
+                "updated_at": now_iso,
+            }
+        self._write_raw(raw)
 
     def remove_slot(self, slot: str) -> None:
         raw = self._read_raw()

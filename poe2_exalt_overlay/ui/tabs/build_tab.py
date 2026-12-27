@@ -93,15 +93,18 @@ class _StatusCard(QFrame):
 
 
 class BuildTabWidget(QWidget):
-    """Build Profile & Cap Tracker tab with PoB2/.build import and Starter Presets."""
+    """Build Profile & Cap Tracker tab with PoB2/.build import, Starter Presets, and OAuth Character Sync."""
 
     preset_applied = Signal(str)
     sync_equipped_requested = Signal()
     profile_changed = Signal(object)
+    view_passive_tree_requested = Signal()
+    open_passive_url_requested = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._profile = BuildProfile()
+        self._synced_char: object | None = None
         self._updating_ui = False
         self._preset_buttons: dict[str, QPushButton] = {}
         self._wset_buttons: dict[int, QPushButton] = {}
@@ -115,14 +118,14 @@ class BuildTabWidget(QWidget):
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
+        outer.setContentsMargins(8, 6, 8, 6)
+        outer.setSpacing(6)
 
         # Header bar with overall cap verdict pill + Sync button
         hdr_card = QFrame()
         hdr_card.setObjectName("SurfaceCard")
         hdr_lay = QHBoxLayout(hdr_card)
-        hdr_lay.setContentsMargins(12, 8, 12, 8)
+        hdr_lay.setContentsMargins(10, 6, 10, 6)
         hdr_lay.setSpacing(8)
 
         self.title_lbl = QLabel()
@@ -159,11 +162,59 @@ class BuildTabWidget(QWidget):
         body.setStyleSheet("QWidget#BuildScrollBody { background: transparent; }")
         body_lay = QVBoxLayout(body)
         body_lay.setContentsMargins(0, 0, 2, 0)
-        body_lay.setSpacing(8)
+        body_lay.setSpacing(6)
+
+        # 0) OAuth Synced Character Overview Card (Passives + Skills + Jewels + Anoint)
+        self.oauth_char_card = QFrame()
+        self.oauth_char_card.setObjectName("GoldCard")
+        oc_lay = QVBoxLayout(self.oauth_char_card)
+        oc_lay.setContentsMargins(10, 7, 10, 7)
+        oc_lay.setSpacing(4)
+
+        oc_top = QHBoxLayout()
+        oc_top.setSpacing(8)
+        self.oauth_char_title_lbl = QLabel("")
+        self.oauth_char_title_lbl.setStyleSheet(
+            "color: #F3CA63; font-size: 12px; font-weight: 700; background: transparent;"
+        )
+        oc_top.addWidget(self.oauth_char_title_lbl)
+
+        self.oauth_anoint_pill = QLabel("")
+        self.oauth_anoint_pill.setStyleSheet(
+            "background: #261A33; border: 1px solid #8E56B8; border-radius: 4px; "
+            "color: #E2B8FF; font-size: 10px; font-weight: 700; padding: 1px 7px;"
+        )
+        self.oauth_anoint_pill.hide()
+        oc_top.addWidget(self.oauth_anoint_pill)
+        oc_top.addStretch(1)
+
+        self.view_passive_tree_btn = QPushButton()
+        self.view_passive_tree_btn.setObjectName("GoldButton")
+        self.view_passive_tree_btn.setFixedHeight(24)
+        self.view_passive_tree_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.view_passive_tree_btn.clicked.connect(self.view_passive_tree_requested.emit)
+        oc_top.addWidget(self.view_passive_tree_btn)
+
+        self.open_passive_url_btn = QPushButton()
+        self.open_passive_url_btn.setObjectName("ChipButton")
+        self.open_passive_url_btn.setFixedHeight(24)
+        self.open_passive_url_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_passive_url_btn.clicked.connect(self._on_open_passive_url_clicked)
+        oc_top.addWidget(self.open_passive_url_btn)
+        oc_lay.addLayout(oc_top)
+
+        self.oauth_skills_lbl = QLabel("")
+        self.oauth_skills_lbl.setWordWrap(True)
+        self.oauth_skills_lbl.setStyleSheet(
+            "color: #B9C4DA; font-size: 11px; background: transparent;"
+        )
+        oc_lay.addWidget(self.oauth_skills_lbl)
+        self.oauth_char_card.hide()
+        body_lay.addWidget(self.oauth_char_card)
 
         # 1) Live Cap Status Summary Cards (5 cards)
         cards_row = QHBoxLayout()
-        cards_row.setSpacing(8)
+        cards_row.setSpacing(6)
         self.fire_card = _StatusCard("Fire", _RES_ACCENTS["fire"])
         self.cold_card = _StatusCard("Cold", _RES_ACCENTS["cold"])
         self.light_card = _StatusCard("Light", _RES_ACCENTS["lightning"])
@@ -762,11 +813,115 @@ class BuildTabWidget(QWidget):
             self._refresh_preset_hints()
             self._refresh_dna_summary()
             self._refresh_status_cards()
+            self._refresh_oauth_card()
         finally:
             self._updating_ui = False
 
         if emit_signal:
             self.profile_changed.emit(self.profile())
+
+    def set_synced_character(self, char: object | None) -> None:
+        """Attach latest OAuth-synced character (passives, skills, jewels, anoint) to Build tab."""
+        self._synced_char = char
+        self._refresh_oauth_card()
+
+    def _on_open_passive_url_clicked(self) -> None:
+        ch = self._synced_char
+        if ch is None or not hasattr(ch, "passive_tree_url"):
+            return
+        url = str(ch.passive_tree_url() or "").strip()
+        if url:
+            self.open_passive_url_requested.emit(url)
+
+    def _refresh_oauth_card(self) -> None:
+        ch = self._synced_char
+        name = str(getattr(ch, "name", "") or "").strip() if ch is not None else ""
+        if not name:
+            self.oauth_char_card.hide()
+            return
+        level = int(getattr(ch, "level", 1) or 1)
+        cls = str(
+            getattr(ch, "ascendancy_class", "")
+            or getattr(ch, "char_class", "")
+            or getattr(ch, "base_class", "")
+            or ""
+        ).strip()
+        league = str(getattr(ch, "league", "") or "").strip()
+        alloc_set = ch.allocated_passive_set() if hasattr(ch, "allocated_passive_set") else set()
+        ws_map = getattr(ch, "weapon_set_passives", {}) or {}
+        ws_total = sum(len(v) for v in ws_map.values()) if isinstance(ws_map, dict) else 0
+        jewels = getattr(ch, "jewels", []) or []
+        skills = getattr(ch, "skills", []) or []
+
+        hdr = t(
+            "char.build.card_title",
+            name=name,
+            cls=cls or "?",
+            level=level,
+            league=league or "-",
+            passives=len(alloc_set),
+        )
+        if hdr == "char.build.card_title":
+            hdr = f"⚡ {name} · {cls or '?'} (Lv {level}) — {len(alloc_set)} Pasif"
+        if ws_total > 0:
+            ws_tag = t("char.build.weapon_set_pts", count=ws_total)
+            if ws_tag == "char.build.weapon_set_pts":
+                ws_tag = f"(Silah Seti: {ws_total})"
+            hdr = f"{hdr} {ws_tag}"
+        self.oauth_char_title_lbl.setText(hdr)
+
+        anoint_name = str(getattr(ch, "anoint_notable_name", "") or "").strip()
+        if anoint_name:
+            anoint_txt = t("char.build.anoint_badge", name=anoint_name)
+            if anoint_txt == "char.build.anoint_badge":
+                anoint_txt = f"Anoint: {anoint_name}"
+            self.oauth_anoint_pill.setText(anoint_txt)
+            self.oauth_anoint_pill.show()
+        else:
+            self.oauth_anoint_pill.hide()
+
+        tree_btn_txt = t("char.build.btn_view_tree")
+        if tree_btn_txt == "char.build.btn_view_tree":
+            tree_btn_txt = "🌳 Pasif Ağacını Gör"
+        self.view_passive_tree_btn.setText(tree_btn_txt)
+        self.view_passive_tree_btn.setEnabled(bool(alloc_set))
+
+        url_btn_txt = t("char.build.btn_open_web_tree")
+        if url_btn_txt == "char.build.btn_open_web_tree":
+            url_btn_txt = "🌐 Resmi Ağaç"
+        self.open_passive_url_btn.setText(url_btn_txt)
+        self.open_passive_url_btn.setEnabled(bool(alloc_set))
+
+        parts: list[str] = []
+        if skills:
+            skill_summaries = [
+                sg.summary_text() if hasattr(sg, "summary_text") else str(getattr(sg, "name", ""))
+                for sg in skills[:6]
+            ]
+            more_s = f" (+{len(skills) - 6})" if len(skills) > 6 else ""
+            sk_lbl = t("char.build.skills_line", skills=" · ".join(skill_summaries) + more_s)
+            if sk_lbl == "char.build.skills_line":
+                sk_lbl = f"Yetenekler: {' · '.join(skill_summaries)}{more_s}"
+            parts.append(sk_lbl)
+        if jewels:
+            j_names = [
+                str(getattr(j, "name", "") or getattr(j, "base_type", "") or "Jewel")
+                for j in jewels[:5]
+            ]
+            sk_j = t("char.build.jewels_line", count=len(jewels), names=", ".join(j_names))
+            if sk_j == "char.build.jewels_line":
+                sk_j = f"Mücevherler ({len(jewels)}): {', '.join(j_names)}"
+            parts.append(sk_j)
+        synced_at = str(getattr(ch, "synced_at", "") or "").strip()
+        if synced_at:
+            sync_line = t("char.build.synced_at", time=synced_at)
+            if sync_line == "char.build.synced_at":
+                sync_line = f"Son Senkron: {synced_at}"
+            parts.append(sync_line)
+
+        self.oauth_skills_lbl.setText("  |  ".join(parts) if parts else "")
+        self.oauth_skills_lbl.setVisible(bool(parts))
+        self.oauth_char_card.show()
 
     def retranslate_ui(self) -> None:
         self.title_lbl.setText(t("dash.tab.build"))
@@ -795,3 +950,4 @@ class BuildTabWidget(QWidget):
         self._refresh_preset_hints()
         self._refresh_dna_summary()
         self._refresh_status_cards()
+        self._refresh_oauth_card()

@@ -34,7 +34,7 @@ from ..build_profile import (
 )
 from ..client_log import ClientLogTailer, get_current_zone_status
 from ..client_normalizer import load_client_lang_map
-from ..config import AppConfig, get_config_dir
+from ..config import AppConfig, DOCK_TAB_KEYS, VALID_CHAR_SYNC_INTERVALS, get_config_dir
 from ..craft_advisor import CraftAdvisor, load_craft_pools
 from ..data_updater import DataUpdateInfo, HotDataUpdater
 from ..dump_triage import triage_items, triage_map_by_id
@@ -69,6 +69,7 @@ from ..news_client import (
     ServerNotice,
     detect_api_maintenance_notice,
 )
+from ..poe_oauth import PoECharacterSummary, PoEOAuthClient, PoEOAuthError, SyncedCharacter
 from ..pricer import PriceChecker
 from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
@@ -106,6 +107,7 @@ from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
 from .live_search_window import LiveSearchWindow, sanitize_live_query_payload
 from .overlay_window import OverlayWindow
+from .passive_tree_dialog import PassiveTreePickerDialog
 from .stash_highlight_overlay import StashHighlightOverlay
 from .theme import DARK_QSS, create_exalt_icon, format_exalted
 from .update_dialogs import UpdateAvailableDialog, WhatsNewDialog
@@ -340,15 +342,33 @@ class PoE2OverlayController(QObject):
         self.dashboard.watcher_tab.set_running(bool(self.config.watcher_enabled))
         self.dashboard.watcher_tab.set_interval(clamp_poll_interval(self.config.watcher_interval_s))
         self.dock = IngameDockWidget(hotkey_label=self.config.hotkey_toggle_dashboard)
+        self.dock.set_dock_opacity(self.config.dock_opacity)
+        self.dock.set_visible_tabs(self.config.dock_visible_tabs)
         self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
         self.dock.set_hud_enabled(self.config.session_hud_enabled)
         self.dock.set_hud_chip_options(
+            show_char=self.config.hud_show_character,
             show_chaos=self.config.hud_show_chaos,
             show_zone=self.config.hud_show_zone,
             show_deaths=self.config.hud_show_deaths,
             show_build=self.config.hud_show_build,
         )
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
+
+        self.poe_oauth = PoEOAuthClient(
+            client_id=self.config.oauth_client_id,
+            redirect_uri=self.config.oauth_redirect_uri,
+        )
+        if self.poe_oauth.client_id and not self.config.oauth_client_id:
+            self.config.oauth_client_id = self.poe_oauth.client_id
+            self.dashboard.oauth_client_id_edit.setText(self.config.oauth_client_id)
+        self._char_sync_in_flight: bool = False
+        self._char_sync_init_timer: QTimer | None = None
+        self._char_sync_timer = QTimer(self)
+        self._char_sync_timer.timeout.connect(self._on_auto_char_sync_tick)
+        self._cached_char_list: list[PoECharacterSummary] = self.poe_oauth.store.load_character_list()
+        self._synced_character: SyncedCharacter | None = self.poe_oauth.store.load_synced_character()
+
         self.stash_highlight = StashHighlightOverlay()
         self.stash_highlight.set_grid_config(
             self.config.stash_highlight_rect,
@@ -419,6 +439,7 @@ class PoE2OverlayController(QObject):
         self._wire_signals()
         self._setup_tray()
         self._load_equipped_gear_into_ui()
+        self._restore_cached_oauth_into_ui()
 
         self.hotkey_filter = Win32HotkeyFilter(self._on_win32_hotkey)
         self.app.installNativeEventFilter(self.hotkey_filter)
@@ -465,6 +486,18 @@ class PoE2OverlayController(QObject):
         self.dashboard.news_refresh_requested.connect(lambda: self.refresh_news(force=True))
         self.dashboard.news_url_requested.connect(self._open_url)
         self.dashboard.maintenance_notice_dismissed.connect(self._on_maintenance_notice_dismissed)
+
+        self.dashboard.oauth_login_requested.connect(self._start_oauth_login)
+        self.dashboard.oauth_logout_requested.connect(self._logout_oauth)
+        self.dashboard.char_list_refresh_requested.connect(
+            lambda: self.refresh_poe2_character_list(auto_sync_selected=True, background=False)
+        )
+        self.dashboard.char_sync_requested.connect(
+            lambda cname: self.sync_poe2_character(cname, background=False)
+        )
+        self.dashboard.char_passive_tree_requested.connect(self._open_character_passive_tree_viewer)
+        self.dashboard.dock_opacity_preview_changed.connect(self.dock.set_dock_opacity)
+        self.dashboard.dock_visible_tabs_preview_changed.connect(self.dock.set_visible_tabs)
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
         self.dock.watcher_requested.connect(self._open_watcher_overlay)
@@ -553,13 +586,13 @@ class PoE2OverlayController(QObject):
         self._act_toggle_dash.triggered.connect(self.toggle_dashboard_overlay)
 
         self._act_shop = menu.addAction(t("app.tray.shop"))
-        self._act_shop.triggered.connect(lambda: self.show_dashboard(tab_index=1))
+        self._act_shop.triggered.connect(lambda: self._open_dashboard_tab_overlay(1))
 
         self._act_upgrade = menu.addAction(t("app.tray.upgrade"))
-        self._act_upgrade.triggered.connect(lambda: self.show_dashboard(tab_index=2))
+        self._act_upgrade.triggered.connect(lambda: self._open_dashboard_tab_overlay(2))
 
         self._act_craft = menu.addAction(t("app.tray.craft"))
-        self._act_craft.triggered.connect(lambda: self.show_dashboard(tab_index=3))
+        self._act_craft.triggered.connect(lambda: self._open_dashboard_tab_overlay(3))
 
         self._act_ingame_dock = menu.addAction(t("app.tray.dock"))
         self._act_ingame_dock.setCheckable(True)
@@ -1060,6 +1093,17 @@ class PoE2OverlayController(QObject):
             self.show_dashboard()
         self._sync_dock_visibility()
         self.refresh_economy(force=False, include_all=False)
+        self._reconfigure_char_sync_timer()
+        if self.poe_oauth.is_authenticated and int(self.config.char_sync_interval_min or 0) > 0:
+            if self._char_sync_init_timer is not None:
+                self._char_sync_init_timer.stop()
+            ctimer = QTimer(self)
+            ctimer.setSingleShot(True)
+            ctimer.timeout.connect(
+                lambda: self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
+            )
+            self._char_sync_init_timer = ctimer
+            ctimer.start(1800)
         if hasattr(self, "news_client") and (
             self.config.show_news_ticker or self.config.maintenance_alerts_enabled
         ):
@@ -1130,10 +1174,276 @@ class PoE2OverlayController(QObject):
                 self.dashboard.set_overlay_mode(True, opacity=self.config.dashboard_opacity)
             self.show_dashboard()
 
-    def _open_dashboard_tab_overlay(self, tab_index: int) -> None:
+    def _open_dashboard_tab_overlay(self, tab_code: int) -> None:
         if not self.dashboard.is_overlay_mode() and self.config.dashboard_overlay_mode:
             self.dashboard.set_overlay_mode(True, opacity=self.config.dashboard_opacity)
-        self.show_dashboard(tab_index=tab_index)
+        self.dashboard.navigate_logical_tab(tab_code)
+        self.show_dashboard()
+
+    # --- PoE 2 Official OAuth 2.1 (PKCE) & 30-Minute Character Sync ---
+
+    def _restore_cached_oauth_into_ui(self) -> None:
+        self.dashboard.set_oauth_state(
+            self.poe_oauth.is_authenticated,
+            username=self.poe_oauth.tokens.username,
+        )
+        if self._cached_char_list:
+            self.dashboard.set_character_list(
+                self._cached_char_list,
+                selected_league=self.config.selected_char_league,
+                selected_name=self.config.selected_char_name,
+            )
+        if self._synced_character is not None:
+            self.dashboard.set_synced_character(self._synced_character)
+        self._update_dock_character_badge()
+
+    def _update_dock_character_badge(self) -> None:
+        ch = self._synced_character
+        if ch is not None and ch.name:
+            self.dock.set_character_badge(
+                ch.name,
+                ch.level,
+                ch.ascendancy_class or ch.char_class,
+                show=self.config.hud_show_character,
+            )
+        else:
+            self.dock.set_character_badge("", 0, "", show=self.config.hud_show_character)
+
+    def _reconfigure_char_sync_timer(self) -> None:
+        mins = int(getattr(self.config, "char_sync_interval_min", 30) or 0)
+        if mins in VALID_CHAR_SYNC_INTERVALS and mins > 0 and self.poe_oauth.is_authenticated:
+            self._char_sync_timer.setInterval(mins * 60 * 1000)
+            if not self._char_sync_timer.isActive():
+                self._char_sync_timer.start()
+        else:
+            if self._char_sync_timer.isActive():
+                self._char_sync_timer.stop()
+
+    def _on_auto_char_sync_tick(self) -> None:
+        if self._shutting_down or not self.poe_oauth.is_authenticated or self._char_sync_in_flight:
+            return
+        target = (self.config.selected_char_name or "").strip()
+        if target:
+            self.sync_poe2_character(target, background=True)
+        else:
+            self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
+
+    def _start_oauth_login(self) -> None:
+        if self._char_sync_in_flight:
+            return
+        cid = (self.config.oauth_client_id or "").strip()
+        redir = (self.config.oauth_redirect_uri or "http://127.0.0.1:45678/callback").strip()
+        self.poe_oauth.configure(client_id=cid, redirect_uri=redir)
+        self.config.save()
+
+        self._char_sync_in_flight = True
+        self.dashboard.set_char_sync_busy(True)
+        self.dashboard.set_oauth_status(t("char.oauth.waiting_browser"), color="#F3CA63")
+
+        def _task() -> tuple[str, list[PoECharacterSummary]]:
+            self.poe_oauth.run_interactive_pkce_login(self._open_url)
+            prof_name = ""
+            try:
+                prof = self.poe_oauth.fetch_profile(background=False)
+                prof_name = str(prof.get("name") or "").strip()
+            except Exception as exc:
+                logger.debug("OAuth profile lookup skipped/failed: %s", exc)
+            chars = self.poe_oauth.list_poe2_characters(background=False)
+            return prof_name or self.poe_oauth.tokens.username, chars
+
+        def _done(res: tuple[str, list[PoECharacterSummary]]) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            uname, chars = res
+            self._cached_char_list = list(chars)
+            if uname and not self.config.account_name.strip():
+                self.config.account_name = uname
+                self.dashboard.account_name_edit.setText(uname)
+                self.dashboard.shop_account_edit.setText(uname)
+            self.dashboard.set_oauth_state(True, username=uname)
+            self.dashboard.set_character_list(
+                chars,
+                selected_league=self.config.selected_char_league,
+                selected_name=self.config.selected_char_name,
+            )
+            self.config.save()
+            self._reconfigure_char_sync_timer()
+            sel_name = (self.config.selected_char_name or "").strip()
+            if sel_name:
+                self.sync_poe2_character(sel_name, background=False)
+
+        def _err(msg: str) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            self.dashboard.set_oauth_state(
+                self.poe_oauth.is_authenticated,
+                username=self.poe_oauth.tokens.username,
+                status_message=msg,
+                status_color="#F46060",
+            )
+
+        self._spawn(_task, _done, _err)
+
+    def _logout_oauth(self) -> None:
+        self.poe_oauth.logout()
+        self._reconfigure_char_sync_timer()
+        self.dashboard.set_oauth_state(False)
+
+    def refresh_poe2_character_list(
+        self,
+        *,
+        auto_sync_selected: bool = True,
+        background: bool = False,
+    ) -> None:
+        if self._shutting_down or self._char_sync_in_flight or not self.poe_oauth.is_authenticated:
+            return
+        self._char_sync_in_flight = True
+        if not background:
+            self.dashboard.set_char_sync_busy(True)
+
+        def _task() -> list[PoECharacterSummary]:
+            if not self.poe_oauth.tokens.username:
+                try:
+                    self.poe_oauth.fetch_profile(background=background)
+                except Exception:
+                    pass
+            return self.poe_oauth.list_poe2_characters(background=background)
+
+        def _done(chars: list[PoECharacterSummary]) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            self._cached_char_list = list(chars)
+            uname = self.poe_oauth.tokens.username
+            if uname and not self.config.account_name.strip():
+                self.config.account_name = uname
+                self.dashboard.account_name_edit.setText(uname)
+                self.dashboard.shop_account_edit.setText(uname)
+            self.dashboard.set_oauth_state(True, username=uname)
+            self.dashboard.set_character_list(
+                chars,
+                selected_league=self.config.selected_char_league,
+                selected_name=self.config.selected_char_name,
+            )
+            self.config.save()
+            sel_name = (self.config.selected_char_name or "").strip()
+            if auto_sync_selected and sel_name:
+                self.sync_poe2_character(sel_name, background=background)
+
+        def _err(msg: str) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            self.dashboard.set_oauth_state(
+                self.poe_oauth.is_authenticated,
+                username=self.poe_oauth.tokens.username,
+                status_message=msg,
+                status_color="#F46060",
+            )
+            self._reconfigure_char_sync_timer()
+
+        self._spawn(_task, _done, _err)
+
+    def sync_poe2_character(self, char_name: str = "", *, background: bool = False) -> None:
+        if self._shutting_down or self._char_sync_in_flight or not self.poe_oauth.is_authenticated:
+            return
+        target = (char_name or self.config.selected_char_name or "").strip()
+        if not target:
+            self.refresh_poe2_character_list(auto_sync_selected=True, background=background)
+            return
+        self._char_sync_in_flight = True
+        if not background:
+            self.dashboard.set_char_sync_busy(True)
+
+        def _task() -> SyncedCharacter:
+            return self.poe_oauth.fetch_poe2_character(target, background=background)
+
+        def _done(synced: SyncedCharacter) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            self._apply_synced_character(synced)
+
+        def _err(msg: str) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            self.dashboard.set_oauth_state(
+                self.poe_oauth.is_authenticated,
+                username=self.poe_oauth.tokens.username,
+                status_message=msg,
+                status_color="#F46060",
+            )
+            self._reconfigure_char_sync_timer()
+
+        self._spawn(_task, _done, _err)
+
+    def _apply_synced_character(self, synced: SyncedCharacter) -> None:
+        self._synced_character = synced
+        self.config.selected_char_name = synced.name
+        if synced.level > 0:
+            self.config.character_level = max(0, min(100, int(synced.level)))
+            self.dashboard.char_level_spin.blockSignals(True)
+            self.dashboard.char_level_spin.setValue(self.config.character_level)
+            self.dashboard.char_level_spin.blockSignals(False)
+            self.dashboard.upg_max_lvl_spin.blockSignals(True)
+            self.dashboard.upg_max_lvl_spin.setValue(self.config.character_level)
+            self.dashboard.upg_max_lvl_spin.blockSignals(False)
+        if synced.account_name and not self.config.account_name.strip():
+            self.config.account_name = synced.account_name
+            self.dashboard.account_name_edit.setText(synced.account_name)
+            self.dashboard.shop_account_edit.setText(synced.account_name)
+        self.config.save()
+
+        # 1) Atomically replace equipped gear (Weapon Sets 1..3, Armour, Flasks, Charms)
+        if synced.equipped_by_slot:
+            self.gear_store.replace_all(synced.equipped_by_slot)
+            self._load_equipped_gear_into_ui(selected_slot=self.dashboard._selected_gear_slot)
+
+        # 2) Recompute BuildProfile (resistances, attributes, Spirit, DNA enriched with active skills)
+        self._build_profile = synced.to_build_profile(base=self._build_profile)
+        if self._build_profile.preset_key and self._build_profile.preset_key != self.config.active_build_preset:
+            self.config.active_build_preset = self._build_profile.preset_key
+            self.config.save()
+        save_build_profile(self._build_profile)
+        self.dashboard.build_tab.set_profile(self._build_profile, emit_signal=False)
+        self.overlay.set_build_profile(self._build_profile)
+        self.dashboard.set_craft_build_profile(self._build_profile)
+        self.dashboard.set_endgame_build_profile(self._build_profile)
+        self.dashboard.filter_tab.set_preset_key(self._build_profile.preset_key)
+
+        # 3) Push character metadata (passives, skills, jewels, anoint, ascendancy) to UI & Mini Bar
+        self.dashboard.set_synced_character(synced)
+        self.dashboard.set_oauth_state(
+            self.poe_oauth.is_authenticated,
+            username=self.poe_oauth.tokens.username or synced.account_name,
+            status_message=t(
+                "char.sync.done_status",
+                name=synced.name,
+                level=synced.level,
+                gear=len(synced.equipped_by_slot),
+                passives=len(synced.allocated_passive_set()),
+            ),
+            status_color="#6EE7A8",
+        )
+        self._update_dock_character_badge()
+        self._push_session_ui()
+
+        if self._current_craft_item is not None and self.dashboard.current_craft_direction_mode() == "build":
+            self._recompute_craft_plan(self._current_craft_item, *self.dashboard.current_craft_options())
+
+    def _open_character_passive_tree_viewer(self) -> None:
+        ch = self._synced_character
+        if ch is None:
+            return
+        alloc = ch.allocated_passive_set()
+        if not alloc:
+            return
+        dlg = PassiveTreePickerDialog(
+            self.dashboard,
+            initial_notable_id=ch.anoint_notable_id,
+            allocated_ids=alloc,
+            weapon_set_ids=ch.weapon_set_node_map(),
+            character_title=ch.header_label(),
+            viewer_only=True,
+        )
+        dlg.exec()
 
     def _on_dashboard_overlay_mode_toggled(self, enabled: bool) -> None:
         self.config.dashboard_overlay_mode = bool(enabled)
@@ -2837,8 +3147,36 @@ class PoE2OverlayController(QObject):
             min(1.0, float(payload.get("dashboard_opacity", self.config.dashboard_opacity))),
         )
         self.config.show_ingame_dock = bool(payload.get("show_ingame_dock", self.config.show_ingame_dock))
+        if "dock_opacity" in payload:
+            self.config.dock_opacity = max(
+                0.45, min(1.0, float(payload.get("dock_opacity", self.config.dock_opacity)))
+            )
+        if "dock_visible_tabs" in payload and isinstance(payload.get("dock_visible_tabs"), (list, tuple)):
+            self.config.dock_visible_tabs = [
+                str(k).strip()
+                for k in payload["dock_visible_tabs"]
+                if str(k).strip() in DOCK_TAB_KEYS
+            ]
+        if "oauth_client_id" in payload:
+            self.config.oauth_client_id = str(payload.get("oauth_client_id") or "").strip()
+        if "oauth_redirect_uri" in payload:
+            self.config.oauth_redirect_uri = (
+                str(payload.get("oauth_redirect_uri") or "").strip()
+                or "http://127.0.0.1:45678/callback"
+            )
+        if "char_sync_interval_min" in payload:
+            iv_raw = int(payload.get("char_sync_interval_min", 30))
+            self.config.char_sync_interval_min = (
+                iv_raw if iv_raw in VALID_CHAR_SYNC_INTERVALS else 30
+            )
+        if "selected_char_league" in payload:
+            self.config.selected_char_league = str(payload.get("selected_char_league") or "").strip()
+        if "selected_char_name" in payload:
+            self.config.selected_char_name = str(payload.get("selected_char_name") or "").strip()
         if "session_hud_enabled" in payload:
             self.config.session_hud_enabled = bool(payload.get("session_hud_enabled", True))
+        if "hud_show_character" in payload:
+            self.config.hud_show_character = bool(payload.get("hud_show_character", True))
         if "hud_show_chaos" in payload:
             self.config.hud_show_chaos = bool(payload.get("hud_show_chaos", True))
         if "hud_show_zone" in payload:
@@ -2892,6 +3230,16 @@ class PoE2OverlayController(QObject):
             ][:24]
         self.config.save()
 
+        self.poe_oauth.configure(
+            client_id=self.config.oauth_client_id,
+            redirect_uri=self.config.oauth_redirect_uri,
+        )
+        self.dashboard.set_oauth_state(
+            self.poe_oauth.is_authenticated,
+            username=self.poe_oauth.tokens.username,
+        )
+        self._reconfigure_char_sync_timer()
+
         if hasattr(self.dashboard, "news_ticker"):
             self.dashboard.news_ticker.set_ticker_enabled(bool(self.config.show_news_ticker))
             self.dashboard.news_ticker.set_alerts_enabled(bool(self.config.maintenance_alerts_enabled))
@@ -2923,14 +3271,18 @@ class PoE2OverlayController(QObject):
             self.config.alerts_mid_exalted,
             self.config.alerts_high_divines,
         )
+        self.dock.set_dock_opacity(self.config.dock_opacity)
+        self.dock.set_visible_tabs(self.config.dock_visible_tabs)
         self.dock.set_quick_replies(self.config.chat_macros_enabled, self.config.quick_replies)
         self.dock.set_hud_enabled(self.config.session_hud_enabled)
         self.dock.set_hud_chip_options(
+            show_char=self.config.hud_show_character,
             show_chaos=self.config.hud_show_chaos,
             show_zone=self.config.hud_show_zone,
             show_deaths=self.config.hud_show_deaths,
             show_build=self.config.hud_show_build,
         )
+        self._update_dock_character_badge()
         self.dashboard.watcher_tab.set_running(self.config.watcher_enabled)
         self.dashboard.watcher_tab.set_interval(self.config.watcher_interval_s)
         if self.config.watcher_enabled:
@@ -3395,6 +3747,11 @@ class PoE2OverlayController(QObject):
             self._session_timer.stop()
         if hasattr(self, "_watcher_timer"):
             self._watcher_timer.stop()
+        if hasattr(self, "_char_sync_timer"):
+            self._char_sync_timer.stop()
+        char_init = getattr(self, "_char_sync_init_timer", None)
+        if char_init is not None:
+            char_init.stop()
         try:
             self._watcher.save()
         except Exception as exc:
@@ -3443,6 +3800,8 @@ class PoE2OverlayController(QObject):
         self.overlay.flush_ui_layout()
         self._batch_cancel.set()
         self._update_cancel.set()
+        if hasattr(self, "poe_oauth") and hasattr(self.poe_oauth, "_cancel_event"):
+            self.poe_oauth._cancel_event.set()
         self.hotkey_filter.unregister_all()
         if not QThreadPool.globalInstance().waitForDone(1500):
             logger.warning("Timed out waiting for background workers before closing HTTP clients.")
@@ -3453,6 +3812,7 @@ class PoE2OverlayController(QObject):
             ("data_updater", getattr(self, "data_updater", None)),
             ("news_client", getattr(self, "news_client", None)),
             ("conquerors", getattr(self, "conquerors", None)),
+            ("poe_oauth", getattr(self, "poe_oauth", None)),
         ):
             if client is None:
                 continue

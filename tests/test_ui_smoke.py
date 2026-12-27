@@ -897,14 +897,19 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         dash.language_changed.connect(emitted_langs.append)
 
         # Verify initial Turkish
-        assert dash.tabs.count() == 12
-        assert dash.tabs.tabText(0) == "Piyasa Gezgini"
-        assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(5) == "Oturum"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
-        assert dash.tabs.tabText(8) == "Oyun Sonu"
-        assert dash.tabs.tabText(11) == "Ayarlar"
+        assert dash.tabs.count() == 6
+        assert dash.tabs.tabText(0) == "Piyasa · Dükkan"
+        assert dash.tabs.tabText(1) == "Karakter · Yükseltme"
+        assert dash.tabs.tabText(2) == "Craft Önerisi"
+        assert dash.tabs.tabText(3) == "Oyun Sonu · Ascendancy"
+        assert dash.tabs.tabText(4) == "Araçlar · Geçmiş"
+        assert dash.tabs.tabText(5) == "Ayarlar"
+        assert dash._mkt_shop_btns["market"].text() == "Piyasa Gezgini"
+        assert dash._tools_hist_btns["regex"].text() == "RegEx"
+        assert dash._tools_hist_btns["session"].text() == "Oturum"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Oyun Sonu"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
 
@@ -918,13 +923,17 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         app.processEvents()
 
         assert emitted_langs[-1] == "en"
-        assert dash.tabs.tabText(0) == "Market Explorer"
-        assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(5) == "Session"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
-        assert dash.tabs.tabText(8) == "Endgame"
-        assert dash.tabs.tabText(11) == "Settings"
+        assert dash.tabs.tabText(0) == "Market · Shop"
+        assert dash.tabs.tabText(1) == "Character · Upgrade"
+        assert dash.tabs.tabText(3) == "Endgame · Ascendancy"
+        assert dash.tabs.tabText(4) == "Tools · History"
+        assert dash.tabs.tabText(5) == "Settings"
+        assert dash._mkt_shop_btns["market"].text() == "Market Explorer"
+        assert dash._tools_hist_btns["regex"].text() == "RegEx"
+        assert dash._tools_hist_btns["session"].text() == "Session"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Endgame"
         assert dash.gear_list_table.item(0, 0).text() == "Weapon (Main)"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "Market"
@@ -932,7 +941,7 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert overlay.tab_price_btn.text() == "Price"
         assert overlay.tab_quick_btn.text() == "Quick Search"
 
-        dash.tabs.setCurrentIndex(11)
+        dash.tabs.setCurrentIndex(5)
         dash.show()
         dock.show()
         dock.position_default()
@@ -951,13 +960,17 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         app.processEvents()
 
         assert emitted_langs[-1] == "zh"
-        assert dash.tabs.tabText(0) == "市集浏览"
-        assert dash.tabs.tabText(4) == "正则"
-        assert dash.tabs.tabText(5) == "会话"
-        assert dash.tabs.tabText(6) == "构筑"
-        assert dash.tabs.tabText(7) == "升华"
-        assert dash.tabs.tabText(8) == "终局"
-        assert dash.tabs.tabText(11) == "设置"
+        assert dash.tabs.tabText(0) == "市集 · 商店"
+        assert dash.tabs.tabText(1) == "角色 · 升级"
+        assert dash.tabs.tabText(3) == "终局 · 升华"
+        assert dash.tabs.tabText(4) == "工具 · 历史"
+        assert dash.tabs.tabText(5) == "设置"
+        assert dash._mkt_shop_btns["market"].text() == "市集浏览"
+        assert dash._tools_hist_btns["regex"].text() == "正则"
+        assert dash._tools_hist_btns["session"].text() == "会话"
+        assert dash._char_upg_btns["build"].text() == "构筑"
+        assert dash._end_asc_btns["ascendancy"].text() == "升华"
+        assert dash._end_asc_btns["endgame"].text() == "终局"
         assert dash.gear_list_table.item(0, 0).text() == "主手武器"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "市集"
@@ -974,13 +987,14 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         overlay.retranslate_ui()
         dock.retranslate_ui()
         app.processEvents()
-        assert dash.tabs.tabText(0) == "Piyasa Gezgini"
-        assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(5) == "Oturum"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
-        assert dash.tabs.tabText(8) == "Oyun Sonu"
-        assert dash.tabs.tabText(11) == "Ayarlar"
+        assert dash.tabs.tabText(0) == "Piyasa · Dükkan"
+        assert dash._mkt_shop_btns["market"].text() == "Piyasa Gezgini"
+        assert dash._tools_hist_btns["regex"].text() == "RegEx"
+        assert dash._tools_hist_btns["session"].text() == "Oturum"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Oyun Sonu"
+        assert dash.tabs.tabText(5) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
     finally:
@@ -2222,13 +2236,13 @@ def test_faz2_integration_smoke(tmp_path: Path) -> None:
         assert bad_loaded.shop_max_sold_history == 50
         assert bad_loaded.session_hud_enabled is False
 
-        # 2. Dashboard mounts Session (5), Build (6), Ascendancy (7), and Shop Ledger sub-tab
+        # 2. Dashboard mounts consolidated 6 tabs with Session, Build, Ascendancy, Endgame & Shop Ledger sub-tabs
         dash = DashboardWindow(loaded)
-        assert dash.tabs.count() == 12
-        assert dash.tabs.tabText(5) == "Session"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
-        assert dash.tabs.tabText(8) == "Endgame"
+        assert dash.tabs.count() == 6
+        assert dash._tools_hist_btns["session"].text() == "Session"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Endgame"
         assert dash.shop_sub_stack.count() == 3
         dash.shop_sub_ledger_btn.click()
         app.processEvents()
@@ -2348,9 +2362,9 @@ def test_faz3_integration_and_rich_dock_hud(tmp_path: Path) -> None:
         clamp_path.write_text('{"watcher_interval_s": 999}', encoding="utf-8")
         assert AppConfig.load(clamp_path).watcher_interval_s == 300
 
-        # 2. Dashboard keeps 12 top-level tabs with clean sub-tabs & '?' button
+        # 2. Dashboard keeps 6 ultra-compact top-level tabs with clean sub-tabs & '?' button
         dash = DashboardWindow(AppConfig(language="tr"))
-        assert dash.tabs.count() == 12
+        assert dash.tabs.count() == 6
         assert dash.market_sub_stack.count() == 2
         assert dash.shop_sub_stack.count() == 3
         assert dash.regex_sub_stack.count() == 2
@@ -2370,7 +2384,8 @@ def test_faz3_integration_and_rich_dock_hud(tmp_path: Path) -> None:
         assert dash.regex_sub_stack.currentIndex() == 1
         dash.open_watcher_tab()
         app.processEvents()
-        assert dash.tabs.currentIndex() == 1
+        assert dash.tabs.currentIndex() == 0
+        assert dash._mkt_shop_stack.currentIndex() == 1
         assert dash.shop_sub_stack.currentIndex() == 2
         dash.close()
 
@@ -2596,11 +2611,11 @@ def test_ui_all_12_languages_switch_and_open_settings(tmp_path: Path) -> None:
             live.retranslate_ui()
             app.processEvents()
 
-            assert dash.tabs.tabText(0) == t("dash.tab.market", lang=code)
+            assert dash.tabs.tabText(0) == t("dash.tab.market_shop", lang=code)
             dash.tabs.setCurrentIndex(0)
             dash.open_settings_tab()
-            assert dash.tabs.currentIndex() == 11, f"open_settings_tab failed for {code}"
-            assert dash.tabs.tabText(11) == t("dash.tab.settings", lang=code)
+            assert dash.tabs.currentIndex() == 5, f"open_settings_tab failed for {code}"
+            assert dash.tabs.tabText(5) == t("dash.tab.settings", lang=code)
             assert dash.minimumSizeHint().height() <= 660, (
                 f"Dashboard minimum height overflow in {code}: {dash.minimumSizeHint().height()}"
             )

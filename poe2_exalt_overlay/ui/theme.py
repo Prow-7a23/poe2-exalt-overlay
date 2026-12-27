@@ -318,8 +318,8 @@ QPushButton#GoldButton:disabled {
 QPushButton#ChipButton {
     background-color: #191F2C;
     border: 1px solid #2F384E;
-    border-radius: 12px;
-    padding: 4px 14px;
+    border-radius: 11px;
+    padding: 3px 10px;
     font-size: 11px;
     font-weight: 600;
     color: #AEB7CC;
@@ -334,6 +334,35 @@ QPushButton#ChipButton:checked {
     border-color: #C89B3C;
     color: #F5CF76;
     font-weight: 600;
+}
+
+QFrame#SubNavStrip {
+    background-color: #131722;
+    border: 1px solid #262E42;
+    border-radius: 6px;
+}
+
+QPushButton#SubNavBtn {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #9DA7BE;
+}
+
+QPushButton#SubNavBtn:hover {
+    background-color: #1D2434;
+    border-color: #3E4A66;
+    color: #E5EBF8;
+}
+
+QPushButton#SubNavBtn:checked {
+    background-color: #2A2213;
+    border-color: #C89B3C;
+    color: #F5CF76;
+    font-weight: 700;
 }
 
 QPushButton#IconCloseBtn {
@@ -371,7 +400,7 @@ QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit {
     background-color: #141822;
     border: 1px solid #2D3548;
     border-radius: 5px;
-    padding: 4px 7px;
+    padding: 3px 6px;
     color: #E7EAF2;
     selection-background-color: #C89B3C;
     selection-color: #0E1016;
@@ -382,7 +411,7 @@ QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus, QPlainTe
 }
 
 QSpinBox#StepperSpin, QDoubleSpinBox#StepperSpin {
-    padding: 4px 46px 4px 7px;
+    padding: 3px 46px 3px 6px;
 }
 
 QSpinBox#StepperSpin::down-button, QDoubleSpinBox#StepperSpin::down-button {
@@ -413,13 +442,13 @@ QDoubleSpinBox#StepperSpin::up-arrow, QDoubleSpinBox#StepperSpin::down-arrow {
 }
 
 QCheckBox {
-    spacing: 6px;
+    spacing: 5px;
     background: transparent;
 }
 
 QCheckBox::indicator {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     border-radius: 3px;
     border: 1px solid #485370;
     background-color: #131721;
@@ -492,7 +521,7 @@ QHeaderView::section {
     border: none;
     border-right: 1px solid #262E42;
     border-bottom: 1px solid #2D3548;
-    padding: 5px 8px;
+    padding: 4px 7px;
     font-weight: 600;
     font-size: 11px;
 }
@@ -540,9 +569,10 @@ QTabBar::tab {
     color: #939DB5;
     border: 1px solid #262D3E;
     border-bottom: none;
-    padding: 7px 14px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+    padding: 5px 11px;
+    font-size: 12px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
     margin-right: 3px;
     font-weight: 600;
 }

@@ -12,6 +12,19 @@ from pathlib import Path
 from typing import Any
 
 _VALID_BUDGET_CURRENCIES = ("exalted_eq", "exalted", "divine", "chaos")
+DOCK_TAB_KEYS: tuple[str, ...] = (
+    "market",
+    "shop",
+    "upgrade",
+    "build",
+    "craft",
+    "endgame",
+    "ascendancy",
+    "regex",
+    "session",
+)
+DEFAULT_DOCK_VISIBLE_TABS: tuple[str, ...] = ("market", "shop", "upgrade", "craft", "regex")
+VALID_CHAR_SYNC_INTERVALS: tuple[int, ...] = (0, 15, 30, 60)
 _BOOL_FIELDS = (
     "dashboard_overlay_mode",
     "show_ingame_dock",
@@ -25,6 +38,7 @@ _BOOL_FIELDS = (
     "alerts_enabled",
     "chat_macros_enabled",
     "session_hud_enabled",
+    "hud_show_character",
     "hud_show_chaos",
     "hud_show_zone",
     "hud_show_deaths",
@@ -141,11 +155,20 @@ class AppConfig:
     overlay_opacity: float = 0.94
     dashboard_overlay_mode: bool = True
     dashboard_opacity: float = 0.95
+    dock_opacity: float = 0.93
     show_ingame_dock: bool = True
+    dock_visible_tabs: list[str] = field(
+        default_factory=lambda: list(DEFAULT_DOCK_VISIBLE_TABS)
+    )
     instant_buyout_only: bool = True
     min_roll_ratio: float = 0.85
     poesessid: str = ""
     account_name: str = ""
+    oauth_client_id: str = ""
+    oauth_redirect_uri: str = "http://127.0.0.1:45678/callback"
+    char_sync_interval_min: int = 30
+    selected_char_league: str = ""
+    selected_char_name: str = ""
     character_level: int = 0
     upgrade_budget: float = 20.0
     upgrade_budget_currency: str = "exalted_eq"
@@ -166,6 +189,7 @@ class AppConfig:
     active_build_preset: str = "custom"
     shop_max_sold_history: int = 500
     session_hud_enabled: bool = True
+    hud_show_character: bool = True
     hud_show_chaos: bool = True
     hud_show_zone: bool = True
     hud_show_deaths: bool = True
@@ -214,6 +238,22 @@ class AppConfig:
                 val = _parse_float(val, default_val, 0.45, 1.0)
             elif k == "dashboard_opacity":
                 val = _parse_float(val, default_val, 0.55, 1.0)
+            elif k == "dock_opacity":
+                val = _parse_float(val, default_val, 0.45, 1.0)
+            elif k == "dock_visible_tabs":
+                if isinstance(val, (list, tuple)):
+                    cleaned_tabs: list[str] = []
+                    for tk in val:
+                        if isinstance(tk, str):
+                            tks = tk.strip().lower()
+                            if tks in DOCK_TAB_KEYS and tks not in cleaned_tabs:
+                                cleaned_tabs.append(tks)
+                    val = cleaned_tabs
+                else:
+                    val = list(DEFAULT_DOCK_VISIBLE_TABS)
+            elif k == "char_sync_interval_min":
+                iv = _parse_int(val, default_val, 0, 120)
+                val = iv if iv in VALID_CHAR_SYNC_INTERVALS else 30
             elif k in _BOOL_FIELDS:
                 val = _parse_bool(val, default_val)
             elif k in _HOTKEY_FIELDS:
@@ -223,8 +263,18 @@ class AppConfig:
                     val = val.strip()
                 else:
                     val = default_val
-            elif k in ("league", "poesessid", "account_name"):
-                val = val if isinstance(val, str) else default_val
+            elif k in (
+                "league",
+                "poesessid",
+                "account_name",
+                "oauth_client_id",
+                "oauth_redirect_uri",
+                "selected_char_league",
+                "selected_char_name",
+            ):
+                val = val.strip() if isinstance(val, str) else default_val
+                if k == "oauth_redirect_uri" and not val:
+                    val = default_val
             elif k == "client_log_path":
                 val = val.strip() if isinstance(val, str) else default_val
             elif k == "active_build_preset":

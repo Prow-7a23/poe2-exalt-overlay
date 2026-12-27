@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
-from ..config import AppConfig
+from ..config import AppConfig, DEFAULT_DOCK_VISIBLE_TABS, DOCK_TAB_KEYS, VALID_CHAR_SYNC_INTERVALS
 from ..news_client import NewsFeedSnapshot, ServerNotice
 from .news_ticker import NewsTickerBar
 from ..economy_client import (
@@ -407,6 +407,14 @@ class DashboardWindow(QMainWindow):
     news_url_requested = Signal(str)
     maintenance_notice_dismissed = Signal(str)
 
+    oauth_login_requested = Signal()
+    oauth_logout_requested = Signal()
+    char_list_refresh_requested = Signal()
+    char_sync_requested = Signal(str)
+    char_passive_tree_requested = Signal()
+    dock_opacity_preview_changed = Signal(float)
+    dock_visible_tabs_preview_changed = Signal(list)
+
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.config = config
@@ -448,10 +456,20 @@ class DashboardWindow(QMainWindow):
         self._last_active_league: str = ""
         self._last_upgrade_result: UpgradeSearchResult | None = None
         self._settings_form_labels: dict[str, QLabel] = {}
+        self._dock_tab_checks: dict[str, QCheckBox] = {}
         self._sample_btns: list[tuple[str, QPushButton]] = []
         self._shop_status_is_default: bool = True
         self._upg_status_is_default: bool = True
         self._craft_status_is_default: bool = True
+
+        self._oauth_authenticated: bool = False
+        self._oauth_username: str = ""
+        self._oauth_characters: list[Any] = []
+        self._oauth_synced_char: Any | None = None
+        self._oauth_busy: bool = False
+        self._oauth_status_msg: str = ""
+        self._oauth_status_color: str = "#9DA7BE"
+        self._updating_char_combos: bool = False
 
         self._equipped_gear: dict[str, ParsedItem] = {}
         self._selected_gear_slot: str = "Silah (Ana El)"
@@ -496,42 +514,82 @@ class DashboardWindow(QMainWindow):
         card = QFrame()
         card.setObjectName("SurfaceCard")
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(10, 7, 10, 7)
-        lay.setSpacing(2)
+        lay.setContentsMargins(9, 5, 9, 5)
+        lay.setSpacing(1)
         cap = QLabel(caption)
-        cap.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
+        cap.setStyleSheet("color:#8E97AD;font-size:10px;background:transparent;")
         val = QLabel(initial_val)
-        val.setStyleSheet(f"color:{color};font-size:15px;font-weight:700;background:transparent;")
+        val.setStyleSheet(f"color:{color};font-size:14px;font-weight:700;background:transparent;")
         lay.addWidget(cap)
         lay.addWidget(val)
         return card, cap, val
+
+    def _make_sub_nav_container(
+        self,
+        pages: list[tuple[str, str, QWidget]],
+    ) -> tuple[QWidget, QButtonGroup, QStackedWidget, dict[str, QPushButton]]:
+        """Build a slim, ultra-compact consolidated tab container with a 24px sub-pill bar."""
+        wrap = QWidget()
+        v = QVBoxLayout(wrap)
+        v.setContentsMargins(6, 4, 6, 5)
+        v.setSpacing(4)
+
+        strip = QFrame()
+        strip.setObjectName("SubNavStrip")
+        s_lay = QHBoxLayout(strip)
+        s_lay.setContentsMargins(4, 2, 4, 2)
+        s_lay.setSpacing(3)
+
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        stack = QStackedWidget()
+        btns: dict[str, QPushButton] = {}
+
+        for idx, (key, i18n_key, page_widget) in enumerate(pages):
+            btn = QPushButton(t(i18n_key))
+            btn.setObjectName("SubNavBtn")
+            btn.setCheckable(True)
+            btn.setFixedHeight(22)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            if idx == 0:
+                btn.setChecked(True)
+            group.addButton(btn, idx)
+            s_lay.addWidget(btn)
+            stack.addWidget(page_widget)
+            btns[key] = btn
+
+        s_lay.addStretch(1)
+        group.idClicked.connect(stack.setCurrentIndex)
+        v.addWidget(strip)
+        v.addWidget(stack, 1)
+        return wrap, group, stack, btns
 
     def _build_ui(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
         main_lay = QVBoxLayout(central)
-        main_lay.setContentsMargins(12, 6, 12, 6)
-        main_lay.setSpacing(5)
+        main_lay.setContentsMargins(8, 5, 8, 5)
+        main_lay.setSpacing(4)
 
-        # Üst başlık
+        # Üst başlık (Kompakt + Karakter OAuth Seçici)
         hdr = QFrame()
         hdr.setObjectName("GoldCard")
         hdr_lay = QHBoxLayout(hdr)
-        hdr_lay.setContentsMargins(12, 7, 12, 7)
-        hdr_lay.setSpacing(8)
+        hdr_lay.setContentsMargins(10, 5, 10, 5)
+        hdr_lay.setSpacing(6)
 
         icon_lbl = QLabel()
-        icon_lbl.setPixmap(create_exalt_icon(34).pixmap(34, 34))
+        icon_lbl.setPixmap(create_exalt_icon(28).pixmap(28, 28))
         icon_lbl.setStyleSheet("background:transparent;")
         hdr_lay.addWidget(icon_lbl)
 
         title_box = QVBoxLayout()
-        title_box.setSpacing(2)
+        title_box.setSpacing(1)
         brand_row = QHBoxLayout()
         brand_row.setContentsMargins(0, 0, 0, 0)
-        brand_row.setSpacing(8)
+        brand_row.setSpacing(6)
         self.brand_lbl = QLabel(t("dash.brand"))
-        self.brand_lbl.setStyleSheet("font-size:16px;font-weight:700;color:#F3CA63;background:transparent;")
+        self.brand_lbl.setStyleSheet("font-size:14px;font-weight:700;color:#F3CA63;background:transparent;")
         brand_row.addWidget(self.brand_lbl)
 
         self.header_ver_btn = QPushButton(f"v{__version__}")
@@ -546,7 +604,7 @@ class DashboardWindow(QMainWindow):
             "  color: #E3C26E;"
             "  font-size: 10px;"
             "  font-weight: 700;"
-            "  padding: 1px 8px;"
+            "  padding: 1px 7px;"
             "}"
             "QPushButton#HeaderVerBadge:hover {"
             "  border-color: #F3CA63;"
@@ -559,23 +617,72 @@ class DashboardWindow(QMainWindow):
 
         self.ticker_lbl = QLabel(t("dash.ticker.loading"))
         self.ticker_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.ticker_lbl.setStyleSheet("color:#B5BED4;font-size:12px;background:transparent;")
+        self.ticker_lbl.setStyleSheet("color:#B5BED4;font-size:11px;background:transparent;")
         title_box.addLayout(brand_row)
         title_box.addWidget(self.ticker_lbl)
         hdr_lay.addLayout(title_box, 1)
 
+        # Üst Bar Karakter & OAuth Senkron Kutusu (image_4.png kırmızı alan)
+        self.hdr_char_frame = QFrame()
+        self.hdr_char_frame.setObjectName("SubNavStrip")
+        hc_lay = QHBoxLayout(self.hdr_char_frame)
+        hc_lay.setContentsMargins(6, 2, 6, 2)
+        hc_lay.setSpacing(4)
+
+        self.hdr_oauth_connect_btn = QPushButton("🔗 PoE2 Bağla")
+        self.hdr_oauth_connect_btn.setObjectName("GoldOutlineBtn")
+        self.hdr_oauth_connect_btn.setFixedHeight(23)
+        self.hdr_oauth_connect_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hdr_oauth_connect_btn.clicked.connect(self._on_header_oauth_connect_clicked)
+        hc_lay.addWidget(self.hdr_oauth_connect_btn)
+
+        self.hdr_char_league_combo = QComboBox()
+        self.hdr_char_league_combo.setFixedHeight(23)
+        self.hdr_char_league_combo.setMinimumWidth(112)
+        self.hdr_char_league_combo.setMaximumWidth(175)
+        self.hdr_char_league_combo.currentIndexChanged.connect(self._on_header_char_league_changed)
+        self.hdr_char_league_combo.hide()
+        hc_lay.addWidget(self.hdr_char_league_combo)
+
+        self.hdr_char_combo = QComboBox()
+        self.hdr_char_combo.setFixedHeight(23)
+        self.hdr_char_combo.setMinimumWidth(155)
+        self.hdr_char_combo.setMaximumWidth(245)
+        self.hdr_char_combo.currentIndexChanged.connect(self._on_header_char_selected)
+        self.hdr_char_combo.hide()
+        hc_lay.addWidget(self.hdr_char_combo)
+
+        self.hdr_char_sync_btn = QPushButton("↻")
+        self.hdr_char_sync_btn.setObjectName("GoldButton")
+        self.hdr_char_sync_btn.setFixedSize(26, 23)
+        self.hdr_char_sync_btn.setStyleSheet("QPushButton#GoldButton { padding: 0px; font-size: 13px; font-weight: 800; }")
+        self.hdr_char_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hdr_char_sync_btn.clicked.connect(self._on_manual_char_sync_clicked)
+        self.hdr_char_sync_btn.hide()
+        hc_lay.addWidget(self.hdr_char_sync_btn)
+
+        self.hdr_char_tree_btn = QPushButton("🌳")
+        self.hdr_char_tree_btn.setObjectName("ChipButton")
+        self.hdr_char_tree_btn.setFixedSize(28, 23)
+        self.hdr_char_tree_btn.setStyleSheet("QPushButton#ChipButton { padding: 0px; font-size: 12px; }")
+        self.hdr_char_tree_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hdr_char_tree_btn.clicked.connect(self.char_passive_tree_requested.emit)
+        self.hdr_char_tree_btn.hide()
+        hc_lay.addWidget(self.hdr_char_tree_btn)
+        hdr_lay.addWidget(self.hdr_char_frame)
+
         self.live_alert_btn = QPushButton("")
         self.live_alert_btn.setObjectName("DashLiveAlertBtn")
-        self.live_alert_btn.setFixedHeight(26)
+        self.live_alert_btn.setFixedHeight(24)
         self.live_alert_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.live_alert_btn.setStyleSheet(
             "QPushButton#DashLiveAlertBtn[alertState=\"active\"] {"
             "  background-color: #10241B; border: 1px solid #2D6E52; border-radius: 5px; "
-            "  color: #6EE7A8; font-size: 11px; font-weight: 700; padding: 2px 9px;"
+            "  color: #6EE7A8; font-size: 11px; font-weight: 700; padding: 1px 8px;"
             "}"
             "QPushButton#DashLiveAlertBtn[alertState=\"unread\"] {"
             "  background-color: #7A2E0E; border: 1px solid #FF9F1C; border-radius: 5px; "
-            "  color: #FFE9A8; font-size: 11px; font-weight: 800; padding: 2px 10px;"
+            "  color: #FFE9A8; font-size: 11px; font-weight: 800; padding: 1px 9px;"
             "}"
             "QPushButton#DashLiveAlertBtn[alertState=\"unread\"][alertPulse=\"on\"] {"
             "  background-color: #FF8C1A; border: 1px solid #FFF5C0; color: #140A02; font-weight: 800;"
@@ -591,6 +698,7 @@ class DashboardWindow(QMainWindow):
 
         self.overlay_mode_btn = QPushButton(t("dash.btn.overlay_on"))
         self.overlay_mode_btn.setObjectName("ChipButton")
+        self.overlay_mode_btn.setFixedHeight(24)
         self.overlay_mode_btn.setCheckable(True)
         self.overlay_mode_btn.setChecked(self._overlay_mode)
         self.overlay_mode_btn.setToolTip(t("dash.tip.overlay_mode"))
@@ -598,23 +706,26 @@ class DashboardWindow(QMainWindow):
         hdr_lay.addWidget(self.overlay_mode_btn)
 
         self.hide_to_game_btn = QPushButton(t("dash.btn.hide_to_game"))
+        self.hide_to_game_btn.setFixedHeight(24)
         self.hide_to_game_btn.setToolTip(t("dash.tip.hide_to_game"))
         self.hide_to_game_btn.clicked.connect(self.hide_to_game)
         hdr_lay.addWidget(self.hide_to_game_btn)
 
         self.refresh_btn = QPushButton(t("dash.btn.refresh"))
         self.refresh_btn.setObjectName("GoldButton")
+        self.refresh_btn.setFixedHeight(24)
         self.refresh_btn.clicked.connect(lambda: self.refresh_requested.emit(self.all_cats_chk.isChecked()))
         hdr_lay.addWidget(self.refresh_btn)
 
         self.reset_layout_btn = QPushButton(t("dash.btn.reset_layout"))
+        self.reset_layout_btn.setFixedHeight(24)
         self.reset_layout_btn.setToolTip(t("dash.tip.reset_layout"))
         self.reset_layout_btn.clicked.connect(self.reset_ui_layout)
         hdr_lay.addWidget(self.reset_layout_btn)
 
         self.btn_cheat = QPushButton(t("dock.btn.cheat"))
         self.btn_cheat.setObjectName("ChipButton")
-        self.btn_cheat.setFixedSize(28, 28)
+        self.btn_cheat.setFixedSize(25, 24)
         self.btn_cheat.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_cheat.setToolTip(t("cs.open_tip"))
         self.btn_cheat.clicked.connect(self.cheatsheet_requested.emit)
@@ -628,15 +739,16 @@ class DashboardWindow(QMainWindow):
         self.news_ticker.notice_dismissed.connect(self.maintenance_notice_dismissed.emit)
         main_lay.addWidget(self.news_ticker)
 
-        # Sekmeler
+        # Sekmeler (6 ultra-kompakt ana sekme)
         self.tabs = QTabWidget()
         main_lay.addWidget(self.tabs, 1)
 
-        # --- Sekme 1: Piyasa Gezgini (Fiyatlar / Ange Flip & ROI) ---
+        # --- Sekme 1a: Piyasa Gezgini (Fiyatlar / Ange Flip & ROI) ---
         market_tab = QWidget()
+        self._market_tab = market_tab
         market_outer_lay = QVBoxLayout(market_tab)
-        market_outer_lay.setContentsMargins(10, 10, 10, 10)
-        market_outer_lay.setSpacing(8)
+        market_outer_lay.setContentsMargins(4, 3, 4, 4)
+        market_outer_lay.setSpacing(5)
 
         mkt_sub_row = QHBoxLayout()
         mkt_sub_row.setSpacing(6)
@@ -966,14 +1078,12 @@ class DashboardWindow(QMainWindow):
         self.market_sub_group.idClicked.connect(self.market_sub_stack.setCurrentIndex)
         market_outer_lay.addWidget(self.market_sub_stack, 1)
 
-        self.tabs.addTab(market_tab, t("dash.tab.market"))
-
-        # --- Sekme 2: Dükkanım (Satış Takibi & Satış Defteri & Fırsat Takibi) ---
+        # --- Sekme 1b: Dükkanım (Satış Takibi & Satış Defteri & Fırsat Takibi) ---
         shop_tab = QWidget()
         self._shop_tab = shop_tab
         shop_outer_lay = QVBoxLayout(shop_tab)
-        shop_outer_lay.setContentsMargins(10, 10, 10, 10)
-        shop_outer_lay.setSpacing(8)
+        shop_outer_lay.setContentsMargins(4, 3, 4, 4)
+        shop_outer_lay.setSpacing(5)
 
         # Sub-tab toggle strip: İlanlar / Satış Defteri / Fırsat Takibi
         shop_sub_row = QHBoxLayout()
@@ -1200,13 +1310,26 @@ class DashboardWindow(QMainWindow):
         self.shop_sub_group.idClicked.connect(self.shop_sub_stack.setCurrentIndex)
         shop_outer_lay.addWidget(self.shop_sub_stack, 1)
 
-        self.tabs.addTab(shop_tab, t("dash.tab.shop"))
+        (
+            self._market_shop_outer,
+            self._mkt_shop_group,
+            self._mkt_shop_stack,
+            self._mkt_shop_btns,
+        ) = self._make_sub_nav_container([
+            ("market", "dash.tab.market", market_tab),
+            ("shop", "dash.tab.shop", shop_tab),
+        ])
+        self._mkt_shop_stack.currentChanged.connect(
+            lambda _i: self._on_main_tab_changed(self.tabs.currentIndex())
+        )
+        self.tabs.addTab(self._market_shop_outer, t("dash.tab.market_shop"))
 
-        # --- Sekme 3: Yükseltme Bul (Ekipmanım) ---
+        # --- Sekme 2a: Yükseltme Bul (Ekipmanım) ---
         upgrade_tab = QWidget()
+        self._upgrade_tab = upgrade_tab
         up_main = QHBoxLayout(upgrade_tab)
-        up_main.setContentsMargins(10, 10, 10, 10)
-        up_main.setSpacing(8)
+        up_main.setContentsMargins(4, 3, 4, 4)
+        up_main.setSpacing(6)
 
         # Sol Panel: Giydiğim Eşyalarım (PoE 2 Paperdoll + Liste Görünümü)
         left_card = QFrame()
@@ -1817,13 +1940,29 @@ class DashboardWindow(QMainWindow):
         up_main.addWidget(self.upg_h_splitter, 1)
         self._sync_class_combo_for_slot(self._selected_gear_slot)
         self._apply_mode_visibility()
-        self.tabs.addTab(upgrade_tab, t("dash.tab.upgrade"))
 
-        # --- Sekme 4: Craft Önerisi ---
+        # --- Sekme 2b: Build Profili, Pasif Ağacı & PoB2 ---
+        self.build_tab = BuildTabWidget()
+        self.build_tab.view_passive_tree_requested.connect(self.char_passive_tree_requested.emit)
+        self.build_tab.open_passive_url_requested.connect(self.open_trade_url_requested.emit)
+
+        (
+            self._char_upgrade_outer,
+            self._char_upg_group,
+            self._char_upg_stack,
+            self._char_upg_btns,
+        ) = self._make_sub_nav_container([
+            ("upgrade", "dash.tab.upgrade", upgrade_tab),
+            ("build", "dash.tab.build", self.build_tab),
+        ])
+        self.tabs.addTab(self._char_upgrade_outer, t("dash.tab.char_upgrade"))
+
+        # --- Sekme 3: Craft Önerisi & Soket Simülatörü ---
         craft_tab = QWidget()
+        self._craft_tab = craft_tab
         cr_main = QVBoxLayout(craft_tab)
-        cr_main.setContentsMargins(10, 6, 10, 6)
-        cr_main.setSpacing(6)
+        cr_main.setContentsMargins(6, 4, 6, 5)
+        cr_main.setSpacing(5)
 
         cr_ctrl = QFrame()
         cr_ctrl.setObjectName("GoldCard")
@@ -2173,11 +2312,45 @@ class DashboardWindow(QMainWindow):
 
         self.tabs.addTab(craft_tab, t("dash.tab.craft"))
 
-        # --- Sekme 5: Stash / Satıcı RegEx & Güvenli .filter Oluşturucu ---
+        # --- Sekme 4: Oyun Sonu & Ascendancy ---
+        self.endgame_tab = EndgameTabWidget()
+        self.endgame_tab.open_cheatsheet_requested.connect(self.endgame_cheatsheet_requested.emit)
+        self.endgame_tab.open_market_search_requested.connect(self.open_market_search_for)
+        self.endgame_tab.open_regex_chips_requested.connect(self._open_regex_with_chips)
+        self.endgame_tab.open_build_tab_requested.connect(self.open_build_tab)
+        self.endgame_tab.open_ascendancy_tab_requested.connect(self.open_ascendancy_tab)
+        self.endgame_tab.open_craft_tab_requested.connect(self.open_craft_tab)
+        self.endgame_tab.open_shop_tab_requested.connect(self.open_shop_tab)
+        self.endgame_tab.open_exchange_subtab_requested.connect(self._open_exchange_subtab)
+        self.endgame_tab.conquerors_refresh_requested.connect(self.endgame_conquerors_refresh_requested.emit)
+        self.endgame_tab.open_url_requested.connect(self.open_trade_url_requested.emit)
+        self._register_splitter("endgame_atlas", self.endgame_tab.atlas_splitter)
+
+        self.ascendancy_tab = AscendancyTabWidget()
+        self.ascendancy_tab.search_requested.connect(self.ascendancy_search_requested.emit)
+        self.ascendancy_tab.open_trade_requested.connect(self.ascendancy_open_trade_requested.emit)
+        self.ascendancy_tab.live_search_requested.connect(self.ascendancy_live_search_requested.emit)
+        self.ascendancy_tab.open_trade_url_requested.connect(self.open_trade_url_requested.emit)
+        self.ascendancy_tab.hideout_requested.connect(self.ascendancy_hideout_requested.emit)
+        self._configure_resizable_table("ascendancy_results", self.ascendancy_tab.results_table)
+        self._register_splitter("ascendancy_main", self.ascendancy_tab.main_splitter)
+
+        (
+            self._endgame_asc_outer,
+            self._end_asc_group,
+            self._end_asc_stack,
+            self._end_asc_btns,
+        ) = self._make_sub_nav_container([
+            ("endgame", "dash.tab.endgame", self.endgame_tab),
+            ("ascendancy", "dash.tab.ascendancy", self.ascendancy_tab),
+        ])
+        self.tabs.addTab(self._endgame_asc_outer, t("dash.tab.endgame_asc"))
+
+        # --- Sekme 5: Araçlar & Geçmiş (RegEx / .filter / Oturum / Geçmiş / Test) ---
         regex_outer = QWidget()
         rx_outer_lay = QVBoxLayout(regex_outer)
-        rx_outer_lay.setContentsMargins(10, 10, 10, 10)
-        rx_outer_lay.setSpacing(8)
+        rx_outer_lay.setContentsMargins(4, 3, 4, 4)
+        rx_outer_lay.setSpacing(5)
 
         rx_sub_row = QHBoxLayout()
         rx_sub_row.setSpacing(6)
@@ -2204,88 +2377,14 @@ class DashboardWindow(QMainWindow):
         self.regex_sub_stack.addWidget(self.filter_tab)
         self.regex_sub_group.idClicked.connect(self.regex_sub_stack.setCurrentIndex)
         rx_outer_lay.addWidget(self.regex_sub_stack, 1)
-        self.tabs.addTab(regex_outer, t("dash.tab.regex"))
 
-        # --- Sekme 6: Oturum Takibi (Session) ---
         self.session_tab = SessionTabWidget()
-        self.tabs.addTab(self.session_tab, t("dash.tab.session"))
 
-        # --- Sekme 7: Build Profili & PoB2 ---
-        self.build_tab = BuildTabWidget()
-        self.tabs.addTab(self.build_tab, t("dash.tab.build"))
-
-        # --- Sekme 8: Ascendancy & Trial Bulucu ---
-        self.ascendancy_tab = AscendancyTabWidget()
-        self.ascendancy_tab.search_requested.connect(self.ascendancy_search_requested.emit)
-        self.ascendancy_tab.open_trade_requested.connect(self.ascendancy_open_trade_requested.emit)
-        self.ascendancy_tab.live_search_requested.connect(self.ascendancy_live_search_requested.emit)
-        self.ascendancy_tab.open_trade_url_requested.connect(self.open_trade_url_requested.emit)
-        self.ascendancy_tab.hideout_requested.connect(self.ascendancy_hideout_requested.emit)
-        self._configure_resizable_table("ascendancy_results", self.ascendancy_tab.results_table)
-        self._register_splitter("ascendancy_main", self.ascendancy_tab.main_splitter)
-        self.tabs.addTab(self.ascendancy_tab, t("dash.tab.ascendancy"))
-
-        # --- Sekme 9: Oyun Sonu (Endgame) Rehberi ---
-        self.endgame_tab = EndgameTabWidget()
-        self.endgame_tab.open_cheatsheet_requested.connect(self.endgame_cheatsheet_requested.emit)
-        self.endgame_tab.open_market_search_requested.connect(self.open_market_search_for)
-        self.endgame_tab.open_regex_chips_requested.connect(self._open_regex_with_chips)
-        self.endgame_tab.open_build_tab_requested.connect(self.open_build_tab)
-        self.endgame_tab.open_ascendancy_tab_requested.connect(self.open_ascendancy_tab)
-        self.endgame_tab.open_craft_tab_requested.connect(self.open_craft_tab)
-        self.endgame_tab.open_shop_tab_requested.connect(self.open_shop_tab)
-        self.endgame_tab.open_exchange_subtab_requested.connect(self._open_exchange_subtab)
-        self.endgame_tab.conquerors_refresh_requested.connect(self.endgame_conquerors_refresh_requested.emit)
-        self.endgame_tab.open_url_requested.connect(self.open_trade_url_requested.emit)
-        self._register_splitter("endgame_atlas", self.endgame_tab.atlas_splitter)
-        self.tabs.addTab(self.endgame_tab, t("dash.tab.endgame"))
-
-        # --- Sekme 10: Test & Pano Sorgula ---
-        test_tab = QWidget()
-        t_lay = QVBoxLayout(test_tab)
-        t_lay.setContentsMargins(10, 10, 10, 10)
-        t_lay.setSpacing(8)
-
-        self.test_sample_info_lbl = QLabel(t("dash.test.info"))
-        self.test_sample_info_lbl.setWordWrap(True)
-        self.test_sample_info_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.test_sample_info_lbl.setStyleSheet("color:#B5BED4;background:transparent;")
-        t_lay.addWidget(self.test_sample_info_lbl)
-
-        btn_grid = QGridLayout()
-        btn_grid.setSpacing(6)
-        self._sample_btns.clear()
-        for i, (label, (slug, text)) in enumerate(SAMPLES.items()):
-            b = QPushButton(sample_label(slug, label))
-            b.clicked.connect(lambda _chk=False, txt=text: self._load_sample(txt))
-            btn_grid.addWidget(b, i // 3, i % 3)
-            self._sample_btns.append((slug, b))
-        t_lay.addLayout(btn_grid)
-
-        self.item_text_edit = QPlainTextEdit()
-        self.item_text_edit.setPlaceholderText(t("dash.test.ph"))
-        t_lay.addWidget(self.item_text_edit, 1)
-
-        act_row = QHBoxLayout()
-        act_row.setSpacing(8)
-        self.test_paste_btn = QPushButton(t("dash.test.paste_btn"))
-        self.test_paste_btn.clicked.connect(self._paste_and_check)
-        act_row.addWidget(self.test_paste_btn)
-
-        self.test_check_btn = QPushButton(t("dash.test.check_btn"))
-        self.test_check_btn.setObjectName("GoldButton")
-        self.test_check_btn.clicked.connect(self._check_editor_text)
-        act_row.addWidget(self.test_check_btn)
-        act_row.addStretch(1)
-        t_lay.addLayout(act_row)
-
-        self.tabs.addTab(test_tab, t("dash.tab.test"))
-
-        # --- Sekme 6: Geçmiş ---
         hist_tab = QWidget()
+        self._hist_tab = hist_tab
         h_lay = QVBoxLayout(hist_tab)
-        h_lay.setContentsMargins(10, 10, 10, 10)
-        h_lay.setSpacing(8)
+        h_lay.setContentsMargins(4, 3, 4, 4)
+        h_lay.setSpacing(5)
 
         self.hist_table = QTableWidget(0, 5)
         self.hist_table.setHorizontalHeaderLabels([
@@ -2303,17 +2402,97 @@ class DashboardWindow(QMainWindow):
         self.hist_table.cellDoubleClicked.connect(self._on_history_double_click)
         h_lay.addWidget(self.hist_table, 1)
 
-        self.tabs.addTab(hist_tab, t("dash.tab.history"))
+        test_tab = QWidget()
+        self._test_tab = test_tab
+        t_lay = QVBoxLayout(test_tab)
+        t_lay.setContentsMargins(4, 3, 4, 4)
+        t_lay.setSpacing(6)
 
-        # --- Sekme 7: Ayarlar ---
+        self.test_sample_info_lbl = QLabel(t("dash.test.info"))
+        self.test_sample_info_lbl.setWordWrap(True)
+        self.test_sample_info_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.test_sample_info_lbl.setStyleSheet("color:#B5BED4;background:transparent;")
+        t_lay.addWidget(self.test_sample_info_lbl)
+
+        btn_grid = QGridLayout()
+        btn_grid.setSpacing(5)
+        self._sample_btns.clear()
+        for i, (label, (slug, text)) in enumerate(SAMPLES.items()):
+            b = QPushButton(sample_label(slug, label))
+            b.clicked.connect(lambda _chk=False, txt=text: self._load_sample(txt))
+            btn_grid.addWidget(b, i // 3, i % 3)
+            self._sample_btns.append((slug, b))
+        t_lay.addLayout(btn_grid)
+
+        self.item_text_edit = QPlainTextEdit()
+        self.item_text_edit.setPlaceholderText(t("dash.test.ph"))
+        t_lay.addWidget(self.item_text_edit, 1)
+
+        act_row = QHBoxLayout()
+        act_row.setSpacing(6)
+        self.test_paste_btn = QPushButton(t("dash.test.paste_btn"))
+        self.test_paste_btn.clicked.connect(self._paste_and_check)
+        act_row.addWidget(self.test_paste_btn)
+
+        self.test_check_btn = QPushButton(t("dash.test.check_btn"))
+        self.test_check_btn.setObjectName("GoldButton")
+        self.test_check_btn.clicked.connect(self._check_editor_text)
+        act_row.addWidget(self.test_check_btn)
+        act_row.addStretch(1)
+        t_lay.addLayout(act_row)
+
+        (
+            self._tools_hist_outer,
+            self._tools_hist_group,
+            self._tools_hist_stack,
+            self._tools_hist_btns,
+        ) = self._make_sub_nav_container([
+            ("regex", "dash.tab.regex", regex_outer),
+            ("session", "dash.tab.session", self.session_tab),
+            ("history", "dash.tab.history", hist_tab),
+            ("test", "dash.tab.test", test_tab),
+        ])
+        self.tabs.addTab(self._tools_hist_outer, t("dash.tab.tools_hist"))
+
+        # --- Sekme 6: Kompakt 2-Sütunlu Ayarlar ---
         settings_tab = QWidget()
         self._settings_tab = settings_tab
         st_outer = QVBoxLayout(settings_tab)
         st_outer.setContentsMargins(0, 0, 0, 0)
+        st_outer.setSpacing(0)
+
+        # Üst sabit Kaydet & Uyarı şeridi (kaydırma gerektirmeden her zaman erişilebilir)
+        top_save_bar = QFrame()
+        top_save_bar.setObjectName("SubNavStrip")
+        ts_lay = QHBoxLayout(top_save_bar)
+        ts_lay.setContentsMargins(10, 5, 10, 5)
+        ts_lay.setSpacing(8)
+        self.settings_win_note_lbl = QLabel(t("dash.set.win_note"))
+        self.settings_win_note_lbl.setWordWrap(True)
+        self.settings_win_note_lbl.setStyleSheet("color:#D8BE7A;font-size:11px;background:transparent;")
+        ts_lay.addWidget(self.settings_win_note_lbl, 1)
+
+        self.save_status_lbl = QLabel("")
+        self.save_status_lbl.setStyleSheet("color:#3DDC84;font-size:11px;font-weight:700;background:transparent;")
+        ts_lay.addWidget(self.save_status_lbl)
+
+        self.settings_reset_layout_btn = QPushButton(t("dash.set.reset_btn"))
+        self.settings_reset_layout_btn.setFixedHeight(24)
+        self.settings_reset_layout_btn.setToolTip(t("dash.set.reset_tip"))
+        self.settings_reset_layout_btn.clicked.connect(self.reset_ui_layout)
+        ts_lay.addWidget(self.settings_reset_layout_btn)
+
+        self.save_btn = QPushButton(t("dash.set.save_btn"))
+        self.save_btn.setObjectName("GoldButton")
+        self.save_btn.setFixedHeight(25)
+        self.save_btn.clicked.connect(self._save_settings)
+        ts_lay.addWidget(self.save_btn)
+        st_outer.addWidget(top_save_bar)
 
         settings_scroll = QScrollArea()
         settings_scroll.setObjectName("SettingsScroll")
         settings_scroll.setWidgetResizable(True)
+        settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         settings_scroll.setFrameShape(QFrame.Shape.NoFrame)
         settings_scroll.viewport().setObjectName("SettingsViewport")
         settings_scroll.setStyleSheet(
@@ -2325,146 +2504,189 @@ class DashboardWindow(QMainWindow):
         settings_inner = QWidget()
         settings_inner.setObjectName("SettingsInner")
         s_lay = QVBoxLayout(settings_inner)
-        s_lay.setContentsMargins(12, 8, 12, 8)
+        s_lay.setContentsMargins(8, 6, 8, 8)
         s_lay.setSpacing(6)
 
-        warn_box = QFrame()
-        warn_box.setObjectName("WarningBanner")
-        wb_lay = QVBoxLayout(warn_box)
-        wb_lay.setContentsMargins(10, 6, 10, 6)
-        self.settings_win_note_lbl = QLabel(t("dash.set.win_note"))
-        self.settings_win_note_lbl.setWordWrap(True)
-        self.settings_win_note_lbl.setStyleSheet("color:#F3CA63;background:transparent;")
-        wb_lay.addWidget(self.settings_win_note_lbl)
-        s_lay.addWidget(warn_box)
-
-        form = QFormLayout()
-        form.setSpacing(5)
         self._settings_form_labels.clear()
 
-        def _add_form_row(key: str, field: QWidget | QHBoxLayout | QVBoxLayout) -> None:
-            lbl = QLabel(t(key))
-            lbl.setStyleSheet("background:transparent;")
-            self._settings_form_labels[key] = lbl
-            form.addRow(lbl, field)
+        def _make_card_section(obj_name: str, title_key: str) -> tuple[QFrame, QVBoxLayout, QLabel]:
+            card = QFrame()
+            card.setObjectName(obj_name)
+            c_lay = QVBoxLayout(card)
+            c_lay.setContentsMargins(10, 7, 10, 8)
+            c_lay.setSpacing(5)
+            hdr_lbl = QLabel(t(title_key))
+            hdr_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
+            self._settings_form_labels[title_key] = hdr_lbl
+            c_lay.addWidget(hdr_lbl)
+            return card, c_lay, hdr_lbl
 
+        def _add_form_row(target_form: QFormLayout, key: str, field: QWidget | QHBoxLayout | QVBoxLayout) -> None:
+            lbl = QLabel(t(key))
+            lbl.setStyleSheet("color:#C7D0E2;font-size:11px;background:transparent;")
+            self._settings_form_labels[key] = lbl
+            target_form.addRow(lbl, field)
+
+        cols_grid = QGridLayout()
+        cols_grid.setContentsMargins(0, 0, 0, 0)
+        cols_grid.setHorizontalSpacing(8)
+        cols_grid.setVerticalSpacing(6)
+        cols_grid.setColumnStretch(0, 1)
+        cols_grid.setColumnStretch(1, 1)
+
+        left_col = QVBoxLayout()
+        left_col.setSpacing(6)
+        right_col = QVBoxLayout()
+        right_col.setSpacing(6)
+
+        # === SOL 1: PoE 2 OAuth 2.1 Otomatik Karakter Senkronu ===
+        oauth_card, oc_lay, self.oauth_card_hdr_lbl = _make_card_section("GoldCard", "char.oauth.hdr")
+        oc_hint_row = QHBoxLayout()
+        oc_hint_row.setSpacing(6)
+        self.oauth_setup_hint_lbl = QLabel(t("char.oauth.setup_hint"))
+        self.oauth_setup_hint_lbl.setWordWrap(True)
+        self.oauth_setup_hint_lbl.setStyleSheet("color:#B5BED4;font-size:10px;background:transparent;")
+        oc_hint_row.addWidget(self.oauth_setup_hint_lbl, 1)
+
+        self.oauth_docs_btn = QPushButton(t("char.oauth.docs_btn"))
+        self.oauth_docs_btn.setObjectName("GoldOutlineBtn")
+        self.oauth_docs_btn.setFixedHeight(22)
+        self.oauth_docs_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.oauth_docs_btn.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://www.pathofexile.com/developer/docs/authorization"))
+        )
+        oc_hint_row.addWidget(self.oauth_docs_btn)
+        oc_lay.addLayout(oc_hint_row)
+
+        oauth_form = QFormLayout()
+        oauth_form.setSpacing(4)
+        oauth_form.setContentsMargins(0, 0, 0, 0)
+
+        self.oauth_client_id_edit = QLineEdit()
+        self.oauth_client_id_edit.setPlaceholderText(t("char.oauth.client_id_ph"))
+        _add_form_row(oauth_form, "char.oauth.client_id_lbl", self.oauth_client_id_edit)
+
+        redirect_sync_row = QHBoxLayout()
+        redirect_sync_row.setSpacing(6)
+        self.oauth_redirect_edit = QLineEdit()
+        self.oauth_redirect_edit.setPlaceholderText("http://127.0.0.1:45678/callback")
+        redirect_sync_row.addWidget(self.oauth_redirect_edit, 1)
+
+        self.char_sync_interval_combo = QComboBox()
+        for mins in VALID_CHAR_SYNC_INTERVALS:
+            self.char_sync_interval_combo.addItem(
+                t("char.sync.interval_off") if mins == 0 else t("char.sync.interval_min", mins=mins),
+                mins,
+            )
+        redirect_sync_row.addWidget(self.char_sync_interval_combo)
+        _add_form_row(oauth_form, "char.oauth.redirect_and_interval", redirect_sync_row)
+        oc_lay.addLayout(oauth_form)
+
+        oauth_btn_row = QHBoxLayout()
+        oauth_btn_row.setSpacing(6)
+        self.settings_oauth_login_btn = QPushButton(t("char.oauth.login_btn"))
+        self.settings_oauth_login_btn.setObjectName("GoldButton")
+        self.settings_oauth_login_btn.setFixedHeight(24)
+        self.settings_oauth_login_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_oauth_login_btn.clicked.connect(self._on_settings_oauth_login_clicked)
+        oauth_btn_row.addWidget(self.settings_oauth_login_btn)
+
+        self.settings_char_sync_btn = QPushButton(t("char.sync.now_btn"))
+        self.settings_char_sync_btn.setObjectName("GoldOutlineBtn")
+        self.settings_char_sync_btn.setFixedHeight(24)
+        self.settings_char_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_char_sync_btn.clicked.connect(self._on_manual_char_sync_clicked)
+        oauth_btn_row.addWidget(self.settings_char_sync_btn)
+
+        self.settings_oauth_logout_btn = QPushButton(t("char.oauth.logout_btn"))
+        self.settings_oauth_logout_btn.setFixedHeight(24)
+        self.settings_oauth_logout_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_oauth_logout_btn.clicked.connect(self.oauth_logout_requested.emit)
+        oauth_btn_row.addWidget(self.settings_oauth_logout_btn)
+
+        self.oauth_status_lbl = QLabel("")
+        self.oauth_status_lbl.setWordWrap(True)
+        self.oauth_status_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
+        oauth_btn_row.addWidget(self.oauth_status_lbl, 1)
+        oc_lay.addLayout(oauth_btn_row)
+        left_col.addWidget(oauth_card)
+
+        # === SOL 2: Genel, Piyasa & Hesap ===
+        gen_card, gen_lay, self.gen_card_hdr_lbl = _make_card_section("SurfaceCard", "dash.set.sec.general")
+        gen_form = QFormLayout()
+        gen_form.setSpacing(4)
+        gen_form.setContentsMargins(0, 0, 0, 0)
+
+        lang_lg_row = QHBoxLayout()
+        lang_lg_row.setSpacing(6)
         self.lang_combo = QComboBox()
         for code, disp in SUPPORTED_LANGUAGES:
             self.lang_combo.addItem(disp, code)
         self.lang_combo.currentIndexChanged.connect(self._on_language_combo_changed)
-        _add_form_row("dash.set.lbl.language", self.lang_combo)
-
         self.league_combo = QComboBox()
         self.league_combo.addItem(t("dash.set.league_auto"), "auto")
-        _add_form_row("dash.set.lbl.league", self.league_combo)
+        lang_lg_row.addWidget(self.lang_combo, 1)
+        lang_lg_row.addWidget(self.league_combo, 1)
+        _add_form_row(gen_form, "dash.set.lbl.language", lang_lg_row)
 
-        self.hk_check_edit = QLineEdit()
-        self.hk_trade_edit = QLineEdit()
-        self.hk_quick_edit = QLineEdit()
-        self.hk_dashboard_edit = QLineEdit()
-        self.hk_hideout_edit = QLineEdit()
-        self.hideout_map_chk = QCheckBox(t("dash.set.chk.hideout_map"))
-        _add_form_row("dash.set.lbl.hk_check", self.hk_check_edit)
-        _add_form_row("dash.set.lbl.hk_trade", self.hk_trade_edit)
-        _add_form_row("dash.set.lbl.hk_quick", self.hk_quick_edit)
-        _add_form_row("dash.set.lbl.hk_dash", self.hk_dashboard_edit)
-        _add_form_row("dash.set.lbl.hk_hideout", self.hk_hideout_edit)
-        _add_form_row("dash.set.lbl.hideout_map", self.hideout_map_chk)
+        acct_lvl_row = QHBoxLayout()
+        acct_lvl_row.setSpacing(6)
+        self.account_name_edit = QLineEdit()
+        self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
+        self.account_name_edit.textChanged.connect(self._sync_settings_to_shop_account)
+        self.char_level_spin = DarkSpinBox()
+        self.char_level_spin.setRange(0, 100)
+        self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
+        self.char_level_spin.valueChanged.connect(self._sync_settings_lvl_to_upg)
+        acct_lvl_row.addWidget(self.account_name_edit, 1)
+        acct_lvl_row.addWidget(self.char_level_spin)
+        _add_form_row(gen_form, "dash.set.lbl.acct", acct_lvl_row)
 
-        op_row = QHBoxLayout()
-        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
-        self.opacity_slider.setRange(45, 100)
-        self.opacity_val_lbl = QLabel("94%")
-        self.opacity_slider.valueChanged.connect(lambda v: self.opacity_val_lbl.setText(f"{v}%"))
-        op_row.addWidget(self.opacity_slider, 1)
-        op_row.addWidget(self.opacity_val_lbl)
-        _add_form_row("dash.set.lbl.ovl_opac", op_row)
-
-        self.dash_overlay_chk = QCheckBox(t("dash.set.chk.dash_ovl"))
-        _add_form_row("dash.set.lbl.dash_ovl", self.dash_overlay_chk)
-
-        dop_row = QHBoxLayout()
-        self.dash_opacity_slider = QSlider(Qt.Orientation.Horizontal)
-        self.dash_opacity_slider.setRange(55, 100)
-        self.dash_opacity_val_lbl = QLabel("95%")
-        self.dash_opacity_slider.valueChanged.connect(lambda v: self.dash_opacity_val_lbl.setText(f"{v}%"))
-        dop_row.addWidget(self.dash_opacity_slider, 1)
-        dop_row.addWidget(self.dash_opacity_val_lbl)
-        _add_form_row("dash.set.lbl.dash_opac", dop_row)
-
-        self.ingame_dock_chk = QCheckBox(t("dash.set.chk.dock"))
-        _add_form_row("dash.set.lbl.dock", self.ingame_dock_chk)
-
-        self.session_hud_chk = QCheckBox(t("dash.set.session_hud_en"))
-        form.addRow(QLabel(""), self.session_hud_chk)
-
-        hud_opts_row = QHBoxLayout()
-        hud_opts_row.setSpacing(12)
-        self.hud_show_chaos_chk = QCheckBox(t("dash.set.hud_chaos"))
-        self.hud_show_zone_chk = QCheckBox(t("dash.set.hud_zone"))
-        self.hud_show_deaths_chk = QCheckBox(t("dash.set.hud_deaths"))
-        self.hud_show_build_chk = QCheckBox(t("dash.set.hud_build"))
-        hud_opts_row.addWidget(self.hud_show_chaos_chk)
-        hud_opts_row.addWidget(self.hud_show_zone_chk)
-        hud_opts_row.addStretch(1)
-        form.addRow(QLabel(""), hud_opts_row)
-
-        hud_opts_row2 = QHBoxLayout()
-        hud_opts_row2.setSpacing(12)
-        hud_opts_row2.addWidget(self.hud_show_deaths_chk)
-        hud_opts_row2.addWidget(self.hud_show_build_chk)
-        hud_opts_row2.addStretch(1)
-        form.addRow(QLabel(""), hud_opts_row2)
-
-        watcher_opts_row = QHBoxLayout()
-        watcher_opts_row.setSpacing(10)
-        self.watcher_enabled_chk = QCheckBox(t("dash.set.watcher_en"))
-        self.watcher_interval_lbl = QLabel(t("dash.set.watcher_int"))
-        self.watcher_interval_lbl.setStyleSheet("background:transparent;")
-        self.watcher_interval_spin = DarkSpinBox()
-        self.watcher_interval_spin.setRange(45, 300)
-        self.watcher_interval_spin.setSuffix(" s")
-        self.watcher_interval_spin.setMinimumWidth(82)
-        watcher_opts_row.addWidget(self.watcher_enabled_chk)
-        watcher_opts_row.addWidget(self.watcher_interval_lbl)
-        watcher_opts_row.addWidget(self.watcher_interval_spin)
-        watcher_opts_row.addStretch(1)
-        form.addRow(QLabel(""), watcher_opts_row)
+        roll_inst_row = QHBoxLayout()
+        roll_inst_row.setSpacing(8)
+        self.roll_ratio_spin = DarkDoubleSpinBox()
+        self.roll_ratio_spin.setRange(50.0, 100.0)
+        self.roll_ratio_spin.setSuffix("%")
+        self.roll_ratio_spin.setDecimals(0)
+        self.instant_only_chk = QCheckBox(t("dash.set.chk.instant"))
+        self.instant_only_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        roll_inst_row.addWidget(self.roll_ratio_spin)
+        roll_inst_row.addWidget(self.instant_only_chk, 1)
+        _add_form_row(gen_form, "dash.set.lbl.roll", roll_inst_row)
 
         cl_row = QHBoxLayout()
-        cl_row.setSpacing(6)
+        cl_row.setSpacing(5)
         self.client_log_edit = QLineEdit()
         self.client_log_edit.setPlaceholderText(t("dash.set.client_log_ph"))
         self.client_log_browse_btn = QPushButton(t("dash.set.client_log_browse"))
         self.client_log_browse_btn.clicked.connect(self._browse_client_log_settings)
         cl_row.addWidget(self.client_log_edit, 1)
         cl_row.addWidget(self.client_log_browse_btn)
-        _add_form_row("dash.set.client_log_lbl", cl_row)
+        _add_form_row(gen_form, "dash.set.client_log_lbl", cl_row)
 
-        self.instant_only_chk = QCheckBox(t("dash.set.chk.instant"))
-        _add_form_row("dash.set.lbl.instant", self.instant_only_chk)
-
-        self.roll_ratio_spin = DarkDoubleSpinBox()
-        self.roll_ratio_spin.setRange(50.0, 100.0)
-        self.roll_ratio_spin.setSuffix("%")
-        self.roll_ratio_spin.setDecimals(0)
-        _add_form_row("dash.set.lbl.roll", self.roll_ratio_spin)
-
-        self.char_level_spin = DarkSpinBox()
-        self.char_level_spin.setRange(0, 100)
-        self.char_level_spin.setSpecialValueText(t("dash.set.char_lvl_zero"))
-        self.char_level_spin.valueChanged.connect(self._sync_settings_lvl_to_upg)
-        _add_form_row("dash.set.lbl.char_lvl", self.char_level_spin)
-
-        self.account_name_edit = QLineEdit()
-        self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
-        self.account_name_edit.textChanged.connect(self._sync_settings_to_shop_account)
-        _add_form_row("dash.set.lbl.acct", self.account_name_edit)
+        watcher_col = QVBoxLayout()
+        watcher_col.setSpacing(3)
+        self.watcher_enabled_chk = QCheckBox(t("dash.set.watcher_en"))
+        self.watcher_enabled_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        watcher_col.addWidget(self.watcher_enabled_chk)
+        watcher_opts_row = QHBoxLayout()
+        watcher_opts_row.setSpacing(6)
+        self.watcher_interval_lbl = QLabel(t("dash.set.watcher_int"))
+        self.watcher_interval_lbl.setStyleSheet("background:transparent;")
+        self.watcher_interval_spin = DarkSpinBox()
+        self.watcher_interval_spin.setRange(45, 300)
+        self.watcher_interval_spin.setSuffix(" s")
+        self.watcher_interval_spin.setMinimumWidth(78)
+        watcher_opts_row.addWidget(self.watcher_interval_lbl)
+        watcher_opts_row.addWidget(self.watcher_interval_spin)
+        watcher_opts_row.addStretch(1)
+        watcher_col.addLayout(watcher_opts_row)
+        gen_form.addRow(QLabel(""), watcher_col)
 
         poe_col = QVBoxLayout()
-        poe_col.setSpacing(6)
+        poe_col.setSpacing(4)
         poe_row = QHBoxLayout()
-        poe_row.setSpacing(6)
+        poe_row.setSpacing(5)
         self.poesessid_edit = QLineEdit()
         self.poesessid_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
@@ -2472,15 +2694,15 @@ class DashboardWindow(QMainWindow):
 
         self.poesessid_eye_btn = QPushButton("👁")
         self.poesessid_eye_btn.setCheckable(True)
-        self.poesessid_eye_btn.setFixedWidth(34)
+        self.poesessid_eye_btn.setFixedWidth(30)
         self.poesessid_eye_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_eye_btn.setToolTip(t("dash.set.poesessid_eye_tip"))
         self.poesessid_eye_btn.toggled.connect(self._on_poesessid_eye_toggled)
         poe_row.addWidget(self.poesessid_eye_btn)
 
-        self.poesessid_help_btn = QPushButton(t("dash.set.poesessid_help_hide"))
+        self.poesessid_help_btn = QPushButton(t("dash.set.poesessid_help_show"))
         self.poesessid_help_btn.setCheckable(True)
-        self.poesessid_help_btn.setChecked(True)
+        self.poesessid_help_btn.setChecked(False)
         self.poesessid_help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_help_btn.toggled.connect(self._on_poesessid_guide_toggled)
         poe_row.addWidget(self.poesessid_help_btn)
@@ -2500,24 +2722,18 @@ class DashboardWindow(QMainWindow):
         self.poesessid_guide_card = QFrame()
         self.poesessid_guide_card.setObjectName("PoeSessIdGuideCard")
         self.poesessid_guide_card.setStyleSheet(
-            "QFrame#PoeSessIdGuideCard {"
-            "  background-color: #131826;"
-            "  border: 1px solid #4E4026;"
-            "  border-radius: 6px;"
-            "}"
+            "QFrame#PoeSessIdGuideCard { background-color: #131826; border: 1px solid #4E4026; border-radius: 6px; }"
         )
         pg_lay = QVBoxLayout(self.poesessid_guide_card)
-        pg_lay.setContentsMargins(12, 10, 12, 10)
-        pg_lay.setSpacing(6)
-
+        pg_lay.setContentsMargins(10, 8, 10, 8)
+        pg_lay.setSpacing(4)
         pg_hdr_row = QHBoxLayout()
-        pg_hdr_row.setSpacing(8)
+        pg_hdr_row.setSpacing(6)
         self.poesessid_guide_title_lbl = QLabel(t("dash.set.poesessid_guide_title"))
         self.poesessid_guide_title_lbl.setStyleSheet(
-            "color:#F0CF7F;font-size:12px;font-weight:700;background:transparent;"
+            "color:#F0CF7F;font-size:11px;font-weight:700;background:transparent;"
         )
         pg_hdr_row.addWidget(self.poesessid_guide_title_lbl, 1)
-
         self.poesessid_open_site_btn = QPushButton(t("dash.set.poesessid_open_site"))
         self.poesessid_open_site_btn.setObjectName("GoldOutlineBtn")
         self.poesessid_open_site_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -2526,57 +2742,56 @@ class DashboardWindow(QMainWindow):
         )
         pg_hdr_row.addWidget(self.poesessid_open_site_btn)
         pg_lay.addLayout(pg_hdr_row)
-
         self.poesessid_guide_intro_lbl = QLabel(t("dash.set.poesessid_guide_intro"))
         self.poesessid_guide_intro_lbl.setWordWrap(True)
-        self.poesessid_guide_intro_lbl.setStyleSheet(
-            "color:#B9C2D4;font-size:11px;background:transparent;"
-        )
+        self.poesessid_guide_intro_lbl.setStyleSheet("color:#B9C2D4;font-size:10px;background:transparent;")
         pg_lay.addWidget(self.poesessid_guide_intro_lbl)
-
         self.poesessid_guide_steps_lbl = QLabel(t("dash.set.poesessid_guide_steps"))
         self.poesessid_guide_steps_lbl.setTextFormat(Qt.TextFormat.RichText)
         self.poesessid_guide_steps_lbl.setWordWrap(True)
-        self.poesessid_guide_steps_lbl.setStyleSheet(
-            "color:#E4E9F4;font-size:11px;line-height:145%;background:transparent;"
-        )
+        self.poesessid_guide_steps_lbl.setStyleSheet("color:#E4E9F4;font-size:10px;background:transparent;")
         pg_lay.addWidget(self.poesessid_guide_steps_lbl)
-
         self.poesessid_guide_warn_lbl = QLabel(t("dash.set.poesessid_guide_warn"))
         self.poesessid_guide_warn_lbl.setWordWrap(True)
-        self.poesessid_guide_warn_lbl.setStyleSheet(
-            "color:#E6B566;font-size:11px;font-weight:600;background:transparent;"
-        )
+        self.poesessid_guide_warn_lbl.setStyleSheet("color:#E6B566;font-size:10px;font-weight:600;background:transparent;")
         pg_lay.addWidget(self.poesessid_guide_warn_lbl)
-
+        self.poesessid_guide_card.hide()
         poe_col.addWidget(self.poesessid_guide_card)
-        _add_form_row("dash.set.lbl.poesessid", poe_col)
+        _add_form_row(gen_form, "dash.set.lbl.poesessid", poe_col)
 
+        gen_lay.addLayout(gen_form)
+        left_col.addWidget(gen_card)
+
+        # === SOL 3: Güncellemeler, Haberler & Başlangıç ===
+        upd_card, upd_lay, self.upd_card_hdr_lbl = _make_card_section("SurfaceCard", "dash.set.lbl.updates")
+        chk_grid = QGridLayout()
+        chk_grid.setSpacing(4)
         self.show_start_chk = QCheckBox(t("dash.set.chk.start"))
-        _add_form_row("dash.set.lbl.start", self.show_start_chk)
-
-        news_row = QVBoxLayout()
-        news_row.setSpacing(4)
         self.show_news_ticker_chk = QCheckBox(t("dash.set.show_news_ticker"))
         self.show_news_ticker_chk.setChecked(True)
         self.maint_alerts_chk = QCheckBox(t("dash.set.maint_alerts"))
         self.maint_alerts_chk.setChecked(True)
-        news_row.addWidget(self.show_news_ticker_chk)
-        news_row.addWidget(self.maint_alerts_chk)
-        _add_form_row("dash.set.lbl.news", news_row)
-
-
-        upd_col = QVBoxLayout()
-        upd_col.setSpacing(6)
         self.auto_update_chk = QCheckBox(t("dash.set.chk.auto_update"))
         self.auto_update_chk.setChecked(True)
         self.show_whats_new_chk = QCheckBox(t("dash.set.chk.whats_new"))
         self.show_whats_new_chk.setChecked(True)
-        upd_col.addWidget(self.auto_update_chk)
-        upd_col.addWidget(self.show_whats_new_chk)
+        for u_chk in (
+            self.show_start_chk,
+            self.show_news_ticker_chk,
+            self.maint_alerts_chk,
+            self.auto_update_chk,
+            self.show_whats_new_chk,
+        ):
+            u_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        chk_grid.addWidget(self.show_start_chk, 0, 0)
+        chk_grid.addWidget(self.show_news_ticker_chk, 0, 1)
+        chk_grid.addWidget(self.maint_alerts_chk, 1, 0)
+        chk_grid.addWidget(self.auto_update_chk, 1, 1)
+        chk_grid.addWidget(self.show_whats_new_chk, 2, 0, 1, 2)
+        upd_lay.addLayout(chk_grid)
 
         upd_btn_row = QHBoxLayout()
-        upd_btn_row.setSpacing(8)
+        upd_btn_row.setSpacing(6)
         self.ver_badge_lbl = QLabel(t("dash.set.ver_badge", ver=__version__))
         self.ver_badge_lbl.setObjectName("GoldPill")
         self.check_upd_btn = QPushButton(t("dash.set.check_upd_btn"))
@@ -2589,10 +2804,10 @@ class DashboardWindow(QMainWindow):
         upd_btn_row.addWidget(self.check_upd_btn)
         upd_btn_row.addWidget(self.whats_new_btn)
         upd_btn_row.addWidget(self.upd_status_lbl, 1)
-        upd_col.addLayout(upd_btn_row)
+        upd_lay.addLayout(upd_btn_row)
 
         data_btn_row = QHBoxLayout()
-        data_btn_row.setSpacing(8)
+        data_btn_row.setSpacing(6)
         self.data_ver_badge_lbl = QLabel(t("dash.set.data_badge_bundled"))
         self.data_ver_badge_lbl.setObjectName("SubBadge")
         self.check_data_upd_btn = QPushButton(t("dash.set.data_upd_btn"))
@@ -2608,24 +2823,136 @@ class DashboardWindow(QMainWindow):
         data_btn_row.addWidget(self.check_data_upd_btn)
         data_btn_row.addWidget(self.reset_data_btn)
         data_btn_row.addWidget(self.data_upd_status_lbl, 1)
-        upd_col.addLayout(data_btn_row)
-        _add_form_row("dash.set.lbl.updates", upd_col)
+        upd_lay.addLayout(data_btn_row)
+        left_col.addWidget(upd_card)
+        left_col.addStretch(1)
 
-        s_lay.addLayout(form)
+        # === SAĞ 1: Mini Çubuk (Hızlı Çubuk) Görünür Sekmeler & Saydamlık ===
+        dock_card, dk_lay, self.dock_card_hdr_lbl = _make_card_section("GoldCard", "dash.set.sec.dock_custom")
+        self.ingame_dock_chk = QCheckBox(t("dash.set.chk.dock"))
+        self.ingame_dock_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        dk_lay.addWidget(self.ingame_dock_chk)
 
-        # --- Faz 1: Jackpot Uyarıları ---
+        dk_op_row = QHBoxLayout()
+        dk_op_row.setSpacing(8)
+        self.dock_opacity_lbl = QLabel(t("dash.set.lbl.dock_opac"))
+        self.dock_opacity_lbl.setStyleSheet("color:#C7D0E2;font-size:11px;background:transparent;")
+        self._settings_form_labels["dash.set.lbl.dock_opac"] = self.dock_opacity_lbl
+        dk_op_row.addWidget(self.dock_opacity_lbl)
+
+        self.dock_opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.dock_opacity_slider.setRange(45, 100)
+        self.dock_opacity_val_lbl = QLabel("93%")
+        self.dock_opacity_slider.valueChanged.connect(self._on_dock_opacity_slider_changed)
+        dk_op_row.addWidget(self.dock_opacity_slider, 1)
+        dk_op_row.addWidget(self.dock_opacity_val_lbl)
+        dk_lay.addLayout(dk_op_row)
+
+        self.dock_tabs_hdr_lbl = QLabel(t("dash.set.dock_visible_tabs_lbl"))
+        self.dock_tabs_hdr_lbl.setStyleSheet("color:#E3C26E;font-size:11px;font-weight:600;background:transparent;")
+        dk_lay.addWidget(self.dock_tabs_hdr_lbl)
+
+        dock_tabs_grid = QGridLayout()
+        dock_tabs_grid.setSpacing(4)
+        self._dock_tab_checks.clear()
+        for idx, key in enumerate(DOCK_TAB_KEYS):
+            chk = QCheckBox(t(f"dock.btn.{key}"))
+            chk.setChecked(key in DEFAULT_DOCK_VISIBLE_TABS)
+            chk.toggled.connect(self._on_dock_tab_check_toggled)
+            self._dock_tab_checks[key] = chk
+            dock_tabs_grid.addWidget(chk, idx // 3, idx % 3)
+        dk_lay.addLayout(dock_tabs_grid)
+
+        self.session_hud_chk = QCheckBox(t("dash.set.session_hud_en"))
+        self.session_hud_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        dk_lay.addWidget(self.session_hud_chk)
+
+        hud_grid = QGridLayout()
+        hud_grid.setSpacing(4)
+        self.hud_show_char_chk = QCheckBox(t("dash.set.hud_char"))
+        self.hud_show_char_chk.setChecked(True)
+        self.hud_show_chaos_chk = QCheckBox(t("dash.set.hud_chaos"))
+        self.hud_show_zone_chk = QCheckBox(t("dash.set.hud_zone"))
+        self.hud_show_deaths_chk = QCheckBox(t("dash.set.hud_deaths"))
+        self.hud_show_build_chk = QCheckBox(t("dash.set.hud_build"))
+        for h_chk in (
+            self.hud_show_char_chk,
+            self.hud_show_chaos_chk,
+            self.hud_show_zone_chk,
+            self.hud_show_deaths_chk,
+            self.hud_show_build_chk,
+        ):
+            h_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        hud_grid.addWidget(self.hud_show_char_chk, 0, 0)
+        hud_grid.addWidget(self.hud_show_chaos_chk, 0, 1)
+        hud_grid.addWidget(self.hud_show_zone_chk, 1, 0)
+        hud_grid.addWidget(self.hud_show_deaths_chk, 1, 1)
+        hud_grid.addWidget(self.hud_show_build_chk, 2, 0, 1, 2)
+        dk_lay.addLayout(hud_grid)
+        right_col.addWidget(dock_card)
+
+        # === SAĞ 2: Kısayollar & Pencere Saydamlığı ===
+        hk_card, hk_lay, self.hk_card_hdr_lbl = _make_card_section("SurfaceCard", "dash.set.sec.hotkeys_opac")
+        hk_form = QFormLayout()
+        hk_form.setSpacing(4)
+        hk_form.setContentsMargins(0, 0, 0, 0)
+
+        self.hk_check_edit = QLineEdit()
+        self.hk_trade_edit = QLineEdit()
+        self.hk_quick_edit = QLineEdit()
+        self.hk_dashboard_edit = QLineEdit()
+        self.hk_hideout_edit = QLineEdit()
+        self.hideout_map_chk = QCheckBox(t("dash.set.chk.hideout_map"))
+        self.hideout_map_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        _add_form_row(hk_form, "dash.set.lbl.hk_check", self.hk_check_edit)
+        _add_form_row(hk_form, "dash.set.lbl.hk_trade", self.hk_trade_edit)
+        _add_form_row(hk_form, "dash.set.lbl.hk_quick", self.hk_quick_edit)
+        _add_form_row(hk_form, "dash.set.lbl.hk_dash", self.hk_dashboard_edit)
+
+        ho_row = QHBoxLayout()
+        ho_row.setSpacing(6)
+        ho_row.addWidget(self.hk_hideout_edit)
+        ho_row.addWidget(self.hideout_map_chk, 1)
+        _add_form_row(hk_form, "dash.set.lbl.hk_hideout", ho_row)
+
+        op_row = QHBoxLayout()
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider.setRange(45, 100)
+        self.opacity_val_lbl = QLabel("94%")
+        self.opacity_slider.valueChanged.connect(lambda v: self.opacity_val_lbl.setText(f"{v}%"))
+        op_row.addWidget(self.opacity_slider, 1)
+        op_row.addWidget(self.opacity_val_lbl)
+        _add_form_row(hk_form, "dash.set.lbl.ovl_opac", op_row)
+
+        dop_row = QHBoxLayout()
+        dop_row.setSpacing(6)
+        self.dash_opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.dash_opacity_slider.setRange(55, 100)
+        self.dash_opacity_val_lbl = QLabel("95%")
+        self.dash_opacity_slider.valueChanged.connect(lambda v: self.dash_opacity_val_lbl.setText(f"{v}%"))
+        dop_row.addWidget(self.dash_opacity_slider, 1)
+        dop_row.addWidget(self.dash_opacity_val_lbl)
+        _add_form_row(hk_form, "dash.set.lbl.dash_opac", dop_row)
+
+        self.dash_overlay_chk = QCheckBox(t("dash.set.chk.dash_ovl"))
+        self.dash_overlay_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        hk_lay.addLayout(hk_form)
+        hk_lay.addWidget(self.dash_overlay_chk)
+        right_col.addWidget(hk_card)
+
+        # === SAĞ 3: Jackpot Uyarıları & Hızlı Sohbet Yanıtları ===
         alerts_card = QFrame()
         alerts_card.setObjectName("SurfaceCard")
         al_lay = QVBoxLayout(alerts_card)
-        al_lay.setContentsMargins(10, 8, 10, 8)
-        al_lay.setSpacing(6)
+        al_lay.setContentsMargins(10, 7, 10, 8)
+        al_lay.setSpacing(4)
         self.alerts_hdr_lbl = QLabel(t("dash.set.alerts_hdr"))
         self.alerts_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
         al_lay.addWidget(self.alerts_hdr_lbl)
-        self.alerts_enabled_chk = QCheckBox(t("dash.set.alerts_en"))
-        al_lay.addWidget(self.alerts_enabled_chk)
+
         al_thresh = QHBoxLayout()
-        al_thresh.setSpacing(10)
+        al_thresh.setSpacing(6)
+        self.alerts_enabled_chk = QCheckBox(t("dash.set.alerts_en"))
         self.alerts_mid_lbl = QLabel(t("dash.set.alerts_mid"))
         self.alerts_mid_lbl.setStyleSheet("background:transparent;")
         self.alerts_mid_spin = DarkDoubleSpinBox()
@@ -2639,54 +2966,37 @@ class DashboardWindow(QMainWindow):
         self.alerts_high_spin.setDecimals(2)
         self.alerts_high_spin.setSingleStep(0.1)
         self.alerts_high_spin.setSuffix(" Div")
+        al_thresh.addWidget(self.alerts_enabled_chk)
         al_thresh.addWidget(self.alerts_mid_lbl)
         al_thresh.addWidget(self.alerts_mid_spin)
         al_thresh.addWidget(self.alerts_high_lbl)
         al_thresh.addWidget(self.alerts_high_spin)
         al_thresh.addStretch(1)
         al_lay.addLayout(al_thresh)
-        s_lay.addWidget(alerts_card)
 
-        # --- Faz 1: Hızlı Sohbet Yanıtları (ToS Onaylı — Varsayılan Kapalı) ---
-        macros_card = QFrame()
-        macros_card.setObjectName("SurfaceCard")
-        mc_lay = QVBoxLayout(macros_card)
-        mc_lay.setContentsMargins(10, 8, 10, 8)
-        mc_lay.setSpacing(5)
         self.macros_hdr_lbl = QLabel(t("dash.set.macros_hdr"))
-        self.macros_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
-        mc_lay.addWidget(self.macros_hdr_lbl)
+        self.macros_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:11px;font-weight:700;background:transparent;padding-top:2px;")
+        al_lay.addWidget(self.macros_hdr_lbl)
         self.chat_macros_chk = QCheckBox(t("dash.set.macros_en"))
-        mc_lay.addWidget(self.chat_macros_chk)
+        al_lay.addWidget(self.chat_macros_chk)
         self.macros_warn_lbl = QLabel(t("dash.set.macros_warn"))
         self.macros_warn_lbl.setWordWrap(True)
-        self.macros_warn_lbl.setStyleSheet("color:#E6B84C;font-size:11px;background:transparent;")
-        mc_lay.addWidget(self.macros_warn_lbl)
+        self.macros_warn_lbl.setStyleSheet("color:#E6B84C;font-size:10px;background:transparent;")
+        al_lay.addWidget(self.macros_warn_lbl)
         self.quick_replies_edit = QPlainTextEdit()
-        self.quick_replies_edit.setFixedHeight(70)
+        self.quick_replies_edit.setFixedHeight(52)
         self.quick_replies_edit.setPlaceholderText(t("dash.set.macros_ph"))
-        mc_lay.addWidget(self.quick_replies_edit)
-        s_lay.addWidget(macros_card)
+        al_lay.addWidget(self.quick_replies_edit)
+        right_col.addWidget(alerts_card)
+        right_col.addStretch(1)
 
-        save_row = QHBoxLayout()
-        save_row.setSpacing(8)
-        self.save_btn = QPushButton(t("dash.set.save_btn"))
-        self.save_btn.setObjectName("GoldButton")
-        self.save_btn.clicked.connect(self._save_settings)
-        self.settings_reset_layout_btn = QPushButton(t("dash.set.reset_btn"))
-        self.settings_reset_layout_btn.setToolTip(t("dash.set.reset_tip"))
-        self.settings_reset_layout_btn.clicked.connect(self.reset_ui_layout)
-        self.save_status_lbl = QLabel("")
-        self.save_status_lbl.setStyleSheet("color:#3DDC84;background:transparent;")
-        save_row.addWidget(self.save_btn)
-        save_row.addWidget(self.settings_reset_layout_btn)
-        save_row.addWidget(self.save_status_lbl)
-        save_row.addStretch(1)
-        s_lay.addLayout(save_row)
+        cols_grid.addLayout(left_col, 0, 0)
+        cols_grid.addLayout(right_col, 0, 1)
+        s_lay.addLayout(cols_grid)
         s_lay.addStretch(1)
 
         settings_scroll.setWidget(settings_inner)
-        st_outer.addWidget(settings_scroll)
+        st_outer.addWidget(settings_scroll, 1)
         self.tabs.addTab(settings_tab, t("dash.tab.settings"))
 
     @staticmethod
@@ -2735,22 +3045,31 @@ class DashboardWindow(QMainWindow):
             self.news_ticker.retranslate_ui()
 
         tab_keys = (
-            "dash.tab.market",
-            "dash.tab.shop",
-            "dash.tab.upgrade",
+            "dash.tab.market_shop",
+            "dash.tab.char_upgrade",
             "dash.tab.craft",
-            "dash.tab.regex",
-            "dash.tab.session",
-            "dash.tab.build",
-            "dash.tab.ascendancy",
-            "dash.tab.endgame",
-            "dash.tab.test",
-            "dash.tab.history",
+            "dash.tab.endgame_asc",
+            "dash.tab.tools_hist",
             "dash.tab.settings",
         )
         for idx, key in enumerate(tab_keys):
             if idx < self.tabs.count():
                 self.tabs.setTabText(idx, t(key))
+
+        if hasattr(self, "_mkt_shop_btns"):
+            self._mkt_shop_btns["market"].setText(t("dash.tab.market"))
+            self._mkt_shop_btns["shop"].setText(t("dash.tab.shop"))
+        if hasattr(self, "_char_upg_btns"):
+            self._char_upg_btns["upgrade"].setText(t("dash.tab.upgrade"))
+            self._char_upg_btns["build"].setText(t("dash.tab.build"))
+        if hasattr(self, "_end_asc_btns"):
+            self._end_asc_btns["endgame"].setText(t("dash.tab.endgame"))
+            self._end_asc_btns["ascendancy"].setText(t("dash.tab.ascendancy"))
+        if hasattr(self, "_tools_hist_btns"):
+            self._tools_hist_btns["regex"].setText(t("dash.tab.regex"))
+            self._tools_hist_btns["session"].setText(t("dash.tab.session"))
+            self._tools_hist_btns["history"].setText(t("dash.tab.history"))
+            self._tools_hist_btns["test"].setText(t("dash.tab.test"))
 
         # Market Explorer tab
         if hasattr(self, "market_sub_prices_btn"):
@@ -3184,6 +3503,33 @@ class DashboardWindow(QMainWindow):
         self.settings_win_note_lbl.setText(t("dash.set.win_note"))
         for key, lbl in self._settings_form_labels.items():
             lbl.setText(t(key))
+        if hasattr(self, "oauth_setup_hint_lbl"):
+            self.oauth_setup_hint_lbl.setText(t("char.oauth.setup_hint"))
+            self.oauth_docs_btn.setText(t("char.oauth.docs_btn"))
+            self.oauth_client_id_edit.setPlaceholderText(t("char.oauth.client_id_ph"))
+            self.settings_oauth_login_btn.setText(
+                t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
+            )
+            self.settings_char_sync_btn.setText(t("char.sync.now_btn"))
+            self.settings_oauth_logout_btn.setText(t("char.oauth.logout_btn"))
+            self._set_combo_labels(
+                self.char_sync_interval_combo,
+                {
+                    mins: (
+                        t("char.sync.interval_off")
+                        if mins == 0
+                        else t("char.sync.interval_min", mins=mins)
+                    )
+                    for mins in VALID_CHAR_SYNC_INTERVALS
+                },
+            )
+        if hasattr(self, "dock_tabs_hdr_lbl"):
+            self.dock_tabs_hdr_lbl.setText(t("dash.set.dock_visible_tabs_lbl"))
+            for key, chk in self._dock_tab_checks.items():
+                chk.setText(t(f"dock.btn.{key}"))
+        if hasattr(self, "hud_show_char_chk"):
+            self.hud_show_char_chk.setText(t("dash.set.hud_char"))
+        self._refresh_oauth_header_ui()
         if self._last_leagues:
             self.set_leagues(self._last_leagues, self._last_active_league)
         elif self.league_combo.count() > 0:
@@ -3279,80 +3625,312 @@ class DashboardWindow(QMainWindow):
             self.upg_max_lvl_spin.setValue(val)
             self.upg_max_lvl_spin.blockSignals(False)
 
-    def open_shop_tab(self) -> None:
-        self.tabs.setCurrentIndex(1)
+    def _activate_consolidated_tab(
+        self,
+        outer_index: int,
+        group: QButtonGroup | None = None,
+        stack: QStackedWidget | None = None,
+        sub_index: int = 0,
+    ) -> None:
+        self.tabs.setCurrentIndex(outer_index)
+        if group is not None and stack is not None:
+            btn = group.button(sub_index)
+            if btn is not None:
+                btn.setChecked(True)
+            stack.setCurrentIndex(sub_index)
         self.show()
         self.raise_()
         self.activateWindow()
 
+    def _is_shop_view_active(self) -> bool:
+        return (
+            self.isVisible()
+            and self.tabs.currentIndex() == 0
+            and hasattr(self, "_mkt_shop_stack")
+            and self._mkt_shop_stack.currentIndex() == 1
+        )
+
+    def open_market_tab(self) -> None:
+        self._activate_consolidated_tab(0, self._mkt_shop_group, self._mkt_shop_stack, 0)
+
+    def open_shop_tab(self) -> None:
+        self._activate_consolidated_tab(0, self._mkt_shop_group, self._mkt_shop_stack, 1)
+
     def open_watcher_tab(self) -> None:
-        self.tabs.setCurrentIndex(1)
+        self._activate_consolidated_tab(0, self._mkt_shop_group, self._mkt_shop_stack, 1)
         if hasattr(self, "shop_sub_watcher_btn"):
             self.shop_sub_watcher_btn.setChecked(True)
         if hasattr(self, "shop_sub_stack"):
             self.shop_sub_stack.setCurrentIndex(2)
-        self.show()
-        self.raise_()
-        self.activateWindow()
 
     def open_upgrade_tab(self) -> None:
-        self.tabs.setCurrentIndex(2)
-        self.show()
-        self.raise_()
-        self.activateWindow()
-
-    def open_craft_tab(self) -> None:
-        self.tabs.setCurrentIndex(3)
-        self.show()
-        self.raise_()
-        self.activateWindow()
-
-    def open_regex_tab(self) -> None:
-        self.tabs.setCurrentIndex(4)
-        self.show()
-        self.raise_()
-        self.activateWindow()
-
-    def open_session_tab(self) -> None:
-        self.tabs.setCurrentIndex(5)
-        self.show()
-        self.raise_()
-        self.activateWindow()
+        self._activate_consolidated_tab(1, self._char_upg_group, self._char_upg_stack, 0)
 
     def open_build_tab(self) -> None:
-        self.tabs.setCurrentIndex(6)
-        self.show()
-        self.raise_()
-        self.activateWindow()
+        self._activate_consolidated_tab(1, self._char_upg_group, self._char_upg_stack, 1)
 
-    def open_ascendancy_tab(self) -> None:
-        if hasattr(self, "ascendancy_tab"):
-            idx = self.tabs.indexOf(self.ascendancy_tab)
-            if idx >= 0:
-                self.tabs.setCurrentIndex(idx)
-        self.show()
-        self.raise_()
-        self.activateWindow()
+    def open_craft_tab(self) -> None:
+        self._activate_consolidated_tab(2)
 
     def open_endgame_tab(self, sub_index: int | None = None) -> None:
-        if hasattr(self, "endgame_tab"):
-            idx = self.tabs.indexOf(self.endgame_tab)
-            if idx >= 0:
-                self.tabs.setCurrentIndex(idx)
-            if sub_index is not None:
-                self.endgame_tab.set_sub_tab(sub_index)
-        self.show()
-        self.raise_()
-        self.activateWindow()
+        self._activate_consolidated_tab(3, self._end_asc_group, self._end_asc_stack, 0)
+        if sub_index is not None and hasattr(self, "endgame_tab"):
+            self.endgame_tab.set_sub_tab(sub_index)
+
+    def open_ascendancy_tab(self) -> None:
+        self._activate_consolidated_tab(3, self._end_asc_group, self._end_asc_stack, 1)
+
+    def open_regex_tab(self) -> None:
+        self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 0)
+
+    def open_session_tab(self) -> None:
+        self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 1)
+
+    def open_history_tab(self) -> None:
+        self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 2)
+
+    def open_test_tab(self) -> None:
+        self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 3)
 
     def open_settings_tab(self) -> None:
-        if hasattr(self, "_settings_tab"):
-            idx = self.tabs.indexOf(self._settings_tab)
-            if idx >= 0:
-                self.tabs.setCurrentIndex(idx)
-        self.show()
-        self.raise_()
-        self.activateWindow()
+        self._activate_consolidated_tab(5)
+
+    def navigate_logical_tab(self, code: int) -> None:
+        """Route logical InGameDock / shortcut action IDs (0..9) into the 6 consolidated tabs."""
+        routes = {
+            0: self.open_market_tab,
+            1: self.open_shop_tab,
+            2: self.open_upgrade_tab,
+            3: self.open_craft_tab,
+            4: self.open_regex_tab,
+            5: self.open_session_tab,
+            6: self.open_build_tab,
+            7: self.open_endgame_tab,
+            8: self.open_ascendancy_tab,
+            9: self.open_settings_tab,
+        }
+        fn = routes.get(int(code), self.open_market_tab)
+        fn()
+
+    def _on_dock_opacity_slider_changed(self, value: int) -> None:
+        self.dock_opacity_val_lbl.setText(f"{value}%")
+        if not self._restoring_layout:
+            self.dock_opacity_preview_changed.emit(round(value / 100.0, 2))
+
+    def _on_dock_tab_check_toggled(self, _checked: bool = False) -> None:
+        if self._restoring_layout:
+            return
+        selected = [k for k in DOCK_TAB_KEYS if k in self._dock_tab_checks and self._dock_tab_checks[k].isChecked()]
+        self.dock_visible_tabs_preview_changed.emit(selected)
+
+    def _on_header_oauth_connect_clicked(self) -> None:
+        cid = self.oauth_client_id_edit.text().strip() if hasattr(self, "oauth_client_id_edit") else ""
+        if not cid:
+            self.open_settings_tab()
+            if hasattr(self, "oauth_client_id_edit"):
+                self.oauth_client_id_edit.setFocus()
+            return
+        self._on_settings_oauth_login_clicked()
+
+    def _on_settings_oauth_login_clicked(self) -> None:
+        cid = self.oauth_client_id_edit.text().strip()
+        if not cid:
+            self.set_oauth_status(t("char.oauth.err_no_client_id"), color="#F46060")
+            self.oauth_client_id_edit.setFocus()
+            return
+        self.config.oauth_client_id = cid
+        redir = self.oauth_redirect_edit.text().strip() or "http://127.0.0.1:45678/callback"
+        self.config.oauth_redirect_uri = redir
+        self.oauth_login_requested.emit()
+
+    def _on_header_char_league_changed(self, _idx: int = 0) -> None:
+        if self._updating_char_combos:
+            return
+        lg = str(self.hdr_char_league_combo.currentData() or "")
+        self.config.selected_char_league = lg
+        self._populate_header_char_combo(auto_emit_sync=True)
+
+    def _on_header_char_selected(self, _idx: int = 0) -> None:
+        if self._updating_char_combos:
+            return
+        char_name = str(self.hdr_char_combo.currentData() or "").strip()
+        if char_name and char_name != self.config.selected_char_name:
+            self.config.selected_char_name = char_name
+            self.char_sync_requested.emit(char_name)
+
+    def _on_manual_char_sync_clicked(self) -> None:
+        char_name = str(self.hdr_char_combo.currentData() or "").strip()
+        if char_name:
+            self.char_sync_requested.emit(char_name)
+        elif self._oauth_authenticated:
+            self.char_list_refresh_requested.emit()
+        else:
+            self._on_header_oauth_connect_clicked()
+
+    def set_oauth_status(self, message: str, color: str = "#9DA7BE") -> None:
+        self._oauth_status_msg = message
+        self._oauth_status_color = color
+        if hasattr(self, "oauth_status_lbl"):
+            self.oauth_status_lbl.setStyleSheet(
+                f"color:{color};font-size:11px;font-weight:600;background:transparent;"
+            )
+            self.oauth_status_lbl.setText(message)
+
+    def set_char_sync_busy(self, busy: bool) -> None:
+        self._oauth_busy = bool(busy)
+        self._refresh_oauth_header_ui()
+
+    def set_oauth_state(
+        self,
+        authenticated: bool,
+        *,
+        username: str = "",
+        status_message: str = "",
+        status_color: str = "#6EE7A8",
+    ) -> None:
+        self._oauth_authenticated = bool(authenticated)
+        self._oauth_username = (username or "").strip()
+        if status_message:
+            self.set_oauth_status(status_message, color=status_color)
+        elif self._oauth_authenticated:
+            msg = (
+                t("char.oauth.connected_as", user=self._oauth_username)
+                if self._oauth_username
+                else t("char.oauth.connected")
+            )
+            self.set_oauth_status(msg, color="#6EE7A8")
+        else:
+            self.set_oauth_status(t("char.oauth.disconnected"), color="#9DA7BE")
+        self._refresh_oauth_header_ui()
+
+    def set_character_list(
+        self,
+        characters: list[Any],
+        *,
+        selected_league: str | None = None,
+        selected_name: str | None = None,
+    ) -> None:
+        self._oauth_characters = list(characters or [])
+        if selected_league is not None:
+            self.config.selected_char_league = selected_league
+        if selected_name is not None:
+            self.config.selected_char_name = selected_name
+
+        self._updating_char_combos = True
+        try:
+            self.hdr_char_league_combo.clear()
+            self.hdr_char_league_combo.addItem(t("char.hdr.all_leagues"), "")
+            seen_leagues: list[str] = []
+            for ch in self._oauth_characters:
+                lg = str(getattr(ch, "league", "") or "").strip()
+                if lg and lg not in seen_leagues:
+                    seen_leagues.append(lg)
+                    self.hdr_char_league_combo.addItem(lg, lg)
+            lg_idx = self.hdr_char_league_combo.findData(self.config.selected_char_league)
+            if lg_idx >= 0:
+                self.hdr_char_league_combo.setCurrentIndex(lg_idx)
+            else:
+                self.config.selected_char_league = ""
+                self.hdr_char_league_combo.setCurrentIndex(0)
+            self._populate_header_char_combo(auto_emit_sync=False)
+        finally:
+            self._updating_char_combos = False
+        self._refresh_oauth_header_ui()
+
+    def _populate_header_char_combo(self, *, auto_emit_sync: bool = False) -> None:
+        was_updating = self._updating_char_combos
+        self._updating_char_combos = True
+        chosen_to_emit = ""
+        try:
+            filter_lg = str(self.hdr_char_league_combo.currentData() or "").strip()
+            filtered = [
+                ch
+                for ch in self._oauth_characters
+                if not filter_lg or str(getattr(ch, "league", "") or "").strip() == filter_lg
+            ]
+            self.hdr_char_combo.clear()
+            for ch in filtered:
+                cname = str(getattr(ch, "name", "") or "").strip()
+                disp = ch.display_label() if hasattr(ch, "display_label") else cname
+                self.hdr_char_combo.addItem(disp, cname)
+
+            if self.hdr_char_combo.count() > 0:
+                idx = self.hdr_char_combo.findData(self.config.selected_char_name)
+                if idx < 0:
+                    # Prefer `current` character or first (sorted by level desc)
+                    cur_idx = 0
+                    for i, ch in enumerate(filtered):
+                        if bool(getattr(ch, "current", False)):
+                            cur_idx = i
+                            break
+                    idx = cur_idx
+                self.hdr_char_combo.setCurrentIndex(idx)
+                new_sel = str(self.hdr_char_combo.currentData() or "").strip()
+                if new_sel and new_sel != self.config.selected_char_name:
+                    self.config.selected_char_name = new_sel
+                    if auto_emit_sync:
+                        chosen_to_emit = new_sel
+        finally:
+            self._updating_char_combos = was_updating
+
+        if chosen_to_emit:
+            self.char_sync_requested.emit(chosen_to_emit)
+
+    def set_synced_character(self, char: Any | None) -> None:
+        self._oauth_synced_char = char
+        if hasattr(self, "build_tab"):
+            self.build_tab.set_synced_character(char)
+        if hasattr(self, "ascendancy_tab"):
+            self.ascendancy_tab.set_synced_character(char)
+        if char is not None:
+            cname = str(getattr(char, "name", "") or "").strip()
+            if cname and self.hdr_char_combo.count() == 0:
+                # Cached character before character list fetch completes
+                self._updating_char_combos = True
+                try:
+                    disp = char.header_label() if hasattr(char, "header_label") else cname
+                    self.hdr_char_combo.addItem(disp, cname)
+                finally:
+                    self._updating_char_combos = False
+        self._refresh_oauth_header_ui()
+
+    def _refresh_oauth_header_ui(self) -> None:
+        has_chars = self._oauth_authenticated or (self.hdr_char_combo.count() > 0) or (self._oauth_synced_char is not None)
+        if hasattr(self, "hdr_oauth_connect_btn"):
+            self.hdr_oauth_connect_btn.setText(t("char.hdr.connect_btn"))
+            self.hdr_oauth_connect_btn.setToolTip(t("char.hdr.connect_tip"))
+            self.hdr_oauth_connect_btn.setVisible(not self._oauth_authenticated)
+        if hasattr(self, "hdr_char_league_combo"):
+            if self.hdr_char_league_combo.count() > 0:
+                self.hdr_char_league_combo.setItemText(0, t("char.hdr.all_leagues"))
+            self.hdr_char_league_combo.setToolTip(t("char.hdr.league_tip"))
+            self.hdr_char_league_combo.setVisible(self._oauth_authenticated and len(self._oauth_characters) > 0)
+        if hasattr(self, "hdr_char_combo"):
+            self.hdr_char_combo.setToolTip(t("char.hdr.char_tip"))
+            self.hdr_char_combo.setVisible(has_chars and self.hdr_char_combo.count() > 0)
+            self.hdr_char_combo.setEnabled(not self._oauth_busy)
+        if hasattr(self, "hdr_char_sync_btn"):
+            self.hdr_char_sync_btn.setText("…" if self._oauth_busy else "↻")
+            synced_at = str(getattr(self._oauth_synced_char, "synced_at", "") or "").strip() if self._oauth_synced_char else ""
+            tip = t("char.hdr.sync_tip_last", time=synced_at) if synced_at else t("char.hdr.sync_tip")
+            self.hdr_char_sync_btn.setToolTip(tip)
+            self.hdr_char_sync_btn.setVisible(self._oauth_authenticated)
+            self.hdr_char_sync_btn.setEnabled(not self._oauth_busy)
+        if hasattr(self, "hdr_char_tree_btn"):
+            alloc = (
+                self._oauth_synced_char.allocated_passive_set()
+                if (self._oauth_synced_char is not None and hasattr(self._oauth_synced_char, "allocated_passive_set"))
+                else set()
+            )
+            self.hdr_char_tree_btn.setToolTip(t("char.hdr.tree_tip", count=len(alloc)))
+            self.hdr_char_tree_btn.setVisible(bool(alloc))
+        if hasattr(self, "settings_oauth_login_btn"):
+            self.settings_oauth_login_btn.setText(
+                t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
+            )
+            self.settings_oauth_login_btn.setEnabled(not self._oauth_busy)
+            self.settings_char_sync_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
+            self.settings_oauth_logout_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
 
     def set_endgame_build_profile(self, profile: Any | None) -> None:
         if hasattr(self, "endgame_tab"):
@@ -3371,13 +3949,10 @@ class DashboardWindow(QMainWindow):
             self.endgame_tab.set_conquerors_loading(loading)
 
     def _open_exchange_subtab(self) -> None:
-        self.tabs.setCurrentIndex(0)
+        self._activate_consolidated_tab(0, self._mkt_shop_group, self._mkt_shop_stack, 0)
         if hasattr(self, "market_sub_exchange_btn") and hasattr(self, "market_sub_stack"):
             self.market_sub_exchange_btn.setChecked(True)
             self.market_sub_stack.setCurrentIndex(1)
-        self.show()
-        self.raise_()
-        self.activateWindow()
 
     def _open_regex_with_chips(self, chips: list[str]) -> None:
         if chips and hasattr(self, "regex_tab"):
@@ -3407,14 +3982,14 @@ class DashboardWindow(QMainWindow):
             self.client_log_edit.setText(path)
 
     def open_market_search_for(self, query: str) -> None:
-        self.tabs.setCurrentIndex(0)
+        self._activate_consolidated_tab(0, self._mkt_shop_group, self._mkt_shop_stack, 0)
+        if hasattr(self, "market_sub_prices_btn") and hasattr(self, "market_sub_stack"):
+            self.market_sub_prices_btn.setChecked(True)
+            self.market_sub_stack.setCurrentIndex(0)
         if not self.all_cats_chk.isChecked():
             self.all_cats_chk.setChecked(True)
         self.cat_combo.setCurrentIndex(0)
         self.market_search.setText(query)
-        self.show()
-        self.raise_()
-        self.activateWindow()
 
     def set_leagues(self, leagues: list[dict[str, str]], active_league: str) -> None:
         self._last_leagues = list(leagues)
@@ -3774,8 +4349,7 @@ class DashboardWindow(QMainWindow):
     def _on_main_tab_changed(self, _idx: int) -> None:
         self._hide_upgrade_preview()
         self._hide_market_detail_preview()
-        is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
-        self.shop_highlight_context_changed.emit(is_shop)
+        self.shop_highlight_context_changed.emit(self._is_shop_view_active())
 
     def _on_shop_row_selected(self, row: int) -> None:
         if 0 <= row < len(self._filtered_shop_items):
@@ -3795,8 +4369,7 @@ class DashboardWindow(QMainWindow):
                 self.shop_highlight_audit_changed.emit(audit)
                 if audit.stash_x is None or audit.stash_y is None:
                     self.set_shop_status(t("dash.shop.hl.no_coords"), kind="warning")
-            is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
-            self.shop_highlight_context_changed.emit(is_shop)
+            self.shop_highlight_context_changed.emit(self._is_shop_view_active())
 
     def _on_shop_heatmap_toggled(self, checked: bool) -> None:
         self.shop_heatmap_toggled.emit(bool(checked))
@@ -3805,8 +4378,7 @@ class DashboardWindow(QMainWindow):
             self.shop_heatmap_audits_changed.emit(list(res.items) if res is not None else [])
             selected_tab = self.shop_tab_combo.currentData() or "ALL"
             self.shop_active_tab_changed.emit(str(selected_tab))
-            is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
-            self.shop_highlight_context_changed.emit(is_shop)
+            self.shop_highlight_context_changed.emit(self._is_shop_view_active())
 
     def _on_shop_triage_toggled(self, checked: bool) -> None:
         self.shop_triage_toggled.emit(bool(checked))
@@ -3815,8 +4387,7 @@ class DashboardWindow(QMainWindow):
             self.shop_heatmap_audits_changed.emit(list(res.items) if res is not None else [])
             selected_tab = self.shop_tab_combo.currentData() or "ALL"
             self.shop_active_tab_changed.emit(str(selected_tab))
-            is_shop = self.isVisible() and self.tabs.currentWidget() is self._shop_tab
-            self.shop_highlight_context_changed.emit(is_shop)
+            self.shop_highlight_context_changed.emit(self._is_shop_view_active())
 
     def _on_shop_reprice_clicked(self) -> None:
         if not self._filtered_shop_items:
@@ -5872,8 +6443,31 @@ class DashboardWindow(QMainWindow):
         self.dash_overlay_chk.setChecked(cfg.dashboard_overlay_mode)
         self.dash_opacity_slider.setValue(int(round(cfg.dashboard_opacity * 100)))
         self.ingame_dock_chk.setChecked(cfg.show_ingame_dock)
+        if hasattr(self, "dock_opacity_slider"):
+            self.dock_opacity_slider.blockSignals(True)
+            dock_op_pct = int(round(float(getattr(cfg, "dock_opacity", 0.93) or 0.93) * 100))
+            self.dock_opacity_slider.setValue(max(45, min(100, dock_op_pct)))
+            self.dock_opacity_val_lbl.setText(f"{self.dock_opacity_slider.value()}%")
+            self.dock_opacity_slider.blockSignals(False)
+        if self._dock_tab_checks:
+            vis_set = set(getattr(cfg, "dock_visible_tabs", DEFAULT_DOCK_VISIBLE_TABS) or ())
+            for key, chk in self._dock_tab_checks.items():
+                chk.blockSignals(True)
+                chk.setChecked(key in vis_set)
+                chk.blockSignals(False)
+        if hasattr(self, "oauth_client_id_edit"):
+            self.oauth_client_id_edit.setText(str(getattr(cfg, "oauth_client_id", "") or ""))
+            self.oauth_redirect_edit.setText(
+                str(getattr(cfg, "oauth_redirect_uri", "") or "http://127.0.0.1:45678/callback")
+            )
+            int_val = int(getattr(cfg, "char_sync_interval_min", 30))
+            int_idx = self.char_sync_interval_combo.findData(int_val)
+            if int_idx >= 0:
+                self.char_sync_interval_combo.setCurrentIndex(int_idx)
         if hasattr(self, "session_hud_chk"):
             self.session_hud_chk.setChecked(bool(cfg.session_hud_enabled))
+        if hasattr(self, "hud_show_char_chk"):
+            self.hud_show_char_chk.setChecked(bool(getattr(cfg, "hud_show_character", True)))
         if hasattr(self, "hud_show_chaos_chk"):
             self.hud_show_chaos_chk.setChecked(bool(cfg.hud_show_chaos))
             self.hud_show_zone_chk.setChecked(bool(cfg.hud_show_zone))
@@ -5914,14 +6508,12 @@ class DashboardWindow(QMainWindow):
             self.quick_replies_edit.setPlainText("\n".join(cfg.quick_replies or []))
         self.poesessid_edit.setText(cfg.poesessid)
         if hasattr(self, "poesessid_help_btn") and hasattr(self, "poesessid_guide_card"):
-            show_guide = not bool((cfg.poesessid or "").strip())
+            # Keep guide collapsed by default in compact Settings so 2-column cards stay crisp
             self.poesessid_help_btn.blockSignals(True)
-            self.poesessid_help_btn.setChecked(show_guide)
-            self.poesessid_help_btn.setText(
-                t("dash.set.poesessid_help_hide") if show_guide else t("dash.set.poesessid_help_show")
-            )
+            self.poesessid_help_btn.setChecked(False)
+            self.poesessid_help_btn.setText(t("dash.set.poesessid_help_show"))
             self.poesessid_help_btn.blockSignals(False)
-            self.poesessid_guide_card.setVisible(show_guide)
+            self.poesessid_guide_card.setVisible(False)
         self.show_start_chk.setChecked(cfg.show_dashboard_on_start)
         if hasattr(self, "show_news_ticker_chk"):
             self.show_news_ticker_chk.setChecked(bool(cfg.show_news_ticker))
@@ -6773,6 +7365,16 @@ class DashboardWindow(QMainWindow):
             self.poesessid_status_lbl.show()
 
     def _save_settings(self) -> None:
+        dock_vis = [
+            k
+            for k in DOCK_TAB_KEYS
+            if k in self._dock_tab_checks and self._dock_tab_checks[k].isChecked()
+        ]
+        sync_iv = (
+            int(self.char_sync_interval_combo.currentData())
+            if hasattr(self, "char_sync_interval_combo") and self.char_sync_interval_combo.currentData() is not None
+            else 30
+        )
         payload = {
             "language": str(self.lang_combo.currentData() or "tr"),
             "league": self.league_combo.currentData() or "auto",
@@ -6786,7 +7388,27 @@ class DashboardWindow(QMainWindow):
             "dashboard_overlay_mode": self.dash_overlay_chk.isChecked(),
             "dashboard_opacity": self.dash_opacity_slider.value() / 100.0,
             "show_ingame_dock": self.ingame_dock_chk.isChecked(),
+            "dock_opacity": (
+                self.dock_opacity_slider.value() / 100.0
+                if hasattr(self, "dock_opacity_slider")
+                else 0.93
+            ),
+            "dock_visible_tabs": dock_vis,
+            "oauth_client_id": (
+                self.oauth_client_id_edit.text().strip()
+                if hasattr(self, "oauth_client_id_edit")
+                else ""
+            ),
+            "oauth_redirect_uri": (
+                self.oauth_redirect_edit.text().strip() or "http://127.0.0.1:45678/callback"
+                if hasattr(self, "oauth_redirect_edit")
+                else "http://127.0.0.1:45678/callback"
+            ),
+            "char_sync_interval_min": sync_iv,
+            "selected_char_league": str(getattr(self.config, "selected_char_league", "") or ""),
+            "selected_char_name": str(getattr(self.config, "selected_char_name", "") or ""),
             "session_hud_enabled": self.session_hud_chk.isChecked() if hasattr(self, "session_hud_chk") else True,
+            "hud_show_character": self.hud_show_char_chk.isChecked() if hasattr(self, "hud_show_char_chk") else True,
             "hud_show_chaos": self.hud_show_chaos_chk.isChecked() if hasattr(self, "hud_show_chaos_chk") else True,
             "hud_show_zone": self.hud_show_zone_chk.isChecked() if hasattr(self, "hud_show_zone_chk") else True,
             "hud_show_deaths": self.hud_show_deaths_chk.isChecked() if hasattr(self, "hud_show_deaths_chk") else True,
@@ -6977,7 +7599,7 @@ class DashboardWindow(QMainWindow):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        self.shop_highlight_context_changed.emit(self.tabs.currentWidget() is self._shop_tab)
+        self.shop_highlight_context_changed.emit(self._is_shop_view_active())
 
     def set_news_snapshot(self, snapshot: NewsFeedSnapshot | None) -> None:
         if hasattr(self, "news_ticker"):

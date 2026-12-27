@@ -21,6 +21,35 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.59.0",
+        date="2026-12-27",
+        title={
+            "tr": "PoE 2 Resmi OAuth 2.1 Karakter Senkronizasyonu, 6 Sekmeli Kompakt Arayüz ve Mini Çubuk Özelleştirme",
+            "en": "Official PoE 2 OAuth 2.1 Character Sync, Ultra-Compact 6-Tab UI & Mini Bar Customization",
+            "zh": "PoE 2 官方 OAuth 2.1 角色自动同步、6 标签紧凑界面与迷你栏自定义",
+        },
+        features={
+            "tr": [
+                "**Resmi GGG OAuth 2.1 (PKCE `S256`) Karakter Senkronizasyonu (`poe_oauth.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Ayarlar veya üst bardaki `🔗 PoE2 Bağla` ile kendi GGG Public Client ID'nizi (`http://127.0.0.1:45678/callback`) bağlayarak PoE 2 karakterlerinizi, seviyelerini, tüm kuşanılmış ekipmanlarını (Silah Seti 1–3, zırhlar, takılar, şişeler ve 3 tılsım), pasif ağacını (Silah Seti uzmanlıkları dahil), aktif yetenek + destek taşlarını, mücevherlerini ve kolye anoint'ini kopyala-yapıştır yapmadan otomatik çeker. Varsayılan olarak her `30 dk`da bir (`Kapalı / 15 dk / 30 dk / 60 dk`) veya üst bardaki `↻` butonuyla tek tıkla günceller.",
+                "**Canlı Karakter Pasif Ağacı Görüntüleyici & Entegrasyonlar (`ui/passive_tree_dialog.py`, `ui/tabs/build_tab.py`, `ui/tabs/ascendancy_tab.py`, `upgrade_finder.py`)**: Senkronize edilen karakterin tüm pasif ağacı üst bardaki `🌳` butonuyla altın bağlantılar ve Silah Seti I/II/III halkalarıyla uygulama içinde incelenebilir veya resmi `pathofexile2.com` Version 7 pasif ağacı URL'si olarak açılabilir; ekipmanlar `Giydiğim Eşyalarım` (Yükseltme Bul), `Craft Önerisi`, `Build DNA`, `Dükkanım` ve `Ascendancy` (seviyeye göre tek tık Trial önerisi) sekmelerine otomatik aktarılır.",
+                "**6 Sekmeli Ultra-Kompakt Arayüz & 2 Sütunlu Ayarlar (`ui/dashboard_window.py`, `ui/theme.py`)**: 12 ana sekme hızlı alt geçiş şeritleriyle 6 kompakt sekmeye (`Piyasa · Dükkan`, `Karakter · Yükseltme`, `Craft Önerisi`, `Oyun Sonu · Ascendancy`, `Araçlar · Geçmiş`, `Ayarlar`) indirildi; Ayarlar sekmesi sabit üst `Ayarları Kaydet` çubuğuyla 2 sütunlu kompakt kart düzenine taşındı.",
+                "**Mini Çubuk `Karakter (lvl)` Rozeti, Sekme Seçici ve Saydamlık Ayarı (`ui/ingame_dock.py`, `config.py`, `locales/*.py`)**: Oyun içi Mini Çubukta `1 Div = ...` kurunun hemen soluna tıklanabilir `Kar. Adı (lvl)` rozeti eklendi; Mini Çubukta hangi sekmelerin görüneceği (9 sekme kısayolu) ve Mini Çubuk saydamlığı (`%45–%100`) Ayarlar'dan canlı önizlemeli olarak özelleştirilebilir (12 dilde tam destek).",
+            ],
+            "en": [
+                "**Official GGG OAuth 2.1 (PKCE `S256`) Character Sync (`poe_oauth.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Connect your GGG Public Client ID (`http://127.0.0.1:45678/callback`) via Settings or the top header bar to automatically pull your PoE 2 characters, level, equipped gear (Weapon Sets 1–3, armour, jewellery, flasks, and 3 charms), passive skill tree (including Weapon Set 1–3 specialisations), active skill + support gems, jewels, and amulet anoint without copy-paste. Supports configurable auto-sync (`Off / 15m / 30m default / 60m`) plus manual `↻` header refresh.",
+                "**Interactive Character Passive Tree Viewer & Cross-Tab Sync (`ui/passive_tree_dialog.py`, `ui/tabs/build_tab.py`, `ui/tabs/ascendancy_tab.py`, `upgrade_finder.py`)**: View your character's allocated passive tree with glowing gold edges and Weapon Set halos via the `🌳` button (or open the official Version 7 `pathofexile2.com` passive tree URL), while automatically feeding Equipped Gear / Upgrade Finder, Craft Advisor, Build DNA, Shop account, and 1-click Ascendancy Trial presets.",
+                "**Ultra-Compact 6-Tab Dashboard & 2-Column Settings (`ui/dashboard_window.py`, `ui/theme.py`)**: Consolidated 12 top-level tabs into 6 compact workspaces (`Market · Shop`, `Character · Upgrade`, `Craft Advisor`, `Endgame · Ascendancy`, `Tools · History`, `Settings`) with 22px pill switchers and a sticky-save 2-column Settings layout.",
+                "**Mini Bar `Character (lvl)` Badge, Visible Tab Checkboxes & Opacity Slider (`ui/ingame_dock.py`, `config.py`, `locales/*.py`)**: Added a clickable `CharName (lvl)` chip immediately left of `1 Div = ...`, live Mini Bar opacity control (`45%–100%`), and per-shortcut visibility toggles across all 9 tabs in all 12 languages.",
+            ],
+            "zh": [
+                "**GGG 官方 OAuth 2.1（PKCE `S256`）角色自动同步（`poe_oauth.py`、`ui/app.py`、`ui/dashboard_window.py`）**：在设置或顶部栏通过自己的 GGG Public Client ID（`http://127.0.0.1:45678/callback`）授权后，无需复制粘贴即可自动拉取 PoE 2 角色、等级、全部已穿戴装备（武器组 1–3、护甲、饰品、药剂与 3 个护符）、天赋树（含武器组专精点）、主动技能与辅助宝石、珠宝及项链涂油，支持每 `30 分钟`（`关闭 / 15m / 30m / 60m` 可选）自动同步及顶部 `↻` 一键刷新。",
+                "**角色天赋树可视化检视器与全模块联动（`ui/passive_tree_dialog.py`、`ui/tabs/build_tab.py`、`ui/tabs/ascendancy_tab.py`、`upgrade_finder.py`）**：点击 `🌳` 即可在应用内查看金色连线与武器组光环高亮的角色天赋树（或打开官方 Version 7 天赋树链接），并自动同步至已穿戴装备/升级查找、制作建议、Build DNA、我的商店与升华试炼推荐。",
+                "**6 标签超紧凑主界面与双栏设置页（`ui/dashboard_window.py`、`ui/theme.py`）**：将 12 个顶层标签整合为 6 个紧凑工作区（`市场 · 商店`、`角色 · 升级`、`制作建议`、`终局 · 升华`、`工具 · 历史`、`设置`），并将设置页重构为带顶部固定保存栏的双栏卡片布局。",
+                "**迷你栏 `角色 (等级)` 徽章、显示标签自定义与透明度滑块（`ui/ingame_dock.py`、`config.py`、`locales/*.py`）**：在迷你栏 `1 Div = ...` 左侧新增可点击的角色等级徽章，支持自由勾选迷你栏显示的快捷标签（9 项）与实时调节迷你栏透明度（`45%–100%`），完整支持 12 种语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.58.1",
         date="2026-12-27",
         title={

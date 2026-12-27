@@ -188,6 +188,7 @@ class AscendancyTabWidget(QWidget):
         self._prog_body_labels: list[tuple[QLabel, str]] = []
         self._relic_checks: dict[str, QCheckBox] = {}
         self._relic_notes: dict[str, QLabel] = {}
+        self._synced_char: Any | None = None
 
         self._build_ui()
         self.retranslate()
@@ -199,15 +200,15 @@ class AscendancyTabWidget(QWidget):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(10, 8, 10, 8)
-        root.setSpacing(6)
+        root.setContentsMargins(8, 6, 8, 6)
+        root.setSpacing(5)
 
         # 1. Header + Mode Switcher Card
         hdr_card = QFrame()
         hdr_card.setObjectName("GoldCard")
         hdr_lay = QHBoxLayout(hdr_card)
-        hdr_lay.setContentsMargins(10, 6, 10, 6)
-        hdr_lay.setSpacing(10)
+        hdr_lay.setContentsMargins(10, 5, 10, 5)
+        hdr_lay.setSpacing(8)
 
         title_col = QVBoxLayout()
         title_col.setContentsMargins(0, 0, 0, 0)
@@ -225,6 +226,14 @@ class AscendancyTabWidget(QWidget):
         title_col.addWidget(self.header_lbl)
         title_col.addWidget(self.sub_header_lbl)
         hdr_lay.addLayout(title_col, 1)
+
+        self.char_sync_btn = QPushButton("")
+        self.char_sync_btn.setObjectName("GoldOutlineBtn")
+        self.char_sync_btn.setFixedHeight(24)
+        self.char_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.char_sync_btn.clicked.connect(self._on_apply_synced_char_preset)
+        self.char_sync_btn.hide()
+        hdr_lay.addWidget(self.char_sync_btn)
 
         mode_frame = QFrame()
         mode_frame.setObjectName("ModeSwitchFrame")
@@ -704,10 +713,37 @@ class AscendancyTabWidget(QWidget):
             self.set_status(empty_txt, kind="warning")
             self._render_selected_detail(None)
 
+    def set_synced_character(self, char: Any | None) -> None:
+        self._synced_char = char
+        self._refresh_char_sync_btn()
+
+    def _on_apply_synced_char_preset(self) -> None:
+        ch = self._synced_char
+        if ch is None or not hasattr(ch, "recommended_ascendancy_preset"):
+            return
+        pkey = ch.recommended_ascendancy_preset()
+        for preset in ASCENDANCY_PRESETS:
+            if preset.key == pkey:
+                self._apply_preset(preset)
+                break
+
+    def _refresh_char_sync_btn(self) -> None:
+        ch = self._synced_char
+        if ch is None or not getattr(ch, "name", ""):
+            self.char_sync_btn.hide()
+            return
+        pkey = ch.recommended_ascendancy_preset() if hasattr(ch, "recommended_ascendancy_preset") else "barya_asc3"
+        meta = _PRESET_UI_META.get(pkey)
+        preset_lbl = t(meta[0]) if meta else pkey
+        hdr = getattr(ch, "header_label", lambda: ch.name)()
+        self.char_sync_btn.setText(f"👤 {hdr} → {preset_lbl}")
+        self.char_sync_btn.show()
+
     def retranslate(self) -> None:
         """Retranslate all UI strings for the active language."""
         self.header_lbl.setText(t("dash.asc.hdr"))
         self.sub_header_lbl.setText(t("dash.asc.sub_hdr"))
+        self._refresh_char_sync_btn()
 
         for mode_key, label_key in _MODE_ORDER:
             if mode_key in self._mode_buttons:

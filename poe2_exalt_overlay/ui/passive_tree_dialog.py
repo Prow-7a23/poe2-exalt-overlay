@@ -122,12 +122,16 @@ class PassiveTreeCanvas(QWidget):
         notables_by_id: dict[int, NotablePassive],
         *,
         preselect_ids: set[int] | None = None,
+        allocated_ids: set[int] | None = None,
+        weapon_set_ids: dict[int, int] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._map = tree_map
         self._notables_by_id = notables_by_id
         self._preselect_ids: set[int] = set(preselect_ids or ())
+        self._allocated_ids: set[int] = set(allocated_ids or ())
+        self._weapon_set_ids: dict[int, int] = dict(weapon_set_ids or {})
         self._matched_ids: set[int] = set(tree_map.anointable_ids)
         self._filter_active = False
         self._selected_id: int | None = None
@@ -149,6 +153,7 @@ class PassiveTreeCanvas(QWidget):
 
         # Statik geometri katmanlarını ağaç koordinatlarında tek seferde oluştur.
         self._edges_path = QPainterPath()
+        self._allocated_edges_path = QPainterPath()
         self._small_path = QPainterPath()
         self._non_anoint_path = QPainterPath()
         self._sockets_path = QPainterPath()
@@ -156,41 +161,54 @@ class PassiveTreeCanvas(QWidget):
         self._anoint_nodes: list[TreeNode] = []
         self._class_nodes: list[TreeNode] = []
         self._build_cached_paths()
+        self._rebuild_allocated_edges_path()
+
+    def _append_edge_segment(self, path: QPainterPath, edge: Any) -> None:
+        nodes = self._map.nodes
+        radii = self._map.orbit_radii
+        n1 = nodes.get(edge.src_id)
+        n2 = nodes.get(edge.dst_id)
+        if n1 is None or n2 is None:
+            return
+        x1, y1 = float(n1.x), float(n1.y)
+        x2, y2 = float(n2.x), float(n2.y)
+        c_orb = edge.orbit
+        abs_orb = abs(c_orb)
+        if c_orb != 0 and 0 < abs_orb < len(radii) and radii[abs_orb] > 0:
+            r = float(radii[abs_orb])
+            dx = x2 - x1
+            dy = y2 - y1
+            dist = math.hypot(dx, dy)
+            if 1e-3 < dist < 2.0 * r - 1e-3:
+                perp = math.sqrt(max(0.0, r * r - (dist * dist) / 4.0))
+                if c_orb < 0:
+                    perp = -perp
+                cx = x1 + dx / 2.0 + perp * (dy / dist)
+                cy = y1 + dy / 2.0 - perp * (dx / dist)
+                a1 = math.degrees(math.atan2(-(y1 - cy), x1 - cx))
+                a2 = math.degrees(math.atan2(-(y2 - cy), x2 - cx))
+                span = (a2 - a1) % 360.0
+                if span > 180.0:
+                    span -= 360.0
+                path.moveTo(x1, y1)
+                path.arcTo(QRectF(cx - r, cy - r, 2.0 * r, 2.0 * r), a1, span)
+                return
+        path.moveTo(x1, y1)
+        path.lineTo(x2, y2)
+
+    def _rebuild_allocated_edges_path(self) -> None:
+        self._allocated_edges_path = QPainterPath()
+        if not self._allocated_ids:
+            return
+        alloc = self._allocated_ids
+        for edge in self._map.edges:
+            if edge.src_id in alloc and edge.dst_id in alloc:
+                self._append_edge_segment(self._allocated_edges_path, edge)
 
     def _build_cached_paths(self) -> None:
         nodes = self._map.nodes
-        radii = self._map.orbit_radii
-
         for edge in self._map.edges:
-            n1 = nodes.get(edge.src_id)
-            n2 = nodes.get(edge.dst_id)
-            if n1 is None or n2 is None:
-                continue
-            x1, y1 = float(n1.x), float(n1.y)
-            x2, y2 = float(n2.x), float(n2.y)
-            c_orb = edge.orbit
-            abs_orb = abs(c_orb)
-            if c_orb != 0 and 0 < abs_orb < len(radii) and radii[abs_orb] > 0:
-                r = float(radii[abs_orb])
-                dx = x2 - x1
-                dy = y2 - y1
-                dist = math.hypot(dx, dy)
-                if 1e-3 < dist < 2.0 * r - 1e-3:
-                    perp = math.sqrt(max(0.0, r * r - (dist * dist) / 4.0))
-                    if c_orb < 0:
-                        perp = -perp
-                    cx = x1 + dx / 2.0 + perp * (dy / dist)
-                    cy = y1 + dy / 2.0 - perp * (dx / dist)
-                    a1 = math.degrees(math.atan2(-(y1 - cy), x1 - cx))
-                    a2 = math.degrees(math.atan2(-(y2 - cy), x2 - cx))
-                    span = (a2 - a1) % 360.0
-                    if span > 180.0:
-                        span -= 360.0
-                    self._edges_path.moveTo(x1, y1)
-                    self._edges_path.arcTo(QRectF(cx - r, cy - r, 2.0 * r, 2.0 * r), a1, span)
-                    continue
-            self._edges_path.moveTo(x1, y1)
-            self._edges_path.lineTo(x2, y2)
+            self._append_edge_segment(self._edges_path, edge)
 
         for nd in nodes.values():
             fx, fy = float(nd.x), float(nd.y)
@@ -256,6 +274,41 @@ class PassiveTreeCanvas(QWidget):
     def set_preselect_ids(self, preselect_ids: Iterable[int]) -> None:
         self._preselect_ids = set(preselect_ids)
         self.update()
+
+    def set_allocated_passives(
+        self,
+        allocated_ids: Iterable[int],
+        weapon_set_ids: dict[int, int] | None = None,
+    ) -> None:
+        self._allocated_ids = {int(x) for x in allocated_ids}
+        self._weapon_set_ids = {int(k): int(v) for k, v in (weapon_set_ids or {}).items()}
+        self._rebuild_allocated_edges_path()
+        self.update()
+
+    def fit_allocated(self) -> bool:
+        pts = [
+            (float(self._map.nodes[nid].x), float(self._map.nodes[nid].y))
+            for nid in self._allocated_ids
+            if nid in self._map.nodes
+        ]
+        if not pts:
+            self.fit_all()
+            return False
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        span_x = max(1800.0, float(max_x - min_x) + 900.0) * 1.15
+        span_y = max(1800.0, float(max_y - min_y) + 900.0) * 1.15
+        w = max(200.0, float(self.width()))
+        h = max(200.0, float(self.height()))
+        self._cam_x = (min_x + max_x) / 2.0
+        self._cam_y = (min_y + max_y) / 2.0
+        self._zoom = max(self.MIN_ZOOM, min(0.18, min(w / span_x, h / span_y)))
+        self._fitted_once = True
+        self.zoom_changed.emit(self._zoom)
+        self.update()
+        return True
 
     def fit_all(self) -> None:
         min_x, min_y, max_x, max_y = self._map.bounds
@@ -458,6 +511,19 @@ class PassiveTreeCanvas(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(self._edges_path)
 
+        # Karakterin tahsis ettiği (allocated) pasif yol bağlantıları
+        if not self._allocated_edges_path.isEmpty():
+            alloc_glow = QPen(QColor(243, 202, 99, 78), 4.5)
+            alloc_glow.setCosmetic(True)
+            alloc_glow.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(alloc_glow)
+            painter.drawPath(self._allocated_edges_path)
+            alloc_line = QPen(QColor("#F3CA63"), 2.2)
+            alloc_line.setCosmetic(True)
+            alloc_line.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(alloc_line)
+            painter.drawPath(self._allocated_edges_path)
+
         # Küçük düğümler, soketler, diğer notables, keystones
         small_pen = QPen(QColor(64, 78, 108, 165), 1.0)
         small_pen.setCosmetic(True)
@@ -482,6 +548,34 @@ class PassiveTreeCanvas(QWidget):
         painter.setPen(ks_pen)
         painter.setBrush(QColor("#202638"))
         painter.drawPath(self._keystones_path)
+
+        # Karakterin tahsis ettiği (allocated) tüm pasif düğümler (Main + Silah Seti 1/2/3)
+        if self._allocated_ids:
+            ws_colors = {
+                0: ("#F3CA63", "#3D3014"),
+                1: ("#3DDC84", "#112D1E"),
+                2: ("#6CE5FF", "#102833"),
+                3: ("#FF9F1C", "#331E0C"),
+            }
+            for aid in self._allocated_ids:
+                nd = self._map.nodes.get(aid)
+                if nd is None:
+                    continue
+                wset = self._weapon_set_ids.get(aid, 0)
+                fg_hex, bg_hex = ws_colors.get(wset, ws_colors[0])
+                pt = QPointF(nd.x, nd.y)
+                base_r = 68.0 if nd.kind == "k" else (52.0 if nd.kind in ("a", "n", "j") else 28.0)
+                r_draw = max(base_r, 3.8 / self._zoom)
+                halo_c = QColor(fg_hex)
+                halo_c.setAlpha(64)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(halo_c)
+                painter.drawEllipse(pt, r_draw * 1.75, r_draw * 1.75)
+                apen = QPen(QColor(fg_hex), 1.8)
+                apen.setCosmetic(True)
+                painter.setPen(apen)
+                painter.setBrush(QColor(bg_hex))
+                painter.drawEllipse(pt, r_draw, r_draw)
 
         # Sınıf başlangıç amblemleri
         for cnd in self._class_nodes:
@@ -751,7 +845,7 @@ class PassiveTreeCanvas(QWidget):
 
 
 class PassiveTreePickerDialog(QDialog):
-    """Görsel PoE 2 Pasif Yetenek Ağacından Anoint (Allocates #) seçme diyalogu."""
+    """Görsel PoE 2 Pasif Yetenek Ağacından Anoint (Allocates #) seçme ve karakter ağacı inceleme diyalogu."""
 
     def __init__(
         self,
@@ -760,9 +854,21 @@ class PassiveTreePickerDialog(QDialog):
         preselect_ids: set[int] | None = None,
         initial_notable_id: int | None = None,
         allow_any: bool = True,
+        allocated_ids: set[int] | None = None,
+        weapon_set_ids: dict[int, int] | None = None,
+        character_title: str = "",
+        viewer_only: bool = False,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(t("tree.dlg.title"))
+        title_base = t("tree.dlg.title")
+        self._character_title = (character_title or "").strip()
+        self._viewer_only = bool(viewer_only)
+        self._allocated_ids: set[int] = set(allocated_ids or ())
+        self._weapon_set_ids: dict[int, int] = dict(weapon_set_ids or {})
+        if self._character_title:
+            self.setWindowTitle(f"{title_base} — {self._character_title}")
+        else:
+            self.setWindowTitle(title_base)
         self.setModal(True)
         self.resize(1140, 740)
         self.setMinimumSize(900, 600)
@@ -773,7 +879,7 @@ class PassiveTreePickerDialog(QDialog):
         self.selected_notable: NotablePassive | None = None
         self.picked_any: bool = False
 
-        self._allow_any = bool(allow_any)
+        self._allow_any = bool(allow_any) and not self._viewer_only
         self._preselect_ids: set[int] = set(preselect_ids or ())
         self._tree_map = load_passive_tree_map()
         self._all_notables: list[NotablePassive] = all_notables()
@@ -812,6 +918,9 @@ class PassiveTreePickerDialog(QDialog):
         if initial_notable_id is not None and initial_notable_id in self._notables_by_id:
             start_id = int(initial_notable_id)
             self._select_notable(start_id, focus_canvas=True)
+        elif self._allocated_ids:
+            self._update_inspector(None)
+            self.canvas.fit_allocated()
         elif len(self._preselect_ids) == 1:
             only_id = next(iter(self._preselect_ids))
             if only_id in self._notables_by_id:
@@ -842,6 +951,21 @@ class PassiveTreePickerDialog(QDialog):
         )
         self.search_edit.textChanged.connect(self._apply_filters)
         top_bar.addWidget(self.search_edit, 1)
+
+        if self._allocated_ids:
+            char_lbl = self._character_title or "OAuth"
+            self.alloc_badge = QLabel(f"🌳 {char_lbl} · {len(self._allocated_ids)} P")
+            self.alloc_badge.setStyleSheet(
+                "background:#13261C; border:1px solid #3DDC84; border-radius:6px; "
+                "color:#6EE7A8; font-size:11px; font-weight:700; padding:0px 10px;"
+            )
+            self.alloc_badge.setFixedHeight(28)
+            top_bar.addWidget(self.alloc_badge)
+
+            self.fit_alloc_btn = QPushButton(t("char.tree.focus_btn"))
+            self.fit_alloc_btn.setFixedHeight(30)
+            self.fit_alloc_btn.clicked.connect(lambda: self.canvas.fit_allocated())
+            top_bar.addWidget(self.fit_alloc_btn)
 
         self.match_badge = QLabel()
         self.match_badge.setObjectName("GoldPill")
@@ -926,6 +1050,8 @@ class PassiveTreePickerDialog(QDialog):
             self._tree_map,
             self._notables_by_id,
             preselect_ids=self._preselect_ids,
+            allocated_ids=self._allocated_ids,
+            weapon_set_ids=self._weapon_set_ids,
             parent=canvas_frame,
         )
         self.canvas.notable_selected.connect(lambda nid: self._select_notable(nid, focus_canvas=False))
@@ -1063,6 +1189,8 @@ class PassiveTreePickerDialog(QDialog):
         self.confirm_btn.setEnabled(False)
         self.confirm_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.confirm_btn.clicked.connect(self._on_confirm_clicked)
+        if self._viewer_only:
+            self.confirm_btn.hide()
         footer.addWidget(self.confirm_btn)
 
         root.addLayout(footer)

@@ -1838,6 +1838,7 @@ def parse_trade_api_item(
     mod_fields: tuple[tuple[str, str, ModOrigin], ...] = (
         ("enchantMods", "enchant", ModOrigin.ENCHANT),
         ("runeMods", "rune", ModOrigin.RUNE),
+        ("bondedMods", "explicit", ModOrigin.EXPLICIT),
         ("utilityMods", "utility", ModOrigin.IMPLICIT),
         ("implicitMods", "implicit", ModOrigin.IMPLICIT),
         ("fracturedMods", "fractured", ModOrigin.FRACTURED),

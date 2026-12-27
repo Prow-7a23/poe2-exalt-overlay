@@ -443,7 +443,7 @@ class BuildProfile:
             preset_key = "custom"
 
         source = str(data.get("source") or "manual").strip().lower()
-        if source not in ("manual", "pob2", "dotbuild"):
+        if source not in ("manual", "pob2", "dotbuild", "oauth"):
             source = "manual"
 
         return cls(
