@@ -21,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QBoxLayout,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -506,12 +507,14 @@ class DashboardWindow(QMainWindow):
 
         self.setWindowTitle(t("dash.title"))
         self.setWindowIcon(create_exalt_icon())
+        self.setMinimumSize(680, 480)
         self.resize(*self._DEFAULT_WINDOW_SIZE)
 
         self._build_ui()
         self.tabs.currentChanged.connect(self._on_main_tab_changed)
         self.load_config_into_ui(config)
         self.apply_ui_layout(config.ui_layout)
+        self._apply_responsive_layout(self.width())
         self._restoring_layout = False
 
     def _make_kpi_card(self, caption: str, initial_val: str, color: str) -> tuple[QFrame, QLabel, QLabel]:
@@ -575,17 +578,22 @@ class DashboardWindow(QMainWindow):
         main_lay.setContentsMargins(8, 5, 8, 5)
         main_lay.setSpacing(4)
 
-        # Üst başlık (Kompakt + Karakter OAuth Seçici)
+        # Üst başlık (Kompakt + Karakter OAuth Seçici — dar pencerede 2 satıra kırılır)
         hdr = QFrame()
         hdr.setObjectName("GoldCard")
-        hdr_lay = QHBoxLayout(hdr)
+        hdr_lay = QBoxLayout(QBoxLayout.Direction.LeftToRight, hdr)
         hdr_lay.setContentsMargins(10, 5, 10, 5)
         hdr_lay.setSpacing(6)
+        self._hdr_box = hdr_lay
+
+        hdr_left_row = QHBoxLayout()
+        hdr_left_row.setContentsMargins(0, 0, 0, 0)
+        hdr_left_row.setSpacing(6)
 
         icon_lbl = QLabel()
         icon_lbl.setPixmap(create_exalt_icon(28).pixmap(28, 28))
         icon_lbl.setStyleSheet("background:transparent;")
-        hdr_lay.addWidget(icon_lbl)
+        hdr_left_row.addWidget(icon_lbl)
 
         title_box = QVBoxLayout()
         title_box.setSpacing(1)
@@ -624,33 +632,42 @@ class DashboardWindow(QMainWindow):
         self.ticker_lbl.setStyleSheet("color:#B5BED4;font-size:11px;background:transparent;")
         title_box.addLayout(brand_row)
         title_box.addWidget(self.ticker_lbl)
-        hdr_lay.addLayout(title_box, 1)
+        hdr_left_row.addLayout(title_box, 1)
+        hdr_lay.addLayout(hdr_left_row, 1)
+
+        hdr_right_row = QHBoxLayout()
+        hdr_right_row.setContentsMargins(0, 0, 0, 0)
+        hdr_right_row.setSpacing(5)
 
         # Üst Bar Karakter & OAuth Senkron Kutusu (image_4.png kırmızı alan)
         self.hdr_char_frame = QFrame()
         self.hdr_char_frame.setObjectName("SubNavStrip")
         hc_lay = QHBoxLayout(self.hdr_char_frame)
-        hc_lay.setContentsMargins(6, 2, 6, 2)
+        hc_lay.setContentsMargins(5, 2, 5, 2)
         hc_lay.setSpacing(4)
 
         self.hdr_oauth_connect_btn = QPushButton("🔗 PoE2 Bağla")
         self.hdr_oauth_connect_btn.setObjectName("GoldOutlineBtn")
-        self.hdr_oauth_connect_btn.setFixedHeight(23)
+        self.hdr_oauth_connect_btn.setFixedHeight(24)
         self.hdr_oauth_connect_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hdr_oauth_connect_btn.clicked.connect(self._on_header_oauth_connect_clicked)
         hc_lay.addWidget(self.hdr_oauth_connect_btn)
 
         self.hdr_char_league_combo = QComboBox()
-        self.hdr_char_league_combo.setFixedHeight(23)
-        self.hdr_char_league_combo.setMinimumWidth(112)
+        self.hdr_char_league_combo.setFixedHeight(24)
+        self.hdr_char_league_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.hdr_char_league_combo.setMinimumContentsLength(8)
+        self.hdr_char_league_combo.setMinimumWidth(96)
         self.hdr_char_league_combo.setMaximumWidth(175)
         self.hdr_char_league_combo.currentIndexChanged.connect(self._on_header_char_league_changed)
         self.hdr_char_league_combo.hide()
         hc_lay.addWidget(self.hdr_char_league_combo)
 
         self.hdr_char_combo = QComboBox()
-        self.hdr_char_combo.setFixedHeight(23)
-        self.hdr_char_combo.setMinimumWidth(155)
+        self.hdr_char_combo.setFixedHeight(24)
+        self.hdr_char_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.hdr_char_combo.setMinimumContentsLength(10)
+        self.hdr_char_combo.setMinimumWidth(128)
         self.hdr_char_combo.setMaximumWidth(245)
         self.hdr_char_combo.currentIndexChanged.connect(self._on_header_char_selected)
         self.hdr_char_combo.hide()
@@ -658,7 +675,7 @@ class DashboardWindow(QMainWindow):
 
         self.hdr_char_sync_btn = QPushButton("↻")
         self.hdr_char_sync_btn.setObjectName("GoldButton")
-        self.hdr_char_sync_btn.setFixedSize(26, 23)
+        self.hdr_char_sync_btn.setFixedSize(26, 24)
         self.hdr_char_sync_btn.setStyleSheet("QPushButton#GoldButton { padding: 0px; font-size: 13px; font-weight: 800; }")
         self.hdr_char_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hdr_char_sync_btn.clicked.connect(self._on_manual_char_sync_clicked)
@@ -667,17 +684,17 @@ class DashboardWindow(QMainWindow):
 
         self.hdr_char_tree_btn = QPushButton("🌳")
         self.hdr_char_tree_btn.setObjectName("ChipButton")
-        self.hdr_char_tree_btn.setFixedSize(28, 23)
+        self.hdr_char_tree_btn.setFixedSize(28, 24)
         self.hdr_char_tree_btn.setStyleSheet("QPushButton#ChipButton { padding: 0px; font-size: 12px; }")
         self.hdr_char_tree_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.hdr_char_tree_btn.clicked.connect(self.char_passive_tree_requested.emit)
         self.hdr_char_tree_btn.hide()
         hc_lay.addWidget(self.hdr_char_tree_btn)
-        hdr_lay.addWidget(self.hdr_char_frame)
+        hdr_right_row.addWidget(self.hdr_char_frame)
 
         self.live_alert_btn = QPushButton("")
         self.live_alert_btn.setObjectName("DashLiveAlertBtn")
-        self.live_alert_btn.setFixedHeight(24)
+        self.live_alert_btn.setFixedHeight(25)
         self.live_alert_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.live_alert_btn.setStyleSheet(
             "QPushButton#DashLiveAlertBtn[alertState=\"active\"] {"
@@ -694,46 +711,47 @@ class DashboardWindow(QMainWindow):
         )
         self.live_alert_btn.clicked.connect(self.open_live_market_requested.emit)
         self.live_alert_btn.hide()
-        hdr_lay.addWidget(self.live_alert_btn)
+        hdr_right_row.addWidget(self.live_alert_btn)
 
         self.league_badge = QLabel(t("dash.league_badge", league="—"))
         self.league_badge.setObjectName("GoldPill")
-        hdr_lay.addWidget(self.league_badge)
+        hdr_right_row.addWidget(self.league_badge)
 
         self.overlay_mode_btn = QPushButton(t("dash.btn.overlay_on"))
         self.overlay_mode_btn.setObjectName("ChipButton")
-        self.overlay_mode_btn.setFixedHeight(24)
+        self.overlay_mode_btn.setFixedHeight(25)
         self.overlay_mode_btn.setCheckable(True)
         self.overlay_mode_btn.setChecked(self._overlay_mode)
         self.overlay_mode_btn.setToolTip(t("dash.tip.overlay_mode"))
         self.overlay_mode_btn.clicked.connect(self._on_overlay_mode_btn_clicked)
-        hdr_lay.addWidget(self.overlay_mode_btn)
+        hdr_right_row.addWidget(self.overlay_mode_btn)
 
         self.hide_to_game_btn = QPushButton(t("dash.btn.hide_to_game"))
-        self.hide_to_game_btn.setFixedHeight(24)
+        self.hide_to_game_btn.setFixedHeight(25)
         self.hide_to_game_btn.setToolTip(t("dash.tip.hide_to_game"))
         self.hide_to_game_btn.clicked.connect(self.hide_to_game)
-        hdr_lay.addWidget(self.hide_to_game_btn)
+        hdr_right_row.addWidget(self.hide_to_game_btn)
 
         self.refresh_btn = QPushButton(t("dash.btn.refresh"))
         self.refresh_btn.setObjectName("GoldButton")
-        self.refresh_btn.setFixedHeight(24)
+        self.refresh_btn.setFixedHeight(25)
         self.refresh_btn.clicked.connect(lambda: self.refresh_requested.emit(self.all_cats_chk.isChecked()))
-        hdr_lay.addWidget(self.refresh_btn)
+        hdr_right_row.addWidget(self.refresh_btn)
 
         self.reset_layout_btn = QPushButton(t("dash.btn.reset_layout"))
-        self.reset_layout_btn.setFixedHeight(24)
+        self.reset_layout_btn.setFixedHeight(25)
         self.reset_layout_btn.setToolTip(t("dash.tip.reset_layout"))
         self.reset_layout_btn.clicked.connect(self.reset_ui_layout)
-        hdr_lay.addWidget(self.reset_layout_btn)
+        hdr_right_row.addWidget(self.reset_layout_btn)
 
         self.btn_cheat = QPushButton(t("dock.btn.cheat"))
         self.btn_cheat.setObjectName("ChipButton")
-        self.btn_cheat.setFixedSize(25, 24)
+        self.btn_cheat.setFixedSize(26, 25)
         self.btn_cheat.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_cheat.setToolTip(t("cs.open_tip"))
         self.btn_cheat.clicked.connect(self.cheatsheet_requested.emit)
-        hdr_lay.addWidget(self.btn_cheat)
+        hdr_right_row.addWidget(self.btn_cheat)
+        hdr_lay.addLayout(hdr_right_row)
 
         main_lay.addWidget(hdr)
 
@@ -762,7 +780,7 @@ class DashboardWindow(QMainWindow):
         self.market_sub_prices_btn.setObjectName("ChipButton")
         self.market_sub_prices_btn.setCheckable(True)
         self.market_sub_prices_btn.setChecked(True)
-        self.market_sub_exchange_btn = QPushButton(t("dash.mkt.sub.exchange"))
+        self.market_sub_exchange_btn = QPushButton(t("dash.mkt.sub.exchange").replace("&", "&&"))
         self.market_sub_exchange_btn.setObjectName("ChipButton")
         self.market_sub_exchange_btn.setCheckable(True)
         self.market_sub_group.addButton(self.market_sub_prices_btn, 0)
@@ -848,7 +866,7 @@ class DashboardWindow(QMainWindow):
 
         chart_card = QFrame()
         chart_card.setObjectName("SurfaceCard")
-        chart_card.setMinimumWidth(260)
+        chart_card.setMinimumWidth(200)
         cc_lay = QVBoxLayout(chart_card)
         cc_lay.setContentsMargins(10, 8, 10, 8)
         cc_lay.setSpacing(6)
@@ -876,10 +894,12 @@ class DashboardWindow(QMainWindow):
         self.market_detail_title = QLabel(t("dash.mkt.chart_title"))
         self.market_detail_title.setStyleSheet("color:#F0CF7F;font-size:12px;font-weight:700;background:transparent;")
         self.market_detail_title.setWordWrap(False)
+        self.market_detail_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.market_detail_title.setMouseTracking(True)
         cc_title_col.addWidget(self.market_detail_title)
         self.market_detail_meta = QLabel("")
         self.market_detail_meta.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
+        self.market_detail_meta.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.market_detail_meta.setMouseTracking(True)
         cc_title_col.addWidget(self.market_detail_meta)
         hover_lay.addLayout(cc_title_col, 1)
@@ -920,6 +940,7 @@ class DashboardWindow(QMainWindow):
 
         live_card = QFrame()
         live_card.setObjectName("SurfaceCard")
+        live_card.setMinimumWidth(220)
         lc_lay = QVBoxLayout(live_card)
         lc_lay.setContentsMargins(10, 8, 10, 8)
         lc_lay.setSpacing(6)
@@ -940,6 +961,7 @@ class DashboardWindow(QMainWindow):
         lc_hdr.addWidget(self.market_live_query_badge)
 
         self.market_live_status_lbl = QLabel(t("dash.mkt.live_idle"))
+        self.market_live_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.market_live_status_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
         lc_hdr.addWidget(self.market_live_status_lbl, 1)
 
@@ -950,7 +972,7 @@ class DashboardWindow(QMainWindow):
         self.market_live_watch_btn = QPushButton(t("dash.mkt.live_watch_btn"))
         self.market_live_watch_btn.setToolTip(t("dash.mkt.live_watch_tip"))
         self.market_live_watch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.market_live_watch_btn.setFixedHeight(24)
+        self.market_live_watch_btn.setFixedHeight(25)
         self.market_live_watch_btn.clicked.connect(self._on_market_live_watch_clicked)
         lc_hdr.addWidget(self.market_live_watch_btn)
 
@@ -958,7 +980,7 @@ class DashboardWindow(QMainWindow):
         self.market_live_open_btn.setObjectName("GoldOutlineBtn")
         self.market_live_open_btn.setToolTip(t("dash.mkt.live_open_tip"))
         self.market_live_open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.market_live_open_btn.setFixedHeight(24)
+        self.market_live_open_btn.setFixedHeight(25)
         self.market_live_open_btn.setEnabled(False)
         self.market_live_open_btn.clicked.connect(
             lambda: self.open_trade_url_requested.emit(self._market_live_url) if self._market_live_url else None
@@ -1117,41 +1139,54 @@ class DashboardWindow(QMainWindow):
         shop_listings_page = QWidget()
         sh_lay = QVBoxLayout(shop_listings_page)
         sh_lay.setContentsMargins(0, 0, 0, 0)
-        sh_lay.setSpacing(8)
+        sh_lay.setSpacing(6)
 
-        shop_ctrl = QHBoxLayout()
-        shop_ctrl.setSpacing(8)
+        self._shop_ctrl_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._shop_ctrl_box.setSpacing(6)
+
+        shop_ctrl_left = QHBoxLayout()
+        shop_ctrl_left.setContentsMargins(0, 0, 0, 0)
+        shop_ctrl_left.setSpacing(6)
         self.shop_acct_lbl = QLabel(t("dash.shop.acct_lbl"))
         self.shop_acct_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        shop_ctrl.addWidget(self.shop_acct_lbl)
+        shop_ctrl_left.addWidget(self.shop_acct_lbl)
 
         self.shop_account_edit = QLineEdit()
         self.shop_account_edit.setPlaceholderText(t("dash.shop.acct_ph"))
-        self.shop_account_edit.setMinimumWidth(220)
+        self.shop_account_edit.setMinimumWidth(110)
         self.shop_account_edit.textChanged.connect(self._sync_shop_to_settings_account)
-        shop_ctrl.addWidget(self.shop_account_edit, 1)
+        shop_ctrl_left.addWidget(self.shop_account_edit, 1)
+
+        shop_ctrl_right = QHBoxLayout()
+        shop_ctrl_right.setContentsMargins(0, 0, 0, 0)
+        shop_ctrl_right.setSpacing(6)
 
         self.shop_scan_btn = QPushButton(t("dash.shop.scan"))
         self.shop_scan_btn.setObjectName("GoldButton")
         self.shop_scan_btn.clicked.connect(self._on_scan_shop_clicked)
-        shop_ctrl.addWidget(self.shop_scan_btn)
+        shop_ctrl_right.addWidget(self.shop_scan_btn)
 
         self.shop_batch_btn = QPushButton(t("dash.shop.batch"))
         self.shop_batch_btn.setToolTip(t("dash.shop.batch_tip"))
         self.shop_batch_btn.clicked.connect(self._on_batch_audit_clicked)
-        shop_ctrl.addWidget(self.shop_batch_btn)
+        shop_ctrl_right.addWidget(self.shop_batch_btn)
 
         self.shop_tab_combo = QComboBox()
         self.shop_tab_combo.addItem(t("dash.shop.all_tabs"), "ALL")
+        self.shop_tab_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.shop_tab_combo.setMinimumContentsLength(8)
         self.shop_tab_combo.currentIndexChanged.connect(self._render_shop_table)
-        shop_ctrl.addWidget(self.shop_tab_combo)
+        shop_ctrl_right.addWidget(self.shop_tab_combo)
 
         self.shop_site_btn = QPushButton(t("dash.shop.site"))
         self.shop_site_btn.clicked.connect(
             lambda: self.shop_open_site_requested.emit(self.shop_account_edit.text().strip())
         )
-        shop_ctrl.addWidget(self.shop_site_btn)
-        sh_lay.addLayout(shop_ctrl)
+        shop_ctrl_right.addWidget(self.shop_site_btn)
+
+        self._shop_ctrl_box.addLayout(shop_ctrl_left, 1)
+        self._shop_ctrl_box.addLayout(shop_ctrl_right)
+        sh_lay.addLayout(self._shop_ctrl_box)
 
         # KPI Özet Şeridi
         kpi_row = QHBoxLayout()
@@ -1189,7 +1224,7 @@ class DashboardWindow(QMainWindow):
         shop_top.setMinimumHeight(150)
         shop_top_lay = QVBoxLayout(shop_top)
         shop_top_lay.setContentsMargins(0, 0, 0, 0)
-        shop_top_lay.setSpacing(8)
+        shop_top_lay.setSpacing(5)
 
         self.shop_table = QTableWidget(0, 8)
         self.shop_table.setHorizontalHeaderLabels([
@@ -1212,24 +1247,38 @@ class DashboardWindow(QMainWindow):
         self.shop_table.currentCellChanged.connect(lambda r, _c, _pr, _pc: self._on_shop_row_selected(r))
         shop_top_lay.addWidget(self.shop_table, 1)
 
-        # Satır Aksiyon Çubuğu
-        shop_act = QHBoxLayout()
-        shop_act.setSpacing(6)
+        # Satır Aksiyon Çubuğu (dar ekranda taşmaması için 2 kompakt grup)
+        self._shop_act_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._shop_act_box.setSpacing(6)
+
+        shop_act_g1 = QHBoxLayout()
+        shop_act_g1.setContentsMargins(0, 0, 0, 0)
+        shop_act_g1.setSpacing(5)
         self.shop_compare_row_btn = QPushButton(t("dash.shop.btn.cmp"))
         self.shop_compare_row_btn.clicked.connect(self._compare_selected_shop_row)
-        shop_act.addWidget(self.shop_compare_row_btn)
+        shop_act_g1.addWidget(self.shop_compare_row_btn)
 
         self.shop_overlay_row_btn = QPushButton(t("dash.shop.btn.ovl"))
         self.shop_overlay_row_btn.clicked.connect(self._open_selected_shop_overlay)
-        shop_act.addWidget(self.shop_overlay_row_btn)
+        shop_act_g1.addWidget(self.shop_overlay_row_btn)
 
         self.shop_copy_bo_btn = QPushButton(t("dash.shop.btn.copy_bo"))
         self.shop_copy_bo_btn.clicked.connect(self._copy_selected_shop_suggested)
-        shop_act.addWidget(self.shop_copy_bo_btn)
+        shop_act_g1.addWidget(self.shop_copy_bo_btn)
 
         self.shop_open_item_trade_btn = QPushButton(t("dash.shop.btn.similar"))
         self.shop_open_item_trade_btn.clicked.connect(self._open_selected_shop_item_trade)
-        shop_act.addWidget(self.shop_open_item_trade_btn)
+        shop_act_g1.addWidget(self.shop_open_item_trade_btn)
+
+        self.shop_reprice_btn = QPushButton(t("dash.shop.btn.reprice"))
+        self.shop_reprice_btn.setToolTip(t("dash.shop.btn.reprice_tip"))
+        self.shop_reprice_btn.clicked.connect(self._on_shop_reprice_clicked)
+        shop_act_g1.addWidget(self.shop_reprice_btn)
+        shop_act_g1.addStretch(1)
+
+        shop_act_g2 = QHBoxLayout()
+        shop_act_g2.setContentsMargins(0, 0, 0, 0)
+        shop_act_g2.setSpacing(5)
 
         self.shop_highlight_btn = QPushButton(t("dash.shop.btn.highlight"))
         self.shop_highlight_btn.setCheckable(True)
@@ -1237,7 +1286,7 @@ class DashboardWindow(QMainWindow):
         self.shop_highlight_btn.setToolTip(t("dash.shop.btn.highlight_tip"))
         self.shop_highlight_btn.setObjectName("ChipButton")
         self.shop_highlight_btn.toggled.connect(self._on_shop_highlight_toggled)
-        shop_act.addWidget(self.shop_highlight_btn)
+        shop_act_g2.addWidget(self.shop_highlight_btn)
 
         self.shop_heatmap_btn = QPushButton(t("dash.shop.btn.heatmap"))
         self.shop_heatmap_btn.setCheckable(True)
@@ -1245,7 +1294,7 @@ class DashboardWindow(QMainWindow):
         self.shop_heatmap_btn.setToolTip(t("dash.shop.btn.heatmap_tip"))
         self.shop_heatmap_btn.setObjectName("ChipButton")
         self.shop_heatmap_btn.toggled.connect(self._on_shop_heatmap_toggled)
-        shop_act.addWidget(self.shop_heatmap_btn)
+        shop_act_g2.addWidget(self.shop_heatmap_btn)
 
         self.shop_triage_btn = QPushButton(t("dash.shop.btn.triage"))
         self.shop_triage_btn.setCheckable(True)
@@ -1253,24 +1302,21 @@ class DashboardWindow(QMainWindow):
         self.shop_triage_btn.setToolTip(t("dash.shop.btn.triage_tip"))
         self.shop_triage_btn.setObjectName("ChipButton")
         self.shop_triage_btn.toggled.connect(self._on_shop_triage_toggled)
-        shop_act.addWidget(self.shop_triage_btn)
-
-        self.shop_reprice_btn = QPushButton(t("dash.shop.btn.reprice"))
-        self.shop_reprice_btn.setToolTip(t("dash.shop.btn.reprice_tip"))
-        self.shop_reprice_btn.clicked.connect(self._on_shop_reprice_clicked)
-        shop_act.addWidget(self.shop_reprice_btn)
+        shop_act_g2.addWidget(self.shop_triage_btn)
 
         self.shop_calibrate_btn = QPushButton(t("dash.shop.btn.calibrate"))
         self.shop_calibrate_btn.setToolTip(t("dash.shop.btn.calibrate_tip"))
         self.shop_calibrate_btn.clicked.connect(self.shop_highlight_calibrate_requested.emit)
-        shop_act.addWidget(self.shop_calibrate_btn)
+        shop_act_g2.addWidget(self.shop_calibrate_btn)
 
-        shop_act.addStretch(1)
         self.shop_dbl_hint_lbl = QLabel(t("dash.shop.dbl_hint"))
         self.shop_dbl_hint_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.shop_dbl_hint_lbl.setStyleSheet("color:#8E97AD;font-size:11px;background:transparent;")
-        shop_act.addWidget(self.shop_dbl_hint_lbl)
-        shop_top_lay.addLayout(shop_act)
+        shop_act_g2.addWidget(self.shop_dbl_hint_lbl, 1)
+
+        self._shop_act_box.addLayout(shop_act_g1)
+        self._shop_act_box.addLayout(shop_act_g2, 1)
+        shop_top_lay.addLayout(self._shop_act_box)
 
         # Satılan / Kalkan Eşyalar Bölümü
         sold_bottom = QWidget()
@@ -1338,7 +1384,7 @@ class DashboardWindow(QMainWindow):
         # Sol Panel: Giydiğim Eşyalarım (PoE 2 Paperdoll + Liste Görünümü)
         left_card = QFrame()
         left_card.setObjectName("SurfaceCard")
-        left_card.setMinimumWidth(248)
+        left_card.setMinimumWidth(216)
         left_lay = QVBoxLayout(left_card)
         left_lay.setContentsMargins(10, 8, 10, 8)
         left_lay.setSpacing(6)
@@ -1439,7 +1485,7 @@ class DashboardWindow(QMainWindow):
 
         # Sağ Panel: Çift Mod (Mevcut Eşyayı Yükselt & Özel Affix/Mod Ara) + Sonuçlar
         right_panel = QWidget()
-        right_panel.setMinimumWidth(420)
+        right_panel.setMinimumWidth(250)
         right_col = QVBoxLayout(right_panel)
         right_col.setContentsMargins(0, 0, 0, 0)
         right_col.setSpacing(7)
@@ -1484,46 +1530,58 @@ class DashboardWindow(QMainWindow):
         mode_hdr.addWidget(self.upg_class_lbl)
 
         self.upg_class_combo = QComboBox()
-        self.upg_class_combo.setMinimumWidth(148)
+        self.upg_class_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.upg_class_combo.setMinimumContentsLength(9)
+        self.upg_class_combo.setMinimumWidth(110)
         self.upg_class_combo.currentIndexChanged.connect(self._on_custom_class_changed)
-        mode_hdr.addWidget(self.upg_class_combo)
+        mode_hdr.addWidget(self.upg_class_combo, 1)
         mode_hdr.addStretch(1)
         crit_lay.addLayout(mode_hdr)
 
-        row1 = QHBoxLayout()
-        row1.setSpacing(8)
+        self._upg_row1_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._upg_row1_box.setSpacing(6)
+
+        row1_a = QHBoxLayout()
+        row1_a.setContentsMargins(0, 0, 0, 0)
+        row1_a.setSpacing(6)
         self.upg_budget_lbl = QLabel(t("dash.upg.budget_lbl"))
         self.upg_budget_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row1.addWidget(self.upg_budget_lbl)
+        row1_a.addWidget(self.upg_budget_lbl)
 
         self.upg_budget_spin = DarkDoubleSpinBox()
         self.upg_budget_spin.setRange(0.0, 100000.0)
         self.upg_budget_spin.setDecimals(1)
         self.upg_budget_spin.setValue(20.0)
-        self.upg_budget_spin.setFixedWidth(104)
-        row1.addWidget(self.upg_budget_spin)
+        self.upg_budget_spin.setFixedWidth(96)
+        row1_a.addWidget(self.upg_budget_spin)
 
         self.upg_currency_combo = QComboBox()
+        self.upg_currency_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.upg_currency_combo.setMinimumContentsLength(7)
         self.upg_currency_combo.addItem(t("dash.upg.cur.ex_eq"), "exalted_eq")
         self.upg_currency_combo.addItem(t("dash.upg.cur.ex_only"), "exalted")
         self.upg_currency_combo.addItem(t("dash.upg.cur.div"), "divine")
         self.upg_currency_combo.addItem(t("dash.upg.cur.chaos"), "chaos")
-        row1.addWidget(self.upg_currency_combo)
+        row1_a.addWidget(self.upg_currency_combo)
+        row1_a.addStretch(1)
 
+        row1_b = QHBoxLayout()
+        row1_b.setContentsMargins(0, 0, 0, 0)
+        row1_b.setSpacing(6)
         self.upg_lvl_lbl = QLabel(t("dash.upg.max_lvl_lbl"))
         self.upg_lvl_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row1.addWidget(self.upg_lvl_lbl)
+        row1_b.addWidget(self.upg_lvl_lbl)
 
         self.upg_max_lvl_spin = DarkSpinBox()
         self.upg_max_lvl_spin.setRange(0, 100)
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
-        self.upg_max_lvl_spin.setFixedWidth(114)
+        self.upg_max_lvl_spin.setFixedWidth(104)
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
-        row1.addWidget(self.upg_max_lvl_spin)
+        row1_b.addWidget(self.upg_max_lvl_spin)
 
         self.upg_gain_lbl = QLabel(t("dash.upg.min_gain_lbl"))
         self.upg_gain_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row1.addWidget(self.upg_gain_lbl)
+        row1_b.addWidget(self.upg_gain_lbl)
 
         self.upg_gain_combo = QComboBox()
         self.upg_gain_combo.addItem("+10%", 10.0)
@@ -1531,13 +1589,15 @@ class DashboardWindow(QMainWindow):
         self.upg_gain_combo.addItem("+35%", 35.0)
         self.upg_gain_combo.addItem(t("dash.upg.gain.ge0"), 0.0)
         self.upg_gain_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
-        row1.addWidget(self.upg_gain_combo)
+        row1_b.addWidget(self.upg_gain_combo)
 
         self.upg_rarity_lbl = QLabel(t("dash.upg.rarity_lbl"))
         self.upg_rarity_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row1.addWidget(self.upg_rarity_lbl)
+        row1_b.addWidget(self.upg_rarity_lbl)
 
         self.upg_rarity_combo = QComboBox()
+        self.upg_rarity_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.upg_rarity_combo.setMinimumContentsLength(7)
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.nonunique"), "nonunique")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.rare"), "rare")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.magic"), "magic")
@@ -1545,17 +1605,26 @@ class DashboardWindow(QMainWindow):
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.unique"), "unique")
         self.upg_rarity_combo.addItem(t("dash.upg.rarity.any"), "any")
         self.upg_rarity_combo.currentIndexChanged.connect(self._on_upgrade_rarity_changed)
-        row1.addWidget(self.upg_rarity_combo)
-        row1.addStretch(1)
-        crit_lay.addLayout(row1)
+        row1_b.addWidget(self.upg_rarity_combo)
+        row1_b.addStretch(1)
 
-        row2 = QHBoxLayout()
-        row2.setSpacing(8)
+        self._upg_row1_box.addLayout(row1_a)
+        self._upg_row1_box.addLayout(row1_b, 1)
+        crit_lay.addLayout(self._upg_row1_box)
+
+        self._upg_row2_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._upg_row2_box.setSpacing(6)
+
+        row2_a = QHBoxLayout()
+        row2_a.setContentsMargins(0, 0, 0, 0)
+        row2_a.setSpacing(6)
         self.upg_metric_lbl = QLabel(t("dash.upg.metric_lbl"))
         self.upg_metric_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row2.addWidget(self.upg_metric_lbl)
+        row2_a.addWidget(self.upg_metric_lbl)
 
         self.upg_metric_combo = QComboBox()
+        self.upg_metric_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.upg_metric_combo.setMinimumContentsLength(8)
         self.upg_metric_combo.addItem(t("dash.upg.metric.auto"), "auto")
         self.upg_metric_combo.addItem(t("dash.upg.metric.dps"), "dps")
         self.upg_metric_combo.addItem(t("dash.upg.metric.pdps"), "pdps")
@@ -1563,24 +1632,26 @@ class DashboardWindow(QMainWindow):
         self.upg_metric_combo.addItem(t("dash.upg.metric.defence"), "defence")
         self.upg_metric_combo.addItem(t("dash.upg.metric.life_res"), "life_res")
         self.upg_metric_combo.currentIndexChanged.connect(self._emit_upgrade_criteria_refresh)
-        row2.addWidget(self.upg_metric_combo)
+        row2_a.addWidget(self.upg_metric_combo)
 
         self.upg_match_lbl = QLabel(t("dash.upg.match_lbl"))
         self.upg_match_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row2.addWidget(self.upg_match_lbl)
+        row2_a.addWidget(self.upg_match_lbl)
 
         self.upg_match_mode_combo = QComboBox()
+        self.upg_match_mode_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.upg_match_mode_combo.setMinimumContentsLength(7)
         self.upg_match_mode_combo.addItem(t("dash.upg.match.and"), True)
         self.upg_match_mode_combo.addItem(t("dash.upg.match.count"), False)
-        row2.addWidget(self.upg_match_mode_combo)
+        row2_a.addWidget(self.upg_match_mode_combo)
 
         self.upg_sort_lbl = QLabel(t("dash.upg.sort_lbl"))
         self.upg_sort_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
-        row2.addWidget(self.upg_sort_lbl)
+        row2_a.addWidget(self.upg_sort_lbl)
 
         self.upg_sort_combo = QComboBox()
         self.upg_sort_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.upg_sort_combo.setMinimumContentsLength(18)
+        self.upg_sort_combo.setMinimumContentsLength(11)
         self.upg_sort_combo.view().setMinimumWidth(240)
         self.upg_sort_combo.setToolTip(t("dash.upg.sort.tip"))
         self.upg_sort_combo.addItem(t("dash.upg.sort.best"), "best_in_budget")
@@ -1589,21 +1660,28 @@ class DashboardWindow(QMainWindow):
         self.upg_sort_combo.addItem(t("dash.upg.sort.pdps"), "pdps_desc")
         self.upg_sort_combo.addItem(t("dash.upg.sort.newest"), "newest")
         self.upg_sort_combo.currentIndexChanged.connect(self._on_sort_combo_changed)
-        row2.addWidget(self.upg_sort_combo)
+        row2_a.addWidget(self.upg_sort_combo)
+        row2_a.addStretch(1)
 
+        row2_b = QHBoxLayout()
+        row2_b.setContentsMargins(0, 0, 0, 0)
+        row2_b.setSpacing(8)
         self.upg_instant_chk = QCheckBox(t("dash.upg.instant_chk"))
         self.upg_instant_chk.setChecked(True)
-        row2.addWidget(self.upg_instant_chk)
+        row2_b.addWidget(self.upg_instant_chk)
 
         self.upg_uniques_chk = QCheckBox(t("dash.upg.uniques_chk"))
         self.upg_uniques_chk.setChecked(True)
-        row2.addWidget(self.upg_uniques_chk)
+        row2_b.addWidget(self.upg_uniques_chk)
 
         self.upg_same_base_chk = QCheckBox(t("dash.upg.same_base_chk"))
         self.upg_same_base_chk.toggled.connect(self._on_same_base_toggled)
-        row2.addWidget(self.upg_same_base_chk)
-        row2.addStretch(1)
-        crit_lay.addLayout(row2)
+        row2_b.addWidget(self.upg_same_base_chk)
+        row2_b.addStretch(1)
+
+        self._upg_row2_box.addLayout(row2_a)
+        self._upg_row2_box.addLayout(row2_b, 1)
+        crit_lay.addLayout(self._upg_row2_box)
 
         row_name = QHBoxLayout()
         row_name.setSpacing(8)
@@ -1983,7 +2061,9 @@ class DashboardWindow(QMainWindow):
 
         self.craft_gear_combo = QComboBox()
         self.craft_gear_combo.addItem(t("dash.craft.gear_placeholder"), "")
-        self.craft_gear_combo.setMinimumWidth(220)
+        self.craft_gear_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.craft_gear_combo.setMinimumContentsLength(10)
+        self.craft_gear_combo.setMinimumWidth(110)
         self.craft_gear_combo.currentIndexChanged.connect(self._on_craft_gear_combo_changed)
         cr_r1.addWidget(self.craft_gear_combo, 1)
 
@@ -2049,6 +2129,8 @@ class DashboardWindow(QMainWindow):
         cr_r3.addWidget(self.craft_goal_lbl)
 
         self.craft_goal_combo = QComboBox()
+        self.craft_goal_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.craft_goal_combo.setMinimumContentsLength(9)
         for g_key in (
             "auto",
             "phys_dps",
@@ -2073,6 +2155,8 @@ class DashboardWindow(QMainWindow):
         cr_r3.addWidget(self.craft_budget_lbl)
 
         self.craft_budget_combo = QComboBox()
+        self.craft_budget_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.craft_budget_combo.setMinimumContentsLength(8)
         self.craft_budget_combo.addItem(t("dash.craft.budget.auto"), "auto")
         self.craft_budget_combo.addItem(t("dash.craft.budget.budget"), "budget")
         self.craft_budget_combo.addItem(t("dash.craft.budget.mid"), "mid")
@@ -2082,10 +2166,10 @@ class DashboardWindow(QMainWindow):
 
         self.craft_show_expensive_chk = QCheckBox(t("dash.craft.show_expensive"))
         self.craft_show_expensive_chk.setChecked(True)
+        self.craft_show_expensive_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.craft_show_expensive_chk.setToolTip(t("dash.craft.show_expensive_tip"))
         self.craft_show_expensive_chk.toggled.connect(lambda _chk: self._render_craft_table())
-        cr_r3.addWidget(self.craft_show_expensive_chk)
-        cr_r3.addStretch(1)
+        cr_r3.addWidget(self.craft_show_expensive_chk, 1)
         cr_ctrl_lay.addLayout(cr_r3)
 
         cr_main.addWidget(cr_ctrl)
@@ -2093,7 +2177,7 @@ class DashboardWindow(QMainWindow):
         # Sol Özet & Sağ Adımlar (Yatay Splitter ile Boyutlandırılabilir)
         cr_left = QFrame()
         cr_left.setObjectName("SurfaceCard")
-        cr_left.setMinimumWidth(230)
+        cr_left.setMinimumWidth(200)
         cr_left_lay = QVBoxLayout(cr_left)
         cr_left_lay.setContentsMargins(10, 10, 10, 10)
         cr_left_lay.setSpacing(8)
@@ -2168,7 +2252,7 @@ class DashboardWindow(QMainWindow):
         cr_left_lay.addWidget(craft_mods_scroll, 1)
 
         cr_right = QWidget()
-        cr_right.setMinimumWidth(400)
+        cr_right.setMinimumWidth(250)
         cr_right_lay = QVBoxLayout(cr_right)
         cr_right_lay.setContentsMargins(0, 0, 0, 0)
         cr_right_lay.setSpacing(6)
@@ -2531,16 +2615,22 @@ class DashboardWindow(QMainWindow):
             self._settings_form_labels[key] = lbl
             target_form.addRow(lbl, field)
 
-        cols_grid = QGridLayout()
-        cols_grid.setContentsMargins(0, 0, 0, 0)
-        cols_grid.setHorizontalSpacing(8)
-        cols_grid.setVerticalSpacing(6)
-        cols_grid.setColumnStretch(0, 1)
-        cols_grid.setColumnStretch(1, 1)
+        self._settings_cols_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._settings_cols_box.setContentsMargins(0, 0, 0, 0)
+        self._settings_cols_box.setSpacing(8)
 
-        left_col = QVBoxLayout()
+        self._settings_left_host = QWidget()
+        self._settings_left_host.setObjectName("SettingsColHost")
+        self._settings_left_host.setStyleSheet("QWidget#SettingsColHost { background: transparent; }")
+        left_col = QVBoxLayout(self._settings_left_host)
+        left_col.setContentsMargins(0, 0, 0, 0)
         left_col.setSpacing(6)
-        right_col = QVBoxLayout()
+
+        self._settings_right_host = QWidget()
+        self._settings_right_host.setObjectName("SettingsColHost")
+        self._settings_right_host.setStyleSheet("QWidget#SettingsColHost { background: transparent; }")
+        right_col = QVBoxLayout(self._settings_right_host)
+        right_col.setContentsMargins(0, 0, 0, 0)
         right_col.setSpacing(6)
 
         # === SOL 1: PoE 2 OAuth 2.1 Otomatik Karakter Senkronu ===
@@ -2554,7 +2644,7 @@ class DashboardWindow(QMainWindow):
 
         self.oauth_docs_btn = QPushButton(t("char.oauth.docs_btn"))
         self.oauth_docs_btn.setObjectName("GoldOutlineBtn")
-        self.oauth_docs_btn.setFixedHeight(22)
+        self.oauth_docs_btn.setFixedHeight(24)
         self.oauth_docs_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.oauth_docs_btn.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl("https://www.pathofexile.com/developer/docs/authorization"))
@@ -2565,18 +2655,25 @@ class DashboardWindow(QMainWindow):
         oauth_form = QFormLayout()
         oauth_form.setSpacing(4)
         oauth_form.setContentsMargins(0, 0, 0, 0)
+        oauth_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         self.oauth_client_id_edit = QLineEdit()
+        self.oauth_client_id_edit.setMinimumWidth(90)
         self.oauth_client_id_edit.setPlaceholderText(t("char.oauth.client_id_ph"))
         _add_form_row(oauth_form, "char.oauth.client_id_lbl", self.oauth_client_id_edit)
 
         redirect_sync_row = QHBoxLayout()
         redirect_sync_row.setSpacing(6)
         self.oauth_redirect_edit = QLineEdit()
+        self.oauth_redirect_edit.setMinimumWidth(110)
         self.oauth_redirect_edit.setPlaceholderText("http://127.0.0.1:45678/callback")
         redirect_sync_row.addWidget(self.oauth_redirect_edit, 1)
 
         self.char_sync_interval_combo = QComboBox()
+        self.char_sync_interval_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.char_sync_interval_combo.setMinimumContentsLength(8)
         for mins in VALID_CHAR_SYNC_INTERVALS:
             self.char_sync_interval_combo.addItem(
                 t("char.sync.interval_off") if mins == 0 else t("char.sync.interval_min", mins=mins),
@@ -2590,26 +2687,27 @@ class DashboardWindow(QMainWindow):
         oauth_btn_row.setSpacing(6)
         self.settings_oauth_login_btn = QPushButton(t("char.oauth.login_btn"))
         self.settings_oauth_login_btn.setObjectName("GoldButton")
-        self.settings_oauth_login_btn.setFixedHeight(24)
+        self.settings_oauth_login_btn.setFixedHeight(25)
         self.settings_oauth_login_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.settings_oauth_login_btn.clicked.connect(self._on_settings_oauth_login_clicked)
         oauth_btn_row.addWidget(self.settings_oauth_login_btn)
 
         self.settings_char_sync_btn = QPushButton(t("char.sync.now_btn"))
         self.settings_char_sync_btn.setObjectName("GoldOutlineBtn")
-        self.settings_char_sync_btn.setFixedHeight(24)
+        self.settings_char_sync_btn.setFixedHeight(25)
         self.settings_char_sync_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.settings_char_sync_btn.clicked.connect(self._on_manual_char_sync_clicked)
         oauth_btn_row.addWidget(self.settings_char_sync_btn)
 
         self.settings_oauth_logout_btn = QPushButton(t("char.oauth.logout_btn"))
-        self.settings_oauth_logout_btn.setFixedHeight(24)
+        self.settings_oauth_logout_btn.setFixedHeight(25)
         self.settings_oauth_logout_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.settings_oauth_logout_btn.clicked.connect(self.oauth_logout_requested.emit)
         oauth_btn_row.addWidget(self.settings_oauth_logout_btn)
 
         self.oauth_status_lbl = QLabel("")
         self.oauth_status_lbl.setWordWrap(True)
+        self.oauth_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.oauth_status_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
         oauth_btn_row.addWidget(self.oauth_status_lbl, 1)
         oc_lay.addLayout(oauth_btn_row)
@@ -2620,14 +2718,19 @@ class DashboardWindow(QMainWindow):
         gen_form = QFormLayout()
         gen_form.setSpacing(4)
         gen_form.setContentsMargins(0, 0, 0, 0)
+        gen_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         lang_lg_row = QHBoxLayout()
         lang_lg_row.setSpacing(6)
         self.lang_combo = QComboBox()
+        self.lang_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.lang_combo.setMinimumContentsLength(8)
         for code, disp in SUPPORTED_LANGUAGES:
             self.lang_combo.addItem(disp, code)
         self.lang_combo.currentIndexChanged.connect(self._on_language_combo_changed)
         self.league_combo = QComboBox()
+        self.league_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.league_combo.setMinimumContentsLength(10)
         self.league_combo.addItem(t("dash.set.league_auto"), "auto")
         lang_lg_row.addWidget(self.lang_combo, 1)
         lang_lg_row.addWidget(self.league_combo, 1)
@@ -2636,6 +2739,7 @@ class DashboardWindow(QMainWindow):
         acct_lvl_row = QHBoxLayout()
         acct_lvl_row.setSpacing(6)
         self.account_name_edit = QLineEdit()
+        self.account_name_edit.setMinimumWidth(90)
         self.account_name_edit.setPlaceholderText(t("dash.set.acct_ph"))
         self.account_name_edit.textChanged.connect(self._sync_settings_to_shop_account)
         self.char_level_spin = DarkSpinBox()
@@ -2661,6 +2765,7 @@ class DashboardWindow(QMainWindow):
         cl_row = QHBoxLayout()
         cl_row.setSpacing(5)
         self.client_log_edit = QLineEdit()
+        self.client_log_edit.setMinimumWidth(90)
         self.client_log_edit.setPlaceholderText(t("dash.set.client_log_ph"))
         self.client_log_browse_btn = QPushButton(t("dash.set.client_log_browse"))
         self.client_log_browse_btn.clicked.connect(self._browse_client_log_settings)
@@ -2685,13 +2790,16 @@ class DashboardWindow(QMainWindow):
         watcher_opts_row.addWidget(self.watcher_interval_spin)
         watcher_opts_row.addStretch(1)
         watcher_col.addLayout(watcher_opts_row)
-        gen_form.addRow(QLabel(""), watcher_col)
+        _watcher_empty_lbl = QLabel("")
+        _watcher_empty_lbl.setStyleSheet("background:transparent;")
+        gen_form.addRow(_watcher_empty_lbl, watcher_col)
 
         poe_col = QVBoxLayout()
         poe_col.setSpacing(4)
         poe_row = QHBoxLayout()
         poe_row.setSpacing(5)
         self.poesessid_edit = QLineEdit()
+        self.poesessid_edit.setMinimumWidth(80)
         self.poesessid_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
         poe_row.addWidget(self.poesessid_edit, 1)
@@ -2719,6 +2827,7 @@ class DashboardWindow(QMainWindow):
         poe_col.addLayout(poe_row)
 
         self.poesessid_status_lbl = QLabel("")
+        self.poesessid_status_lbl.setWordWrap(True)
         self.poesessid_status_lbl.setStyleSheet("color:#6EE7A8;font-size:11px;font-weight:600;background:transparent;")
         self.poesessid_status_lbl.hide()
         poe_col.addWidget(self.poesessid_status_lbl)
@@ -2803,6 +2912,8 @@ class DashboardWindow(QMainWindow):
         self.whats_new_btn = QPushButton(t("dash.set.whats_new_btn"))
         self.whats_new_btn.clicked.connect(self.whats_new_requested.emit)
         self.upd_status_lbl = QLabel("")
+        self.upd_status_lbl.setWordWrap(True)
+        self.upd_status_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.upd_status_lbl.setStyleSheet("color:#9DA7BE;background:transparent;font-size:11px;")
         upd_btn_row.addWidget(self.ver_badge_lbl)
         upd_btn_row.addWidget(self.check_upd_btn)
@@ -2821,13 +2932,16 @@ class DashboardWindow(QMainWindow):
         self.reset_data_btn.setObjectName("GhostBtn")
         self.reset_data_btn.setEnabled(False)
         self.reset_data_btn.clicked.connect(self.reset_data_pack_requested.emit)
-        self.data_upd_status_lbl = QLabel("")
-        self.data_upd_status_lbl.setStyleSheet("color:#9DA7BE;background:transparent;font-size:11px;")
         data_btn_row.addWidget(self.data_ver_badge_lbl)
         data_btn_row.addWidget(self.check_data_upd_btn)
         data_btn_row.addWidget(self.reset_data_btn)
-        data_btn_row.addWidget(self.data_upd_status_lbl, 1)
+        data_btn_row.addStretch(1)
         upd_lay.addLayout(data_btn_row)
+
+        self.data_upd_status_lbl = QLabel("")
+        self.data_upd_status_lbl.setWordWrap(True)
+        self.data_upd_status_lbl.setStyleSheet("color:#9DA7BE;background:transparent;font-size:11px;")
+        upd_lay.addWidget(self.data_upd_status_lbl)
         left_col.addWidget(upd_card)
         left_col.addStretch(1)
 
@@ -2861,6 +2975,7 @@ class DashboardWindow(QMainWindow):
         self._dock_tab_checks.clear()
         for idx, key in enumerate(DOCK_TAB_KEYS):
             chk = QCheckBox(t(f"dock.btn.{key}"))
+            chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             chk.setChecked(key in DEFAULT_DOCK_VISIBLE_TABS)
             chk.toggled.connect(self._on_dock_tab_check_toggled)
             self._dock_tab_checks[key] = chk
@@ -2900,12 +3015,14 @@ class DashboardWindow(QMainWindow):
         hk_form = QFormLayout()
         hk_form.setSpacing(4)
         hk_form.setContentsMargins(0, 0, 0, 0)
+        hk_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
 
         self.hk_check_edit = QLineEdit()
         self.hk_trade_edit = QLineEdit()
         self.hk_quick_edit = QLineEdit()
         self.hk_dashboard_edit = QLineEdit()
         self.hk_hideout_edit = QLineEdit()
+        self.hk_hideout_edit.setMaximumWidth(120)
         self.hideout_map_chk = QCheckBox(t("dash.set.chk.hideout_map"))
         self.hideout_map_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         _add_form_row(hk_form, "dash.set.lbl.hk_check", self.hk_check_edit)
@@ -2954,9 +3071,12 @@ class DashboardWindow(QMainWindow):
         self.alerts_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
         al_lay.addWidget(self.alerts_hdr_lbl)
 
+        self.alerts_enabled_chk = QCheckBox(t("dash.set.alerts_en"))
+        self.alerts_enabled_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        al_lay.addWidget(self.alerts_enabled_chk)
+
         al_thresh = QHBoxLayout()
         al_thresh.setSpacing(6)
-        self.alerts_enabled_chk = QCheckBox(t("dash.set.alerts_en"))
         self.alerts_mid_lbl = QLabel(t("dash.set.alerts_mid"))
         self.alerts_mid_lbl.setStyleSheet("background:transparent;")
         self.alerts_mid_spin = DarkDoubleSpinBox()
@@ -2970,9 +3090,9 @@ class DashboardWindow(QMainWindow):
         self.alerts_high_spin.setDecimals(2)
         self.alerts_high_spin.setSingleStep(0.1)
         self.alerts_high_spin.setSuffix(" Div")
-        al_thresh.addWidget(self.alerts_enabled_chk)
         al_thresh.addWidget(self.alerts_mid_lbl)
         al_thresh.addWidget(self.alerts_mid_spin)
+        al_thresh.addSpacing(4)
         al_thresh.addWidget(self.alerts_high_lbl)
         al_thresh.addWidget(self.alerts_high_spin)
         al_thresh.addStretch(1)
@@ -2982,21 +3102,22 @@ class DashboardWindow(QMainWindow):
         self.macros_hdr_lbl.setStyleSheet("color:#F3CA63;font-size:11px;font-weight:700;background:transparent;padding-top:2px;")
         al_lay.addWidget(self.macros_hdr_lbl)
         self.chat_macros_chk = QCheckBox(t("dash.set.macros_en"))
+        self.chat_macros_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         al_lay.addWidget(self.chat_macros_chk)
         self.macros_warn_lbl = QLabel(t("dash.set.macros_warn"))
         self.macros_warn_lbl.setWordWrap(True)
         self.macros_warn_lbl.setStyleSheet("color:#E6B84C;font-size:10px;background:transparent;")
         al_lay.addWidget(self.macros_warn_lbl)
         self.quick_replies_edit = QPlainTextEdit()
-        self.quick_replies_edit.setFixedHeight(52)
+        self.quick_replies_edit.setFixedHeight(66)
         self.quick_replies_edit.setPlaceholderText(t("dash.set.macros_ph"))
         al_lay.addWidget(self.quick_replies_edit)
         right_col.addWidget(alerts_card)
         right_col.addStretch(1)
 
-        cols_grid.addLayout(left_col, 0, 0)
-        cols_grid.addLayout(right_col, 0, 1)
-        s_lay.addLayout(cols_grid)
+        self._settings_cols_box.addWidget(self._settings_left_host, 1)
+        self._settings_cols_box.addWidget(self._settings_right_host, 1)
+        s_lay.addLayout(self._settings_cols_box)
         s_lay.addStretch(1)
 
         settings_scroll.setWidget(settings_inner)
@@ -3078,7 +3199,7 @@ class DashboardWindow(QMainWindow):
         # Market Explorer tab
         if hasattr(self, "market_sub_prices_btn"):
             self.market_sub_prices_btn.setText(t("dash.mkt.sub.prices"))
-            self.market_sub_exchange_btn.setText(t("dash.mkt.sub.exchange"))
+            self.market_sub_exchange_btn.setText(t("dash.mkt.sub.exchange").replace("&", "&&"))
         if hasattr(self, "exchange_tab"):
             self.exchange_tab.retranslate_ui()
         cat_data = self.cat_combo.currentData() or "ALL"
@@ -3969,6 +4090,7 @@ class DashboardWindow(QMainWindow):
                 self.settings_char_sync_btn.setToolTip("")
                 self.settings_char_sync_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
                 self.settings_oauth_logout_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
+        self._apply_responsive_layout(self.width())
 
     def set_endgame_build_profile(self, profile: Any | None) -> None:
         if hasattr(self, "endgame_tab"):
@@ -7533,7 +7655,7 @@ class DashboardWindow(QMainWindow):
             elif isinstance(prev_splitters.get(key), list) and len(prev_splitters[key]) == sp.count():
                 splitters_out[key] = [max(40, int(x)) for x in prev_splitters[key]]
         out: dict[str, Any] = {
-            "window_size": [max(720, int(self.width())), max(480, int(self.height()))],
+            "window_size": [max(680, int(self.width())), max(480, int(self.height()))],
             "maximized": bool(self.isMaximized()),
             "splitters": splitters_out,
             "tables": {
@@ -7557,7 +7679,7 @@ class DashboardWindow(QMainWindow):
             win_sz = data.get("window_size")
             if isinstance(win_sz, (list, tuple)) and len(win_sz) == 2:
                 try:
-                    w = max(720, int(win_sz[0]))
+                    w = max(680, int(win_sz[0]))
                     h = max(480, int(win_sz[1]))
                     self.resize(w, h)
                 except (TypeError, ValueError):
@@ -7598,6 +7720,7 @@ class DashboardWindow(QMainWindow):
                         tbl.setColumnWidth(col, max(36, int(widths[col])))
                     except (TypeError, ValueError):
                         pass
+            self._apply_responsive_layout(self.width())
         finally:
             self._restoring_layout = prev
 
@@ -7630,13 +7753,72 @@ class DashboardWindow(QMainWindow):
         QTimer.singleShot(1800, lambda: self.reset_layout_btn.setText(t("dash.btn.reset_layout")))
         self.save_status_lbl.setText(t("dash.save_reset_ok"))
 
+    def _apply_responsive_layout(self, width: int | None = None) -> None:
+        """Dynamically reflow header, Settings columns, toolbars, and splitters for narrow/wide window sizes."""
+        w = int(width if width is not None else self.width())
+        if w <= 0:
+            return
+
+        # 1. Top Header Bar: wrap into 2 rows when narrow (or slightly earlier when OAuth char combos are visible)
+        if hasattr(self, "_hdr_box"):
+            has_char_combos = bool(self._oauth_authenticated and len(self._oauth_characters) > 0)
+            hdr_thresh = 1220 if has_char_combos else 1060
+            hdr_dir = QBoxLayout.Direction.TopToBottom if w < hdr_thresh else QBoxLayout.Direction.LeftToRight
+            if self._hdr_box.direction() != hdr_dir:
+                self._hdr_box.setDirection(hdr_dir)
+
+        # 2. Settings Tab: 2 columns when >= 1120px, 1 full-width column when < 1120px
+        if hasattr(self, "_settings_cols_box"):
+            set_dir = QBoxLayout.Direction.TopToBottom if w < 1120 else QBoxLayout.Direction.LeftToRight
+            if self._settings_cols_box.direction() != set_dir:
+                self._settings_cols_box.setDirection(set_dir)
+
+        # 3. Shop & Upgrade Multi-Group Toolbars
+        if hasattr(self, "_shop_ctrl_box"):
+            sc_dir = QBoxLayout.Direction.TopToBottom if w < 900 else QBoxLayout.Direction.LeftToRight
+            if self._shop_ctrl_box.direction() != sc_dir:
+                self._shop_ctrl_box.setDirection(sc_dir)
+        if hasattr(self, "_shop_act_box"):
+            sa_dir = QBoxLayout.Direction.TopToBottom if w < 1140 else QBoxLayout.Direction.LeftToRight
+            if self._shop_act_box.direction() != sa_dir:
+                self._shop_act_box.setDirection(sa_dir)
+                if hasattr(self, "shop_v_splitter") and self.shop_v_splitter.count() > 0:
+                    self.shop_v_splitter.widget(0).updateGeometry()
+                    self.shop_v_splitter.updateGeometry()
+        for box_attr in ("_upg_row1_box", "_upg_row2_box"):
+            ubox = getattr(self, box_attr, None)
+            if ubox is not None:
+                u_dir = QBoxLayout.Direction.TopToBottom if w < 1040 else QBoxLayout.Direction.LeftToRight
+                if ubox.direction() != u_dir:
+                    ubox.setDirection(u_dir)
+
+        # 4. Horizontal Splitters: flip to Vertical stack when narrow so neither pane gets crushed
+        for sp_attr, thresh in (
+            ("market_detail_splitter", 920),
+            ("upg_h_splitter", 920),
+            ("craft_h_splitter", 740),
+        ):
+            sp = getattr(self, sp_attr, None)
+            sp_orient = Qt.Orientation.Vertical if w < thresh else Qt.Orientation.Horizontal
+            if sp is not None and sp.orientation() != sp_orient:
+                sp.setOrientation(sp_orient)
+
+        # 5. Child Tab Widgets with responsive sub-bars / splitters
+        inner_w = max(480, w - 28)
+        for child_attr in ("exchange_tab", "socketables_panel", "endgame_tab", "ascendancy_tab", "watcher_tab"):
+            child = getattr(self, child_attr, None)
+            if child is not None and hasattr(child, "apply_responsive_width"):
+                child.apply_responsive_width(inner_w)
+
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._apply_responsive_layout(self.width())
         if not self._restoring_layout and self.isVisible():
             self._schedule_layout_save()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._apply_responsive_layout(self.width())
         self.shop_highlight_context_changed.emit(self._is_shop_view_active())
 
     def set_news_snapshot(self, snapshot: NewsFeedSnapshot | None) -> None:

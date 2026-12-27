@@ -38,6 +38,9 @@ from .updater import (
 DATA_BUNDLE_ASSET = "poe2-data-bundle.zip"
 DATA_MANIFEST_ASSET = "data-manifest.json"
 MANIFEST_FILENAME = ".manifest.json"
+ACTIVE_POINTER_FILENAME = "hot_data_active.json"
+SLOTS_DIRNAME = "hot_data_slots"
+_SLOT_NAME_RE = re.compile(r"^pack_[a-zA-Z0-9_]+$")
 
 MAX_BUNDLE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 MAX_EXTRACTED_SIZE_BYTES = 150 * 1024 * 1024  # 150 MB (zip-bomb koruması)
@@ -50,9 +53,32 @@ _MANIFEST_CACHE_LOCK = threading.Lock()
 _MANIFEST_CACHE: dict[str, tuple[int, int, frozenset[str]]] = {}
 
 
+def _resolve_active_hot_data_dir(hot_data_dir: Path | None = None, cache_dir: Path | None = None) -> Path:
+    """Resolve active hot-data directory, honoring generation-slot fallback when primary dir was locked."""
+    default_base = hot_data_dir if hot_data_dir is not None else (get_cache_dir() / "hot_data")
+    parent_cache = cache_dir if cache_dir is not None else default_base.parent
+    pointer_path = parent_cache / ACTIVE_POINTER_FILENAME
+    try:
+        if pointer_path.is_file() and not pointer_path.is_symlink():
+            raw = json.loads(pointer_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                target_name = str(raw.get("target") or "").strip()
+                slot_name = str(raw.get("slot") or "").strip()
+                if target_name == default_base.name and _SLOT_NAME_RE.fullmatch(slot_name):
+                    slots_root = (parent_cache / SLOTS_DIRNAME).resolve()
+                    candidate = (parent_cache / SLOTS_DIRNAME / slot_name)
+                    if not candidate.is_symlink() and candidate.is_dir():
+                        cand_resolved = candidate.resolve()
+                        if cand_resolved.is_relative_to(slots_root) and (candidate / MANIFEST_FILENAME).is_file():
+                            return candidate
+    except (OSError, ValueError, TypeError):
+        pass
+    return default_base
+
+
 def get_hot_data_dir() -> Path:
     """Sıcak veri (hot-data) geçersiz kılma dizinini döndürür."""
-    return get_cache_dir() / "hot_data"
+    return _resolve_active_hot_data_dir(None, None)
 
 
 def _is_valid_sha256(value: str) -> bool:
@@ -224,7 +250,7 @@ def resolve_data_file(rel_path: str, hot_data_dir: Path | None = None) -> Path |
     if normalized is None:
         return None
 
-    base_dir = hot_data_dir if hot_data_dir is not None else get_hot_data_dir()
+    base_dir = _resolve_active_hot_data_dir(hot_data_dir, None) if hot_data_dir is not None else get_hot_data_dir()
     try:
         if not base_dir.is_dir():
             return None
@@ -403,9 +429,29 @@ def _cleanup_stale_hot_data_scratch(scratch_parent: Path, *, skip: Path | None =
             pass
 
 
+def _ensure_dir_windows_safe(dir_path: Path) -> None:
+    """Ensure directory exists without failing when Windows CreateDirectoryW returns WinError 5 on an existing dir."""
+    try:
+        if dir_path.is_dir():
+            return
+    except OSError:
+        pass
+
+    def _do_mkdir() -> None:
+        try:
+            dir_path.mkdir(parents=True, exist_ok=True)
+        except PermissionError:
+            if not dir_path.is_dir():
+                raise
+
+    _retry_fs(_do_mkdir)
+
+
 def _atomic_write_copy(src: Path, dest: Path) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", dir=str(dest.parent))
+    _ensure_dir_windows_safe(dest.parent)
+    fd, tmp_name = _retry_fs(
+        lambda: tempfile.mkstemp(prefix=".tmp_", dir=str(dest.parent))
+    )
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "wb") as dst_f, open(src, "rb") as src_f:
@@ -527,6 +573,66 @@ def _atomic_swap_directory(stage_dir: Path, target_dir: Path, scratch_parent: Pa
                 pass
 
 
+def _clear_active_slot_pointer(cache_dir: Path, *, remove_slots: bool = False) -> None:
+    pointer_path = cache_dir / ACTIVE_POINTER_FILENAME
+    try:
+        if pointer_path.exists() or pointer_path.is_symlink():
+            _clear_file_attributes(pointer_path)
+            _retry_fs(lambda: pointer_path.unlink(missing_ok=True))
+    except OSError:
+        pass
+    if remove_slots:
+        slots_root = cache_dir / SLOTS_DIRNAME
+        _rmtree_force(slots_root, ignore_errors=True)
+
+
+def _install_into_generation_slot(stage_dir: Path, cache_dir: Path, target_name: str) -> Path:
+    """Install staged hot-data into a fresh user-owned slot directory when primary hot_data/data is locked/ACL-denied."""
+    slots_root = cache_dir / SLOTS_DIRNAME
+    _ensure_dir_windows_safe(slots_root)
+    slot_name = f"pack_{os.getpid()}_{uuid.uuid4().hex[:10]}"
+    slot_dir = slots_root / slot_name
+    try:
+        _retry_fs(lambda: os.rename(stage_dir, slot_dir))
+    except OSError:
+        shutil.copytree(stage_dir, slot_dir, dirs_exist_ok=True)
+        _rmtree_force(stage_dir, ignore_errors=True)
+
+    pointer_payload = json.dumps(
+        {"target": target_name, "slot": slot_name},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    fd, tmp_ptr = _retry_fs(
+        lambda: tempfile.mkstemp(prefix=".ptr_", dir=str(cache_dir))
+    )
+    tmp_ptr_path = Path(tmp_ptr)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(pointer_payload)
+        pointer_dest = cache_dir / ACTIVE_POINTER_FILENAME
+        try:
+            if pointer_dest.exists():
+                _clear_file_attributes(pointer_dest)
+        except OSError:
+            pass
+        _retry_fs(lambda: os.replace(tmp_ptr_path, pointer_dest))
+    except Exception:
+        try:
+            tmp_ptr_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+    # Best-effort cleanup of older unused slots
+    try:
+        for entry in list(slots_root.iterdir()):
+            if entry.name != slot_name and entry.name.startswith("pack_"):
+                _rmtree_force(entry, ignore_errors=True)
+    except OSError:
+        pass
+    return slot_dir
+
+
 class HotDataUpdater:
     """GitHub Releases üzerinden sıcak veri (JSON) paketlerini denetler ve kurar."""
 
@@ -539,7 +645,7 @@ class HotDataUpdater:
     ) -> None:
         self._owns_client = http_client is None
         self.api_url = api_url
-        self.hot_data_dir = hot_data_dir if hot_data_dir is not None else get_hot_data_dir()
+        self.hot_data_dir = hot_data_dir if hot_data_dir is not None else (get_cache_dir() / "hot_data")
         if cache_dir is not None:
             self.cache_dir = cache_dir
         elif hot_data_dir is not None:
@@ -560,9 +666,12 @@ class HotDataUpdater:
         if self._owns_client:
             self.http.close()
 
+    def active_hot_data_dir(self) -> Path:
+        return _resolve_active_hot_data_dir(self.hot_data_dir, self.cache_dir)
+
     def local_manifest(self) -> dict[str, Any] | None:
         """Kurulu ``.manifest.json`` dosyasını güvenle okur."""
-        manifest_path = self.hot_data_dir / MANIFEST_FILENAME
+        manifest_path = self.active_hot_data_dir() / MANIFEST_FILENAME
         try:
             if not manifest_path.is_file() or manifest_path.is_symlink():
                 return None
@@ -888,9 +997,16 @@ class HotDataUpdater:
             )
 
             with self._swap_lock:
-                _atomic_swap_directory(stage_dir, self.hot_data_dir, self.cache_dir)
-                stage_dir = None  # artık target_dir oldu
-                _invalidate_manifest_cache(self.hot_data_dir / MANIFEST_FILENAME)
+                try:
+                    _atomic_swap_directory(stage_dir, self.hot_data_dir, self.cache_dir)
+                    stage_dir = None  # artık target_dir oldu
+                    _clear_active_slot_pointer(self.cache_dir, remove_slots=True)
+                except OSError:
+                    if stage_dir is None or not stage_dir.is_dir():
+                        raise
+                    _install_into_generation_slot(stage_dir, self.cache_dir, self.hot_data_dir.name)
+                    stage_dir = None
+                _invalidate_manifest_cache()
 
             return True, f"Installed data bundle v{info.data_version} ({len(extracted_files)} files)."
         except Exception as exc:
@@ -907,6 +1023,7 @@ class HotDataUpdater:
     def rollback_or_clear(self) -> None:
         """Kurulu sıcak veriyi silerek gömülü paket verisine geri döner."""
         with self._swap_lock:
+            _clear_active_slot_pointer(self.cache_dir, remove_slots=True)
             target = self.hot_data_dir
             manifest_path = target / MANIFEST_FILENAME
             try:
@@ -923,4 +1040,4 @@ class HotDataUpdater:
                     _rmtree_force(target, ignore_errors=True)
             except OSError:
                 pass
-            _invalidate_manifest_cache(manifest_path)
+            _invalidate_manifest_cache()

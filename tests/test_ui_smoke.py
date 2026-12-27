@@ -2632,3 +2632,64 @@ def test_ui_all_12_languages_switch_and_open_settings(tmp_path: Path) -> None:
         live.close()
         set_language("tr")
 
+
+def test_dashboard_responsive_reflow_wide_and_narrow() -> None:
+    """Shrinking DashboardWindow reflows Settings to 1 column, wraps header, and flips splitters without clipping."""
+    from PySide6.QtCore import QSize, Qt
+    from PySide6.QtWidgets import QBoxLayout, QScrollArea
+
+    app = _get_app()
+    dash = DashboardWindow(AppConfig(language="tr"))
+    try:
+        assert dash.minimumSize() == QSize(680, 480)
+        assert "&&" in dash.market_sub_exchange_btn.text()
+
+        # 1. Wide layout (1360x820): 2-column Settings, 1-row header, horizontal splitters, zero horizontal overflow
+        dash.resize(1360, 820)
+        dash.show()
+        dash.open_settings_tab()
+        app.processEvents()
+
+        settings_scroll = dash.tabs.widget(5).findChild(QScrollArea)
+        assert settings_scroll is not None
+        settings_inner = settings_scroll.widget()
+        assert settings_inner is not None
+
+        assert dash._hdr_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash._settings_cols_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash.market_detail_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.upg_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.craft_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert settings_inner.minimumSizeHint().width() <= settings_scroll.viewport().width()
+
+        # 2. Narrow layout (720x600): 1-column Settings, 2-row header, vertical splitters, zero horizontal overflow
+        dash.resize(720, 600)
+        app.processEvents()
+
+        assert dash._hdr_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash._settings_cols_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash.market_detail_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.upg_h_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.craft_h_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.exchange_tab._top_split_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash.endgame_tab._endgame_hdr_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash.endgame_tab.atlas_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.ascendancy_tab.main_splitter.orientation() == Qt.Orientation.Vertical
+        assert settings_inner.minimumSizeHint().width() <= settings_scroll.viewport().width()
+
+        # 3. Restoring wide layout (1360x820) switches everything back cleanly
+        dash.resize(1360, 820)
+        app.processEvents()
+
+        assert dash._hdr_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash._settings_cols_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash.market_detail_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.upg_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.craft_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.exchange_tab._top_split_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash.endgame_tab.atlas_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.ascendancy_tab.main_splitter.orientation() == Qt.Orientation.Horizontal
+    finally:
+        dash.close()
+
+

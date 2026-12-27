@@ -261,7 +261,7 @@ QLabel#GoldHeroValue {
     background: transparent;
 }
 
-QLabel#BadgePill {
+QLabel#BadgePill, QLabel#SubBadge {
     background-color: #202636;
     border: 1px solid #303950;
     border-radius: 4px;
@@ -284,7 +284,7 @@ QPushButton {
     background-color: #1E2433;
     border: 1px solid #323B52;
     border-radius: 6px;
-    padding: 6px 12px;
+    padding: 3px 10px;
     color: #E7EAF2;
     font-weight: 500;
 }
@@ -659,7 +659,7 @@ QPushButton#ModeTabBtn {
     background-color: transparent;
     border: 1px solid transparent;
     border-radius: 4px;
-    padding: 4px 14px;
+    padding: 3px 10px;
     color: #8D96A8;
     font-size: 12px;
     font-weight: 700;
@@ -741,7 +741,7 @@ QPushButton#GoldOutlineBtn {
     background-color: #181D29;
     border: 1px solid #967736;
     border-radius: 4px;
-    padding: 4px 10px;
+    padding: 2px 9px;
     color: #EBD18A;
     font-size: 11px;
     font-weight: 600;

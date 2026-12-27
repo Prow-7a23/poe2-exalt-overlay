@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -150,25 +152,31 @@ class ExchangeTabWidget(QWidget):
         # Header card
         hdr_card = QFrame()
         hdr_card.setObjectName("SurfaceCard")
-        hdr_lay = QHBoxLayout(hdr_card)
-        hdr_lay.setContentsMargins(12, 8, 12, 8)
-        hdr_lay.setSpacing(8)
+        self._hdr_box = QBoxLayout(QBoxLayout.Direction.LeftToRight, hdr_card)
+        self._hdr_box.setContentsMargins(12, 8, 12, 8)
+        self._hdr_box.setSpacing(6)
 
         self.header_lbl = QLabel()
+        self.header_lbl.setWordWrap(True)
+        self.header_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         hdr_font = QFont(self.header_lbl.font())
         hdr_font.setPointSize(max(10, hdr_font.pointSize() + 1))
         hdr_font.setBold(True)
         self.header_lbl.setFont(hdr_font)
         self.header_lbl.setStyleSheet("background: transparent; color: #F3CA63;")
-        hdr_lay.addWidget(self.header_lbl, 1)
+        self._hdr_box.addWidget(self.header_lbl, 1)
+
+        hdr_badges = QHBoxLayout()
+        hdr_badges.setContentsMargins(0, 0, 0, 0)
+        hdr_badges.setSpacing(6)
 
         self.div_rate_pill = QLabel("1 Div = — Ex")
         self.div_rate_pill.setObjectName("GoldPill")
-        hdr_lay.addWidget(self.div_rate_pill)
+        hdr_badges.addWidget(self.div_rate_pill)
 
         self.chaos_rate_pill = QLabel("1 C = — Ex")
         self.chaos_rate_pill.setObjectName("BadgePill")
-        hdr_lay.addWidget(self.chaos_rate_pill)
+        hdr_badges.addWidget(self.chaos_rate_pill)
 
         self.hdr_est_badge = QLabel()
         self.hdr_est_badge.setObjectName("BadgePill")
@@ -176,13 +184,15 @@ class ExchangeTabWidget(QWidget):
             "background-color: #2A2013; border: 1px solid #916A28; border-radius: 4px;"
             " padding: 3px 8px; color: #F3CA63; font-size: 11px; font-weight: 600;"
         )
-        hdr_lay.addWidget(self.hdr_est_badge)
+        hdr_badges.addWidget(self.hdr_est_badge)
+        hdr_badges.addStretch(1)
+        self._hdr_box.addLayout(hdr_badges)
         root.addWidget(hdr_card)
 
         # Top split: Conversion Route Finder | Manual Ange Flip & Gold ROI
-        top_row = QHBoxLayout()
-        top_row.setContentsMargins(0, 0, 0, 0)
-        top_row.setSpacing(8)
+        self._top_split_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._top_split_box.setContentsMargins(0, 0, 0, 0)
+        self._top_split_box.setSpacing(8)
 
         # Left: Route Finder
         route_card = QFrame()
@@ -266,7 +276,7 @@ class ExchangeTabWidget(QWidget):
         route_lay.addWidget(self.route_empty_lbl)
         route_lay.addStretch(1)
 
-        top_row.addWidget(route_card, 1)
+        self._top_split_box.addWidget(route_card, 1)
 
         # Right: Manual Live Ange Flip & Gold ROI
         manual_card = QFrame()
@@ -347,8 +357,8 @@ class ExchangeTabWidget(QWidget):
         manual_lay.addLayout(kpi_row)
         manual_lay.addStretch(1)
 
-        top_row.addWidget(manual_card, 1)
-        root.addLayout(top_row)
+        self._top_split_box.addWidget(manual_card, 1)
+        root.addLayout(self._top_split_box)
 
         # Bottom: Directional Flip Radar table
         radar_card = QFrame()
@@ -611,3 +621,20 @@ class ExchangeTabWidget(QWidget):
 
         self.radar_table.setHorizontalHeaderLabels([t(k) for k in _COL_HEADER_KEYS])
         self._refresh_radar_table()
+
+    def apply_responsive_width(self, width: int) -> None:
+        if width <= 0:
+            return
+        if hasattr(self, "_hdr_box"):
+            h_dir = QBoxLayout.Direction.TopToBottom if width < 760 else QBoxLayout.Direction.LeftToRight
+            if self._hdr_box.direction() != h_dir:
+                self._hdr_box.setDirection(h_dir)
+        if hasattr(self, "_top_split_box"):
+            t_dir = QBoxLayout.Direction.TopToBottom if width < 860 else QBoxLayout.Direction.LeftToRight
+            if self._top_split_box.direction() != t_dir:
+                self._top_split_box.setDirection(t_dir)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.apply_responsive_width(self.width())
+

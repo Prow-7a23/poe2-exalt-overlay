@@ -8,11 +8,13 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -121,43 +123,54 @@ class WatcherTabWidget(QWidget):
         self.hdr_lbl.setStyleSheet(
             "background: transparent; color: #F3CA63; font-size: 12px; font-weight: 700;"
         )
-        hdr_lay.addWidget(self.hdr_lbl)
+        self.hdr_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
         self.status_pill = QLabel("IDLE")
         self.status_pill.setObjectName("BadgePill")
-        hdr_lay.addWidget(self.status_pill)
 
-        hdr_lay.addStretch(1)
+        hdr_left = QHBoxLayout()
+        hdr_left.setContentsMargins(0, 0, 0, 0)
+        hdr_left.setSpacing(6)
+        hdr_left.addWidget(self.hdr_lbl, 1)
+        hdr_left.addWidget(self.status_pill)
+
+        hdr_right = QHBoxLayout()
+        hdr_right.setContentsMargins(0, 0, 0, 0)
+        hdr_right.setSpacing(6)
 
         self.interval_lbl = QLabel()
         self.interval_lbl.setStyleSheet("background: transparent; color: #A6B0C6; font-size: 11px;")
-        hdr_lay.addWidget(self.interval_lbl)
+        hdr_right.addWidget(self.interval_lbl)
 
         self.interval_spin = DarkSpinBox()
         self.interval_spin.setRange(MIN_POLL_INTERVAL_S, MAX_POLL_INTERVAL_S)
         self.interval_spin.setSingleStep(5)
         self.interval_spin.setValue(60)
         self.interval_spin.setSuffix("s")
-        self.interval_spin.setFixedWidth(98)
+        self.interval_spin.setFixedWidth(92)
         self.interval_spin.valueChanged.connect(self._on_interval_changed)
-        hdr_lay.addWidget(self.interval_spin)
+        hdr_right.addWidget(self.interval_spin)
 
         self.add_sample_btn = QPushButton()
         self.add_sample_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.add_sample_btn.clicked.connect(self._on_add_sample)
-        hdr_lay.addWidget(self.add_sample_btn)
+        hdr_right.addWidget(self.add_sample_btn)
 
         self.clear_hits_btn = QPushButton()
         self.clear_hits_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clear_hits_btn.clicked.connect(self._on_clear_hits)
-        hdr_lay.addWidget(self.clear_hits_btn)
+        hdr_right.addWidget(self.clear_hits_btn)
 
         self.toggle_btn = QPushButton()
         self.toggle_btn.setObjectName("GoldButton")
         self.toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.toggle_btn.setMinimumWidth(92)
+        self.toggle_btn.setMinimumWidth(84)
         self.toggle_btn.clicked.connect(self._on_toggle_running)
-        hdr_lay.addWidget(self.toggle_btn)
+        hdr_right.addWidget(self.toggle_btn)
+
+        self._hdr_box = hdr_lay
+        self._hdr_box.addLayout(hdr_left, 1)
+        self._hdr_box.addLayout(hdr_right)
 
         root.addWidget(hdr_card)
 
@@ -520,3 +533,15 @@ class WatcherTabWidget(QWidget):
             ]
         )
         self._sync_running_ui()
+
+    def apply_responsive_width(self, width: int) -> None:
+        if not hasattr(self, "_hdr_box"):
+            return
+        want = QBoxLayout.Direction.TopToBottom if width < 820 else QBoxLayout.Direction.LeftToRight
+        if self._hdr_box.direction() != want:
+            self._hdr_box.setDirection(want)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.apply_responsive_width(self.width())
+

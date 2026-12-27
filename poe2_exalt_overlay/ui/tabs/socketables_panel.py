@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -78,35 +79,44 @@ class SocketablesPanel(QWidget):
         sim_lay.setContentsMargins(10, 6, 10, 6)
         sim_lay.setSpacing(4)
 
-        slot_row = QHBoxLayout()
-        slot_row.setSpacing(6)
+        self._slot_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._slot_box.setSpacing(6)
+        slot_left = QHBoxLayout()
+        slot_left.setContentsMargins(0, 0, 0, 0)
+        slot_left.setSpacing(6)
         self.sim_slots_lbl = QLabel()
         self.sim_slots_lbl.setStyleSheet("color:#F3CA63;font-size:11px;font-weight:700;background:transparent;")
-        slot_row.addWidget(self.sim_slots_lbl)
+        slot_left.addWidget(self.sim_slots_lbl)
 
         self.slot_container = QHBoxLayout()
         self.slot_container.setSpacing(5)
-        slot_row.addLayout(self.slot_container)
+        slot_left.addLayout(self.slot_container)
+        slot_left.addStretch(1)
 
-        slot_row.addStretch(1)
+        slot_right = QHBoxLayout()
+        slot_right.setContentsMargins(0, 0, 0, 0)
+        slot_right.setSpacing(6)
 
         self.plus_one_chk = QCheckBox()
         self.plus_one_chk.toggled.connect(self._on_sim_option_changed)
-        slot_row.addWidget(self.plus_one_chk)
+        slot_right.addWidget(self.plus_one_chk)
 
         self.q20_chk = QCheckBox()
         self.q20_chk.toggled.connect(self._on_sim_option_changed)
-        slot_row.addWidget(self.q20_chk)
+        slot_right.addWidget(self.q20_chk)
 
         self.shaman_chk = QCheckBox()
         self.shaman_chk.toggled.connect(self._on_sim_option_changed)
-        slot_row.addWidget(self.shaman_chk)
+        slot_right.addWidget(self.shaman_chk)
 
         self.reset_btn = QPushButton()
         self.reset_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.reset_btn.clicked.connect(self._on_reset_slots)
-        slot_row.addWidget(self.reset_btn)
-        sim_lay.addLayout(slot_row)
+        slot_right.addWidget(self.reset_btn)
+
+        self._slot_box.addLayout(slot_left, 1)
+        self._slot_box.addLayout(slot_right)
+        sim_lay.addLayout(self._slot_box)
 
         hero_row = QHBoxLayout()
         hero_row.setSpacing(8)
@@ -151,9 +161,12 @@ class SocketablesPanel(QWidget):
         sim_lay.addWidget(self.warn_lbl)
         root.addWidget(sim_card)
 
-        # 2) Filter & Sort bar
-        flt_row = QHBoxLayout()
-        flt_row.setSpacing(4)
+        # 2) Filter & Sort bar (wraps chips above search/sort when narrow)
+        self._flt_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._flt_box.setSpacing(4)
+        flt_chips = QHBoxLayout()
+        flt_chips.setContentsMargins(0, 0, 0, 0)
+        flt_chips.setSpacing(4)
         self.fam_group = QButtonGroup(self)
         self.fam_group.setExclusive(True)
         for fk in _FAMILY_CHIPS:
@@ -161,33 +174,42 @@ class SocketablesPanel(QWidget):
             btn.setObjectName("ChipButton")
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet("padding: 3px 9px;")
+            btn.setStyleSheet("padding: 3px 8px;")
             if fk == "all":
                 btn.setChecked(True)
             btn.clicked.connect(lambda _chk=False, k=fk: self._on_family_clicked(k))
             self.fam_group.addButton(btn)
             self._family_buttons[fk] = btn
-            flt_row.addWidget(btn)
+            flt_chips.addWidget(btn)
+        flt_chips.addStretch(1)
 
+        flt_ctrl = QHBoxLayout()
+        flt_ctrl.setContentsMargins(0, 0, 0, 0)
+        flt_ctrl.setSpacing(4)
         self.search_edit = QLineEdit()
         self.search_edit.setClearButtonEnabled(True)
-        self.search_edit.setMinimumWidth(85)
+        self.search_edit.setMinimumWidth(75)
         self.search_edit.textChanged.connect(self._render_table)
-        flt_row.addWidget(self.search_edit, 1)
+        flt_ctrl.addWidget(self.search_edit, 1)
 
         self.sort_combo = QComboBox()
+        self.sort_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.sort_combo.setMinimumContentsLength(8)
         self.sort_combo.addItem("", "score")
         self.sort_combo.addItem("", "delta")
         self.sort_combo.addItem("", "fp")
         self.sort_combo.addItem("", "price_asc")
         self.sort_combo.addItem("", "price_desc")
         self.sort_combo.currentIndexChanged.connect(self._render_table)
-        flt_row.addWidget(self.sort_combo)
+        flt_ctrl.addWidget(self.sort_combo)
 
         self.budget_chk = QCheckBox()
         self.budget_chk.toggled.connect(self._render_table)
-        flt_row.addWidget(self.budget_chk)
-        root.addLayout(flt_row)
+        flt_ctrl.addWidget(self.budget_chk)
+
+        self._flt_box.addLayout(flt_chips)
+        self._flt_box.addLayout(flt_ctrl, 1)
+        root.addLayout(self._flt_box)
 
         # 3) Comparison Table (7 cols)
         self.table = QTableWidget(0, 7)
@@ -210,28 +232,35 @@ class SocketablesPanel(QWidget):
         insp_lay.setContentsMargins(10, 5, 10, 5)
         insp_lay.setSpacing(3)
 
-        hdr = QHBoxLayout()
-        hdr.setSpacing(6)
+        self._insp_hdr_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._insp_hdr_box.setSpacing(6)
         self.insp_title_lbl = QLabel()
+        self.insp_title_lbl.setWordWrap(True)
+        self.insp_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.insp_title_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
-        hdr.addWidget(self.insp_title_lbl, 1)
+        self._insp_hdr_box.addWidget(self.insp_title_lbl, 1)
 
+        insp_btns = QHBoxLayout()
+        insp_btns.setContentsMargins(0, 0, 0, 0)
+        insp_btns.setSpacing(5)
         self.equip_btn = QPushButton()
         self.equip_btn.setObjectName("GoldButton")
         self.equip_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.equip_btn.clicked.connect(self._on_equip_selected)
-        hdr.addWidget(self.equip_btn)
+        insp_btns.addWidget(self.equip_btn)
 
         self.equip_all_btn = QPushButton()
         self.equip_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.equip_all_btn.clicked.connect(self._on_equip_all)
-        hdr.addWidget(self.equip_all_btn)
+        insp_btns.addWidget(self.equip_all_btn)
 
         self.market_btn = QPushButton()
         self.market_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.market_btn.clicked.connect(self._on_lookup_market)
-        hdr.addWidget(self.market_btn)
-        insp_lay.addLayout(hdr)
+        insp_btns.addWidget(self.market_btn)
+        insp_btns.addStretch(1)
+        self._insp_hdr_box.addLayout(insp_btns)
+        insp_lay.addLayout(self._insp_hdr_box)
 
         self.insp_mods_lbl = QLabel()
         self.insp_mods_lbl.setWordWrap(True)
@@ -630,3 +659,24 @@ class SocketablesPanel(QWidget):
         else:
             self.insp_title_lbl.setText(t("sock.empty_title"))
             self.insp_mods_lbl.setText(t("sock.empty_body"))
+
+    def apply_responsive_width(self, width: int) -> None:
+        if width <= 0:
+            return
+        if hasattr(self, "_slot_box"):
+            s_dir = QBoxLayout.Direction.TopToBottom if width < 680 else QBoxLayout.Direction.LeftToRight
+            if self._slot_box.direction() != s_dir:
+                self._slot_box.setDirection(s_dir)
+        if hasattr(self, "_flt_box"):
+            f_dir = QBoxLayout.Direction.TopToBottom if width < 780 else QBoxLayout.Direction.LeftToRight
+            if self._flt_box.direction() != f_dir:
+                self._flt_box.setDirection(f_dir)
+        if hasattr(self, "_insp_hdr_box"):
+            i_dir = QBoxLayout.Direction.TopToBottom if width < 580 else QBoxLayout.Direction.LeftToRight
+            if self._insp_hdr_box.direction() != i_dir:
+                self._insp_hdr_box.setDirection(i_dir)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.apply_responsive_width(self.width())
+

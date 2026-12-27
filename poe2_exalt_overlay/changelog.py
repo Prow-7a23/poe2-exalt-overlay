@@ -21,6 +21,40 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.60.3",
+        date="2026-12-27",
+        title={
+            "tr": "Responsiv Kontrol Paneli (Daraltılabilir 2↔1 Sütun Yerleşim) ve Windows [WinError 5] Veri Paketi Güncelleme Düzeltmesi",
+            "en": "Responsive Dashboard Reflow (Shrinkable 2↔1 Column Layout) & Windows [WinError 5] Hot-Data Update Fix",
+            "zh": "响应式控制面板布局（可缩窄双列↔单列自适应）与 Windows [WinError 5] 热数据更新修复",
+        },
+        features={
+            "tr": [
+                "**Tam Responsiv Kontrol Paneli (`680×480` Minimum Boyut & Dinamik Akış — `ui/dashboard_window.py`, `ui/tabs/*.py`, `ui/theme.py`)**: Kontrol Paneli daraltıldığında içerik artık sağdan kesilmez; `Ayarlar` sekmesi `1120px` altında 2 sütundan tam genişlikte tek sütuna geçer, üst başlık ve araç çubukları iki satıra sarılır, `Piyasa`, `Yükseltme`, `Craft`, `Ange Flip & ROI`, `Oyun Sonu` ve `Ascendancy` bölmeleri dar ekranda otomatik dikey dizilime döner.",
+            ],
+            "en": [
+                "**Fully Responsive Dashboard Reflow (`680×480` Min Size & Dynamic Wrapping — `ui/dashboard_window.py`, `ui/tabs/*.py`, `ui/theme.py`)**: Shrinking the Dashboard window no longer clips controls on the right; `Settings` automatically reflows from 2 columns to a single full-width column below `1120px`, the header bar and toolbars wrap cleanly onto 2 rows, and horizontal splitters across `Market`, `Upgrade`, `Craft`, `Ange Flip & ROI`, `Endgame`, and `Ascendancy` flip to vertical stacks on narrow widths.",
+            ],
+            "zh": [
+                "**全响应式控制面板自适应布局（支持缩窄至 `680×480` — `ui/dashboard_window.py`、`ui/tabs/*.py`、`ui/theme.py`）**：缩小控制面板窗口时不再裁切右侧内容；`设置` 页在宽度低于 `1120px` 时自动由双列切换为单列布局，顶部栏与各页工具栏自动换行，`市场`、`装备升级`、`工艺`、`Ange 倒货`、`终局指南` 与 `升华` 分割面板在窄窗口下自动转为上下排列。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Windows `[WinError 5] Erişim engellendi` Veri Paketi Güncelleme Hatası Giderildi (`data_updater.py`)**: `cache\\hot_data\\data` klasörü kilitli veya eski yönetici (Admin) izinleriyle kalmış olsa bile `Veri Paketini Güncelle` işlemi artık Windows güvenli klasör kontrolü ve kullanıcıya ait nesil yuvası (`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`) yedeğiyle hatasız tamamlanır.",
+                "**Kompakt Butonlarda Türkçe Harf Kesilmesi ve `Ange Flip & ROI` Etiketi Düzeltildi (`ui/theme.py`, `ui/dashboard_window.py`)**: Kompakt butonlarda `y, ğ, ş, ç, p` alt uzantılarının kesilmesi ve `Ange Flip & ROI` sekme düğmesindeki `&` karakterinin `_ROI` olarak görünmesi giderildi.",
+            ],
+            "en": [
+                "**Fixed Windows `[WinError 5] Access is denied` Hot-Data Pack Update Error (`data_updater.py`)**: `Update Data Pack` now succeeds even when `cache\\hot_data\\data` is locked by Windows Defender/indexing or carries stale elevated-Admin ACLs, using Windows-safe directory creation plus automatic user-owned generation-slot fallback (`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`).",
+                "**Fixed Compact Button Descender Clipping & `Ange Flip & ROI` Mnemonic Rendering (`ui/theme.py`, `ui/dashboard_window.py`)**: Eliminated vertical glyph clipping on compact buttons and escaped `&` on `Ange Flip & ROI` so Qt no longer renders `_ROI`.",
+            ],
+            "zh": [
+                "**修复 Windows `[WinError 5] 拒绝访问` 热数据包更新失败（`data_updater.py`）**：即使旧 `cache\\hot_data\\data` 目录被杀毒/索引占用或残留管理员权限，`更新数据包` 现也会通过 Windows 安全目录检查与用户级版本槽回退机制（`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`）无错完成安装。",
+                "**修复紧凑按钮字符下缘裁切与 `Ange Flip & ROI` 快捷键下划线显示问题（`ui/theme.py`、`ui/dashboard_window.py`）**：优化紧凑按钮内边距避免字符裁切，并转义 `Ange Flip & ROI` 中的 `&` 符号。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.60.2",
         date="2026-12-27",
         title={

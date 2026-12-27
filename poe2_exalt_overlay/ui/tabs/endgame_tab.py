@@ -8,6 +8,7 @@ from typing import Any
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -221,9 +222,10 @@ class EndgameTabWidget(QWidget):
 
         # --- Satır 1: Kompakt Header + Build DNA + Hedef + Arama ---
         header_card = _card_frame("GoldCard")
-        hdr_lay = QHBoxLayout(header_card)
+        hdr_lay = QBoxLayout(QBoxLayout.Direction.LeftToRight, header_card)
         hdr_lay.setContentsMargins(10, 7, 10, 7)
-        hdr_lay.setSpacing(8)
+        hdr_lay.setSpacing(6)
+        self._endgame_hdr_box = hdr_lay
 
         title_col = QVBoxLayout()
         title_col.setSpacing(1)
@@ -237,37 +239,46 @@ class EndgameTabWidget(QWidget):
         title_col.addWidget(self.subtitle_lbl)
         hdr_lay.addLayout(title_col, 1)
 
+        hdr_ctrl_row = QHBoxLayout()
+        hdr_ctrl_row.setContentsMargins(0, 0, 0, 0)
+        hdr_ctrl_row.setSpacing(6)
+
         self.dna_pill = QLabel()
         self.dna_pill.setObjectName("BadgePill")
         self.dna_pill.setStyleSheet(_pill_style("#3E4C6C", "#DDE6F7", "#141A26"))
-        hdr_lay.addWidget(self.dna_pill)
+        hdr_ctrl_row.addWidget(self.dna_pill)
 
         self.jump_build_btn = QPushButton()
         self.jump_build_btn.setObjectName("ChipButton")
         self.jump_build_btn.setFixedHeight(26)
         self.jump_build_btn.clicked.connect(self.open_build_tab_requested.emit)
-        hdr_lay.addWidget(self.jump_build_btn)
+        hdr_ctrl_row.addWidget(self.jump_build_btn)
 
         self.goal_combo = QComboBox()
-        self.goal_combo.setMinimumWidth(155)
+        self.goal_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.goal_combo.setMinimumContentsLength(10)
+        self.goal_combo.setMinimumWidth(110)
         self.goal_combo.setFixedHeight(26)
         self.goal_combo.currentIndexChanged.connect(self._on_goal_changed)
-        hdr_lay.addWidget(self.goal_combo)
+        hdr_ctrl_row.addWidget(self.goal_combo)
 
         self.search_edit = QLineEdit()
         self.search_edit.setClearButtonEnabled(True)
-        self.search_edit.setFixedWidth(160)
+        self.search_edit.setMinimumWidth(100)
+        self.search_edit.setMaximumWidth(190)
         self.search_edit.setFixedHeight(26)
         self.search_edit.textChanged.connect(self._on_search_changed)
-        hdr_lay.addWidget(self.search_edit)
+        hdr_ctrl_row.addWidget(self.search_edit, 1)
+        hdr_lay.addLayout(hdr_ctrl_row)
 
         root.addWidget(header_card)
 
-        # --- Satır 2: 6 Alt Sekme Anahtarı + Boss Rehberi Butonu ---
+        # --- Satır 2: 6 Alt Sekme Anahtarı + Boss Rehberi Butonu (dar pencerede 2 satıra kırılır) ---
         mode_frame = _card_frame("ModeSwitchFrame")
-        mode_lay = QHBoxLayout(mode_frame)
-        mode_lay.setContentsMargins(6, 4, 6, 4)
-        mode_lay.setSpacing(5)
+        self._mode_grid = QGridLayout(mode_frame)
+        self._mode_grid.setContentsMargins(6, 4, 6, 4)
+        self._mode_grid.setHorizontalSpacing(5)
+        self._mode_grid.setVerticalSpacing(4)
 
         self.sub_group = QButtonGroup(self)
         self.sub_group.setExclusive(True)
@@ -277,23 +288,22 @@ class EndgameTabWidget(QWidget):
             btn.setObjectName("ModeTabBtn")
             btn.setCheckable(True)
             btn.setChecked(idx == 0)
-            btn.setFixedHeight(28)
-            btn.setIconSize(QSize(18, 18))
+            btn.setFixedHeight(27)
+            btn.setIconSize(QSize(16, 16))
+            btn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             self.sub_group.addButton(btn, idx)
-            mode_lay.addWidget(btn)
             self.sub_btns.append(btn)
         # Abyss & Temple alt sekme butonlarına resmi sembol ikonları
-        self.sub_btns[0].setIcon(make_atlas_tree_icon("core", 18, active=True))
-        self.sub_btns[1].setIcon(make_atlas_tree_icon("abyss", 18, active=True))
-        self.sub_btns[2].setIcon(make_atlas_tree_icon("temple", 18, active=True))
-
-        mode_lay.addStretch(1)
+        self.sub_btns[0].setIcon(make_atlas_tree_icon("core", 16, active=True))
+        self.sub_btns[1].setIcon(make_atlas_tree_icon("abyss", 16, active=True))
+        self.sub_btns[2].setIcon(make_atlas_tree_icon("temple", 16, active=True))
 
         self.boss_guide_btn = QPushButton()
         self.boss_guide_btn.setObjectName("GoldOutlineBtn")
         self.boss_guide_btn.setFixedHeight(26)
         self.boss_guide_btn.clicked.connect(lambda: self.open_cheatsheet_requested.emit("bosses", ""))
-        mode_lay.addWidget(self.boss_guide_btn)
+        self._mode_layout_cols = 0
+        self._relayout_mode_bar(wide=True)
 
         root.addWidget(mode_frame)
 
@@ -2759,3 +2769,42 @@ class EndgameTabWidget(QWidget):
             pbl.addWidget(bl)
         self.chk_right_lay.addWidget(pb_card)
         self.chk_right_lay.addStretch(1)
+
+    def _relayout_mode_bar(self, *, wide: bool) -> None:
+        target_cols = 7 if wide else 4
+        if getattr(self, "_mode_layout_cols", 0) == target_cols:
+            return
+        self._mode_layout_cols = target_cols
+        while self._mode_grid.count():
+            self._mode_grid.takeAt(0)
+        for c in range(8):
+            self._mode_grid.setColumnStretch(c, 0)
+        if wide:
+            for i, btn in enumerate(self.sub_btns):
+                self._mode_grid.addWidget(btn, 0, i)
+            self._mode_grid.setColumnStretch(len(self.sub_btns), 1)
+            self._mode_grid.addWidget(self.boss_guide_btn, 0, len(self.sub_btns) + 1)
+        else:
+            all_btns = [*self.sub_btns, self.boss_guide_btn]
+            for i, btn in enumerate(all_btns):
+                self._mode_grid.addWidget(btn, i // 4, i % 4)
+            for c in range(4):
+                self._mode_grid.setColumnStretch(c, 1)
+
+    def apply_responsive_width(self, width: int) -> None:
+        if hasattr(self, "_endgame_hdr_box"):
+            hdr_dir = QBoxLayout.Direction.TopToBottom if width < 860 else QBoxLayout.Direction.LeftToRight
+            if self._endgame_hdr_box.direction() != hdr_dir:
+                self._endgame_hdr_box.setDirection(hdr_dir)
+        if hasattr(self, "_mode_grid"):
+            self._relayout_mode_bar(wide=(width >= 980))
+        sp_orient = Qt.Orientation.Vertical if width < 880 else Qt.Orientation.Horizontal
+        for sp_name in ("atlas_splitter", "checklist_splitter"):
+            sp = getattr(self, sp_name, None)
+            if sp is not None and sp.orientation() != sp_orient:
+                sp.setOrientation(sp_orient)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.apply_responsive_width(self.width())
+
