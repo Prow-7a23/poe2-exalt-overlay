@@ -2226,3 +2226,282 @@ def test_v1561_create_trade_search_detailed_and_zero_match_warning() -> None:
     win.close()
 
 
+def test_v1571_poe2_live_ws_result_count_protocol_and_burst_queue() -> None:
+    """PoE 2 1.0 Trade2 WS result/count schema, binary frames, 1012/1013 close codes, unrated currency, and burst fetch queue."""
+    from types import SimpleNamespace
+    from PySide6.QtNetwork import QAbstractSocket
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+    from poe2_exalt_overlay.ui.live_search_window import extract_ws_live_batches
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    # 1. Pure extractor covers PoE 2 1.0 opaque string, list chunking, PoE 1 legacy `new`, and non-drop frames
+    assert extract_ws_live_batches({"result": "opaque_poe2_tok_abc-_", "count": 1}) == (
+        [["opaque_poe2_tok_abc-_"]],
+        1,
+    )
+    assert extract_ws_live_batches({"result": "opaque_poe2_batch", "count": 3}) == (
+        [["opaque_poe2_batch"]],
+        3,
+    )
+    assert extract_ws_live_batches({"result": ["id1", "id2"], "count": 2}) == (
+        [["id1", "id2"]],
+        2,
+    )
+    many_ids = [f"id_{i}" for i in range(13)]
+    assert extract_ws_live_batches({"result": many_ids, "count": 13}) == (
+        [many_ids[:10], many_ids[10:]],
+        13,
+    )
+    assert extract_ws_live_batches({"new": ["a", "b"]}) == ([["a", "b"]], 2)
+    assert extract_ws_live_batches({"new": "tok_new"}) == ([["tok_new"]], 1)
+    assert extract_ws_live_batches({"auth": True}) == ([], 0)
+    assert extract_ws_live_batches({"debug": True}) == ([], 0)
+    assert extract_ws_live_batches({"gone": ["x"]}) == ([], 0)
+    assert extract_ws_live_batches({"count": 0, "result": ""}) == ([], 0)
+
+    # 2. End-to-end LiveSearchWindow + Trade2Client with real PoE 2 1.0 {"result": tok, "count": 2}
+    seen_requests: list[tuple[str, str]] = []
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        seen_requests.append((req.url.path, req.headers.get("Cookie", "")))
+        assert req.url.path == "/api/trade/fetch/poe2_live_tok_99"
+        assert req.url.params.get("query") == "H4sI_BARYA"
+        assert req.url.params.get("realm") == "poe2"
+        return httpx.Response(
+            200,
+            json={
+                "result": [
+                    {
+                        "id": "barya_1",
+                        "listing": {
+                            "account": {"name": "SellerA#111"},
+                            "indexed": "2026-12-26T23:50:00Z",
+                            "price": {"amount": 22, "currency": "exalted"},
+                            "fee": 1250,
+                            "method": "securable",
+                            "hideout_token": "ht_b1",
+                        },
+                        "item": {
+                            "typeLine": "Djinn Barya",
+                            "ilvl": 66,
+                        },
+                    },
+                    {
+                        "id": "barya_2",
+                        "listing": {
+                            "account": {"name": "SellerB#222"},
+                            "indexed": "2026-12-26T23:50:01Z",
+                            "price": {"amount": 1, "currency": "chance"},
+                            "fee": 1250,
+                            "method": "securable",
+                            "hideout_token": "ht_b2",
+                        },
+                        "item": {
+                            "typeLine": "Djinn Barya",
+                            "ilvl": 69,
+                        },
+                    },
+                ]
+            },
+        )
+
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        currency_to_exalted={"exalted": 1.0, "divine": 200.0, "chaos": 10.0},
+        exalted_per_divine=200.0,
+        exalted_per_chaos=10.0,
+    )
+    http_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    client = Trade2Client(poesessid="sess_poe2", http_client=http_client)
+
+    win = LiveSearchWindow()
+    win.set_rates(rates)
+    emitted: list[tuple[str, str, list[str]]] = []
+    win.new_ids_received.connect(lambda lg, qid, ids: emitted.append((lg, qid, ids)))
+
+    wid = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "H4sI_BARYA",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sI_BARYA/live",
+        "sess_poe2",
+        label="Djinn Barya",
+        query_payload={
+            "query": {
+                "type": "Djinn Barya",
+                "status": {"option": "securable"},
+                "filters": {
+                    "type_filters": {"filters": {"ilvl": {"min": 60, "max": 69}}},
+                    "trade_filters": {"filters": {"price": {"min": 1, "option": "exalted"}}},
+                },
+            }
+        },
+        hide_above_cap=True,
+        auto_open=False,
+        initial_total=1399,
+    )
+    sess = win._watches[wid]
+    sess.min_exalted = 1.0
+    sess.hide_above_cap = True
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid)
+    assert sess.auth_ok is True
+
+    # Debug frame ignored silently without incrementing count
+    win._on_ws_message(json.dumps({"debug": True}), watch_id=wid)
+    assert sess.ws_ids_received == 0
+    assert emitted == []
+
+    # PoE 2 1.0 real live push
+    win._on_ws_message(json.dumps({"result": "poe2_live_tok_99", "count": 2}), watch_id=wid)
+    assert sess.ws_ids_received == 2
+    assert "ID: 2" in sess.diag_lbl.text()
+    assert emitted == [("Conquerors of Wraeclast", "H4sI_BARYA", ["poe2_live_tok_99"])]
+
+    fetched, fetch_err = client.fetch_listings_by_ids_detailed(
+        "Conquerors of Wraeclast", "H4sI_BARYA", emitted[0][2], rates
+    )
+    http_client.close()
+    assert fetch_err == ""
+    assert seen_requests == [("/api/trade/fetch/poe2_live_tok_99", "POESESSID=sess_poe2")]
+    assert len(fetched) == 2
+    assert {lst.original_currency for lst in fetched} == {"exalted", "chance"}
+
+    win.add_listings_for_query("H4sI_BARYA", fetched)
+    assert sess.table.rowCount() == 2
+    assert sess.unread_count == 2
+    assert win.quick_snipe_bar.isHidden() is False
+
+    # 3. Binary WS frame (UTF-8 JSON)
+    emitted.clear()
+    win._on_ws_binary_message(
+        json.dumps({"result": "bin_tok_1", "count": 1}).encode("utf-8"),
+        watch_id=wid,
+    )
+    assert emitted == [("Conquerors of Wraeclast", "H4sI_BARYA", ["bin_tok_1"])]
+    assert sess.ws_ids_received == 3
+
+    # 4. Close codes 1013 (rate limit -> no retry) & 1012 (server restart -> 30s backoff)
+    class _CloseCodeWS:
+        def __init__(self, code: int) -> None:
+            self._code = code
+
+        def closeCode(self) -> int:
+            return self._code
+
+        def state(self) -> QAbstractSocket.SocketState:
+            return QAbstractSocket.SocketState.UnconnectedState
+
+        def close(self) -> None:
+            pass
+
+    sess.ws = _CloseCodeWS(1013)  # type: ignore[assignment]
+    sess.connected = True
+    sess.auth_ok = True
+    win._on_watch_disconnected(wid)
+    assert sess.status_text == "HTTP 429"
+    assert sess.last_ws_error == "WS 1013 (Rate Limit)"
+    assert sess.ws_error_is_retry is False
+    assert sess.reconnect_timer is None or sess.reconnect_timer.isActive() is False
+    assert win.banner_frame.isHidden() is False
+
+    sess.ws = _CloseCodeWS(1012)  # type: ignore[assignment]
+    sess.connected = True
+    sess.auth_ok = True
+    sess.reconnect_attempts = 0
+    win._on_watch_disconnected(wid)
+    assert sess.reconnect_timer is not None and sess.reconnect_timer.isActive() is True
+    assert sess.reconnect_next_sec == 30
+    assert "WS 1012" in sess.last_ws_error
+
+    # Browser-parity constraint: no unsolicited client ping timer
+    assert not hasattr(win, "_ws_ping_timer")
+    win.close()
+
+    # 5. PoE2OverlayController serialized burst fetch queue (0ms first dispatch, dedup, short wait retry)
+    ctrl = PoE2OverlayController.__new__(PoE2OverlayController)
+    from PySide6.QtCore import QObject
+
+    QObject.__init__(ctrl)
+    ctrl._shutting_down = False
+    ctrl._shop_rates = rates
+    ctrl.config = SimpleNamespace(account_name="")
+    ctrl.economy = SimpleNamespace(get_rates=lambda _lg: rates)
+    added_batches: list[tuple[str, list[str]]] = []
+    ctrl.live_search_win = SimpleNamespace(
+        watch_payload=lambda _qid: None,
+        active_query_payload=None,
+        add_listings_for_query=lambda qid, lsts: added_batches.append((qid, [x.listing_id for x in lsts])),
+        report_fetch_error=lambda _qid, _err: None,
+    )
+    pending_tasks: list[tuple[object, object, object]] = []
+    ctrl._spawn = lambda task, done, err: pending_tasks.append((task, done, err))
+
+    fake_wait = [0.0]
+    fetch_calls: list[list[str]] = []
+
+    def _fake_fetch(*, league: str, query_id: str, item_ids: list[str], **_kw):
+        fetch_calls.append(list(item_ids))
+        return (
+            [
+                TradeListing(
+                    listing_id=item_ids[0],
+                    seller="S#1",
+                    indexed="",
+                    age_text="1s",
+                    original_amount=1.0,
+                    original_currency="exalted",
+                    exalted_value=1.0,
+                    divine_value=0.01,
+                    item_name="Djinn Barya",
+                )
+            ],
+            "",
+        )
+
+    ctrl.trade = SimpleNamespace(
+        limiter=SimpleNamespace(remaining_wait=lambda _b, background=False: fake_wait[0]),
+        fetch_listings_by_ids_detailed=_fake_fetch,
+    )
+
+    # First batch dispatches immediately; second + duplicate queued cleanly
+    ctrl._fetch_live_search_ids("Conquerors", "Q1", ["tok_1"])
+    ctrl._fetch_live_search_ids("Conquerors", "Q1", ["tok_2"])
+    ctrl._fetch_live_search_ids("Conquerors", "Q1", ["tok_2"])  # duplicate ignored
+    assert len(pending_tasks) == 1
+    assert len(ctrl._live_fetch_queue) == 1
+
+    # Complete first batch -> schedules timer for second batch
+    task1, done1, _err1 = pending_tasks.pop(0)
+    out1 = task1()
+    assert fetch_calls == [["tok_1"]]
+    done1(out1)
+    assert added_batches == [("Q1", ["tok_1"])]
+    assert ctrl._live_fetch_timer.isActive() is True
+    ctrl._live_fetch_timer.stop()
+
+    # Short rate-limit wait (<= 12s) retries once instead of dropping second batch
+    fake_wait[0] = 2.0
+    ctrl._drain_live_fetch_queue()
+    task2, done2, _err2 = pending_tasks.pop(0)
+    out2 = task2()
+    assert out2 == ([], "", 2.0)
+    assert fetch_calls == [["tok_1"]]
+    done2(out2)
+    assert ctrl._live_fetch_timer.isActive() is True
+    assert len(ctrl._live_fetch_queue) == 1
+    ctrl._live_fetch_timer.stop()
+
+    # Retry succeeds once wait clears
+    fake_wait[0] = 0.0
+    ctrl._drain_live_fetch_queue()
+    task2r, done2r, _err2r = pending_tasks.pop(0)
+    out2r = task2r()
+    done2r(out2r)
+    assert fetch_calls == [["tok_1"], ["tok_2"]]
+    assert added_batches == [("Q1", ["tok_1"]), ("Q1", ["tok_2"])]
+    set_language("tr")
+
+
+

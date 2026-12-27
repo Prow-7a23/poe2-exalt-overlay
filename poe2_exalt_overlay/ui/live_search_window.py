@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
 import time
 import uuid
@@ -17,6 +18,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
+
+logger = logging.getLogger(__name__)
 
 from PySide6.QtCore import QEvent, QStringListModel, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QBrush, QCloseEvent, QColor, QMouseEvent, QShowEvent
@@ -410,6 +413,51 @@ class LiveWatchSession:
 def build_live_ws_url(league: str, query_id: str) -> str:
     """PoE 2 1.0 resmi WebSocket Anlık Arama adresini üretir."""
     return f"wss://pathofexile2.com/api/trade/live/poe2/{quote(league.strip(), safe='')}/{quote(query_id.strip(), safe='')}"
+
+
+_WS_RESTART_DELAYS_MS: tuple[int, ...] = (30_000, 30_000, 60_000)
+_MAX_WS_IDS_PER_FRAME = 20
+_MAX_FETCH_BATCH_SIZE = 10
+
+
+def _extract_ws_batches_from_field(raw_val: Any, count: int) -> tuple[list[list[str]], int]:
+    if isinstance(raw_val, str):
+        tok = raw_val.strip()
+        if tok:
+            return [[tok]], max(1, count)
+        return [], 0
+    if isinstance(raw_val, list):
+        clean = [
+            str(x).strip()
+            for x in raw_val
+            if isinstance(x, (str, int)) and not isinstance(x, bool) and str(x).strip()
+        ][:_MAX_WS_IDS_PER_FRAME]
+        if clean:
+            batches = [
+                clean[i : i + _MAX_FETCH_BATCH_SIZE]
+                for i in range(0, len(clean), _MAX_FETCH_BATCH_SIZE)
+            ]
+            return batches, max(len(clean), count)
+    return [], 0
+
+
+def extract_ws_live_batches(data: dict[str, Any]) -> tuple[list[list[str]], int]:
+    """PoE 2 1.0 (result + count) ve PoE 1 (new) canlı WS karelerinden fetch gruplarını çıkarır."""
+    raw_cnt = data.get("count")
+    cnt = (
+        raw_cnt
+        if isinstance(raw_cnt, int) and not isinstance(raw_cnt, bool) and raw_cnt > 0
+        else 0
+    )
+    if "result" in data:
+        batches, reported = _extract_ws_batches_from_field(data.get("result"), cnt)
+        if batches:
+            return batches, reported
+    if "new" in data:
+        batches, reported = _extract_ws_batches_from_field(data.get("new"), cnt)
+        if batches:
+            return batches, reported
+    return [], 0
 
 
 def _convert_price_to_exalted(amount: float, currency: str, rates: CurrencyRates | None) -> float:
@@ -3938,7 +3986,7 @@ class LiveSearchWindow(QDialog):
             lid = (lst.listing_id or "").strip()
             if lid and (lid in sess.listing_ids or lid in sess.dismissed_ids):
                 continue
-            if sess.hide_above_cap:
+            if sess.hide_above_cap and lst.exalted_value > 0:
                 if sess.min_exalted > 0 and lst.exalted_value < sess.min_exalted:
                     continue
                 if sess.cap_exalted > 0 and lst.exalted_value > sess.cap_exalted:
@@ -3979,8 +4027,19 @@ class LiveSearchWindow(QDialog):
         ws.connected.connect(lambda wid=watch_id: self._on_watch_connected(wid))
         ws.disconnected.connect(lambda wid=watch_id: self._on_watch_disconnected(wid))
         ws.textMessageReceived.connect(lambda msg, wid=watch_id: self._on_ws_message(msg, watch_id=wid))
+        ws.binaryMessageReceived.connect(
+            lambda raw, wid=watch_id: self._on_ws_binary_message(raw, watch_id=wid)
+        )
         ws.errorOccurred.connect(lambda err, wid=watch_id: self._on_watch_error(wid, err))
         return ws
+
+    def _on_ws_binary_message(self, raw: Any, *, watch_id: str | None = None) -> None:
+        try:
+            msg = bytes(raw).decode("utf-8", "ignore").strip()
+        except Exception:
+            return
+        if msg:
+            self._on_ws_message(msg, watch_id=watch_id)
 
     def _cancel_watch_reconnect(self, sess: LiveWatchSession) -> None:
         if sess.reconnect_timer is not None:
@@ -4120,9 +4179,34 @@ class LiveSearchWindow(QDialog):
         was_live = sess.connected
         sess.connected = False
         sess.auth_ok = False
+        close_code = 0
+        if sess.ws is not None and hasattr(sess.ws, "closeCode"):
+            try:
+                raw_code = sess.ws.closeCode()
+                close_code = int(raw_code.value if hasattr(raw_code, "value") else raw_code)
+            except Exception:
+                close_code = 0
         if was_live:
             if not sess.manual_stop and self._poesessid:
-                if not (sess.reconnect_timer is not None and sess.reconnect_timer.isActive()):
+                if close_code == 1013:
+                    self._cancel_watch_reconnect(sess)
+                    sess.status_text = "HTTP 429"
+                    sess.status_color = "#F48B8B"
+                    sess.last_ws_error = "WS 1013 (Rate Limit)"
+                    sess.ws_error_is_retry = False
+                    self._last_explicit_status = (sess.status_text, sess.status_color)
+                    self._show_banner(t("live.err.http_429"), kind="error", show_settings=False)
+                elif close_code == 1012:
+                    if not (sess.reconnect_timer is not None and sess.reconnect_timer.isActive()):
+                        if not self._schedule_watch_reconnect(
+                            sess,
+                            delays_ms=_WS_RESTART_DELAYS_MS,
+                            code_label="WS 1012 (Server Restart)",
+                            is_rate_limit=False,
+                        ):
+                            sess.status_text = t("live.status.stopped")
+                            sess.status_color = "#8E97AD"
+                elif not (sess.reconnect_timer is not None and sess.reconnect_timer.isActive()):
                     if not self._schedule_watch_reconnect(
                         sess,
                         delays_ms=_WS_RECONNECT_DELAYS_MS,
@@ -4258,17 +4342,22 @@ class LiveSearchWindow(QDialog):
             self._show_banner(t("live.err.generic", err=err_msg), kind="error", show_settings=False)
             self._refresh_watch_header(sess)
 
-        new_ids = data.get("new")
-        if isinstance(new_ids, list) and new_ids:
-            clean = [str(x).strip() for x in new_ids if str(x).strip()][:10]
-            if clean:
-                sess.ws_ids_received += len(clean)
-                self._refresh_watch_header(sess)
-                self.new_ids_received.emit(sess.league, sess.query_id, clean)
+        if data.get("debug"):
+            return
+
+        batches, reported_count = extract_ws_live_batches(data)
+        if batches:
+            sess.ws_ids_received += reported_count
+            self._refresh_watch_header(sess)
+            for batch in batches:
+                self.new_ids_received.emit(sess.league, sess.query_id, batch)
 
         gone_ids = data.get("gone")
         if isinstance(gone_ids, list) and gone_ids:
             self.mark_gone([str(x) for x in gone_ids], watch_id=sess.watch_id if watch_id else None)
+
+        if not any(k in data for k in ("auth", "debug", "error", "result", "count", "new", "gone")):
+            logger.debug("Unrecognized Trade2 WS frame keys: %s", sorted(data.keys()))
 
     # --- Internal Helpers & Global Sync ---
 

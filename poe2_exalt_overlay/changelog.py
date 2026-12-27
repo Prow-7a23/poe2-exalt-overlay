@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.57.1",
+        date="2026-12-26",
+        title={
+            "tr": "Canlı Arama Kritik Düzeltmesi — PoE 2 1.0 WebSocket `result`/`count` Protokolü Uyumu",
+            "en": "Critical Live Search Fix — PoE 2 1.0 WebSocket `result`/`count` Protocol Compatibility",
+            "zh": "实时搜索关键修复 — 适配 PoE 2 1.0 WebSocket `result`/`count` 协议",
+        },
+        features={
+            "tr": [
+                "**Serileştirilmiş Anlık `/fetch` Kuyruğu (`app.py`)**: Aynı saniyede düşen çoklu ilan bildirimleri ilk istek için `0 ms` gecikmeyle başlatılır, devamındaki gruplar tekil olarak sıralanır ve kısa hız limiti (`≤ 12 sn`) beklemeleri bir kez yeniden denenir.",
+            ],
+            "en": [
+                "**Serialized Burst `/fetch` Queue (`app.py`)**: Dispatched the first live drop immediately (`0ms`) while queueing/deduplicating simultaneous burst notifications and retrying short rate-limit waits (`≤ 12s`) once.",
+            ],
+            "zh": [
+                "**突发 `/fetch` 串行队列（`app.py`）**：首条实时推送以 `0 ms` 立即拉取，并发到达的后续批次去重排队并支持一次短时限流（`≤ 12 秒`）自动重试。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**PoE 2 1.0 WebSocket `result` / `count` Kareleri (`live_search_window.py`)**: Resmi `pathofexile2.com/trade` canlı arama sunucusunun gönderdiği `{\"result\": \"<token>\", \"count\": N}` (veya liste) formatı ayrıştırılmaya başlandı; önceden yalnızca eski PoE 1 `new` alanı dinlendiği için `WS: doğrulandı ✓` durumunda bile yeni ilanlar `ID: 0` olarak düşmeden kalıyordu. İkili (`binaryMessageReceived`) UTF-8 kareler, `debug` yoksayma ve bilinmeyen anahtarlar için hata ayıklama kaydı eklendi.",
+                "**WS `1012` / `1013` Kapanma Kodları (`live_search_window.py`)**: Hesap hız limiti (`1013`) alındığında sonsuz yeniden bağlanma durdurularak açık `HTTP 429` uyarısı verilir; sunucu yeniden başlatma (`1012`) durumunda `30 sn` geri çekilme uygulanır (tarayıcı uyumlu istemci-ping'siz davranış korunur).",
+                "**Kuru Eksik Para Birimleri & Güvenli Token Kodlama (`trade_client.py`, `live_search_window.py`)**: Canlı aramada kuru henüz yüklenmemiş para birimleriyle (`chance`, `alch`, `regal` vb.) listelenen ilanlar artık sessizce atılmaz (`keep_unrated=True`) ve `hide_above_cap` filtresi `exalted_value == 0` ilanları gizlemez; `/fetch` token'ları güvenli biçimde URL-kodlanır.",
+            ],
+            "en": [
+                "**PoE 2 1.0 WebSocket `result` / `count` Frames (`live_search_window.py`)**: Added parsing for the live `{\"result\": \"<token>\", \"count\": N}` (and list) payload used by `pathofexile2.com/trade` instead of only legacy PoE 1 `new` lists, fixing live watches staying stuck at `ID: 0` after `WS: verified ✓`. Added UTF-8 `binaryMessageReceived` handling, silent `debug` ignoring, and debug logging for unknown keys.",
+                "**WS Close Codes `1012` / `1013` (`live_search_window.py`)**: Stopped retry loops on account live-search rate limit close code `1013` (surfacing `HTTP 429`) and used a `30s` backoff on server restart code `1012` while keeping browser-parity no-client-ping behavior.",
+                "**Unrated-Currency Live Drops & Safe Token Encoding (`trade_client.py`, `live_search_window.py`)**: Retained live search drops priced in unrated currencies (`chance`, `alch`, `regal`, etc.) via `keep_unrated=True`, guarded `hide_above_cap` when `exalted_value == 0`, and safely URL-encoded opaque `/fetch` tokens.",
+            ],
+            "zh": [
+                "**PoE 2 1.0 WebSocket `result` / `count` 消息解析（`live_search_window.py`）**：新增对官方 `pathofexile2.com/trade` 实时推送 `{\"result\": \"<token>\", \"count\": N}`（及数组形式）的解析，修复此前仅监听旧版 PoE 1 `new` 字段导致验证通过后仍停留在 `ID: 0` 的问题；同时支持 UTF-8 二进制帧、忽略 `debug` 标记并记录未知键名。",
+                "**WebSocket 关闭码 `1012` / `1013` 处理（`live_search_window.py`）**：收到账号限流关闭码 `1013` 时立即停止重试并提示 `HTTP 429`；收到服务器重启码 `1012` 时采用 `30 秒` 退避重连，同时保持与浏览器一致的无主动 ping 行为。",
+                "**未汇率化通货保留与 Token 安全编码（`trade_client.py`、`live_search_window.py`）**：实时搜索通过 `keep_unrated=True` 保留暂未获取汇率的通货挂单（如 `chance`、`alch`、`regal`），并在 `exalted_value == 0` 时跳过价格上限过滤，同时对 `/fetch` 令牌进行安全 URL 编码。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.57.0",
         date="2026-12-26",
         title={

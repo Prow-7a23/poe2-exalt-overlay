@@ -740,6 +740,8 @@ class Trade2Client:
         exclude_account: str = "",
         query_id: str = "",
         unconverted_out: list[str] | None = None,
+        *,
+        keep_unrated: bool = False,
     ) -> tuple[list[TradeListing], int]:
         listings: list[TradeListing] = []
         exclude_norm = exclude_account.strip().lower()
@@ -761,7 +763,9 @@ class Trade2Client:
             if ex_val <= 0:
                 if unconverted_out is not None:
                     unconverted_out.append(currency)
-                continue
+                if not keep_unrated:
+                    continue
+                ex_val = 0.0
             div_val = round(ex_val / rates.exalted_per_divine, 2) if rates.exalted_per_divine > 0 else 0.0
 
             account = listing_obj.get("account") or {}
@@ -851,8 +855,9 @@ class Trade2Client:
         clean_ids = [str(x).strip() for x in item_ids if str(x).strip()][:10]
         if not clean_ids or not query_id:
             return [], ""
+        encoded_ids = [quote(tok, safe="-_~.:,") for tok in clean_ids]
         fetch_url = (
-            f"https://pathofexile2.com/api/trade/fetch/{','.join(clean_ids)}"
+            f"https://pathofexile2.com/api/trade/fetch/{','.join(encoded_ids)}"
             f"?query={quote(query_id, safe='')}&realm=poe2"
         )
         try:
@@ -874,6 +879,7 @@ class Trade2Client:
             rates=rates,
             exclude_account=exclude_account,
             query_id=query_id,
+            keep_unrated=True,
         )
         return listings, ""
 

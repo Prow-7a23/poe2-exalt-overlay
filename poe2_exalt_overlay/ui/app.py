@@ -9,6 +9,7 @@ import time
 import uuid
 import weakref
 import webbrowser
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -375,6 +376,11 @@ class PoE2OverlayController(QObject):
         self._shop_league: str = ""
         self._shop_rates: CurrencyRates | None = None
         self._current_craft_item: ParsedItem | None = None
+        self._live_fetch_queue: deque[tuple[str, str, list[str], int]] = deque()
+        self._live_fetch_in_flight: bool = False
+        self._live_fetch_timer = QTimer(self)
+        self._live_fetch_timer.setSingleShot(True)
+        self._live_fetch_timer.timeout.connect(self._drain_live_fetch_queue)
 
         self._dock_watch_timer = QTimer(self)
         self._dock_watch_timer.setInterval(600)
@@ -2178,13 +2184,51 @@ class PoE2OverlayController(QObject):
                 return
         self._open_url(live_url)
 
+    def _ensure_live_fetch_state(self) -> tuple[deque[tuple[str, str, list[str], int]], QTimer]:
+        q = getattr(self, "_live_fetch_queue", None)
+        if q is None:
+            q = deque()
+            self._live_fetch_queue = q
+        if not hasattr(self, "_live_fetch_in_flight"):
+            self._live_fetch_in_flight = False
+        tmr = getattr(self, "_live_fetch_timer", None)
+        if tmr is None:
+            tmr = QTimer(self)
+            tmr.setSingleShot(True)
+            tmr.timeout.connect(self._drain_live_fetch_queue)
+            self._live_fetch_timer = tmr
+        return q, tmr
+
     def _fetch_live_search_ids(self, league: str, query_id: str, item_ids: list[str]) -> None:
-        if not item_ids:
+        clean_ids = [str(x).strip() for x in (item_ids or []) if str(x).strip()]
+        if not clean_ids:
             return
         has_detailed = hasattr(self.trade, "fetch_listings_by_ids_detailed")
         has_plain = hasattr(self.trade, "fetch_listings_by_ids")
         if not has_detailed and not has_plain:
             return
+        q, tmr = self._ensure_live_fetch_state()
+        for existing_lg, existing_qid, existing_ids, _retries in q:
+            if existing_lg == league and existing_qid == query_id and existing_ids == clean_ids:
+                return
+        while len(q) >= 25:
+            q.popleft()
+        q.append((league, query_id, clean_ids, 0))
+        if not self._live_fetch_in_flight and not tmr.isActive():
+            self._drain_live_fetch_queue()
+
+    def _drain_live_fetch_queue(self) -> None:
+        if getattr(self, "_shutting_down", False):
+            return
+        q, tmr = self._ensure_live_fetch_state()
+        if self._live_fetch_in_flight or not q:
+            return
+        league, query_id, item_ids, retries = q.popleft()
+        has_detailed = hasattr(self.trade, "fetch_listings_by_ids_detailed")
+        has_plain = hasattr(self.trade, "fetch_listings_by_ids")
+        if not has_detailed and not has_plain:
+            return
+        self._live_fetch_in_flight = True
         cached_rates = self._shop_rates
         payload = None
         if hasattr(self, "live_search_win"):
@@ -2193,10 +2237,15 @@ class PoE2OverlayController(QObject):
             if payload is None:
                 payload = self.live_search_win.active_query_payload
 
-        def _task() -> tuple[list[TradeListing], str]:
+        def _task() -> tuple[list[TradeListing], str, float]:
+            limiter = getattr(self.trade, "limiter", None)
+            if limiter is not None:
+                wait_s = float(limiter.remaining_wait("fetch", background=False))
+                if 0.0 < wait_s <= 12.0 and retries < 1:
+                    return [], "", wait_s
             rates = cached_rates or self.economy.get_rates(league)
             if has_detailed:
-                return self.trade.fetch_listings_by_ids_detailed(
+                listings, err = self.trade.fetch_listings_by_ids_detailed(
                     league=league,
                     query_id=query_id,
                     item_ids=item_ids,
@@ -2204,6 +2253,7 @@ class PoE2OverlayController(QObject):
                     query_payload=payload,
                     exclude_account=self.config.account_name,
                 )
+                return listings, err, 0.0
             res_list = self.trade.fetch_listings_by_ids(
                 league=league,
                 query_id=query_id,
@@ -2212,24 +2262,42 @@ class PoE2OverlayController(QObject):
                 query_payload=payload,
                 exclude_account=self.config.account_name,
             )
-            return res_list, ""
+            return res_list, "", 0.0
 
-        def _done(out: tuple[list[TradeListing], str]) -> None:
-            listings, err = out
-            if not hasattr(self, "live_search_win"):
+        def _schedule_next() -> None:
+            if q and not getattr(self, "_shutting_down", False):
+                limiter = getattr(self.trade, "limiter", None)
+                rem_ms = (
+                    int(float(limiter.remaining_wait("fetch", background=False)) * 1000) + 150
+                    if limiter is not None
+                    else 0
+                )
+                delay_ms = min(12_000, max(350, rem_ms))
+                tmr.start(delay_ms)
+
+        def _done(out: tuple[list[TradeListing], str, float]) -> None:
+            listings, err, retry_wait_s = out
+            self._live_fetch_in_flight = False
+            if retry_wait_s > 0.0 and retries < 1 and not getattr(self, "_shutting_down", False):
+                q.appendleft((league, query_id, item_ids, retries + 1))
+                tmr.start(max(400, int(retry_wait_s * 1000) + 300))
                 return
-            if err and hasattr(self.live_search_win, "report_fetch_error"):
-                self.live_search_win.report_fetch_error(query_id, err)
-                return
-            if listings:
-                if hasattr(self.live_search_win, "add_listings_for_query"):
-                    self.live_search_win.add_listings_for_query(query_id, listings)
-                else:
-                    self.live_search_win.add_listings(listings)
+            if hasattr(self, "live_search_win"):
+                if err and hasattr(self.live_search_win, "report_fetch_error"):
+                    self.live_search_win.report_fetch_error(query_id, err)
+                elif listings:
+                    if hasattr(self.live_search_win, "add_listings_for_query"):
+                        self.live_search_win.add_listings_for_query(query_id, listings)
+                    else:
+                        self.live_search_win.add_listings(listings)
+            _schedule_next()
 
         def _err(msg: str) -> None:
+            self._live_fetch_in_flight = False
             if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "report_fetch_error"):
                 self.live_search_win.report_fetch_error(query_id, msg)
+            if q and not getattr(self, "_shutting_down", False):
+                tmr.start(400)
 
         self._spawn(_task, _done, _err)
 
@@ -3255,6 +3323,12 @@ class PoE2OverlayController(QObject):
         news_timer = getattr(self, "_news_timer", None)
         if news_timer is not None:
             news_timer.stop()
+        live_fetch_timer = getattr(self, "_live_fetch_timer", None)
+        if live_fetch_timer is not None:
+            live_fetch_timer.stop()
+        live_fetch_queue = getattr(self, "_live_fetch_queue", None)
+        if live_fetch_queue is not None:
+            live_fetch_queue.clear()
         stop_live_drop_alert()
         if hasattr(self.dock, "stop_live_alert_flash"):
             self.dock.stop_live_alert_flash()
