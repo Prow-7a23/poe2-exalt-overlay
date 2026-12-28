@@ -21,6 +21,37 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.63.1",
+        date="2026-12-28",
+        title={
+            "tr": "Client-ID Gerektirmeyen Otomatik PoB2, BuildPlanner & poe.ninja Karakter Senkronu ve Opsiyonel OAuth Deneyimi",
+            "en": "Zero-Client-ID Automatic PoB2, BuildPlanner & poe.ninja Character Sync and Optional OAuth UX",
+            "zh": "免 Client ID 自动同步 PoB2、官方 BuildPlanner 与 poe.ninja 角色构筑及可选 OAuth 引导体验",
+        },
+        features={
+            "tr": [
+                "**Client-ID Gerektirmeyen Otomatik Karakter & Build Senkronu (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `config.py`)**: Herhangi bir GGG OAuth Client ID'ye ihtiyaç duymadan yerel Path of Building 2 (`Documents\\Path of Building (PoE2)\\Builds\\*.xml`) ve resmi PoE 2 `BuildPlanner` (`Documents\\My Games\\Path of Exile 2\\BuildPlanner\\*.build`) karakterlerini otomatik keşfeder ve senkronlar (Silah Seti 1–3 dahil kuşanılmış tüm ekipmanlar, mücevherler, tılsım `Allocates` yağlaması, pasif yetenek ağacı hash'leri, yetenek taşları, dirençler, Spirit ve Build DNA'sı); ayrıca `AccountName#1234` hesap etiketiyle herkese açık `poe.ninja` PoE 2 karakterlerini (yerel PoB2 ekipman akıllı birleştirmesiyle birlikte) tek tıkla içe aktarır.",
+            ],
+            "en": [
+                "**Zero-Client-ID Automatic Character & Build Sync (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `config.py`)**: Automatically discovers and syncs local Path of Building 2 (`Documents\\Path of Building (PoE2)\\Builds\\*.xml`) and official PoE 2 `BuildPlanner` (`Documents\\My Games\\Path of Exile 2\\BuildPlanner\\*.build`) characters — importing all equipped gear across Weapon Sets 1–3, jewels, amulet `Allocates` anoint, passive skill tree hashes, skill setups, exact resistances, Spirit, and Build DNA — plus public `poe.ninja` PoE 2 account characters via `AccountName#1234` (with automatic local PoB2 gear smart-merge), all with zero GGG OAuth Client ID required.",
+            ],
+            "zh": [
+                "**免 Client ID 自动角色与构筑同步（`poe_oauth.py`、`ui/dashboard_window.py`、`ui/app.py`、`config.py`）**：无需任何 GGG OAuth Client ID，即可自动扫描并同步本地 Path of Building 2（`Documents\\Path of Building (PoE2)\\Builds\\*.xml`）与 PoE 2 官方 `BuildPlanner`（`Documents\\My Games\\Path of Exile 2\\BuildPlanner\\*.build`）角色（完整导入第 1–3 套武器栏与全身已穿戴装备、珠宝、项链涂油、天赋树节点哈希、技能连接、精确抗性、精魂与构筑 DNA），并支持通过 `AccountName#1234` 同步 `poe.ninja` 公开 PoE 2 角色（自动智能合并本地 PoB2 装备数据）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Opsiyonel GGG OAuth Client ID Arayüzü ve 12 Dilde `invalid_client` Rehberliği (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: GGG'nin yeni OAuth uygulama kayıtlarını şu anda kapalı tuttuğu ve `GGG Client ID` alanı boş bırakıldığında otomatik senkronun doğrudan çalıştığı tüm 12 dilde açıkça belirtildi; `Klasör Seç…` yerel build dizini seçici, `poe.ninja Profilini Aç ↗` kısayolu ve onaylanmamış Client ID girildiğinde anlaşılır `invalid_client` yönlendirmesi eklendi.",
+            ],
+            "en": [
+                "**Clear Optional GGG OAuth Client ID UX & 12-Language `invalid_client` Guidance (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Clarified across all 12 languages that GGG currently has new OAuth registrations closed and that automatic character sync works directly when `GGG Client ID` is left blank; added custom PoB2/BuildPlanner directory picker, 1-click `poe.ninja` profile launcher, and clear localized `invalid_client` fallback guidance.",
+            ],
+            "zh": [
+                "**清晰的 GGG OAuth Client ID 可选界面与 12 种语言 `invalid_client` 指引（`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：在全部 12 种语言界面中明确说明 GGG 目前暂停新 OAuth 应用注册、留空 `GGG Client ID` 即可直接使用免密钥自动同步；新增自定义本地构筑目录选择、一键打开 `poe.ninja` 个人主页按钮及出现 `invalid_client` 时的本地化引导提示。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.63.0",
         date="2026-12-27",
         title={

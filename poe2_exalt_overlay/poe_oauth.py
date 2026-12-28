@@ -30,12 +30,14 @@ import sys
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
+import zlib
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qs, quote, urlencode, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 import httpx
 
@@ -43,11 +45,22 @@ from . import __version__
 from .build_profile import (
     BUILD_PRESETS,
     DAMAGE_TYPE_KEYS,
+    DEFENCE_LAYER_KEYS,
+    PLAYSTYLE_TAG_KEYS,
+    _POE1_ONLY_CLASSES,
+    _parse_pob2_xml,
     BuildProfile,
     aggregate_equipped_profile,
+    import_build_file,
 )
 from .config import get_config_dir
-from .item_parser import clean_trade_markup, parse_item_text, parse_trade_api_item
+from .icon_resolver import get_icon_resolver
+from .item_parser import (
+    _infer_api_item_class,
+    clean_trade_markup,
+    parse_item_text,
+    parse_trade_api_item,
+)
 from .models import ParsedItem
 from .notable_passives import all_notables
 from .trade_client import RateLimiter, RateLimitWaitError
@@ -55,7 +68,11 @@ from .trade_client import RateLimiter, RateLimitWaitError
 OAUTH_AUTHORIZE_URL = "https://www.pathofexile.com/oauth/authorize"
 OAUTH_TOKEN_URL = "https://www.pathofexile.com/oauth/token"
 POE_API_BASE_URL = "https://api.pathofexile.com"
+POE_NINJA_PROFILE_API_URL = "https://poe.ninja/poe2/api/profile/characters"
 DEFAULT_OAUTH_REDIRECT_URI = "http://127.0.0.1:45678/callback"
+LOCAL_BUILD_LEAGUE_LABEL = "PoB2 / Yerel"
+_MAX_LOCAL_BUILD_BYTES = 5 * 1024 * 1024  # 5 MB per build file
+_MAX_LOCAL_DISCOVERY_FILES = 50
 OAUTH_SCOPES: tuple[str, ...] = (
     "account:profile",
     "account:leagues",
@@ -741,6 +758,1907 @@ def parse_character_api_payload(
     )
 
 
+# ---------------------------------------------------------------------------
+# Zero-Client-ID Character & Build Sync (Local PoB2 XML, BuildPlanner .build, poe.ninja)
+# ---------------------------------------------------------------------------
+
+_CANONICAL_CLASS_DISPLAY: dict[str, str] = {
+    "ranger": "Ranger",
+    "deadeye": "Deadeye",
+    "pathfinder": "Pathfinder",
+    "warrior": "Warrior",
+    "titan": "Titan",
+    "warbringer": "Warbringer",
+    "smith of kitava": "Smith of Kitava",
+    "witch": "Witch",
+    "infernalist": "Infernalist",
+    "blood mage": "Blood Mage",
+    "lich": "Lich",
+    "sorceress": "Sorceress",
+    "stormweaver": "Stormweaver",
+    "chronomancer": "Chronomancer",
+    "mercenary": "Mercenary",
+    "witchhunter": "Witchhunter",
+    "gemling legionnaire": "Gemling Legionnaire",
+    "tactician": "Tactician",
+    "monk": "Monk",
+    "invoker": "Invoker",
+    "acolyte of chayula": "Acolyte of Chayula",
+    "huntress": "Huntress",
+    "amazon": "Amazon",
+    "ritualist": "Ritualist",
+    "duelist": "Duelist",
+    "master at arms": "Master at Arms",
+    "gladiator": "Gladiator",
+    "druid": "Druid",
+    "shaman": "Shaman",
+    "oracle": "Oracle",
+    "shadow": "Shadow",
+    "assassin": "Assassin",
+    "templar": "Templar",
+    "marauder": "Marauder",
+}
+
+_ASCENDANCY_SLUG_MAP: dict[str, tuple[str, str]] = {
+    f"{meta[0].lower()}{meta[2]}": (
+        _CANONICAL_CLASS_DISPLAY.get(cls_key, cls_key.title()),
+        meta[0],
+    )
+    for cls_key, meta in _POE2_CLASS_META.items()
+}
+
+_POB_SLOT_MAP: dict[str, str] = {
+    "weapon 1": "Silah (Ana El)",
+    "weapon": "Silah (Ana El)",
+    "offhand 1": "İkinci El",
+    "weapon 1 offhand": "İkinci El",
+    "offhand": "İkinci El",
+    "weapon 2": "Silah II (Ana El)",
+    "weapon 1 swap": "Silah II (Ana El)",
+    "offhand 2": "İkinci El II",
+    "weapon 2 offhand": "İkinci El II",
+    "weapon 2 swap": "İkinci El II",
+    "weapon 3": "Silah III (Ana El)",
+    "weapon 3 swap": "Silah III (Ana El)",
+    "offhand 3": "İkinci El III",
+    "weapon 3 offhand": "İkinci El III",
+    "helmet": "Kask",
+    "helm": "Kask",
+    "body armour": "Zırh",
+    "bodyarmour": "Zırh",
+    "gloves": "Eldiven",
+    "boots": "Çizme",
+    "amulet": "Kolye",
+    "ring 1": "Yüzük 1",
+    "ring": "Yüzük 1",
+    "ring 2": "Yüzük 2",
+    "ring2": "Yüzük 2",
+    "ring 3": "Diğer Ekipman",
+    "ring3": "Diğer Ekipman",
+    "belt": "Kemer",
+}
+
+_BUILD_PLANNER_SLOT_MAP: dict[str, str] = {
+    **_POB_SLOT_MAP,
+    "weapon1": "Silah (Ana El)",
+    "offhand1": "İkinci El",
+    "helm1": "Kask",
+    "helmet1": "Kask",
+    "bodyarmour1": "Zırh",
+    "gloves1": "Eldiven",
+    "boots1": "Çizme",
+    "amulet1": "Kolye",
+    "ring1": "Yüzük 1",
+    "belt1": "Kemer",
+}
+
+_SLOT_DEFAULT_ITEM_CLASS: dict[str, str] = {
+    "Kask": "Helmets",
+    "Zırh": "Body Armours",
+    "Eldiven": "Gloves",
+    "Çizme": "Boots",
+    "Kolye": "Amulets",
+    "Yüzük 1": "Rings",
+    "Yüzük 2": "Rings",
+    "Diğer Ekipman": "Rings",
+    "Kemer": "Belts",
+    "Mücevher": "Jewels",
+    "Can Şişesi": "Life Flasks",
+    "Mana Şişesi": "Mana Flasks",
+    "Tılsım 1": "Charms",
+    "Tılsım 2": "Charms",
+    "Tılsım 3": "Charms",
+}
+
+_POB_STRIP_META_KEYS: frozenset[str] = frozenset({
+    "unique id",
+    "league",
+    "source",
+    "variant",
+    "selected variant",
+    "has alt variant",
+    "has alt variant two",
+    "has alt variant three",
+    "has alt variant four",
+    "has alt variant five",
+    "selected alt variant",
+    "selected alt variant two",
+    "selected alt variant three",
+    "selected alt variant four",
+    "selected alt variant five",
+    "crafted",
+    "prefix",
+    "suffix",
+    "catalyst",
+    "catalystquality",
+    "armourbasepercentile",
+    "evasionbasepercentile",
+    "energyshieldbasepercentile",
+    "wardbasepercentile",
+    "talisman tier",
+    "charm limit",
+    "split",
+    "fractured item",
+    "synthesised item",
+    "shaper item",
+    "elder item",
+    "crusader item",
+    "redeemer item",
+    "hunter item",
+    "warlord item",
+    "foilunique",
+    "cluster jewel skill",
+    "cluster jewel node count",
+})
+
+_POB_KEEP_PROP_KEYS: frozenset[str] = frozenset({
+    "quality",
+    "item level",
+    "sockets",
+    "physical damage",
+    "elemental damage",
+    "fire damage",
+    "cold damage",
+    "lightning damage",
+    "chaos damage",
+    "critical hit chance",
+    "critical strike chance",
+    "attacks per second",
+    "weapon range",
+    "armour",
+    "evasion rating",
+    "energy shield",
+    "ward",
+    "runic ward",
+    "block chance",
+    "chance to block",
+    "spirit",
+    "reload time",
+    "charges",
+    "limited to",
+    "radius",
+    "stack size",
+})
+
+_BASE_TIER_PREFIXES: tuple[str, ...] = (
+    "expert ",
+    "advanced ",
+    "runemastered ",
+    "runeforged ",
+    "superior ",
+    "exceptional ",
+)
+
+_POB_LEADING_TAG_RE = re.compile(r"^\{([^{}]*)\}\s*")
+_POB_UNROLLED_RANGE_RE = re.compile(r"(?<!\d)(?<!\d\s)\((-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\)")
+_POB_KEY_VAL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9 ]*?):\s*(.*)$")
+_ORIGIN_SUFFIX_CHECK_RE = re.compile(
+    r"\((?:implicit|rune|augment|enchant|fractured|desecrated|crafted)\)\s*$",
+    re.IGNORECASE,
+)
+_NINJA_URL_PROFILE_RE = re.compile(
+    r"poe\.ninja/(?:poe2/)?profile/([^/?#]+)",
+    re.IGNORECASE,
+)
+_NINJA_ACCT_KEY_RE = re.compile(r"^(.+?)[#\-](\d{1,8})$")
+
+
+def _safe_int(val: Any, default: int = 0) -> int:
+    try:
+        return int(round(float(val)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _fallback_stem(raw_name: str) -> str:
+    txt = (raw_name or "").strip()
+    if not txt:
+        return ""
+    p = Path(txt)
+    if p.suffix.lower() in (".xml", ".build", ".json", ".pob"):
+        return p.stem.strip()
+    return txt
+
+
+def _resolve_poe2_class_names(
+    raw_base_class: str,
+    raw_asc_or_class: str,
+    *,
+    allow_slug: bool = False,
+) -> tuple[str, str, str]:
+    """Return ``(char_class, base_class, ascendancy_class)`` for PoE 2 classes & slugs."""
+    base_in = (raw_base_class or "").strip()
+    asc_in = (raw_asc_or_class or "").strip()
+    if asc_in.lower() in ("none", "0", "null"):
+        asc_in = ""
+    if base_in.lower() in ("none", "0", "null"):
+        base_in = ""
+
+    for cand in (asc_in, base_in):
+        if not cand:
+            continue
+        slug_key = re.sub(r"[\s_\-]+", "", cand.lower())
+        if allow_slug and slug_key in _ASCENDANCY_SLUG_MAP:
+            resolved_cls, resolved_base = _ASCENDANCY_SLUG_MAP[slug_key]
+            asc_cls = "" if resolved_cls.lower() == resolved_base.lower() else resolved_cls
+            return resolved_cls, resolved_base, asc_cls
+
+    primary = asc_in or base_in
+    if not primary:
+        return "", "", ""
+
+    meta = _POE2_CLASS_META.get(primary.lower())
+    if meta:
+        canon = _CANONICAL_CLASS_DISPLAY.get(primary.lower(), primary)
+        base_cls = meta[0]
+        asc_cls = canon if meta[2] > 0 else ""
+        return canon, base_cls, asc_cls
+
+    base_meta = _POE2_CLASS_META.get(base_in.lower()) if base_in else None
+    resolved_base = base_meta[0] if base_meta else (base_in or primary)
+    resolved_asc = asc_in if (asc_in and asc_in.lower() != resolved_base.lower()) else ""
+    return primary, resolved_base, resolved_asc
+
+
+def default_poe2_build_dirs() -> list[Path]:
+    """Return existing default PoB2 & official PoE 2 BuildPlanner folders across platforms."""
+    roots: list[Path] = []
+    try:
+        roots.append(Path.home())
+    except Exception:
+        pass
+    for env_key in ("USERPROFILE", "HOME"):
+        env_val = (os.environ.get(env_key) or "").strip()
+        if env_val:
+            roots.append(Path(env_val))
+
+    candidates: list[Path] = []
+    rel_subdirs = (
+        Path("Documents") / "Path of Building (PoE2)" / "Builds",
+        Path("Documents") / "My Games" / "Path of Exile 2" / "BuildPlanner",
+        Path("Documents") / "Path of Building" / "Builds",
+        Path("OneDrive") / "Documents" / "Path of Building (PoE2)" / "Builds",
+        Path("OneDrive") / "Documents" / "My Games" / "Path of Exile 2" / "BuildPlanner",
+        Path("OneDrive") / "Documents" / "Path of Building" / "Builds",
+    )
+    for r in roots:
+        for rel in rel_subdirs:
+            candidates.append(r / rel)
+
+    onedrive = (os.environ.get("OneDrive") or os.environ.get("ONEDRIVE") or "").strip()
+    if onedrive:
+        od_root = Path(onedrive)
+        candidates.extend([
+            od_root / "Documents" / "Path of Building (PoE2)" / "Builds",
+            od_root / "Documents" / "My Games" / "Path of Exile 2" / "BuildPlanner",
+            od_root / "Documents" / "Path of Building" / "Builds",
+        ])
+
+    # SteamOS / Linux Proton PoE 2 prefix
+    for r in roots:
+        candidates.append(
+            r
+            / ".local"
+            / "share"
+            / "Steam"
+            / "steamapps"
+            / "compatdata"
+            / "2315204395"
+            / "pfx"
+            / "drive_c"
+            / "users"
+            / "steamuser"
+            / "Documents"
+            / "My Games"
+            / "Path of Exile 2"
+            / "BuildPlanner"
+        )
+
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for cand in candidates:
+        try:
+            if not cand.exists() or not cand.is_dir():
+                continue
+            resolved = cand.resolve()
+        except OSError:
+            continue
+        if resolved not in seen:
+            seen.add(resolved)
+            out.append(cand)
+    return out
+
+
+def _collect_build_files(root: Path, *, max_depth: int = 2) -> list[Path]:
+    found: list[Path] = []
+
+    def _walk(cur: Path, depth: int) -> None:
+        try:
+            entries = list(cur.iterdir())
+        except OSError:
+            return
+        for entry in entries:
+            try:
+                ename = entry.name
+                if ename.startswith("."):
+                    continue
+                if entry.is_file():
+                    if entry.suffix.lower() in (".xml", ".build"):
+                        found.append(entry)
+                elif depth < max_depth and entry.is_dir():
+                    _walk(entry, depth + 1)
+            except OSError:
+                continue
+
+    _walk(root, 0)
+    return found
+
+
+def _validate_pob2_xml_root(root: ET.Element) -> tuple[ET.Element, str, str]:
+    """Validate PoB2 XML root & reject PoE 1 builds; return ``(build_el, class_name, ascend_name)``."""
+    if root.tag not in ("PathOfBuilding2", "PathOfBuilding"):
+        raise PoEOAuthError(f"Desteklenmeyen PoB XML kök etiketi: <{root.tag}>")
+    build_el = root.find("Build")
+    if build_el is None:
+        raise PoEOAuthError("PoB XML içinde <Build> öğesi bulunamadı.")
+
+    target_ver = str(build_el.attrib.get("targetVersion") or root.attrib.get("targetVersion") or "").strip()
+    game_attr = str(build_el.attrib.get("game") or root.attrib.get("game") or "").strip().lower()
+    raw_cls = str(build_el.attrib.get("className") or "").strip()
+    raw_asc = str(build_el.attrib.get("ascendClassName") or "").strip()
+
+    if game_attr in ("poe1", "poe", "path of exile 1"):
+        raise PoEOAuthError("PoE 1 Path of Building dosyası algılandı; lütfen PoE 2 (PoB2) build kullanın.")
+    if target_ver.startswith("3_"):
+        raise PoEOAuthError(
+            f"PoE 1 Path of Building sürümü algılandı (targetVersion={target_ver}); lütfen PoE 2 (PoB2) kullanın."
+        )
+    if raw_cls.lower() in _POE1_ONLY_CLASSES or raw_asc.lower() in _POE1_ONLY_CLASSES:
+        raise PoEOAuthError(
+            f"PoE 1 sınıfı algılandı ({raw_asc or raw_cls}); lütfen PoE 2 (PoB2) build kullanın."
+        )
+    return build_el, raw_cls, raw_asc
+
+
+def _inspect_local_build_header(file_path: Path) -> tuple[str, str, int] | None:
+    """Lightweightly parse `(name, char_class, level)` from `.xml` or `.build`; return None if PoE 1 / invalid."""
+    try:
+        st = file_path.stat()
+        if st.st_size <= 0 or st.st_size > _MAX_LOCAL_BUILD_BYTES:
+            return None
+        content = file_path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff").strip()
+    except OSError:
+        return None
+    if not content:
+        return None
+
+    stem = file_path.stem.strip()
+    if content.startswith("<"):
+        try:
+            root = ET.fromstring(content)
+            build_el, raw_cls, raw_asc = _validate_pob2_xml_root(root)
+        except (ET.ParseError, PoEOAuthError):
+            return None
+        import_el = root.find("Import")
+        imp_char = str(import_el.attrib.get("characterName") or "").strip() if import_el is not None else ""
+        char_name = (
+            str(build_el.attrib.get("characterName") or "").strip()
+            or imp_char
+            or stem
+            or str(build_el.attrib.get("name") or "").strip()
+            or (raw_asc if raw_asc.lower() != "none" else "")
+            or raw_cls
+            or "PoB2 Build"
+        )
+        disp_cls, _base_cls, _asc_cls = _resolve_poe2_class_names(raw_cls, raw_asc)
+        lvl = max(1, min(100, _safe_int(build_el.attrib.get("level"), 1)))
+        return char_name, disp_cls, lvl
+
+    if content.startswith("{"):
+        try:
+            snap = parse_build_planner_character(content, fallback_name=stem)
+        except PoEOAuthError:
+            return None
+        return snap.name, snap.char_class, snap.level
+
+    return None
+
+
+def discover_local_poe2_characters(
+    custom_dir: str | Path | None = None,
+) -> list[tuple[PoECharacterSummary, Path]]:
+    """Scan local PoB2 `.xml` and PoE 2 `BuildPlanner/*.build` files up to depth 2 (<=5 MB, max 50)."""
+    candidate_files: list[Path] = []
+    if custom_dir is not None and str(custom_dir).strip():
+        cpath = Path(str(custom_dir).strip()).expanduser()
+        try:
+            if cpath.is_file():
+                candidate_files.append(cpath)
+            elif cpath.is_dir():
+                candidate_files.extend(_collect_build_files(cpath, max_depth=2))
+        except OSError:
+            pass
+
+    for def_dir in default_poe2_build_dirs():
+        candidate_files.extend(_collect_build_files(def_dir, max_depth=2))
+
+    scored: list[tuple[float, Path]] = []
+    seen_paths: set[Path] = set()
+    for fpath in candidate_files:
+        try:
+            resolved = fpath.resolve()
+            if resolved in seen_paths:
+                continue
+            st = fpath.stat()
+            if st.st_size <= 0 or st.st_size > _MAX_LOCAL_BUILD_BYTES:
+                continue
+            seen_paths.add(resolved)
+            scored.append((float(st.st_mtime), fpath))
+        except OSError:
+            continue
+
+    scored.sort(key=lambda pair: (-pair[0], pair[1].name.lower()))
+
+    results: list[tuple[PoECharacterSummary, Path]] = []
+    for _mtime, fpath in scored[: _MAX_LOCAL_DISCOVERY_FILES * 3]:
+        if len(results) >= _MAX_LOCAL_DISCOVERY_FILES:
+            break
+        hdr = _inspect_local_build_header(fpath)
+        if hdr is None:
+            continue
+        char_name, char_cls, lvl = hdr
+        idx = len(results)
+        summary = PoECharacterSummary(
+            id=f"local:{fpath}",
+            name=char_name,
+            char_class=char_cls,
+            league=LOCAL_BUILD_LEAGUE_LABEL,
+            level=lvl,
+            current=(idx == 0),
+        )
+        results.append((summary, fpath))
+    return results
+
+
+def _infer_pob_item_class(base_type: str, rarity: str, slot_hint: str = "") -> str:
+    bt = (base_type or "").strip()
+    if bt:
+        cls = _infer_api_item_class({}, bt, rarity)
+        if cls:
+            return cls
+        bt_low = bt.lower()
+        for pfx in _BASE_TIER_PREFIXES:
+            if bt_low.startswith(pfx):
+                stripped = bt[len(pfx) :].strip()
+                cls = _infer_api_item_class({}, stripped, rarity)
+                if cls:
+                    return cls
+        # Keyword fallbacks for PoE 2 custom/crafted bases not yet in catalog
+        for kw, mapped in (
+            ("quarterstaff", "Quarterstaves"),
+            ("crossbow", "Crossbows"),
+            ("greatsword", "Two Hand Swords"),
+            ("longsword", "Two Hand Swords"),
+            ("greataxe", "Two Hand Axes"),
+            ("greatmace", "Two Hand Maces"),
+            ("maul", "Two Hand Maces"),
+            ("greatclub", "Two Hand Maces"),
+            ("sceptre", "Sceptres"),
+            ("wand", "Wands"),
+            ("spear", "Spears"),
+            ("flail", "Flails"),
+            ("talisman", "Talismans"),
+            ("dagger", "Daggers"),
+            ("claw", "Claws"),
+            ("bow", "Bows"),
+            ("staff", "Staves"),
+            ("mace", "One Hand Maces"),
+            ("hammer", "One Hand Maces"),
+            ("club", "One Hand Maces"),
+            ("sword", "One Hand Swords"),
+            ("sabre", "One Hand Swords"),
+            ("axe", "One Hand Axes"),
+            ("quiver", "Quivers"),
+            ("buckler", "Bucklers"),
+            ("targe", "Targes"),
+            ("focus", "Foci"),
+            ("shield", "Shields"),
+            ("amulet", "Amulets"),
+            ("talisman", "Talismans"),
+            ("ring", "Rings"),
+            ("belt", "Belts"),
+            ("sash", "Belts"),
+            ("mana flask", "Mana Flasks"),
+            ("life flask", "Life Flasks"),
+            ("charm", "Charms"),
+            ("jewel", "Jewels"),
+            ("emerald", "Jewels"),
+            ("ruby", "Jewels"),
+            ("sapphire", "Jewels"),
+            ("diamond", "Jewels"),
+            ("tiara", "Helmets"),
+            ("crown", "Helmets"),
+            ("helm", "Helmets"),
+            ("hood", "Helmets"),
+            ("mask", "Helmets"),
+            ("cap", "Helmets"),
+            ("circlet", "Helmets"),
+            ("coat", "Body Armours"),
+            ("robe", "Body Armours"),
+            ("plate", "Body Armours"),
+            ("armour", "Body Armours"),
+            ("vest", "Body Armours"),
+            ("garb", "Body Armours"),
+            ("jacket", "Body Armours"),
+            ("tunic", "Body Armours"),
+            ("brigandine", "Body Armours"),
+            ("doublet", "Body Armours"),
+            ("raiment", "Body Armours"),
+            ("gloves", "Gloves"),
+            ("gauntlets", "Gloves"),
+            ("mitts", "Gloves"),
+            ("wraps", "Gloves"),
+            ("bracers", "Gloves"),
+            ("boots", "Boots"),
+            ("greaves", "Boots"),
+            ("shoes", "Boots"),
+            ("sandals", "Boots"),
+            ("slippers", "Boots"),
+            ("leggings", "Boots"),
+        ):
+            if kw in bt_low:
+                return mapped
+    if slot_hint in _SLOT_DEFAULT_ITEM_CLASS:
+        return _SLOT_DEFAULT_ITEM_CLASS[slot_hint]
+    return ""
+
+
+def _interpolate_pob_range(text: str, range_val: float | None) -> str:
+    ratio = 0.5 if range_val is None else max(0.0, min(1.0, float(range_val)))
+
+    def _repl(match: re.Match[str]) -> str:
+        lo_s, hi_s = match.group(1), match.group(2)
+        try:
+            lo = float(lo_s)
+            hi = float(hi_s)
+        except ValueError:
+            return match.group(0)
+        val = lo + (hi - lo) * ratio
+        if "." not in lo_s and "." not in hi_s:
+            return str(int(round(val)))
+        return f"{val:.1f}".rstrip("0").rstrip(".")
+
+    return _POB_UNROLLED_RANGE_RE.sub(_repl, text)
+
+
+def _clean_pob_mod_line(
+    line: str,
+    active_variants: set[int],
+    *,
+    is_implicit_section: bool,
+) -> tuple[str, str]:
+    """Strip PoB `{tags:...}`, `{range:...}`, `{variant:...}`, `{fractured}`, etc. into clipboard mod line."""
+    cur = line.strip()
+    if not cur:
+        return "", "skip"
+    # Preserve Ctrl+Alt+C standalone `{ Prefix Modifier ... }` lines intact
+    if cur.startswith("{") and cur.endswith("}") and "modifier" in cur.lower():
+        return cur, ("implicit" if is_implicit_section else "explicit")
+
+    range_val: float | None = None
+    origin_tag = ""
+    while cur.startswith("{"):
+        m = _POB_LEADING_TAG_RE.match(cur)
+        if not m:
+            break
+        tag_body = m.group(1).strip()
+        rest = cur[m.end() :].strip()
+        if not rest and "modifier" in tag_body.lower():
+            break
+        cur = rest
+        tl = tag_body.lower()
+        if tl.startswith("variant:"):
+            v_ids = {
+                int(tok.strip())
+                for tok in tl.split(":", 1)[1].split(",")
+                if tok.strip().isdigit()
+            }
+            if active_variants and v_ids and not (v_ids & active_variants):
+                return "", "skip"
+        elif tl.startswith("range:"):
+            try:
+                range_val = float(tl.split(":", 1)[1].strip())
+            except ValueError:
+                pass
+        elif tl == "enchant":
+            origin_tag = "enchant"
+        elif tl in ("rune", "augment"):
+            origin_tag = "rune"
+        elif tl == "fractured":
+            origin_tag = "fractured"
+        elif tl == "desecrated":
+            origin_tag = "desecrated"
+        elif tl in ("crafted", "mastercrafted"):
+            origin_tag = "crafted"
+        elif tl == "implicit":
+            origin_tag = "implicit"
+
+    if not cur:
+        return "", "skip"
+
+    cur = _interpolate_pob_range(cur, range_val)
+
+    if not origin_tag and is_implicit_section:
+        origin_tag = "enchant" if cur.lower().startswith("allocates ") else "implicit"
+
+    if origin_tag and not _ORIGIN_SUFFIX_CHECK_RE.search(cur):
+        cur = f"{cur} ({origin_tag})"
+
+    bucket = "implicit" if (is_implicit_section or origin_tag in ("implicit", "enchant", "rune")) else "explicit"
+    return cur, bucket
+
+
+def _normalize_pob2_item_text(
+    raw_text: str,
+    *,
+    slot_hint: str = "",
+    variant_attr: str = "",
+) -> str:
+    """Normalize a PoB2 `<Item>` text body into clean PoE 2 clipboard blocks for `parse_item_text`."""
+    cleaned = (raw_text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not cleaned:
+        return ""
+
+    raw_lines = [ln.strip() for ln in cleaned.split("\n") if ln.strip()]
+    if not raw_lines:
+        return ""
+
+    active_variants: set[int] = set()
+    if str(variant_attr).strip().isdigit():
+        active_variants.add(int(str(variant_attr).strip()))
+    for ln in raw_lines:
+        m_kv = _POB_KEY_VAL_RE.match(ln)
+        if m_kv:
+            kl = m_kv.group(1).strip().lower()
+            vv = m_kv.group(2).strip()
+            if kl == "selected variant" and vv.isdigit():
+                active_variants.add(int(vv))
+            elif kl.startswith("selected alt variant") and vv.isdigit():
+                active_variants.add(int(vv))
+
+    item_class = ""
+    rarity = "Rare"
+    header_lines: list[str] = []
+    prop_lines: list[str] = []
+    req_parts: dict[str, str] = {}
+    implicit_lines: list[str] = []
+    explicit_lines: list[str] = []
+    flag_lines: list[str] = []
+    note_lines: list[str] = []
+
+    has_implicits_marker = any(
+        ln.lower().startswith("implicits:") for ln in raw_lines
+    )
+    implicits_remaining: int | None = None
+    header_done = False
+    in_requirements_block = False
+
+    for ln in raw_lines:
+        if ln == "--------":
+            if header_lines:
+                header_done = True
+            in_requirements_block = False
+            continue
+
+        if ln in ("Corrupted", "Unidentified", "Mirrored", "Sanctified"):
+            if ln not in flag_lines:
+                flag_lines.append(ln)
+            header_done = True
+            in_requirements_block = False
+            continue
+
+        if ln.lower().startswith("note:"):
+            note_lines.append(ln)
+            header_done = True
+            continue
+
+        if implicits_remaining is None:
+            m_imp = re.match(r"^Implicits:\s*(\d+)\s*$", ln, re.IGNORECASE)
+            if m_imp:
+                implicits_remaining = int(m_imp.group(1))
+                header_done = True
+                in_requirements_block = False
+                continue
+
+            m_kv = _POB_KEY_VAL_RE.match(ln)
+            if m_kv:
+                kl = m_kv.group(1).strip().lower()
+                vv = m_kv.group(2).strip()
+                if kl == "item class":
+                    item_class = vv
+                    continue
+                if kl == "rarity":
+                    r_up = vv.upper()
+                    if r_up == "RELIC":
+                        rarity = "Unique"
+                    elif r_up in ("NORMAL", "MAGIC", "RARE", "UNIQUE", "GEM", "CURRENCY"):
+                        rarity = r_up.title()
+                    else:
+                        rarity = vv.title()
+                    continue
+                if kl in _POB_STRIP_META_KEYS:
+                    header_done = True
+                    continue
+                if kl in ("requirements", "requires"):
+                    header_done = True
+                    in_requirements_block = True
+                    if vv:
+                        for part in vv.split(","):
+                            p_s = part.strip()
+                            m_rl = re.search(r"Level\s*:?\s*(\d+)", p_s, re.IGNORECASE)
+                            if m_rl:
+                                req_parts["Level"] = m_rl.group(1)
+                            m_rs = re.search(r"(\d+)\s*Str|Str(?:ength)?\s*:?\s*(\d+)", p_s, re.IGNORECASE)
+                            if m_rs:
+                                req_parts["Str"] = m_rs.group(1) or m_rs.group(2)
+                            m_rd = re.search(r"(\d+)\s*Dex|Dex(?:terity)?\s*:?\s*(\d+)", p_s, re.IGNORECASE)
+                            if m_rd:
+                                req_parts["Dex"] = m_rd.group(1) or m_rd.group(2)
+                            m_ri = re.search(r"(\d+)\s*Int|Int(?:elligence)?\s*:?\s*(\d+)", p_s, re.IGNORECASE)
+                            if m_ri:
+                                req_parts["Int"] = m_ri.group(1) or m_ri.group(2)
+                    continue
+                if kl == "levelreq" or (kl == "level" and in_requirements_block):
+                    m_num = re.search(r"\d+", vv)
+                    if m_num and int(m_num.group(0)) > 0:
+                        req_parts["Level"] = m_num.group(0)
+                    header_done = True
+                    continue
+                if kl in ("strreq", "str", "strength"):
+                    m_num = re.search(r"\d+", vv)
+                    if m_num and int(m_num.group(0)) > 0:
+                        req_parts["Str"] = m_num.group(0)
+                    header_done = True
+                    continue
+                if kl in ("dexreq", "dex", "dexterity"):
+                    m_num = re.search(r"\d+", vv)
+                    if m_num and int(m_num.group(0)) > 0:
+                        req_parts["Dex"] = m_num.group(0)
+                    header_done = True
+                    continue
+                if kl in ("intreq", "int", "intelligence"):
+                    m_num = re.search(r"\d+", vv)
+                    if m_num and int(m_num.group(0)) > 0:
+                        req_parts["Int"] = m_num.group(0)
+                    header_done = True
+                    continue
+                if kl == "ilvl":
+                    prop_lines.append(f"Item Level: {vv}")
+                    header_done = True
+                    continue
+                if kl == "evasion":
+                    prop_lines.append(f"Evasion Rating: {vv}")
+                    header_done = True
+                    continue
+                if kl == "weaponrange":
+                    prop_lines.append(f"Weapon Range: {vv}")
+                    header_done = True
+                    continue
+                if kl in _POB_KEEP_PROP_KEYS or (kl == "level" and rarity == "Gem"):
+                    prop_lines.append(ln)
+                    header_done = True
+                    continue
+
+            max_hdr = 1 if (rarity in ("Normal", "Magic", "Gem", "Currency") or "Unidentified" in flag_lines) else 2
+            if not header_done and len(header_lines) < max_hdr and not ln.startswith("{"):
+                header_lines.append(ln)
+                if len(header_lines) >= max_hdr and not has_implicits_marker:
+                    header_done = True
+                continue
+
+            if not has_implicits_marker:
+                c_mod, bucket = _clean_pob_mod_line(ln, active_variants, is_implicit_section=False)
+                if c_mod:
+                    if bucket == "implicit":
+                        implicit_lines.append(c_mod)
+                    else:
+                        explicit_lines.append(c_mod)
+            continue
+
+        # Inside post-`Implicits: N` mod section
+        if implicits_remaining > 0:
+            implicits_remaining -= 1
+            c_mod, _ = _clean_pob_mod_line(ln, active_variants, is_implicit_section=True)
+            if c_mod:
+                implicit_lines.append(c_mod)
+        else:
+            c_mod, bucket = _clean_pob_mod_line(ln, active_variants, is_implicit_section=False)
+            if c_mod:
+                if bucket == "implicit":
+                    implicit_lines.append(c_mod)
+                else:
+                    explicit_lines.append(c_mod)
+
+    if not header_lines:
+        return ""
+
+    base_candidate = header_lines[-1]
+    if not item_class:
+        item_class = _infer_pob_item_class(base_candidate, rarity, slot_hint)
+
+    top_block: list[str] = []
+    if item_class:
+        top_block.append(f"Item Class: {item_class}")
+    top_block.append(f"Rarity: {rarity}")
+    top_block.extend(header_lines)
+
+    blocks: list[list[str]] = [top_block]
+    if prop_lines:
+        blocks.append(prop_lines)
+    if req_parts:
+        req_block = ["Requirements:"]
+        for rk in ("Level", "Str", "Dex", "Int"):
+            if rk in req_parts:
+                req_block.append(f"{rk}: {req_parts[rk]}")
+        blocks.append(req_block)
+    if implicit_lines:
+        blocks.append(implicit_lines)
+    if explicit_lines:
+        blocks.append(explicit_lines)
+    if flag_lines:
+        blocks.append(flag_lines)
+    if note_lines:
+        blocks.append(note_lines)
+
+    return "\n--------\n".join("\n".join(b) for b in blocks if b)
+
+
+def _parse_pob2_item(
+    raw_text: str,
+    *,
+    slot_hint: str = "",
+    variant_attr: str = "",
+) -> ParsedItem | None:
+    norm = _normalize_pob2_item_text(raw_text, slot_hint=slot_hint, variant_attr=variant_attr)
+    if not norm:
+        return None
+    try:
+        parsed = parse_item_text(norm)
+    except Exception:
+        return None
+    if not parsed.item_class and slot_hint in _SLOT_DEFAULT_ITEM_CLASS:
+        parsed.item_class = _SLOT_DEFAULT_ITEM_CLASS[slot_hint]
+    if not parsed.icon_url:
+        try:
+            parsed.icon_url = get_icon_resolver().resolve(parsed)
+        except Exception:
+            pass
+    return parsed
+
+
+def _map_pob_slot_name(slot_name: str, parsed: ParsedItem | None = None) -> str | None:
+    key = " ".join((slot_name or "").strip().lower().split())
+    if not key:
+        return None
+    if key in _POB_SLOT_MAP:
+        return _POB_SLOT_MAP[key]
+    if key == "flask 1":
+        if parsed is not None and parsed.item_class == "Mana Flasks":
+            return "Mana Şişesi"
+        return "Can Şişesi"
+    if key == "flask 2":
+        if parsed is not None and parsed.item_class == "Life Flasks":
+            return "Can Şişesi"
+        return "Mana Şişesi"
+    if key in ("charm 1", "flask 3"):
+        return "Tılsım 1"
+    if key in ("charm 2", "flask 4"):
+        return "Tılsım 2"
+    if key in ("charm 3", "flask 5"):
+        return "Tılsım 3"
+    return None
+
+
+def _parse_comma_ints(raw: str | None) -> list[int]:
+    if not raw:
+        return []
+    out: list[int] = []
+    seen: set[int] = set()
+    for tok in re.split(r"[,\s]+", raw.strip()):
+        if not tok:
+            continue
+        try:
+            val = int(tok)
+        except ValueError:
+            continue
+        if val not in seen:
+            seen.add(val)
+            out.append(val)
+    return out
+
+
+def _is_pob_support_gem(gem_el: ET.Element, name_spec: str) -> bool:
+    sup_attr = str(gem_el.attrib.get("support") or "").strip().lower()
+    if sup_attr in ("true", "1", "yes"):
+        return True
+    gem_id = str(gem_el.attrib.get("gemId") or "").strip().lower()
+    skill_id = str(gem_el.attrib.get("skillId") or "").strip().lower()
+    variant_id = str(gem_el.attrib.get("variantId") or "").strip().lower()
+    if "supportgem" in gem_id or "/support" in gem_id:
+        return True
+    if skill_id.startswith("support") or variant_id.startswith("support"):
+        return True
+    if name_spec.lower().endswith(" support"):
+        return True
+    return False
+
+
+def parse_pob2_xml_character(xml_text: str, *, fallback_name: str = "") -> SyncedCharacter:
+    """Parse a full Path of Building 2 (`.xml`) build into a `SyncedCharacter` snapshot."""
+    cleaned = (xml_text or "").lstrip("\ufeff").strip()
+    if not cleaned:
+        raise PoEOAuthError("Boş PoB2 XML içeriği.")
+    try:
+        root = ET.fromstring(cleaned)
+    except ET.ParseError as exc:
+        raise PoEOAuthError(f"Geçersiz PoB2 XML biçimi: {exc}") from exc
+
+    build_el, raw_cls, raw_asc = _validate_pob2_xml_root(root)
+    import_el = root.find("Import")
+    imp_char = str(import_el.attrib.get("characterName") or "").strip() if import_el is not None else ""
+    imp_acct = str(import_el.attrib.get("accountName") or "").strip() if import_el is not None else ""
+    imp_league = str(import_el.attrib.get("lastLeague") or "").strip() if import_el is not None else ""
+
+    fb_stem = _fallback_stem(fallback_name)
+    char_name = (
+        str(build_el.attrib.get("characterName") or "").strip()
+        or imp_char
+        or fb_stem
+        or str(build_el.attrib.get("name") or "").strip()
+        or (raw_asc if raw_asc.lower() not in ("", "none") else "")
+        or raw_cls
+        or "PoB2 Build"
+    )
+    char_class, base_class, ascendancy_class = _resolve_poe2_class_names(raw_cls, raw_asc)
+    level = max(1, min(100, _safe_int(build_el.attrib.get("level"), 1)))
+    league = (
+        str(build_el.attrib.get("league") or "").strip()
+        or imp_league
+        or LOCAL_BUILD_LEAGUE_LABEL
+    )
+    acct_norm = _try_normalize_poe_ninja_account_key(imp_acct)
+    account_name = acct_norm[0] if acct_norm else imp_acct
+
+    # 1) Passive Tree (<Tree activeSpec="..."> -> <Spec nodes="..."> & <Sockets>)
+    passive_hashes: list[int] = []
+    ws_passives: dict[int, list[int]] = {}
+    tree_jewel_item_ids: list[str] = []
+
+    tree_el = root.find("Tree")
+    if tree_el is not None:
+        specs = tree_el.findall("Spec")
+        if specs:
+            active_spec_raw = str(tree_el.attrib.get("activeSpec") or "1").strip()
+            active_spec = None
+            for sp in specs:
+                if str(sp.attrib.get("id") or "").strip() == active_spec_raw:
+                    active_spec = sp
+                    break
+            if active_spec is None:
+                idx = _safe_int(active_spec_raw, 1) - 1
+                active_spec = specs[idx] if 0 <= idx < len(specs) else specs[0]
+
+            passive_hashes = _parse_comma_ints(active_spec.attrib.get("nodes"))
+            for ws_idx in (1, 2, 3):
+                ws_raw = (
+                    active_spec.attrib.get(f"weaponSet{ws_idx}Nodes")
+                    or active_spec.attrib.get(f"nodesWeaponSet{ws_idx}")
+                    or active_spec.attrib.get(f"set{ws_idx}Nodes")
+                )
+                ws_nodes = _parse_comma_ints(ws_raw)
+                if ws_nodes:
+                    ws_passives[ws_idx] = ws_nodes
+                    for nid in ws_nodes:
+                        if nid not in passive_hashes:
+                            passive_hashes.append(nid)
+
+            for ws_child in active_spec.findall("WeaponSetNodes"):
+                ws_idx = _safe_int(ws_child.attrib.get("set") or ws_child.attrib.get("id"), 0)
+                if ws_idx in (1, 2, 3):
+                    ws_nodes = _parse_comma_ints(ws_child.attrib.get("nodes"))
+                    if ws_nodes:
+                        ws_passives.setdefault(ws_idx, [])
+                        for nid in ws_nodes:
+                            if nid not in ws_passives[ws_idx]:
+                                ws_passives[ws_idx].append(nid)
+                            if nid not in passive_hashes:
+                                passive_hashes.append(nid)
+
+            sockets_el = active_spec.find("Sockets")
+            socket_iter = sockets_el.findall("Socket") if sockets_el is not None else active_spec.findall("Socket")
+            for sock_el in socket_iter:
+                iid = str(sock_el.attrib.get("itemId") or "").strip()
+                if iid and iid != "0" and iid not in tree_jewel_item_ids:
+                    tree_jewel_item_ids.append(iid)
+
+    # 2) Items & Equipment Slots (<Items activeItemSet="...">)
+    equipped: dict[str, ParsedItem] = {}
+    jewels: list[ParsedItem] = []
+    seen_jewel_ids: set[str] = set()
+
+    items_el = root.find("Items")
+    if items_el is not None:
+        raw_items_by_id: dict[str, tuple[str, str]] = {}
+        for item_el in items_el.findall("Item"):
+            iid = str(item_el.attrib.get("id") or "").strip()
+            body = (item_el.text or "").strip()
+            if iid and body:
+                raw_items_by_id[iid] = (body, str(item_el.attrib.get("variant") or "").strip())
+
+        slot_containers: list[ET.Element] = []
+        item_sets = items_el.findall("ItemSet")
+        if item_sets:
+            active_set_raw = str(items_el.attrib.get("activeItemSet") or "1").strip()
+            chosen_set = None
+            for iset in item_sets:
+                if str(iset.attrib.get("id") or "").strip() == active_set_raw:
+                    chosen_set = iset
+                    break
+            if chosen_set is None:
+                s_idx = _safe_int(active_set_raw, 1) - 1
+                chosen_set = item_sets[s_idx] if 0 <= s_idx < len(item_sets) else item_sets[0]
+            slot_containers.append(chosen_set)
+        slot_containers.append(items_el)
+
+        for container in slot_containers:
+            for slot_el in container.findall("Slot"):
+                sname = str(slot_el.attrib.get("name") or "").strip()
+                iid = str(slot_el.attrib.get("itemId") or "").strip()
+                if not sname or not iid or iid == "0" or iid not in raw_items_by_id:
+                    continue
+                raw_txt, var_attr = raw_items_by_id[iid]
+
+                if sname.lower().startswith("jewel"):
+                    if iid not in seen_jewel_ids:
+                        jparsed = _parse_pob2_item(raw_txt, slot_hint="Mücevher", variant_attr=var_attr)
+                        if jparsed is not None:
+                            seen_jewel_ids.add(iid)
+                            jewels.append(jparsed)
+                    continue
+
+                prelim_slot = _map_pob_slot_name(sname, None)
+                parsed = _parse_pob2_item(raw_txt, slot_hint=prelim_slot or "", variant_attr=var_attr)
+                if parsed is None:
+                    continue
+                target_slot = _map_pob_slot_name(sname, parsed)
+                if target_slot and target_slot not in equipped:
+                    equipped[target_slot] = parsed
+
+            for sock_url_el in container.findall("SocketIdURL"):
+                iid = str(sock_url_el.attrib.get("itemId") or "").strip()
+                if not iid or iid == "0" or iid in seen_jewel_ids or iid not in raw_items_by_id:
+                    continue
+                raw_txt, var_attr = raw_items_by_id[iid]
+                jparsed = _parse_pob2_item(raw_txt, slot_hint="Mücevher", variant_attr=var_attr)
+                if jparsed is not None:
+                    seen_jewel_ids.add(iid)
+                    jewels.append(jparsed)
+
+        for iid in tree_jewel_item_ids:
+            if iid in seen_jewel_ids or iid not in raw_items_by_id:
+                continue
+            raw_txt, var_attr = raw_items_by_id[iid]
+            jparsed = _parse_pob2_item(raw_txt, slot_hint="Mücevher", variant_attr=var_attr)
+            if jparsed is not None:
+                seen_jewel_ids.add(iid)
+                jewels.append(jparsed)
+
+    if jewels and "Mücevher" not in equipped:
+        equipped["Mücevher"] = jewels[0]
+
+    # 3) Skills & Support Gems (<Skills activeSkillSet="..."> -> <SkillSet> / <Skill> -> <Gem>)
+    skills: list[SyncedSkillGroup] = []
+    skills_el = root.find("Skills")
+    if skills_el is not None:
+        skill_sets = skills_el.findall("SkillSet")
+        skill_elements: list[ET.Element] = []
+        if skill_sets:
+            active_sk_raw = str(skills_el.attrib.get("activeSkillSet") or "1").strip()
+            chosen_sk_set = None
+            for sk_set in skill_sets:
+                if str(sk_set.attrib.get("id") or "").strip() == active_sk_raw:
+                    chosen_sk_set = sk_set
+                    break
+            if chosen_sk_set is None:
+                sk_idx = _safe_int(active_sk_raw, 1) - 1
+                chosen_sk_set = skill_sets[sk_idx] if 0 <= sk_idx < len(skill_sets) else skill_sets[0]
+            skill_elements.extend(chosen_sk_set.findall("Skill"))
+        skill_elements.extend(skills_el.findall("Skill"))
+
+        for sk_el in skill_elements:
+            if str(sk_el.attrib.get("enabled", "true")).strip().lower() == "false":
+                continue
+            active_name = ""
+            active_lvl = 0
+            active_qual = 0
+            supports: list[str] = []
+            for gem_el in sk_el.findall("Gem"):
+                if str(gem_el.attrib.get("enabled", "true")).strip().lower() == "false":
+                    continue
+                gname = str(
+                    gem_el.attrib.get("nameSpec")
+                    or gem_el.attrib.get("name")
+                    or ""
+                ).strip()
+                if not gname:
+                    raw_gid = str(gem_el.attrib.get("gemId") or gem_el.attrib.get("skillId") or "").strip()
+                    gname = _clean_build_planner_gem_id(raw_gid)
+                if not gname:
+                    continue
+                is_sup = _is_pob_support_gem(gem_el, gname)
+                if not active_name and not is_sup:
+                    active_name = gname
+                    active_lvl = max(0, _safe_int(gem_el.attrib.get("level"), 0))
+                    active_qual = max(0, _safe_int(gem_el.attrib.get("quality"), 0))
+                else:
+                    supports.append(gname)
+            if active_name:
+                skills.append(
+                    SyncedSkillGroup(
+                        name=active_name,
+                        level=active_lvl,
+                        quality=active_qual,
+                        supports=supports,
+                    )
+                )
+
+    anoint_id, anoint_name = _detect_amulet_anoint(equipped.get("Kolye"))
+    return SyncedCharacter(
+        name=char_name,
+        char_class=char_class,
+        base_class=base_class,
+        ascendancy_class=ascendancy_class,
+        league=league,
+        level=level,
+        account_name=account_name,
+        synced_at=_utc_now_iso(),
+        equipped_by_slot=equipped,
+        jewels=jewels,
+        skills=skills,
+        passive_hashes=passive_hashes,
+        weapon_set_passives=ws_passives,
+        anoint_notable_id=anoint_id,
+        anoint_notable_name=anoint_name,
+    )
+
+
+def _clean_build_planner_gem_id(raw_id: str) -> str:
+    txt = (raw_id or "").strip()
+    if not txt:
+        return ""
+    if "/" in txt:
+        txt = txt.rsplit("/", 1)[-1].strip()
+    for pfx in ("SkillGem", "SupportGem", "SpiritGem", "MetaGem", "Gem"):
+        if txt.startswith(pfx) and len(txt) > len(pfx) and (txt[len(pfx)].isupper() or txt[len(pfx)] == "_"):
+            txt = txt[len(pfx) :]
+            break
+    txt = txt.replace("_", " ")
+    txt = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", txt)
+    txt = " ".join(txt.split())
+    return txt
+
+
+def parse_build_planner_character(json_text: str, *, fallback_name: str = "") -> SyncedCharacter:
+    """Parse an official GGG PoE 2 `BuildPlanner/*.build` JSON file into a `SyncedCharacter`."""
+    cleaned = (json_text or "").lstrip("\ufeff").strip()
+    if not cleaned:
+        raise PoEOAuthError("Boş .build JSON içeriği.")
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise PoEOAuthError(f"Geçersiz .build JSON biçimi: {exc}") from exc
+    if not isinstance(data, dict):
+        raise PoEOAuthError("Geçersiz .build JSON kökü: nesne bekleniyordu.")
+
+    game = str(data.get("game") or "").strip().lower()
+    if game in ("poe1", "poe", "path of exile 1"):
+        raise PoEOAuthError("PoE 1 .build dosyası algılandı; lütfen PoE 2 build kullanın.")
+    target_ver = str(data.get("targetVersion") or "").strip()
+    if target_ver.startswith("3_"):
+        raise PoEOAuthError(f"PoE 1 .build sürümü algılandı ({target_ver}).")
+
+    build_sec = data.get("build") if isinstance(data.get("build"), dict) else {}
+    char_sec = data.get("character") if isinstance(data.get("character"), dict) else {}
+
+    def _pick(key: str) -> Any:
+        if key in data and data[key] is not None:
+            return data[key]
+        if key in char_sec and char_sec[key] is not None:
+            return char_sec[key]
+        return build_sec.get(key)
+
+    raw_asc = str(_pick("ascendancy") or _pick("ascendClassName") or "").strip()
+    raw_cls = str(_pick("class") or _pick("className") or _pick("char_class") or "").strip()
+
+    slug_probe = re.sub(r"[\s_\-]+", "", (raw_asc or raw_cls).lower())
+    if slug_probe not in _ASCENDANCY_SLUG_MAP:
+        if raw_cls.lower() in _POE1_ONLY_CLASSES or raw_asc.lower() in _POE1_ONLY_CLASSES:
+            raise PoEOAuthError(f"PoE 1 sınıfı algılandı ({raw_asc or raw_cls}).")
+
+    char_class, base_class, ascendancy_class = _resolve_poe2_class_names(
+        raw_cls,
+        raw_asc,
+        allow_slug=True,
+    )
+
+    fb_stem = _fallback_stem(fallback_name)
+    name = (
+        str(_pick("name") or "").strip()
+        or fb_stem
+        or ascendancy_class
+        or char_class
+        or "BuildPlanner Build"
+    )
+
+    # Extract level (explicit `level`, or upper bound from `level_interval`, or 1)
+    explicit_lvl = _safe_int(_pick("level"), 0)
+    max_interval_lvl = 0
+
+    def _scan_interval(iv: Any) -> None:
+        nonlocal max_interval_lvl
+        if isinstance(iv, (int, float)):
+            v = int(iv)
+            if 1 <= v <= 100:
+                max_interval_lvl = max(max_interval_lvl, v)
+        elif isinstance(iv, list):
+            for elem in iv:
+                if isinstance(elem, (int, float)):
+                    v = int(elem)
+                    if 1 <= v <= 100:
+                        max_interval_lvl = max(max_interval_lvl, v)
+
+    # Passives
+    passive_hashes: list[int] = []
+    ws_passives: dict[int, list[int]] = {}
+    notable_by_low = {nb.name.lower(): nb for nb in all_notables()}
+    raw_passives = _pick("passives")
+    if isinstance(raw_passives, list):
+        has_zero_ws = any(
+            isinstance(p, dict) and p.get("weapon_set") == 0 for p in raw_passives
+        )
+        for p_entry in raw_passives:
+            pid_raw = ""
+            ws_val: int | None = None
+            if isinstance(p_entry, (int, float)):
+                pid_raw = str(int(p_entry))
+            elif isinstance(p_entry, str):
+                pid_raw = p_entry.strip()
+            elif isinstance(p_entry, dict):
+                pid_raw = str(p_entry.get("id") or p_entry.get("hash") or "").strip()
+                _scan_interval(p_entry.get("level_interval"))
+                if p_entry.get("weapon_set") is not None:
+                    raw_ws_num = _safe_int(p_entry.get("weapon_set"), -1)
+                    if has_zero_ws and 0 <= raw_ws_num <= 2:
+                        ws_val = raw_ws_num + 1
+                    elif 1 <= raw_ws_num <= 3:
+                        ws_val = raw_ws_num
+            if not pid_raw:
+                continue
+            nid: int | None = None
+            if pid_raw.isdigit():
+                nid = int(pid_raw)
+            else:
+                nb = notable_by_low.get(pid_raw.replace("_", " ").lower())
+                if nb is not None:
+                    nid = nb.option_id
+            if nid is not None and 0 <= nid <= 65535:
+                if nid not in passive_hashes:
+                    passive_hashes.append(nid)
+                if ws_val in (1, 2, 3):
+                    ws_passives.setdefault(ws_val, [])
+                    if nid not in ws_passives[ws_val]:
+                        ws_passives[ws_val].append(nid)
+
+    # Skills
+    skills: list[SyncedSkillGroup] = []
+    raw_skills = _pick("skills")
+    if isinstance(raw_skills, list):
+        for sk_entry in raw_skills:
+            if isinstance(sk_entry, str):
+                sk_name = _clean_build_planner_gem_id(sk_entry)
+                if sk_name:
+                    skills.append(SyncedSkillGroup(name=sk_name))
+            elif isinstance(sk_entry, dict):
+                _scan_interval(sk_entry.get("level_interval"))
+                raw_sk_id = str(sk_entry.get("name") or sk_entry.get("id") or "").strip()
+                sk_name = _clean_build_planner_gem_id(raw_sk_id)
+                if not sk_name:
+                    continue
+                sup_names: list[str] = []
+                for sup_entry in (sk_entry.get("support_skills") or sk_entry.get("supports") or []):
+                    if isinstance(sup_entry, str):
+                        sname = _clean_build_planner_gem_id(sup_entry)
+                    elif isinstance(sup_entry, dict):
+                        _scan_interval(sup_entry.get("level_interval"))
+                        sname = _clean_build_planner_gem_id(
+                            str(sup_entry.get("name") or sup_entry.get("id") or "")
+                        )
+                    else:
+                        sname = ""
+                    if sname:
+                        sup_names.append(sname)
+                skills.append(
+                    SyncedSkillGroup(
+                        name=sk_name,
+                        level=max(0, _safe_int(sk_entry.get("level"), 0)),
+                        quality=max(0, _safe_int(sk_entry.get("quality"), 0)),
+                        supports=sup_names,
+                    )
+                )
+
+    # Inventory slots (optional Unique items or raw item pastes)
+    equipped: dict[str, ParsedItem] = {}
+    raw_inv = _pick("inventory_slots")
+    if isinstance(raw_inv, list):
+        for inv_entry in raw_inv:
+            if not isinstance(inv_entry, dict):
+                continue
+            _scan_interval(inv_entry.get("level_interval"))
+            inv_id = str(inv_entry.get("inventory_id") or inv_entry.get("slot") or "").strip().lower()
+            target_slot = _BUILD_PLANNER_SLOT_MAP.get(inv_id)
+            if not target_slot or target_slot in equipped:
+                continue
+            raw_item_txt = str(inv_entry.get("item_text") or inv_entry.get("raw_text") or "").strip()
+            unique_name = str(inv_entry.get("unique_name") or "").strip()
+            if raw_item_txt:
+                parsed = _parse_pob2_item(raw_item_txt, slot_hint=target_slot)
+                if parsed is not None:
+                    equipped[target_slot] = parsed
+            elif unique_name:
+                cls_hint = _SLOT_DEFAULT_ITEM_CLASS.get(target_slot, "")
+                synth_lines = []
+                if cls_hint:
+                    synth_lines.append(f"Item Class: {cls_hint}")
+                synth_lines.extend(["Rarity: Unique", unique_name, unique_name])
+                try:
+                    uparsed = parse_item_text("\n".join(synth_lines))
+                    uparsed.icon_url = get_icon_resolver().resolve(uparsed)
+                    equipped[target_slot] = uparsed
+                except Exception:
+                    continue
+
+    level = max(1, min(100, explicit_lvl or max_interval_lvl or 1))
+    league = str(_pick("league") or LOCAL_BUILD_LEAGUE_LABEL).strip() or LOCAL_BUILD_LEAGUE_LABEL
+    anoint_id, anoint_name = _detect_amulet_anoint(equipped.get("Kolye"))
+
+    return SyncedCharacter(
+        name=name,
+        char_class=char_class,
+        base_class=base_class,
+        ascendancy_class=ascendancy_class,
+        league=league,
+        level=level,
+        synced_at=_utc_now_iso(),
+        equipped_by_slot=equipped,
+        skills=skills,
+        passive_hashes=passive_hashes,
+        weapon_set_passives=ws_passives,
+        anoint_notable_id=anoint_id,
+        anoint_notable_name=anoint_name,
+    )
+
+
+def _infer_dna_from_class_and_skills(
+    char_class: str,
+    base_class: str,
+    skills: list[SyncedSkillGroup],
+) -> tuple[str, list[str], list[str], list[str]]:
+    """Infer `(preset_key, damage_types, playstyle_tags, defence_layers)` from class & active skills."""
+    meta = _POE2_CLASS_META.get((char_class or "").strip().lower()) or _POE2_CLASS_META.get(
+        (base_class or "").strip().lower()
+    )
+    preset_key = meta[3] if (meta and meta[3] in BUILD_PRESETS) else "custom"
+    preset = BUILD_PRESETS.get(preset_key, BUILD_PRESETS["custom"])
+
+    skill_blob = " ".join(
+        f"{sg.name} {' '.join(sg.supports)}".lower() for sg in skills
+    )
+    cls_blob = f"{char_class} {base_class}".lower()
+
+    dmg: list[str] = []
+    tags: list[str] = []
+
+    for dt, kws in (
+        ("lightning", ("spark", "arc", "lightning", "tempest", "electro", "storm", "shock", "galvanic", "conductivity", "thunder", "plasma")),
+        ("cold", ("frost", "ice", "cold", "comet", "glacial", "freeze", "frozen", "arctic", "hypothermia", "winter", "blizzard", "chill")),
+        ("fire", ("flame", "fire", "incinerate", "ember", "infernal", "ignite", "fireball", "detonate", "molten", "volcanic", "ash", "solar")),
+        ("chaos", ("chaos", "hexblast", "contagion", "essence drain", "poison", "plague", "toxic", "wither", "despair", "effigy", "profane")),
+        ("phys", ("slam", "earthquake", "boneshatter", "sunder", "hammer", "mace", "bleed", "rend", "armour breaker", "stampede", "physical", "brutality", "impale")),
+    ):
+        if any(kw in skill_blob for kw in kws):
+            dmg.append(dt)
+
+    for pt, kws in (
+        ("minion", ("skeletal", "skeleton", "zombie", "srs", "raging spirit", "spectre", "companion", "minion", "unearth", "offering")),
+        ("totem", ("totem", "ballista", "ancestral")),
+        ("spell", ("spark", "arc", "comet", "fireball", "flame wall", "frostbolt", "ice nova", "essence drain", "contagion", "hexblast", "bonestorm", "incinerate", "eye of winter", "ball lightning", "orb of storms", "cast on", "arcane", "spell")),
+        ("hit", ("arrow", "shot", "strike", "slam", "throw", "slash", "wave", "flurry", "spear", "bolt", "grenade", "earthquake", "boneshatter", "hammer", "bell", "martial")),
+        ("crit", ("critical", "crit", "eye of winter")),
+        ("shock", ("shock", "lightning", "spark", "arc", "storm", "thunder", "tempest")),
+        ("freeze", ("freeze", "frost", "glacial", "ice", "comet", "cold")),
+        ("ignite", ("ignite", "flame", "fireball", "incinerate", "infernal")),
+        ("poison", ("poison", "plague", "toxic")),
+        ("bleed", ("bleed", "bleeding", "rend", "blood")),
+    ):
+        if any(kw in skill_blob for kw in kws):
+            tags.append(pt)
+
+    if not dmg:
+        dmg.extend(preset.damage_types)
+    if not tags:
+        tags.extend(preset.playstyle_tags)
+    else:
+        for ptag in preset.playstyle_tags:
+            if ptag == "crit" and ptag not in tags:
+                tags.append(ptag)
+
+    if "shaman" in cls_blob and "shaman_bonded" not in tags:
+        tags.append("shaman_bonded")
+
+    defs = list(preset.defence_layers)
+    if not defs:
+        if any(c in cls_blob for c in ("sorceress", "stormweaver", "chronomancer")):
+            defs = ["es"]
+        elif any(c in cls_blob for c in ("witch", "infernalist", "lich", "blood mage")):
+            defs = ["life", "es"]
+        elif any(c in cls_blob for c in ("warrior", "titan", "warbringer", "smith")):
+            defs = ["life", "armour"]
+        elif any(c in cls_blob for c in ("ranger", "deadeye", "pathfinder", "huntress", "amazon", "ritualist")):
+            defs = ["life", "evasion"]
+        elif any(c in cls_blob for c in ("monk", "invoker", "chayula", "shadow", "assassin")):
+            defs = ["evasion", "es"]
+        elif any(c in cls_blob for c in ("druid", "shaman", "oracle")):
+            defs = ["life", "armour", "es"]
+        else:
+            defs = ["life", "armour", "evasion"]
+
+    clean_dmg = [k for k in DAMAGE_TYPE_KEYS if k in dmg]
+    clean_tags = [k for k in PLAYSTYLE_TAG_KEYS if k in tags]
+    clean_defs = [k for k in DEFENCE_LAYER_KEYS if k in defs]
+    return preset_key, clean_dmg, clean_tags, clean_defs
+
+
+def _build_profile_for_metadata_only(synced: SyncedCharacter, *, source: str = "oauth") -> BuildProfile:
+    preset_key, dmg, tags, defs = _infer_dna_from_class_and_skills(
+        synced.char_class,
+        synced.base_class,
+        synced.skills,
+    )
+    prof_name = f"{synced.name} ({synced.char_class})" if synced.char_class else synced.name
+    return BuildProfile(
+        name=prof_name,
+        preset_key=preset_key,
+        char_class=synced.char_class or synced.base_class,
+        level=max(1, min(100, int(synced.level or 1))),
+        source=source,
+        damage_types=dmg,
+        playstyle_tags=tags,
+        defence_layers=defs,
+    )
+
+
+def load_local_poe2_character(
+    file_path: str | Path,
+) -> tuple[SyncedCharacter, BuildProfile | None]:
+    """Load a local PoB2 `.xml` or PoE 2 `BuildPlanner/*.build` file into `(SyncedCharacter, BuildProfile)`."""
+    p = Path(str(file_path).strip()).expanduser()
+    if not p.exists() or not p.is_file():
+        raise PoEOAuthError(f"Yerel build dosyası bulunamadı: {p}")
+    try:
+        st = p.stat()
+    except OSError as exc:
+        raise PoEOAuthError(f"Yerel build dosyası okunamadı: {exc}") from exc
+    if st.st_size <= 0:
+        raise PoEOAuthError(f"Yerel build dosyası boş: {p.name}")
+    if st.st_size > _MAX_LOCAL_BUILD_BYTES:
+        raise PoEOAuthError(f"Yerel build dosyası 5 MB sınırını aşıyor: {p.name}")
+
+    content = p.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff").strip()
+    if not content:
+        raise PoEOAuthError(f"Yerel build dosyası boş: {p.name}")
+
+    # Optional raw PoB2 base64+zlib share code saved inside a file
+    if not content.startswith(("<", "{")):
+        raw_code = content[5:].strip() if content.lower().startswith("pob2:") else content
+        compact = "".join(raw_code.split()).replace("-", "+").replace("_", "/")
+        pad_len = (-len(compact)) % 4
+        if pad_len:
+            compact += "=" * pad_len
+        try:
+            compressed = base64.b64decode(compact, validate=True)
+            decomp = zlib.decompressobj()
+            xml_bytes = decomp.decompress(compressed, _MAX_LOCAL_BUILD_BYTES + 1)
+            if len(xml_bytes) <= _MAX_LOCAL_BUILD_BYTES and not decomp.unconsumed_tail:
+                content = xml_bytes.decode("utf-8")
+        except Exception as exc:
+            raise PoEOAuthError(f"Tanınmayan yerel build dosya biçimi: {p.name}") from exc
+
+    if content.startswith("<"):
+        synced = parse_pob2_xml_character(content, fallback_name=p.stem)
+        pob_prof, _err = _parse_pob2_xml(content, source="pob2")
+        has_player_stats = "<PlayerStat" in content
+        if pob_prof is not None and has_player_stats:
+            gear_prof = synced.to_build_profile(base=pob_prof)
+            pob_prof.name = gear_prof.name
+            pob_prof.char_class = synced.char_class or pob_prof.char_class
+            pob_prof.level = synced.level
+            if pob_prof.preset_key == "custom" and gear_prof.preset_key != "custom":
+                pob_prof.preset_key = gear_prof.preset_key
+            pob_prof.damage_types = [
+                k for k in DAMAGE_TYPE_KEYS if k in set(pob_prof.damage_types) | set(gear_prof.damage_types)
+            ]
+            pob_prof.playstyle_tags = [
+                k for k in PLAYSTYLE_TAG_KEYS if k in set(pob_prof.playstyle_tags) | set(gear_prof.playstyle_tags)
+            ]
+            pob_prof.defence_layers = [
+                k for k in DEFENCE_LAYER_KEYS if k in set(pob_prof.defence_layers) | set(gear_prof.defence_layers)
+            ]
+            return synced, pob_prof
+
+        if synced.equipped_by_slot:
+            prof = synced.to_build_profile(base=pob_prof)
+            prof.source = "pob2"
+            return synced, prof
+        if pob_prof is not None:
+            return synced, pob_prof
+        return synced, _build_profile_for_metadata_only(synced, source="pob2")
+
+    if content.startswith("{"):
+        synced = parse_build_planner_character(content, fallback_name=p.stem)
+        try:
+            raw_json = json.loads(content)
+        except Exception:
+            raw_json = {}
+        has_explicit_stats = isinstance(raw_json, dict) and any(
+            k in raw_json for k in ("resistances", "stats", "fire_res", "spirit", "spirit_total", "attributes")
+        )
+        if has_explicit_stats:
+            dot_prof, _err = import_build_file(content)
+            if dot_prof is not None:
+                if not dot_prof.has_dna():
+                    _pk, dmg, tags, defs = _infer_dna_from_class_and_skills(
+                        synced.char_class,
+                        synced.base_class,
+                        synced.skills,
+                    )
+                    dot_prof.damage_types = dmg
+                    dot_prof.playstyle_tags = tags
+                    dot_prof.defence_layers = defs
+                return synced, dot_prof
+        if synced.equipped_by_slot:
+            prof = synced.to_build_profile()
+            prof.source = "dotbuild"
+            return synced, prof
+        return synced, _build_profile_for_metadata_only(synced, source="dotbuild")
+
+    raise PoEOAuthError(f"Desteklenmeyen yerel build dosyası: {p.name}")
+
+
+def _try_normalize_poe_ninja_account_key(account_or_url: str) -> tuple[str, str] | None:
+    raw = (account_or_url or "").strip()
+    if not raw:
+        return None
+    m_url = _NINJA_URL_PROFILE_RE.search(raw)
+    if m_url:
+        raw = unquote(m_url.group(1)).strip()
+    else:
+        raw = unquote(raw).strip().strip("/")
+    m_acct = _NINJA_ACCT_KEY_RE.match(raw)
+    if not m_acct:
+        return None
+    base_name = m_acct.group(1).strip()
+    discrim = m_acct.group(2).strip()
+    if not base_name or not discrim or "/" in base_name or ":" in base_name:
+        return None
+    return f"{base_name}#{discrim}", f"{base_name}-{discrim}"
+
+
+def normalize_poe_ninja_account_key(account_or_url: str) -> tuple[str, str]:
+    """Normalize `'Name#1234'`, `'Name-1234'`, or a `poe.ninja/poe2/profile/...` URL -> `('Name#1234', 'Name-1234')`."""
+    res = _try_normalize_poe_ninja_account_key(account_or_url)
+    if res is None:
+        raise PoEOAuthError(
+            "Geçerli bir PoE 2 hesap adı (Ad#1234 / Ad-1234) veya poe.ninja profil adresi girin."
+        )
+    return res
+
+
+def fetch_poe_ninja_characters(
+    account_or_url: str,
+    *,
+    http_client: httpx.Client | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch public PoE 2 character list & skills from `poe.ninja` without any GGG OAuth Client ID."""
+    canonical_account, ninja_key = normalize_poe_ninja_account_key(account_or_url)
+    url = f"{POE_NINJA_PROFILE_API_URL}/{quote(ninja_key, safe='')}/0"
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": f"PoE2ExaltOverlay/{__version__}",
+    }
+
+    owns_client = http_client is None
+    client = http_client or httpx.Client(timeout=10.0, follow_redirects=True)
+    try:
+        resp = client.get(url, headers=headers, timeout=10.0)
+    except httpx.HTTPError as exc:
+        raise PoEOAuthError(f"poe.ninja bağlantı hatası: {exc}") from exc
+    finally:
+        if owns_client:
+            client.close()
+
+    if resp.status_code == 404:
+        raise PoEOAuthError(
+            f"poe.ninja üzerinde '{canonical_account}' profili bulunamadı (profilinizin poe.ninja ile senkronize olduğundan emin olun).",
+            status_code=404,
+        )
+    if resp.status_code == 429:
+        raise PoEOAuthError("poe.ninja hız sınırına ulaşıldı (HTTP 429).", status_code=429)
+    if resp.status_code >= 400:
+        raise PoEOAuthError(
+            f"poe.ninja API hatası (HTTP {resp.status_code}).",
+            status_code=resp.status_code,
+        )
+
+    try:
+        payload = resp.json()
+    except Exception as exc:
+        raise PoEOAuthError("poe.ninja geçersiz JSON yanıtı döndürdü.") from exc
+
+    raw_list: list[Any]
+    if isinstance(payload, list):
+        raw_list = payload
+    elif isinstance(payload, dict):
+        for list_key in ("characters", "entries", "results", "data"):
+            if isinstance(payload.get(list_key), list):
+                raw_list = payload[list_key]
+                break
+        else:
+            raw_list = [payload] if payload.get("name") else []
+    else:
+        raise PoEOAuthError("poe.ninja beklenmeyen veri biçimi döndürdü.")
+
+    out: list[dict[str, Any]] = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+        cname = str(item.get("name") or "").strip()
+        if not cname:
+            continue
+        league = str(item.get("league") or item.get("leagueName") or "Standard").strip() or "Standard"
+        league_url = str(
+            item.get("leagueUrl")
+            or item.get("leagueSlug")
+            or re.sub(r"[^a-z0-9\-]+", "", league.lower().replace(" ", "-"))
+            or "standard"
+        ).strip()
+        cls_name = str(item.get("className") or item.get("class") or "").strip()
+        lvl = max(1, min(100, _safe_int(item.get("level"), 1)))
+        is_cur = bool(item.get("isCurrent", item.get("current", False)))
+        updated = str(item.get("updated") or item.get("updatedAt") or "").strip()
+
+        norm_skills: list[dict[str, Any]] = []
+        for sk in item.get("skills") or []:
+            if isinstance(sk, dict):
+                sk_name = str(sk.get("name") or sk.get("typeLine") or "").strip()
+                if sk_name:
+                    sk_copy = dict(sk)
+                    sk_copy["name"] = sk_name
+                    sk_copy["icon"] = str(sk.get("icon") or sk.get("iconUrl") or sk.get("icon_url") or "").strip()
+                    norm_skills.append(sk_copy)
+            elif isinstance(sk, str) and sk.strip():
+                norm_skills.append({"name": sk.strip(), "icon": ""})
+
+        entry = dict(item)
+        entry.update({
+            "name": cname,
+            "level": lvl,
+            "league": league,
+            "leagueUrl": league_url,
+            "className": cls_name,
+            "isCurrent": is_cur,
+            "updated": updated,
+            "skills": norm_skills,
+            "accountName": str(item.get("accountName") or item.get("account") or canonical_account).strip()
+            or canonical_account,
+        })
+        out.append(entry)
+    return out
+
+
+def poe_ninja_entry_to_summary(entry: dict[str, Any]) -> PoECharacterSummary:
+    """Build a `PoECharacterSummary(id='ninja:{league_url}:{name}', ...)` from a `poe.ninja` character dict."""
+    name = str(entry.get("name") or "").strip()
+    league = str(entry.get("league") or entry.get("leagueName") or "Standard").strip() or "Standard"
+    league_url = str(
+        entry.get("leagueUrl")
+        or entry.get("leagueSlug")
+        or re.sub(r"[^a-z0-9\-]+", "", league.lower().replace(" ", "-"))
+        or "standard"
+    ).strip()
+    raw_cls = str(entry.get("className") or entry.get("class") or "").strip()
+    disp_cls, _base, _asc = _resolve_poe2_class_names("", raw_cls, allow_slug=True)
+    lvl = max(1, min(100, _safe_int(entry.get("level"), 1)))
+    return PoECharacterSummary(
+        id=f"ninja:{league_url}:{name}",
+        name=name,
+        char_class=disp_cls or raw_cls,
+        league=league,
+        level=lvl,
+        experience=max(0, _safe_int(entry.get("experience"), 0)),
+        current=bool(entry.get("isCurrent", entry.get("current", False))),
+    )
+
+
+def synced_character_from_poe_ninja_entry(
+    entry: dict[str, Any],
+    *,
+    local_dir: str | Path | None = None,
+) -> tuple[SyncedCharacter, BuildProfile | None]:
+    """Convert a `poe.ninja` character entry into `(SyncedCharacter, BuildProfile)` with automatic local PoB2 gear merge."""
+    if not isinstance(entry, dict) or not str(entry.get("name") or "").strip():
+        raise PoEOAuthError("Geçersiz poe.ninja karakter kaydı.")
+
+    summary = poe_ninja_entry_to_summary(entry)
+    raw_cls = str(entry.get("className") or entry.get("class") or "").strip()
+    char_class, base_class, ascendancy_class = _resolve_poe2_class_names("", raw_cls, allow_slug=True)
+
+    raw_acct = str(entry.get("accountName") or entry.get("account") or "").strip()
+    acct_norm = _try_normalize_poe_ninja_account_key(raw_acct)
+    account_name = acct_norm[0] if acct_norm else raw_acct
+
+    ninja_skills: list[SyncedSkillGroup] = []
+    ninja_icon_by_low: dict[str, str] = {}
+    for sk in entry.get("skills") or []:
+        if isinstance(sk, dict):
+            sname = str(sk.get("name") or sk.get("typeLine") or "").strip()
+            sicon = str(sk.get("icon") or sk.get("iconUrl") or sk.get("icon_url") or "").strip()
+            slvl = max(0, _safe_int(sk.get("level"), 0))
+            squal = max(0, _safe_int(sk.get("quality"), 0))
+            ssups = [
+                str(sup.get("name") if isinstance(sup, dict) else sup).strip()
+                for sup in (sk.get("supports") or sk.get("supportGems") or [])
+                if str(sup.get("name") if isinstance(sup, dict) else sup).strip()
+            ]
+        elif isinstance(sk, str) and sk.strip():
+            sname, sicon, slvl, squal, ssups = sk.strip(), "", 0, 0, []
+        else:
+            continue
+        if not sname:
+            continue
+        if sicon:
+            ninja_icon_by_low[sname.lower()] = sicon
+        ninja_skills.append(
+            SyncedSkillGroup(
+                name=sname,
+                level=slvl,
+                quality=squal,
+                supports=ssups,
+                icon_url=sicon,
+            )
+        )
+
+    synced = SyncedCharacter(
+        name=summary.name,
+        char_class=char_class or raw_cls,
+        base_class=base_class,
+        ascendancy_class=ascendancy_class,
+        league=summary.league,
+        level=summary.level,
+        experience=summary.experience,
+        account_name=account_name,
+        synced_at=_utc_now_iso(),
+        skills=ninja_skills,
+    )
+
+    # Smart merge: check if a local PoB2 `.xml` (or `.build`) matches this character's name
+    target_low = summary.name.lower()
+    local_candidates = discover_local_poe2_characters(local_dir)
+    matched_paths: list[Path] = [
+        fpath
+        for loc_sum, fpath in local_candidates
+        if loc_sum.name.strip().lower() == target_low or fpath.stem.strip().lower() == target_low
+    ]
+    # Prefer PoB2 `.xml` over `.build` when both exist
+    matched_paths.sort(key=lambda p: (0 if p.suffix.lower() == ".xml" else 1))
+
+    for mpath in matched_paths:
+        try:
+            local_char, local_prof = load_local_poe2_character(mpath)
+        except PoEOAuthError:
+            continue
+
+        synced.equipped_by_slot = dict(local_char.equipped_by_slot)
+        synced.jewels = list(local_char.jewels)
+        synced.passive_hashes = list(local_char.passive_hashes)
+        synced.weapon_set_passives = dict(local_char.weapon_set_passives)
+        synced.quest_stats = list(local_char.quest_stats)
+        synced.anoint_notable_id = local_char.anoint_notable_id
+        synced.anoint_notable_name = local_char.anoint_notable_name
+
+        if local_char.skills:
+            merged_skills: list[SyncedSkillGroup] = []
+            seen_sk_low: set[str] = set()
+            for lsk in local_char.skills:
+                icon = lsk.icon_url or ninja_icon_by_low.get(lsk.name.lower(), "")
+                merged_skills.append(
+                    SyncedSkillGroup(
+                        name=lsk.name,
+                        level=lsk.level,
+                        quality=lsk.quality,
+                        spirit_reservation=lsk.spirit_reservation,
+                        supports=list(lsk.supports),
+                        icon_url=icon,
+                    )
+                )
+                seen_sk_low.add(lsk.name.lower())
+            for nsk in ninja_skills:
+                if nsk.name.lower() not in seen_sk_low:
+                    merged_skills.append(nsk)
+                    seen_sk_low.add(nsk.name.lower())
+            synced.skills = merged_skills
+
+        if local_prof is not None:
+            local_prof.name = (
+                f"{synced.name} ({synced.char_class})" if synced.char_class else synced.name
+            )
+            local_prof.level = synced.level
+            local_prof.char_class = synced.char_class or local_prof.char_class
+            _pk, extra_dmg, extra_tags, extra_defs = _infer_dna_from_class_and_skills(
+                synced.char_class,
+                synced.base_class,
+                synced.skills,
+            )
+            local_prof.damage_types = [
+                k for k in DAMAGE_TYPE_KEYS if k in set(local_prof.damage_types) | set(extra_dmg)
+            ]
+            local_prof.playstyle_tags = [
+                k for k in PLAYSTYLE_TAG_KEYS if k in set(local_prof.playstyle_tags) | set(extra_tags)
+            ]
+            local_prof.defence_layers = [
+                k for k in DEFENCE_LAYER_KEYS if k in set(local_prof.defence_layers) | set(extra_defs)
+            ]
+            return synced, local_prof
+
+        if synced.equipped_by_slot:
+            return synced, synced.to_build_profile()
+
+    return synced, _build_profile_for_metadata_only(synced, source="oauth")
+
+
 def _atomic_write_json(path: Path, data: dict[str, Any], *, private: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     encoded = json.dumps(data, ensure_ascii=False, indent=2)
@@ -863,6 +2781,8 @@ class PoEOAuthClient:
         self.http = http_client or httpx.Client(timeout=20.0, follow_redirects=True)
         self._lock = threading.Lock()
         self._cancel_event = threading.Event()
+        self._last_ninja_entries: list[dict[str, Any]] = []
+        self._last_local_map: dict[str, Path] = {}
 
     def close(self) -> None:
         self._cancel_event.set()
@@ -1218,3 +3138,168 @@ class PoEOAuthClient:
         synced = parse_character_api_payload(data, account_name=self.tokens.username)
         self.store.save_synced_character(synced)
         return synced
+
+    def list_characters_auto(
+        self,
+        *,
+        account_name: str = "",
+        local_builds_dir: str = "",
+        background: bool = False,
+    ) -> list[PoECharacterSummary]:
+        """List characters via GGG OAuth if authenticated, else aggregate `poe.ninja` + local PoB2/BuildPlanner."""
+        if self.is_authenticated:
+            return self.list_poe2_characters(background=background)
+
+        local_pairs = discover_local_poe2_characters(local_builds_dir or None)
+        self._last_local_map = {summary.id: fpath for summary, fpath in local_pairs}
+
+        ninja_summaries: list[PoECharacterSummary] = []
+        ninja_err: PoEOAuthError | None = None
+        if _try_normalize_poe_ninja_account_key(account_name) is not None:
+            try:
+                entries = fetch_poe_ninja_characters(account_name, http_client=self.http)
+                self._last_ninja_entries = list(entries)
+                ninja_summaries = [poe_ninja_entry_to_summary(e) for e in entries]
+                ninja_summaries.sort(key=lambda c: (not c.current, -c.level, c.name.lower()))
+            except PoEOAuthError as exc:
+                self._last_ninja_entries = []
+                ninja_err = exc
+        else:
+            self._last_ninja_entries = []
+
+        if ninja_err is not None and not local_pairs and not background:
+            raise ninja_err
+
+        local_summaries = [summary for summary, _fp in local_pairs]
+        if ninja_summaries:
+            if not any(c.current for c in ninja_summaries):
+                ninja_summaries[0].current = True
+            for lsum in local_summaries:
+                lsum.current = False
+
+        chars = ninja_summaries + local_summaries
+        if chars:
+            self.store.save_character_list(chars)
+        return chars
+
+    def sync_character_auto(
+        self,
+        identifier: str,
+        *,
+        account_name: str = "",
+        local_builds_dir: str = "",
+        cached_ninja_entries: list[dict[str, Any]] | None = None,
+        background: bool = False,
+    ) -> tuple[SyncedCharacter, BuildProfile | None]:
+        """Sync character via GGG OAuth if authenticated, else resolve `ninja:...`, `local:...`, path, or name."""
+        ident = (identifier or "").strip()
+        if self.is_authenticated and not ident.startswith(("local:", "ninja:")):
+            snap = self.fetch_poe2_character(ident, background=background)
+            return snap, None
+
+        if not ident:
+            raise PoEOAuthError("Senkronize edilecek karakter veya build seçilmedi.")
+
+        if ident.startswith("local:"):
+            raw_path = ident[len("local:") :].strip()
+            snap, prof = load_local_poe2_character(raw_path)
+            self.store.save_synced_character(snap)
+            return snap, prof
+
+        if ident in self._last_local_map and self._last_local_map[ident].is_file():
+            snap, prof = load_local_poe2_character(self._last_local_map[ident])
+            self.store.save_synced_character(snap)
+            return snap, prof
+
+        if ident.lower().endswith((".xml", ".build")):
+            cand_path = Path(ident).expanduser()
+            if cand_path.is_file():
+                snap, prof = load_local_poe2_character(cand_path)
+                self.store.save_synced_character(snap)
+                return snap, prof
+
+        acct_norm = _try_normalize_poe_ninja_account_key(account_name)
+
+        if ident.startswith("ninja:"):
+            parts = ident.split(":", 2)
+            target_league_url = parts[1].strip().lower() if len(parts) == 3 else ""
+            target_name = parts[-1].strip()
+            target_low = target_name.lower()
+
+            def _match_ninja(pool: list[dict[str, Any]]) -> dict[str, Any] | None:
+                if target_league_url:
+                    for e in pool:
+                        if (
+                            str(e.get("leagueUrl") or "").strip().lower() == target_league_url
+                            and str(e.get("name") or "").strip().lower() == target_low
+                        ):
+                            return e
+                for e in pool:
+                    if str(e.get("name") or "").strip().lower() == target_low:
+                        return e
+                return None
+
+            entries = (
+                list(cached_ninja_entries)
+                if cached_ninja_entries is not None
+                else list(self._last_ninja_entries)
+            )
+            matched = _match_ninja(entries)
+            if matched is None and acct_norm is not None:
+                entries = fetch_poe_ninja_characters(account_name, http_client=self.http)
+                self._last_ninja_entries = list(entries)
+                matched = _match_ninja(entries)
+            if matched is None:
+                raise PoEOAuthError(f"poe.ninja üzerinde '{target_name}' karakteri bulunamadı.")
+
+            snap, prof = synced_character_from_poe_ninja_entry(
+                matched,
+                local_dir=local_builds_dir or None,
+            )
+            if not snap.account_name and acct_norm is not None:
+                snap.account_name = acct_norm[0]
+            self.store.save_synced_character(snap)
+            return snap, prof
+
+        # Plain character or build name lookup: check poe.ninja first, then local PoB2 / BuildPlanner
+        ident_low = ident.lower()
+        entries = (
+            list(cached_ninja_entries)
+            if cached_ninja_entries is not None
+            else list(self._last_ninja_entries)
+        )
+        ninja_err: PoEOAuthError | None = None
+        if not entries and acct_norm is not None:
+            try:
+                entries = fetch_poe_ninja_characters(account_name, http_client=self.http)
+                self._last_ninja_entries = list(entries)
+            except PoEOAuthError as exc:
+                ninja_err = exc
+
+        for e in entries:
+            if str(e.get("name") or "").strip().lower() == ident_low:
+                snap, prof = synced_character_from_poe_ninja_entry(
+                    e,
+                    local_dir=local_builds_dir or None,
+                )
+                if not snap.account_name and acct_norm is not None:
+                    snap.account_name = acct_norm[0]
+                self.store.save_synced_character(snap)
+                return snap, prof
+
+        local_pairs = discover_local_poe2_characters(local_builds_dir or None)
+        self._last_local_map = {summary.id: fpath for summary, fpath in local_pairs}
+        for loc_sum, fpath in local_pairs:
+            if (
+                loc_sum.id == ident
+                or loc_sum.name.strip().lower() == ident_low
+                or fpath.stem.strip().lower() == ident_low
+            ):
+                snap, prof = load_local_poe2_character(fpath)
+                self.store.save_synced_character(snap)
+                return snap, prof
+
+        if ninja_err is not None:
+            raise ninja_err
+        raise PoEOAuthError(f"'{ident}' adlı karakter veya yerel PoB2/.build dosyası bulunamadı.")
+

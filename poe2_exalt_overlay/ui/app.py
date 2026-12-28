@@ -71,7 +71,14 @@ from ..news_client import (
     ServerNotice,
     detect_api_maintenance_notice,
 )
-from ..poe_oauth import PoECharacterSummary, PoEOAuthClient, PoEOAuthError, SyncedCharacter
+from ..poe_oauth import (
+    PoECharacterSummary,
+    PoEOAuthClient,
+    PoEOAuthError,
+    SyncedCharacter,
+    default_poe2_build_dirs,
+    normalize_poe_ninja_account_key,
+)
 from ..pricer import PriceChecker
 from ..samples import SAMPLE_DESECRATED_SWORD, SAMPLE_LEVELING_SWORD
 from ..session_tracker import SessionTracker, save_snapshot
@@ -1137,7 +1144,10 @@ class PoE2OverlayController(QObject):
         self._sync_dock_visibility()
         self.refresh_economy(force=False, include_all=False)
         self._reconfigure_char_sync_timer()
-        if self.poe_oauth.is_authenticated and int(self.config.char_sync_interval_min or 0) > 0:
+        should_init_char_sync = (
+            self.poe_oauth.is_authenticated and int(self.config.char_sync_interval_min or 0) > 0
+        ) or (not self.poe_oauth.is_authenticated and self._has_zero_client_id_char_sources())
+        if should_init_char_sync:
             if self._char_sync_init_timer is not None:
                 self._char_sync_init_timer.stop()
             ctimer = QTimer(self)
@@ -1146,7 +1156,7 @@ class PoE2OverlayController(QObject):
                 lambda: self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
             )
             self._char_sync_init_timer = ctimer
-            ctimer.start(1800)
+            ctimer.start(1800 if self.poe_oauth.is_authenticated else 350)
         if hasattr(self, "news_client") and (
             self.config.show_news_ticker or self.config.maintenance_alerts_enabled
         ):
@@ -1223,13 +1233,26 @@ class PoE2OverlayController(QObject):
         self.dashboard.navigate_logical_tab(tab_code)
         self.show_dashboard()
 
-    # --- PoE 2 Official OAuth 2.1 (PKCE) & 30-Minute Character Sync ---
+    # --- PoE 2 Zero-Client-ID (PoB2 / BuildPlanner / poe.ninja) & Official OAuth 2.1 Character Sync ---
+
+    def _has_zero_client_id_char_sources(self) -> bool:
+        acct = (self.config.account_name or "").strip()
+        if acct:
+            try:
+                normalize_poe_ninja_account_key(acct)
+                return True
+            except PoEOAuthError:
+                pass
+        local_dir = str(getattr(self.config, "local_builds_dir", "") or "").strip()
+        if local_dir:
+            try:
+                if Path(local_dir).expanduser().exists():
+                    return True
+            except OSError:
+                pass
+        return bool(default_poe2_build_dirs())
 
     def _restore_cached_oauth_into_ui(self) -> None:
-        self.dashboard.set_oauth_state(
-            self.poe_oauth.is_authenticated,
-            username=self.poe_oauth.tokens.username,
-        )
         if self._cached_char_list:
             self.dashboard.set_character_list(
                 self._cached_char_list,
@@ -1238,6 +1261,10 @@ class PoE2OverlayController(QObject):
             )
         if self._synced_character is not None:
             self.dashboard.set_synced_character(self._synced_character)
+        self.dashboard.set_oauth_state(
+            self.poe_oauth.is_authenticated,
+            username=self.poe_oauth.tokens.username,
+        )
         self._update_dock_character_badge()
 
     def _update_dock_character_badge(self) -> None:
@@ -1254,7 +1281,12 @@ class PoE2OverlayController(QObject):
 
     def _reconfigure_char_sync_timer(self) -> None:
         mins = int(getattr(self.config, "char_sync_interval_min", 30) or 0)
-        if mins in VALID_CHAR_SYNC_INTERVALS and mins > 0 and self.poe_oauth.is_authenticated:
+        can_auto = (
+            self.poe_oauth.is_authenticated
+            or self._has_zero_client_id_char_sources()
+            or bool(self._cached_char_list)
+        )
+        if mins in VALID_CHAR_SYNC_INTERVALS and mins > 0 and can_auto:
             self._char_sync_timer.setInterval(mins * 60 * 1000)
             if not self._char_sync_timer.isActive():
                 self._char_sync_timer.start()
@@ -1263,7 +1295,13 @@ class PoE2OverlayController(QObject):
                 self._char_sync_timer.stop()
 
     def _on_auto_char_sync_tick(self) -> None:
-        if self._shutting_down or not self.poe_oauth.is_authenticated or self._char_sync_in_flight:
+        if self._shutting_down or self._char_sync_in_flight:
+            return
+        if not (
+            self.poe_oauth.is_authenticated
+            or self._has_zero_client_id_char_sources()
+            or bool(self._cached_char_list)
+        ):
             return
         target = (self.config.selected_char_name or "").strip()
         if target:
@@ -1395,10 +1433,16 @@ class PoE2OverlayController(QObject):
         self._char_sync_in_flight = False
         self._restore_oauth_dashboard_topmost()
         self.dashboard.set_char_sync_busy(False)
+        err_msg = msg
+        if "invalid_client" in (msg or "").lower():
+            err_msg = t(
+                "char.sync.err_unapproved_cid",
+                cid=(self.config.oauth_client_id or "").strip() or "?",
+            )
         self.dashboard.set_oauth_state(
             self.poe_oauth.is_authenticated,
             username=self.poe_oauth.tokens.username,
-            status_message=msg,
+            status_message=err_msg,
             status_color="#F46060",
         )
 
@@ -1415,38 +1459,65 @@ class PoE2OverlayController(QObject):
         auto_sync_selected: bool = True,
         background: bool = False,
     ) -> None:
-        if self._shutting_down or self._char_sync_in_flight or not self.poe_oauth.is_authenticated:
+        if self._shutting_down or self._char_sync_in_flight:
             return
+        if not background and hasattr(self, "dashboard"):
+            self.dashboard.sync_char_inputs_to_config()
+        is_auth = self.poe_oauth.is_authenticated
+        acct = (self.config.account_name or "").strip()
+        local_dir = str(getattr(self.config, "local_builds_dir", "") or "").strip()
         self._char_sync_in_flight = True
         if not background:
             self.dashboard.set_char_sync_busy(True)
 
         def _task() -> list[PoECharacterSummary]:
-            if not self.poe_oauth.tokens.username:
+            if is_auth and not self.poe_oauth.tokens.username:
                 try:
                     self.poe_oauth.fetch_profile(background=background)
                 except Exception:
                     pass
-            return self.poe_oauth.list_poe2_characters(background=background)
+            return self.poe_oauth.list_characters_auto(
+                account_name=acct,
+                local_builds_dir=local_dir,
+                background=background,
+            )
 
         def _done(chars: list[PoECharacterSummary]) -> None:
             self._char_sync_in_flight = False
             self.dashboard.set_char_sync_busy(False)
             self._cached_char_list = list(chars)
-            uname = self.poe_oauth.tokens.username
-            if uname and not self.config.account_name.strip():
-                self.config.account_name = uname
-                self.dashboard.account_name_edit.setText(uname)
-                self.dashboard.shop_account_edit.setText(uname)
-            self.dashboard.set_oauth_state(True, username=uname)
             self.dashboard.set_character_list(
                 chars,
                 selected_league=self.config.selected_char_league,
                 selected_name=self.config.selected_char_name,
             )
+            if self.poe_oauth.is_authenticated:
+                uname = self.poe_oauth.tokens.username
+                if uname and not self.config.account_name.strip():
+                    self.config.account_name = uname
+                    self.dashboard.account_name_edit.setText(uname)
+                    self.dashboard.shop_account_edit.setText(uname)
+                self.dashboard.set_oauth_state(True, username=uname)
+            elif chars:
+                self.dashboard.set_oauth_state(
+                    False,
+                    status_message=t("char.sync.auto_ready", count=len(chars)),
+                    status_color="#6EE7A8",
+                )
+            elif not background:
+                self.dashboard.set_oauth_state(
+                    False,
+                    status_message=t("char.sync.no_sources_found"),
+                    status_color="#F3CA63",
+                )
+                if self.dashboard.tabs.currentIndex() != 5:
+                    self.dashboard.open_settings_tab()
+            else:
+                self.dashboard.set_oauth_state(False)
             self.config.save()
+            self._reconfigure_char_sync_timer()
             sel_name = (self.config.selected_char_name or "").strip()
-            if auto_sync_selected and sel_name:
+            if auto_sync_selected and chars and sel_name:
                 self.sync_poe2_character(sel_name, background=background)
 
         def _err(msg: str) -> None:
@@ -1463,23 +1534,33 @@ class PoE2OverlayController(QObject):
         self._spawn(_task, _done, _err)
 
     def sync_poe2_character(self, char_name: str = "", *, background: bool = False) -> None:
-        if self._shutting_down or self._char_sync_in_flight or not self.poe_oauth.is_authenticated:
+        if self._shutting_down or self._char_sync_in_flight:
             return
+        if not background and hasattr(self, "dashboard"):
+            self.dashboard.sync_char_inputs_to_config()
         target = (char_name or self.config.selected_char_name or "").strip()
         if not target:
             self.refresh_poe2_character_list(auto_sync_selected=True, background=background)
             return
+        acct = (self.config.account_name or "").strip()
+        local_dir = str(getattr(self.config, "local_builds_dir", "") or "").strip()
         self._char_sync_in_flight = True
         if not background:
             self.dashboard.set_char_sync_busy(True)
 
-        def _task() -> SyncedCharacter:
-            return self.poe_oauth.fetch_poe2_character(target, background=background)
+        def _task() -> tuple[SyncedCharacter, BuildProfile | None]:
+            return self.poe_oauth.sync_character_auto(
+                target,
+                account_name=acct,
+                local_builds_dir=local_dir,
+                background=background,
+            )
 
-        def _done(synced: SyncedCharacter) -> None:
+        def _done(result: tuple[SyncedCharacter, BuildProfile | None]) -> None:
             self._char_sync_in_flight = False
             self.dashboard.set_char_sync_busy(False)
-            self._apply_synced_character(synced)
+            synced, pob_profile = result
+            self._apply_synced_character(synced, pob_profile=pob_profile, identifier=target)
 
         def _err(msg: str) -> None:
             self._char_sync_in_flight = False
@@ -1494,9 +1575,18 @@ class PoE2OverlayController(QObject):
 
         self._spawn(_task, _done, _err)
 
-    def _apply_synced_character(self, synced: SyncedCharacter) -> None:
+    def _apply_synced_character(
+        self,
+        synced: SyncedCharacter,
+        pob_profile: BuildProfile | None = None,
+        *,
+        identifier: str = "",
+    ) -> None:
         self._synced_character = synced
-        self.config.selected_char_name = synced.name
+        ident = (identifier or "").strip()
+        self.config.selected_char_name = (
+            ident if ident.startswith(("local:", "ninja:")) else synced.name
+        )
         if synced.level > 0:
             self.config.character_level = max(0, min(100, int(synced.level)))
             self.dashboard.char_level_spin.blockSignals(True)
@@ -1516,8 +1606,11 @@ class PoE2OverlayController(QObject):
             self.gear_store.replace_all(synced.equipped_by_slot)
             self._load_equipped_gear_into_ui(selected_slot=self.dashboard._selected_gear_slot)
 
-        # 2) Recompute BuildProfile (resistances, attributes, Spirit, DNA enriched with active skills)
-        self._build_profile = synced.to_build_profile(base=self._build_profile)
+        # 2) Apply exact PoB2/merged BuildProfile when available, else recompute from gear & skills
+        if pob_profile is not None:
+            self._build_profile = pob_profile
+        else:
+            self._build_profile = synced.to_build_profile(base=self._build_profile)
         if self._build_profile.preset_key and self._build_profile.preset_key != self.config.active_build_preset:
             self.config.active_build_preset = self._build_profile.preset_key
             self.config.save()
@@ -3277,6 +3370,8 @@ class PoE2OverlayController(QObject):
                 for k in payload["dock_visible_tabs"]
                 if str(k).strip() in DOCK_TAB_KEYS
             ]
+        if "local_builds_dir" in payload:
+            self.config.local_builds_dir = str(payload.get("local_builds_dir") or "").strip()
         if "oauth_client_id" in payload:
             self.config.oauth_client_id = str(payload.get("oauth_client_id") or "").strip()
         if "oauth_redirect_uri" in payload:
@@ -3359,6 +3454,8 @@ class PoE2OverlayController(QObject):
             username=self.poe_oauth.tokens.username,
         )
         self._reconfigure_char_sync_timer()
+        if not self.poe_oauth.is_authenticated and self._has_zero_client_id_char_sources():
+            self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
 
         if hasattr(self.dashboard, "news_ticker"):
             self.dashboard.news_ticker.set_ticker_enabled(bool(self.config.show_news_ticker))

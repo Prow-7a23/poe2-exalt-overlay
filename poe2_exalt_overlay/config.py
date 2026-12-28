@@ -166,6 +166,7 @@ class AppConfig:
     account_name: str = ""
     oauth_client_id: str = ""
     oauth_redirect_uri: str = "http://127.0.0.1:45678/callback"
+    local_builds_dir: str = ""
     char_sync_interval_min: int = 30
     selected_char_league: str = ""
     selected_char_name: str = ""
@@ -269,6 +270,7 @@ class AppConfig:
                 "account_name",
                 "oauth_client_id",
                 "oauth_redirect_uri",
+                "local_builds_dir",
                 "selected_char_league",
                 "selected_char_name",
             ):
