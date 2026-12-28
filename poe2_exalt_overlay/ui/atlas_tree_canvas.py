@@ -54,14 +54,15 @@ _SUBTREE_BG_Y_OFFSETS: dict[str, float] = {
     "temple": -650.0,
 }
 
-_CORE_BG_CENTER: tuple[float, float] = (0.0, -5106.5)
-_CORE_BG_WORLD_SIZE: float = 11517.0  # 3839 * 3.0
+_CORE_BG_CENTER: tuple[float, float] = (2.15, -2825.5)
+_CORE_BG_WORLD_SIZE: float = 5989.5  # 3799 * 1.5766 (PoE 2 1.0 PrecursorTheme/AtlasMainTreeBG2 exact 8-socket fit)
 _SUBTREE_BG_WORLD_SIZE: float = 2695.5  # 599 * 4.5
 
 _NODE_KIND_DRAW_ORDER: dict[str, int] = {
     "small": 0,
     "notable": 1,
     "keystone": 2,
+    "choice": 2,
     "start": 3,
 }
 
@@ -759,7 +760,7 @@ class AtlasTreeCanvas(QWidget):
 
     @staticmethod
     def _node_frame_radius(nd: AtlasGraphNode) -> float:
-        if nd.kind == "keystone":
+        if nd.kind in ("keystone", "choice"):
             return 112.0
         if nd.kind == "notable":
             return 78.0
@@ -911,17 +912,17 @@ class AtlasTreeCanvas(QWidget):
         h = max(200.0, float(self.height()))
         if self._overview_mode:
             ov_x0, ov_y0, ov_x1, ov_y1 = self._map.overview_bounds
-            min_x = float(ov_x0) - 820.0
-            min_y = float(ov_y0) - 860.0
-            max_x = float(ov_x1) + 820.0
-            max_y = float(ov_y1) + 900.0
+            min_x = float(ov_x0) - 240.0
+            min_y = float(ov_y0) - 260.0
+            max_x = float(ov_x1) + 240.0
+            max_y = float(ov_y1) + 360.0
             for g in self._visible_trees():
                 bcx, bcy, bsz = self._tree_backdrop_center_and_size(g)
-                frac = 0.41 if g.tree_id == "core" else 0.39
-                min_x = min(min_x, bcx - bsz * frac)
-                min_y = min(min_y, bcy - bsz * frac)
-                max_x = max(max_x, bcx + bsz * frac)
-                max_y = max(max_y, bcy + bsz * frac)
+                fx, fy = (0.25, 0.48) if g.tree_id == "core" else (0.39, 0.39)
+                min_x = min(min_x, bcx - bsz * fx)
+                min_y = min(min_y, bcy - bsz * fy)
+                max_x = max(max_x, bcx + bsz * fx)
+                max_y = max(max_y, bcy + bsz * fy)
             span_x = max(1200.0, (max_x - min_x) * 1.03)
             span_y = max(1200.0, (max_y - min_y) * 1.03)
             self._cam_x = (min_x + max_x) * 0.5
@@ -932,15 +933,15 @@ class AtlasTreeCanvas(QWidget):
                 return
             gx0, gy0, gx1, gy1 = graph.bounds
             bcx, bcy, bsz = self._tree_backdrop_center_and_size(graph)
-            disc_frac = 0.41 if graph.tree_id == "core" else 0.39
-            ux0 = min(float(gx0) - 135.0, bcx - bsz * disc_frac)
-            uy0 = min(float(gy0) - 145.0, bcy - bsz * disc_frac)
-            ux1 = max(float(gx1) + 135.0, bcx + bsz * disc_frac)
-            uy1 = max(float(gy1) + 155.0, bcy + bsz * disc_frac)
+            fx, fy = (0.25, 0.48) if graph.tree_id == "core" else (0.39, 0.39)
+            ux0 = min(float(gx0) - 145.0, bcx - bsz * fx)
+            uy0 = min(float(gy0) - 165.0, bcy - bsz * fy)
+            ux1 = max(float(gx1) + 145.0, bcx + bsz * fx)
+            uy1 = max(float(gy1) + 185.0, bcy + bsz * fy)
             node_span_x = max(600.0, float(gx1 - gx0)) * 1.24
-            node_span_y = max(600.0, float(gy1 - gy0)) * 1.28
-            span_x = max(node_span_x, (ux1 - ux0) * 1.05)
-            span_y = max(node_span_y, (uy1 - uy0) * 1.05)
+            node_span_y = max(600.0, float(gy1 - gy0)) * 1.12
+            span_x = max(node_span_x, (ux1 - ux0) * 1.04)
+            span_y = max(node_span_y, (uy1 - uy0) * 1.04)
             self._cam_x = (ux0 + ux1) * 0.5
             self._cam_y = (uy0 + uy1) * 0.5
         self._zoom = max(self.MIN_ZOOM, min(self.MAX_ZOOM, min(w / span_x, h / span_y)))
@@ -1001,7 +1002,7 @@ class AtlasTreeCanvas(QWidget):
         core_g = self._map.trees.get("core")
         if core_g is not None:
             bcx, bcy, bsz = self._tree_backdrop_center_and_size(core_g)
-            if wy <= 80.0 and math.hypot(wx - bcx, wy - bcy) <= bsz * 0.43:
+            if abs(wx - bcx) <= bsz * 0.29 and abs(wy - bcy) <= bsz * 0.49:
                 return "core"
         return None
 
@@ -1375,7 +1376,7 @@ class AtlasTreeCanvas(QWidget):
             act_ic, dim_ic = get_atlas_skill_icon_pair(nd.icon)
             ic_pm = act_ic if is_alloc else dim_ic
 
-            if nd.kind == "keystone":
+            if nd.kind in ("keystone", "choice"):
                 icon_r = 73.0
                 frame_rx, frame_ry = 111.0, 113.0
                 base_r = 112.0
@@ -1693,7 +1694,7 @@ class AtlasTreeCanvas(QWidget):
         border_hex = (
             "#F06A5C"
             if tier == "Trap"
-            else ("#F3CA63" if (nd.is_choice or nd.kind == "keystone" or is_alloc) else graph.accent)
+            else ("#F3CA63" if (nd.is_choice or nd.kind in ("keystone", "choice") or is_alloc) else graph.accent)
         )
         box = QRectF(bx, by, box_w, box_h)
         painter.setPen(QPen(QColor(border_hex), 1.5))

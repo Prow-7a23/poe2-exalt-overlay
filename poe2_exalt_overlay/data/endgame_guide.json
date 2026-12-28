@@ -47,9 +47,9 @@
         "zh": "先驱堡垒内的远古词缀图标图（+1）、堡垒城墙上的先驱塔（约+2）、任务奖励的知识结晶核心（+5——请在背包右键使用！）及仲裁者击杀（+3）。普通图与开放异界塔不给核心点数。"
       },
       "rules_note": {
-        "tr": "1.0 Kuralı: Normal düğümler sıfırlanamaz (75 düğümün tamamı zamanla doldurulur), ancak 47 çoktan seçmeli Keystone istediğin zaman ÜCRETSİZ değiştirilir. 48/80 düğüm Fortress aşamalarına (Lv70+ / Lv75+) bağlıdır. 5 Unique Map düğümü (Untainted Paradise, Silent Cave, Fractured Lake, Ezomyte Megaliths, Moment of Zen) bedavadır.",
-        "en": "1.0 Rule: Normal nodes cannot be refunded (all 75 are filled over time), while all 47 multi-choice Keystones switch FREE anytime. 48/80 nodes gate behind Fortress milestones (Lv70+ / Lv75+). 5 Unique Map nodes unlock free upon entry.",
-        "zh": "1.0 规则：普通节点不可洗点（最终会点满全部75点），但47个多选基石可随时免费切换。48/80节点受堡垒里程碑（Lv70+/Lv75+）解锁限制。5张暗金图节点进入即可免费解锁。"
+        "tr": "1.0.1 Kuralı: Normal düğümler sıfırlanamaz (75 düğümün tamamı zamanla doldurulur), ancak çoktan seçmeli Keystone'ların tamamı (Ana Atlas'ta 30, 7 ağaçta toplam 48 adet) istediğin zaman ÜCRETSİZ değiştirilir. 48/80 düğüm Fortress aşamalarına (Lv70+ / Lv75+) bağlıdır. 5 Unique Map düğümü (Untainted Paradise, Silent Cave, Fractured Lake, Ezomyte Megaliths, Moment of Zen) bedavadır.",
+        "en": "1.0.1 Rule: Normal nodes cannot be refunded (all 75 are filled over time), while all multi-choice Keystones (30 in Core, 48 across all 7 trees) switch FREE anytime. 48/80 nodes gate behind Fortress milestones (Lv70+ / Lv75+). 5 Unique Map nodes unlock free upon entry.",
+        "zh": "1.0.1 规则：普通节点不可洗点（最终会点满全部75点），但所有多选基石（核心树30个，7棵树共48个）可随时免费切换。48/80节点受堡垒里程碑（Lv70+/Lv75+）解锁限制。5张暗金图节点进入即可免费解锁。"
       },
       "stages": [
         {
@@ -61,7 +61,7 @@
           },
           "nodes": [
             {
-              "name": "Eons of Escalation / Contamination / Domination",
+              "name": "Eons of Escalation · Eons of Contamination · Eons of Domination",
               "desc": {
                 "tr": "Her biri +%10 Waystone düşüşü verir; Irradiated (+1 alan lv) ve Overseer Tablet düşüşünü Lv70+ haritalarda açar.",
                 "en": "Each grants +10% Waystones and unlocks Irradiated (+1 area lv) and Overseer Tablet drops at Lv70+.",
@@ -97,25 +97,25 @@
             {
               "name": "Mutating Monsters · Adaptive Biology",
               "desc": {
-                "tr": "Rare canavarlara +1 mod ve mod başına yüksek nadirlik verir; +%10 daha fazla Tablet ve Waystone sağlar.",
-                "en": "+1 max Rare mod, strong rarity per mod, and +10% more Tablets & Waystones.",
-                "zh": "稀有怪额外+1词缀并按词缀提升掉落稀有度，同时 +10% 更多先驱碑与引路石。"
+                "tr": "Rare canavarlara +1 mod ve mod başına +%100 nadirlik verir; +%10 daha fazla Tablet ve Waystone sağlar.",
+                "en": "+1 max Rare mod, +100% rarity per mod, and +10% more Tablets & Waystones.",
+                "zh": "稀有怪额外+1词缀且每词缀+100%掉落稀有度，同时 +10% 更多先驱碑与引路石。"
               }
             },
             {
               "name": "The Journey Ahead · Nemesis Rising",
               "desc": {
-                "tr": "Çoktan seçmeli: erken aşamada Pack Size / Rarity seç; build güçlenince Effectiveness / +%75 Rare'e geç.",
-                "en": "Multi-choice: pick Pack Size / Rarity early; swap to Effectiveness / +75% Rares once geared.",
-                "zh": "多选基石：前期选怪群规模/稀有度，成型后再切换为怪物强度/+75%稀有怪。"
+                "tr": "Çoktan seçmeli: erken aşamada +%10 Pack Size / +%15 Rarity seç; build güçlenince +%25 Effectiveness / +%75 Rare'e geç.",
+                "en": "Multi-choice: pick +10% Pack Size / +15% Rarity early; swap to +25% Effectiveness / +75% Rares once geared.",
+                "zh": "多选基石：前期选 +10% 怪群规模 / +15% 稀有度，成型后再切换为 +25% 怪物效能 / +75% 稀有怪。"
               }
             },
             {
-              "name": "The Chosen Path · On the Wind (1.0.1)",
+              "name": "The Chosen Path · On the Wind",
               "desc": {
-                "tr": "Favori ekstra içeriğine +%300 şans (Essence / Shrine). On the Wind 1.0.1'de 3. seçenek (Brambles) kazandı.",
-                "en": "+300% chance of your favorite extra content (Essences/Shrines). On the Wind gained 3rd Brambles option in 1.0.1.",
-                "zh": "为你偏好的额外内容提供 +300% 出现概率；On the Wind 在 1.0.1 新增第3选项。"
+                "tr": "Favori ekstra içeriğine +%300 şans (Essences / Shrines / Strongboxes). On the Wind 1.0.1'de 3. seçenek (Brambles) kazandı.",
+                "en": "+300% chance of your favorite extra content (Essences/Shrines/Strongboxes). On the Wind gained 3rd Brambles option in 1.0.1.",
+                "zh": "为你偏好的额外内容提供 +300% 出现概率；On the Wind 在 1.0.1 新增第3项荆棘囚禁选项。"
               }
             }
           ]
@@ -131,9 +131,9 @@
             {
               "name": "Environment of the Exceptional · Divine Power",
               "desc": {
-                "tr": "Exceptional eşya düşüşünü açar ve Rare Precursor Tablet'leri 4 modlu hale getirir (%8 kullanım yememe şansı).",
-                "en": "Unlocks Exceptional gear drops and enables 4-mod Rare Tablets (8% chance not to consume a use).",
-                "zh": "解锁卓越装备掉落，并可制作4词缀稀有先驱碑（8%概率不消耗使用次数）。"
+                "tr": "Exceptional eşya düşüşünü açar ve Rare Precursor Tablet'leri 4 modlu hale getirir (%8 kullanım yememe + %15 Anomaly ekstra Lineage Support).",
+                "en": "Unlocks Exceptional gear drops and enables 4-mod Rare Tablets (8% free Tablet use + 15% Anomaly extra Lineage Support).",
+                "zh": "解锁卓越装备掉落，并可制作4词缀稀有先驱碑（8%不消耗使用次数 + 15%异常图额外血脉辅助）。"
               }
             },
             {
@@ -145,11 +145,11 @@
               }
             },
             {
-              "name": "Biome Masteries · Matriarch's / Patriarch's Power",
+              "name": "Mountain Mastery · Water Mastery · History of the Precursors · Matriarch's Power · Patriarch's Power",
               "desc": {
-                "tr": "Forest (Lineage Gems), Water (Currency), Swamp (Chaos/Exalted), Mountain (Tablets). City haritalarında +1 Tablet slotu.",
-                "en": "Forest (Lineage Gems), Water (Currency), Swamp (Chaos/Exalted), Mountain (Tablets). Cartography gives +1 slot on City maps.",
-                "zh": "森林（血脉宝石）、水域（通货）、沼泽（混沌/崇高）、山脉（碑）。城市图可额外获得 +1 碑槽。"
+                "tr": "Mountain (+%60 Tablet), Water (+%20 Sandık Currency), Swamp (%30 Chaos→Exalt), Forest (+%60 Lineage). History of the Precursors Şehir (City) haritalarında +1 Tablet slotu veya Pinnacle Citadel açar.",
+                "en": "Mountain (+60% Tablets), Water (+20% Chest Currency), Swamp (30% Chaos→Exalt), Forest (+60% Lineage). History of the Precursors unlocks +1 City Tablet slot or Pinnacle Citadel.",
+                "zh": "山脉（+60%碑）、水域（+20%宝箱通货）、沼泽（30%混沌→崇高）、森林（+60%血脉）。先驱历史在城市图解锁+1碑槽或巅峰城塞。"
               }
             }
           ]
@@ -242,25 +242,25 @@
             {
               "name": "Breeding Program (Choice)",
               "desc": {
-                "tr": "Varsayılan olarak 'Lavish Fruit' seç (Catalyst ve Currency). Takı arıyorsan Ornate/Signet/Banded seçebilirsin.",
-                "en": "Default to 'Lavish Fruit' (Catalysts/Currency). Swap to Ornate/Signet/Banded for target jewellery.",
-                "zh": "默认选择“Lavish Fruit”（催化剂/通货）；刷首饰可切至 Ornate/Signet/Banded。"
+                "tr": "Varsayılan olarak [1] 'Lavish Wombgifts' seç (Catalyst ve Currency). Takı arıyorsan Ornate/Banded/Signet seçebilirsin.",
+                "en": "Default to [1] 'Lavish Wombgifts' (Catalysts/Currency). Swap to Ornate/Banded/Signet for target jewellery.",
+                "zh": "默认选择 [1] “Lavish Wombgifts”（催化剂/通货）；刷首饰可切至 Ornate/Banded/Signet。"
               }
             },
             {
               "name": "Shape the Chains (Choice)",
               "desc": {
-                "tr": "Unstable Breach'te 'Empower Rares' (+%30 Rare), erken/XP için 'Grow Quantity' (+%15 Pack Size).",
-                "en": "'Empower Rares' (+30% Rare) for Unstable Breaches; 'Grow Quantity' (+15% Pack Size) early/XP.",
-                "zh": "不稳定裂痕选“Empower Rares”（+30%稀有）；前期经验选“Grow Quantity”。"
+                "tr": "Unstable Breach'te [1] '+%30 Effectiveness of Rare Breach Monsters', erken/XP için [3] '+%15 Pack Size'.",
+                "en": "[1] '+30% Effectiveness of Rare Breach Monsters' for Unstable Breaches; [3] '+15% Pack Size' early/XP.",
+                "zh": "不稳定裂痕选 [1] “稀有裂痕怪效能+30%”；前期经验选 [3] “怪群规模+15%”。"
               }
             },
             {
-              "name": "Reality Wound + Hiveblood Smalls",
+              "name": "Reality Wound · Swelling Hives",
               "desc": {
-                "tr": "Kapanmadan önce +10 sn ekstra süre ve 8× Hiveblood miktar bonusu verir.",
-                "en": "+10s before collapse (great for moderate clear) plus Hiveblood quantity small nodes.",
-                "zh": "延长10秒坍缩时间，并叠加蜂血数量小点。"
+                "tr": "Kapanmadan önce +10 sn ekstra süre, ekstra Hive dalgası ve 8× Hiveblood miktar bonusu verir.",
+                "en": "+10s before collapse, extra Hiveborn monster wave, and Hiveblood quantity small nodes.",
+                "zh": "延长10秒坍缩时间，额外一波蜂巢怪物，并叠加蜂血数量小点。"
               }
             }
           ]
@@ -568,11 +568,11 @@
               }
             },
             {
-              "name": "The mirrors... the mirrors! · You can't just wake up...",
+              "name": "The mirrors... the mirrors! · You can't just wake up from this one.",
               "desc": {
-                "tr": "+%50 Fracturing Mirror ve %30 daha yavaş dağılan sis.",
-                "en": "+50% Fracturing Mirrors and 30% slower fog dissipation.",
-                "zh": "+50% 分裂镜子且迷雾消散速度减慢30%。"
+                "tr": "+%50 Fracturing Mirror, %30 daha yavaş dağılan sis ve Simulacrum dalgaları arası Shard seçimi.",
+                "en": "+50% Fracturing Mirrors, 30% slower fog dissipation, and Simulacrum between-wave Shards.",
+                "zh": "+50% 分裂镜子、迷雾消散减慢30%，并在幻象波次间生成可选碎片。"
               }
             }
           ]
@@ -614,17 +614,17 @@
             {
               "name": "Recurring Nightmares (Choice)",
               "desc": {
-                "tr": "'Always the Same' (+4 ekstra harita — istikrarlı Fog Bank için en iyisi!) veya 'Always Different' (+%30 Deliriousness).",
-                "en": "'Always the Same' (+4 extra maps — best steady Fog Banks!) vs 'Always Different' (+30% Deliriousness).",
-                "zh": "推荐“Always the Same”（额外+4张图，最稳迷雾带）对比“Always Different”。"
+                "tr": "[2] '+4 ekstra haritaya yayılım' (istikrarlı Fog Bank için en iyisi!) veya [1] '+%30 ek Deliriousness'.",
+                "en": "[2] 'Spreads to +4 additional Maps' (best steady Fog Banks!) vs [1] '+30% additional Deliriousness'.",
+                "zh": "推荐 [2] “扩散至额外+4张图”（最稳迷雾带）对比 [1] “额外+30%谵妄度”。"
               }
             },
             {
-              "name": "I'm not afraid of you! · Come on! Face me!",
+              "name": "I see your true nature now! · Come on! Face me! · You thought you were free?",
               "desc": {
-                "tr": "Delirium boss'larından +%100 Splinter; Unique öldürmek sisi 10 sn durdurur.",
-                "en": "+100% Splinters from Delirium bosses; killing Uniques pauses fog for 10s.",
-                "zh": "谵妄首领碎片+100%；击杀暗金怪暂停迷雾10秒。"
+                "tr": "Boss arenasına ekstra boss / garantili Grand Mirror Shard'ları ekler; Unique öldürmek sisi 10 sn durdurur ve %100 Delirious'ta %25 ekstra Simulacrum verir.",
+                "en": "Manifests extra Map Boss / guaranteed Grand Mirror Shards; killing Uniques pauses fog for 10s, plus 25% extra Simulacrum at 100% Delirious.",
+                "zh": "生成额外首领或必出大镜碎片；击杀暗金怪暂停迷雾10秒，100%谵妄时有25%概率额外转化幻象。"
               }
             }
           ]
@@ -633,21 +633,21 @@
       "traps": {
         "tr": [
           "'Is this about me... or you?' + Lv75+ harita OLMADAN Simulacrum Splinter düşmez!",
-          "Taze/düşük %'li Fog Bank'a en pahalı Waystone'unu harcama; önce ucuz haritalarla %200'e çıkar.",
+          "Taze/düşük %'li Fog Bank'a en pahalı Waystone'unu harcama; önce ucuz haritalarla %100–200'e çıkar.",
           "3 adet Delirium Tablet takarsan Breach / Abyss / Expedition / Ritual engellenir!",
-          "Sis içinde boss'u kesemeyeceksen 'Isn't it tempting?' ALMA (boss tüm Delirium ödülünü siler)."
+          "Build henüz kırılgan iken 'These demons are all your own...' (her Rare'de garantili Delirium Demon) ve '+%30 Deliriousness' birlikte ani hasarı büyütür."
         ],
         "en": [
           "Splinters will NOT drop without BOTH 'Is this about me... or you?' AND Area Level 75+!",
-          "Don't waste juiced Waystones in a fresh Fog Bank — push it to 200% with cheap maps first.",
+          "Don't waste juiced Waystones in a fresh Fog Bank — push it to 100–200% with cheap maps first.",
           "Slotting 3 Delirium Tablets blocks Breach, Abyss, Expedition, and Ritual spawns!",
-          "Avoid 'Isn't it tempting?' if you can fail killing the boss inside fog (deletes all loot)."
+          "Wait until defences are solid before combining 'These demons are all your own...' with '+30% additional Deliriousness'."
         ],
         "zh": [
           "没有同时满足“Is this about me... or you?”与 Lv75+ 地图，不会掉落幻象碎片！",
-          "不要在低浓度迷雾带里浪费顶级引路石——先用便宜图叠到200%。",
+          "不要在低浓度迷雾带里浪费顶级引路石——先用便宜图叠到100–200%。",
           "放满3张谵妄碑会屏蔽裂痕/深渊/先祖秘藏/仪式！",
-          "若无法确保迷雾内击杀首领，切勿点“Isn't it tempting?”（会吞掉全部谵妄奖励）。"
+          "生存尚未成型前，谨慎同时叠加“These demons are all your own...”与“+30%谵妄度”。"
         ]
       },
       "start_label": "Atlas Delirium Start"
@@ -902,11 +902,11 @@
               }
             },
             {
-              "name": "Ghastly Relics · Rotting Bones · Armaments of Evil",
+              "name": "Ghastly Relics · Rotting Bones · Armaments of Evil (Choice)",
               "desc": {
-                "tr": "Büyük sandıklar → Abyssal Strongbox; +%25 Ancient Bone; Tier 5 Rare düşüşlerde garantili Desecrated mod.",
-                "en": "Large Troves → Abyssal Strongboxes; +25% Ancient Bones; Tier 5 Rares drop with a Desecrated Modifier.",
-                "zh": "大型宝箱升为深渊保险箱；+25%远古骨；T5 稀有装备自带亵渎词缀。"
+                "tr": "Büyük sandıklar → Abyssal Strongbox; +%25 Ancient Bone; Armaments of Evil (1.0.1 Çoktan Seçmeli): T5 Rare düşüşlerde [1] 1 Desecrated mod, [2] %10 şansla 2 Desecrated mod veya [3] Maks. Soket!",
+                "en": "Large Troves → Abyssal Strongboxes; +25% Ancient Bones; Armaments of Evil (1.0.1 Choice): T5 Rares get [1] 1 Desecrated mod, [2] 10% 2 Desecrated mods, or [3] Max Sockets!",
+                "zh": "大型宝箱升为深渊保险箱；+25%远古骨；邪恶武装（1.0.1多选）：T5稀有装备选 [1] 1条亵渎词缀、[2] 10%双亵渎词缀或 [3] 满插槽！"
               }
             }
           ]
@@ -1090,22 +1090,22 @@
       ],
       "traps": {
         "tr": [
-          "Architect ödüllerine Biome ekleyen Temple düğümünü ALMA — değerli Unique/Lineage odalarını seyreltir ve sıfırlanamaz!",
+          "'Secrets of the Ancients' (Terraforming Research / Biome odası) ekstra Restricted Room bonusu 1.0.1 Hotfix 5'te geçici kapalı olduğu için şimdilik ALMA — değerli Currency/Lineage odalarını seyreltir!",
           "Ana koridoru düz ('sosis') kur; yan odalarla arada 1 kare boşluk bırak ki Destabilisation ana hattını değil yan odaları yesin.",
           "Architect'i Alan Seviyesi 75+ altında kesersen Atziri için Royal Access Chamber açılmaz.",
-          "Secrets of the Ancients ekstra Restricted Room bonusu 1.0.1 Hotfix 5'te geçici kapalıdır."
+          "Energised Crystal stok sınırına (60 kristal = 10 koşu, 6 Medallion) ulaşmadan tapınağını kurup temizle."
         ],
         "en": [
-          "Do NOT take the Temple node adding Biomes to Architect rewards — it dilutes Unique/Lineage rooms permanently!",
+          "SKIP 'Secrets of the Ancients' (Terraforming Research / Biome room) while its extra Restricted Room bonus is disabled in 1.0.1 Hotfix 5 — otherwise it dilutes Currency/Lineage rooms!",
           "Build a straight spine path to Architect/Atziri and leave 1-tile spacing so destabilization eats side bait instead of your main chain.",
           "Kill Xipocado at Area Level 75+ to unlock the Royal Access Chamber for Atziri.",
-          "Secrets of the Ancients' extra Restricted Room bonus is temporarily disabled (1.0.1 Hotfix 5)."
+          "Run your Temples before hitting the 60 Energised Crystal / 6 Medallion storage cap."
         ],
         "zh": [
-          "切勿点将地形加入建筑师奖励的节点——会永久稀释暗金/血脉房！",
+          "在 1.0.1 Hotfix 5 暂禁额外受限房加成期间，切勿点“Secrets of the Ancients”（地形研究房）——否则会稀释通货/血脉房！",
           "用直线主干道连接建筑师与阿兹里，并与支线保持1格间距，让衰变吞噬废房而非主干。",
           "必须在区域等级75+击杀 Xipocado 才能解锁阿兹里入口。",
-          "Secrets of the Ancients 额外受限房间加成在 1.0.1 Hotfix 5 暂已禁用。"
+          "在充能水晶达到60上限或奖章达到6上限前及时开启神庙。"
         ]
       },
       "start_label": "Atlas Vaal Temple Start"

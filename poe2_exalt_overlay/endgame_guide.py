@@ -1294,8 +1294,14 @@ def recommend_choice_option(
         fac_to_idx = {"amanamu": 1, "kurgal": 2, "ulaman": 3}
         return fac_to_idx.get(rec.mapping_abyss_faction, 1)
 
-    # Core Attribute-biased Choice Keystones: Build DNA savunma/hasar katmanına uyarla
-    if tree_id == "core" and node_id in (15634, 41868) and has_dna:
+    # Core 1.0.1 Attribute-biased Choice Keystones (1242 Well-equipped Opponents, 8652 Craftsman's Creed):
+    # Build DNA savunma/hasar katmanına uyarla (8652 xp_safe/boss_rush [4] hariç; 0.5 15634/41868 geri uyumlu)
+    if (
+        tree_id == "core"
+        and node_id in (1242, 8652, 15634, 41868)
+        and has_dna
+        and not (node_id == 8652 and eff_goal in ("xp_safe", "boss_rush"))
+    ):
         if tag_set & {"es", "mana", "spell", "minion"}:
             return 3  # Intelligence
         if tag_set & {"evasion", "deflection", "bow", "crossbow", "projectile"}:
@@ -1303,14 +1309,26 @@ def recommend_choice_option(
         if tag_set & {"armour", "slam", "warcry"}:
             return 1  # Strength
 
-    # Karakter seviyesi < 80 iken yüksek riskli Monster Effectiveness seçeneklerinden koru
+    # Karakter seviyesi < 80 iken yüksek riskli Monster Effectiveness seçeneklerinden koru ve erken soketleme öner
     if profile is not None and int(profile.level or 1) < 80:
+        if (tree_id, node_id) == ("core", 16758):
+            return 1  # The Journey Ahead: +10% Pack Size instead of +25% Monster Effectiveness
         if (tree_id, node_id) == ("abyss", 35469):
-            return 3  # %20 extra Abyss instead of +100% monster effectiveness
+            return 3  # Lord of the Pit: %20 extra Abyss instead of +100% monster effectiveness
+        if (tree_id, node_id) == ("abyss", 59874) and eff_goal in ("build_auto", "xp_safe"):
+            return 3  # Armaments of Evil (1.0.1): Guarantee maximum Sockets for <80 gearing
         if (tree_id, node_id) == ("expedition", 42673):
-            return 2  # Safe 0 Runic Mods
+            return 2  # Double or Nothing: Safe 0 Runic Mods
         if (tree_id, node_id) == ("ritual", 20223):
-            return 1  # Safe 0 extra altar damage
+            return 1  # Invigorated Sacrifices: Safe 0 extra altar damage
+
+    # Abyss 1.0.1 Armaments of Evil (59874) & Vile Treasures (25524) Lv90+ Build DNA optimizasyonu
+    if (tree_id, node_id) == ("abyss", 59874) and eff_goal == "build_auto" and has_dna:
+        if profile is not None and int(profile.level or 1) >= 90:
+            return 2  # 10% chance to add 2 Desecrated Modifiers
+        return 1  # Add a Desecrated Modifier
+    if (tree_id, node_id) == ("abyss", 25524) and eff_goal == "build_auto" and ("abyssal_eye" in tag_set):
+        return 1  # Abyssal Eyes
 
     if eff_goal != "build_auto" and eff_goal in nd_guide.goal_choices:
         cand = nd_guide.goal_choices[eff_goal]

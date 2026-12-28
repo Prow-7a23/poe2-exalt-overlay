@@ -45,7 +45,7 @@ class AtlasGraphNode:
     node_id: int
     x: int
     y: int
-    kind: str  # "start" | "keystone" | "notable" | "small"
+    kind: str  # "start" | "choice" | "keystone" | "notable" | "small"
     name: str
     stats: tuple[str, ...]
     choices: tuple[AtlasChoiceOption, ...] = ()
@@ -53,7 +53,7 @@ class AtlasGraphNode:
 
     @property
     def is_choice(self) -> bool:
-        return bool(self.choices)
+        return bool(self.choices) or self.kind == "choice"
 
 
 @dataclass(frozen=True)
@@ -87,8 +87,8 @@ class AtlasTreeMap:
 def _empty_atlas_map() -> AtlasTreeMap:
     return AtlasTreeMap(
         version="",
-        orbit_radii=(0, 82, 162, 335, 493, 662, 846, 248, 1086, 1326),
-        overview_bounds=(-5600, -9500, 5500, 2100),
+        orbit_radii=(0, 82, 162, 335, 493, 662, 846, 251, 1080, 1332),
+        overview_bounds=(-4559, -6372, 4573, -211),
         trees={},
         icons=(),
     )
@@ -158,9 +158,9 @@ def _resolve_node_icon(raw_ref: object, icons: tuple[str, ...]) -> str:
 
 
 def _parse_atlas_doc(doc: dict) -> AtlasTreeMap:
-    raw_radii = doc.get("orbit_radii") or (0, 82, 162, 335, 493, 662, 846, 248, 1086, 1326)
+    raw_radii = doc.get("orbit_radii") or (0, 82, 162, 335, 493, 662, 846, 251, 1080, 1332)
     orbit_radii = tuple(int(r) for r in raw_radii)
-    overview_bounds = _parse_bounds(doc.get("overview_bounds"), (-5600, -9500, 5500, 2100))
+    overview_bounds = _parse_bounds(doc.get("overview_bounds"), (-4559, -6372, 4573, -211))
     raw_icons = doc.get("icons")
     icons: tuple[str, ...] = (
         tuple(str(ic).strip() for ic in raw_icons) if isinstance(raw_icons, list) else ()
@@ -308,7 +308,7 @@ def match_recommended_node_ids(
         return frozenset()
     matched: set[int] = set()
     for nd in tree.nodes.values():
-        if nd.kind not in ("notable", "keystone"):
+        if nd.kind not in ("notable", "keystone", "choice"):
             continue
         nm = nd.name.strip().lower()
         if len(nm) < 4:

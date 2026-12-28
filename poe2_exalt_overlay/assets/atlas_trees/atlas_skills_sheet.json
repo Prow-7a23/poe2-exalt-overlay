@@ -1,8 +1,13 @@
 {
-  "cell_padding": 2,
-  "cell_size": 80,
-  "sheet_width": 880,
-  "sheet_height": 880,
+  "schema_version": 1,
+  "version": "1.0.1",
+  "sheet": "atlas_skills_sheet.png",
+  "width": 800,
+  "height": 720,
+  "cell": 80,
+  "icon_size": 76,
+  "padding": 2,
+  "count": 87,
   "icons": {
     "Art/2DArt/SkillIcons/passives/AtlasTrees/AbyssCrack.png": {
       "x": 2,
@@ -65,84 +70,72 @@
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNode.png": {
-      "x": 802,
-      "y": 2,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNode2.png": {
       "x": 2,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable1.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNode2.png": {
       "x": 82,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable2.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable1.png": {
       "x": 162,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable3.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable2.png": {
       "x": 242,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable4.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable3.png": {
       "x": 322,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AnarchyNotable1.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AlvaNotable4.png": {
       "x": 402,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AnarchyNotable3.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AnarchyNotable1.png": {
       "x": 482,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AtlassAbyssalNode.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AnarchyNotable3.png": {
       "x": 562,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/AzmeriSpiritsNode.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AtlassAbyssalNode.png": {
       "x": 642,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BossMapDrops.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/AzmeriSpiritsNode.png": {
       "x": 722,
       "y": 82,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BossNotableDropMoreItems.png": {
-      "x": 802,
-      "y": 82,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BossNotableDropMoreWaystone.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BossMapDrops.png": {
       "x": 2,
       "y": 162,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BossNotableDropRarerItems.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BossNotableDropMoreItems.png": {
       "x": 82,
       "y": 162,
       "w": 76,
@@ -154,50 +147,44 @@
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BossNotableSpawnBeyondMonsters.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachBossClaspedHands.png": {
       "x": 242,
       "y": 162,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachBossClaspedHands.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNode2.png": {
       "x": 322,
       "y": 162,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNode2.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNodeChaos.png": {
       "x": 402,
       "y": 162,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNodeChaos.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNotable1.png": {
       "x": 482,
       "y": 162,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNotable1.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNotable2.png": {
       "x": 562,
       "y": 162,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNotable2.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNotable3.png": {
       "x": 642,
       "y": 162,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNotable3.png": {
-      "x": 722,
-      "y": 162,
-      "w": 76,
-      "h": 76
-    },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/BreachNotable4.png": {
-      "x": 802,
+      "x": 722,
       "y": 162,
       "w": 76,
       "h": 76
@@ -232,38 +219,32 @@
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/CityBiomeNode.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNode1.png": {
       "x": 402,
       "y": 242,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNode1.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNotable1.png": {
       "x": 482,
       "y": 242,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNotable1.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNotable2.png": {
       "x": 562,
       "y": 242,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNotable2.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNotable3.png": {
       "x": 642,
       "y": 242,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNotable3.png": {
-      "x": 722,
-      "y": 242,
-      "w": 76,
-      "h": 76
-    },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/DeliriumNotable4.png": {
-      "x": 802,
+      "x": 722,
       "y": 242,
       "w": 76,
       "h": 76
@@ -298,411 +279,255 @@
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/DesertBiomeNode.png": {
-      "x": 402,
-      "y": 322,
-      "w": 76,
-      "h": 76
-    },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/DisablingMasterAlva.png": {
-      "x": 482,
+      "x": 402,
       "y": 322,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/EssenceNode1.png": {
+      "x": 482,
+      "y": 322,
+      "w": 76,
+      "h": 76
+    },
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionDannig.png": {
       "x": 562,
       "y": 322,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/EssenceNotable3.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNode1.png": {
       "x": 642,
       "y": 322,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExceptionalItemsBodyArmour.png": {
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNotable1.png": {
       "x": 722,
       "y": 322,
       "w": 76,
       "h": 76
     },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExceptionalItemsBoots.png": {
-      "x": 802,
-      "y": 322,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExceptionalItemsGloves.png": {
-      "x": 2,
-      "y": 402,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExceptionalItemsHelmets.png": {
-      "x": 82,
-      "y": 402,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExceptionalItemsWeaponsShields.png": {
-      "x": 162,
-      "y": 402,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionDannig.png": {
-      "x": 242,
-      "y": 402,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNode1.png": {
-      "x": 322,
-      "y": 402,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNotable1.png": {
-      "x": 402,
-      "y": 402,
-      "w": 76,
-      "h": 76
-    },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNotable2.png": {
-      "x": 482,
+      "x": 2,
       "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNotable3.png": {
-      "x": 562,
+      "x": 82,
       "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNotable4.png": {
-      "x": 642,
+      "x": 162,
       "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionNotable5.png": {
-      "x": 722,
+      "x": 242,
       "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ExpeditionSpawnMissingLife.png": {
-      "x": 802,
+      "x": 322,
       "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ExtremeArchaeology.png": {
-      "x": 2,
-      "y": 482,
+      "x": 402,
+      "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ForestBiome.png": {
-      "x": 82,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/ForestBiomeNode.png": {
-      "x": 162,
-      "y": 482,
+      "x": 482,
+      "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/GrassBiome.png": {
-      "x": 242,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/GrassBiomeNode.png": {
-      "x": 322,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/HarvestNotable4.png": {
-      "x": 402,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/HybridEssenceRogueExile.png": {
-      "x": 482,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/HybridEssenceStoneCircle.png": {
       "x": 562,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/HybridRogueExileStoneCircle.png": {
-      "x": 642,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/HybridShrineAzmeriSpirit.png": {
-      "x": 722,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/HybridStrongboxAzmeriSpirit.png": {
-      "x": 802,
-      "y": 482,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/HybridStrongboxShrines.png": {
-      "x": 2,
-      "y": 562,
+      "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ItemQuantityandRarity.png": {
-      "x": 82,
-      "y": 562,
+      "x": 642,
+      "y": 402,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/KiracNotable4.png": {
-      "x": 162,
-      "y": 562,
+      "x": 722,
+      "y": 402,
+      "w": 76,
+      "h": 76
+    },
+    "Art/2DArt/SkillIcons/passives/AtlasTrees/MapDuplication.png": {
+      "x": 2,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/MapsAdditionalBreaches.png": {
-      "x": 242,
-      "y": 562,
+      "x": 82,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ModifierTier.png": {
-      "x": 322,
-      "y": 562,
+      "x": 162,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/MountainBiome.png": {
-      "x": 402,
-      "y": 562,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/MountainBiomeNode.png": {
-      "x": 482,
-      "y": 562,
+      "x": 242,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RareBreachMonsterBlessing.png": {
-      "x": 562,
-      "y": 562,
+      "x": 322,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RareMonstersnode.png": {
-      "x": 642,
-      "y": 562,
+      "x": 402,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RareMonstersnotable.png": {
-      "x": 722,
-      "y": 562,
+      "x": 482,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/Ritual.png": {
-      "x": 802,
-      "y": 562,
+      "x": 562,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualChanceBloodFilledVessel.png": {
-      "x": 2,
-      "y": 642,
+      "x": 642,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualNode1.png": {
-      "x": 82,
-      "y": 642,
+      "x": 722,
+      "y": 482,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualNotable.png": {
-      "x": 162,
-      "y": 642,
+      "x": 2,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualNotable1.png": {
-      "x": 242,
-      "y": 642,
+      "x": 82,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualNotable2.png": {
-      "x": 322,
-      "y": 642,
+      "x": 162,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualNotable3.png": {
-      "x": 402,
-      "y": 642,
+      "x": 242,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualNotable4.png": {
-      "x": 482,
-      "y": 642,
+      "x": 322,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualReduceRerollCost.png": {
-      "x": 562,
-      "y": 642,
+      "x": 402,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/RitualReducedCostDeferRewards.png": {
-      "x": 642,
-      "y": 642,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/Shrines.png": {
-      "x": 722,
-      "y": 642,
+      "x": 482,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/ShrinesNode.png": {
-      "x": 802,
-      "y": 642,
+      "x": 562,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/StoneCircles.png": {
-      "x": 2,
-      "y": 722,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/StoneCirclesNode.png": {
-      "x": 82,
-      "y": 722,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/StrongboxNode1.png": {
-      "x": 162,
-      "y": 722,
+      "x": 642,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/StrongboxNotable1.png": {
-      "x": 242,
-      "y": 722,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/StrongboxNotable3.png": {
-      "x": 322,
-      "y": 722,
+      "x": 722,
+      "y": 562,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/SwampBiome.png": {
-      "x": 402,
-      "y": 722,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/SwampBiomeNode.png": {
-      "x": 482,
-      "y": 722,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/VividPrimalWildWisps.png": {
-      "x": 562,
-      "y": 722,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/Watchstonenotable1.png": {
-      "x": 642,
-      "y": 722,
+      "x": 2,
+      "y": 642,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/WaterBiome.png": {
-      "x": 722,
-      "y": 722,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/AtlasTrees/WaterBiomeNode.png": {
-      "x": 802,
-      "y": 722,
+      "x": 82,
+      "y": 642,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/WheelofDisablingBreach.png": {
-      "x": 2,
-      "y": 802,
+      "x": 162,
+      "y": 642,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/AtlasTrees/WheelofDisablingRitual.png": {
-      "x": 82,
-      "y": 802,
+      "x": 242,
+      "y": 642,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/Blood2.png": {
-      "x": 162,
-      "y": 802,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/Gemling/4k/GemlingLevelAllSkillGems.png": {
-      "x": 242,
-      "y": 802,
+      "x": 322,
+      "y": 642,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/Gemling/GemlingSkillsAdditionalSupport.png": {
-      "x": 322,
-      "y": 802,
-      "w": 76,
-      "h": 76
-    },
-    "Art/2DArt/SkillIcons/passives/LightningDamagenode.png": {
       "x": 402,
-      "y": 802,
+      "y": 642,
       "w": 76,
       "h": 76
     },
     "Art/2DArt/SkillIcons/passives/StreamOfConsciousnessKeystone.png": {
       "x": 482,
-      "y": 802,
+      "y": 642,
       "w": 76,
       "h": 76
     }

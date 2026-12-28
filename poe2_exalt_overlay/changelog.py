@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.64.0",
+        date="2026-12-28",
+        title={
+            "tr": "Resmi PoE 2 1.0.1 (Conquerors of Wraeclast) 7 Atlas Yetenek Ağacı Yenilemesi, Precursor Monolit Taş Kabartması, Eğimli Yörünge Yayları ve 177 Karar Rehberi",
+            "en": "Official PoE 2 1.0.1 (Conquerors of Wraeclast) Live 7 Atlas Skill Trees Overhaul, Precursor Monolith Stone Relief, Curved Orbit Arcs & 177 Decision Guides",
+            "zh": "官方 PoE 2 1.0.1（瓦尔克拉斯征服者）7 大异界天赋树全面升级、先驱巨石浮雕、真实圆弧轨道与 177 篇节点决策指南",
+        },
+        features={
+            "tr": [
+                "**Resmi PoE 2 `1.0.1` (`Conquerors of Wraeclast` / `1.0.1.1.2`) Canlı 7 Atlas Yetenek Ağacı Mimarisi (`data/atlas_tree_map.json`, `assets/atlas_trees/`, `ui/atlas_tree_canvas.py`, `atlas_tree_map.py`)**: Eski 0.5 öncesi yarım ay geometrisi kaldırılarak 7 ağacın tamamı canlı 1.0.1 oyun verisiyle birebir yenilendi: zirvede `Divine Power` kilit taşına tırmanan dikey Precursor Monolit `Ana Atlas` (`81` düğüm, 6 Biyom Ustalığı, 4 Tarih kilit taşı, 6 seçenekli `The Chosen Path` altın usturlap çarkı ve piksel altı hizalı `PrecursorTheme/AtlasMainTreeBG2` oyma taş kabartması) ile solda `Ritual`, `Delirium`, `Breach` ve sağda `Abyss`, `Expedition`, `Vaal Temple` simetrik takımyıldızı (`281` düğüm, `300` bağlantı, gerçek dairesel yörünge yayları ve `87/87` yüksek çözünürlüklü 1.0.1 pasif yetenek ikonu).",
+                "**%100 Yenilenmiş PoE 2 `1.0.1` Meta Rota Ön Ayarları ve 177 Üç Dilli Düğüm Karar Rehberi (`data/atlas_tree_guides.json`, `data/endgame_guide.json`, `endgame_guide.py`)**: 7 ağacın tamamı için BFS bağlantılı `21` yeni 1.0.1 meta rotası (`Divine Power` Tablet Motoru, Boss/Citadel/Anomaly Sürdürülebilirliği ve 1.0.1'de 3 seçenekli Çoktan Seçmeli Kilit Taşına yükseltilen Abyss `Armaments of Evil` dahil), `48` çoktan seçmeli Kilit Taşı ile `124` Notable düğümün tamamını kapsayan `177` üç dilli (`TR`/`EN`/`ZH`) karar rehberi ve Build-DNA dinamik seçim önerileri güncellendi.",
+            ],
+            "en": [
+                "**Official PoE 2 `1.0.1` (`Conquerors of Wraeclast` / `1.0.1.1.2`) Live Atlas Skill Tree Overhaul Across All 7 Trees (`data/atlas_tree_map.json`, `assets/atlas_trees/`, `ui/atlas_tree_canvas.py`, `atlas_tree_map.py`)**: Replaced pre-1.0 (0.5) crescent geometry with the live 1.0.1 vertical Precursor Monolith `Core Atlas` (`81` nodes climbing to `Divine Power` at apex, 6 Biome Masteries, 4 Histories, 6-option `The Chosen Path` astrolabe wheel, and sub-pixel-aligned `PrecursorTheme/AtlasMainTreeBG2` carved stone relief) flanked symmetrically by 6 league sub-trees (`Ritual`, `Delirium`, `Breach` on left; `Abyss`, `Expedition`, `Vaal Temple` on right = `281` nodes, `300` edges, true curved circular orbit arcs, and `87/87` high-DPI 1.0.1 passive skill icons).",
+                "**100% Rebuilt PoE 2 `1.0.1` Meta Route Presets & 177 Trilingual Node Decision Guides (`data/atlas_tree_guides.json`, `data/endgame_guide.json`, `endgame_guide.py`)**: Built `21` BFS-connected 1.0.1 meta routes across all 7 trees (including `Divine Power` Tablet Engine, Boss/Citadel/Anomaly Sustain, and the 1.0.1 Abyss 3-option `Armaments of Evil` Choice Keystone), complete trilingual (`TR`/`EN`/`ZH`) decision guides covering all `48` multi-choice Keystones and `124` Notables (`177` total node guides), and 1.0.1 Build-DNA choice recommendations.",
+            ],
+            "zh": [
+                "**官方 PoE 2 `1.0.1`（`瓦尔克拉斯征服者` / `1.0.1.1.2`）7 大异界天赋树全面重制（`data/atlas_tree_map.json`、`assets/atlas_trees/`、`ui/atlas_tree_canvas.py`、`atlas_tree_map.py`）**：彻底移除旧版 0.5 半月形布局，切换为正式服 1.0.1 纵向先驱巨石柱 `核心异界`（`81` 个节点直攀顶峰 `Divine Power`、6 大地形专精、4 大历史基石、6 选 1 `The Chosen Path` 星盘轮以及亚像素级对齐的 `PrecursorTheme/AtlasMainTreeBG2` 石雕底图），搭配左列（`祭祀`、`谵妄`、`裂痕`）与右列（`深渊`、`远征`、`瓦尔神庙`）对称星图布局（共计 `281` 个节点、`300` 条连线、真实圆弧轨道连线与 `87/87` 枚高清 1.0.1 天赋图标）。",
+                "**100% 重构 PoE 2 `1.0.1` 主流路线预设与 177 篇三语节点决策指南（`data/atlas_tree_guides.json`、`data/endgame_guide.json`、`endgame_guide.py`）**：为全部 7 棵异界树重新规划 `21` 套 BFS 连通的 1.0.1 毕业路线（涵盖 `Divine Power` 石板引擎、首领/堡垒/异象续航以及 1.0.1 升级为 3 选 1 多选基石的深渊 `Armaments of Evil`），补齐全部 `48` 个多选基石与 `124` 个核心大点（共 `177` 篇节点）的 `中`/`英`/`土` 三语决策指南，并同步升级 1.0.1 构筑 DNA 智能选项推荐。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.63.1",
         date="2026-12-28",
         title={

@@ -160,8 +160,9 @@ def test_atlas_tree_map_and_helpers(monkeypatch) -> None:
     amap = load_atlas_tree_map()
     assert list(amap.trees.keys()) == list(ATLAS_TREE_ORDER)
 
+    assert amap.version.startswith("1.0")
     expected_counts = {
-        "core": 337,
+        "core": 81,
         "breach": 33,
         "expedition": 25,
         "delirium": 32,
@@ -169,6 +170,7 @@ def test_atlas_tree_map_and_helpers(monkeypatch) -> None:
         "abyss": 36,
         "temple": 37,
     }
+    assert sum(expected_counts.values()) == 281
     for tid, count in expected_counts.items():
         tree = amap.trees[tid]
         assert len(tree.nodes) == count, f"{tid}: {len(tree.nodes)} != {count}"
@@ -178,6 +180,60 @@ def test_atlas_tree_map_and_helpers(monkeypatch) -> None:
         for nd in tree.nodes.values():
             for st in nd.stats:
                 assert "[" not in st or "|" not in st, f"Raw PoE2DB bracket left in stat: {st!r}"
+                assert "dummy_display" not in st.lower(), f"Internal dummy stat left in {tid}/{nd.node_id}: {st!r}"
+            for opt in nd.choices:
+                for cst in opt.stats:
+                    assert "[" not in cst or "|" not in cst, f"Raw PoE2DB bracket left in choice stat: {cst!r}"
+
+    # Verify PoE 2 1.0.1 flagship Core monolith & Abyss passive nodes exist
+    core_tree = amap.trees["core"]
+    core_by_name = {nd.name: nd for nd in core_tree.nodes.values()}
+    for flagship_core in (
+        "Divine Power",
+        "The Chosen Path",
+        "Mountain Mastery",
+        "Water Mastery",
+        "History of the Precursors",
+        "The Journey Ahead",
+    ):
+        assert flagship_core in core_by_name, f"Missing PoE 2 1.0 flagship Core node: {flagship_core!r}"
+    assert abs(core_by_name["Divine Power"].x) <= 5 and core_by_name["Divine Power"].y <= -5500
+    assert abs(core_by_name["The Chosen Path"].x) <= 5 and len(core_by_name["The Chosen Path"].choices) == 6
+
+    abyss_tree = amap.trees["abyss"]
+    abyss_by_name = {nd.name: nd for nd in abyss_tree.nodes.values()}
+    for flagship_abyss in ("Balance of Power", "Vile Treasures", "Armaments of Evil"):
+        assert flagship_abyss in abyss_by_name, f"Missing PoE 2 1.0 Abyss node: {flagship_abyss!r}"
+
+    # Verify 1.0.1 Mobalytics vertical monolith + 3-left / 3-right constellation coordinates (obsolete 0.5 crescent gone)
+    core_start = core_tree.nodes[core_tree.start_id]
+    assert abs(core_start.x) < 25
+    assert abs((core_tree.bounds[0] + core_tree.bounds[2]) / 2.0) < 25.0
+    assert all(-1050 < nd.x < 1050 and nd.y < 0 for nd in core_tree.nodes.values())
+
+    for left_tid in ("ritual", "delirium", "breach"):
+        lt = amap.trees[left_tid]
+        assert lt.nodes[lt.start_id].x < -2500, f"{left_tid} start_x not in left column"
+        assert (lt.bounds[0] + lt.bounds[2]) / 2.0 < -2500.0, f"{left_tid} center_x not < -2500"
+        assert sum(n.x for n in lt.nodes.values()) / len(lt.nodes) < -2500.0
+        assert all(n.x < -2350 and n.y < 0 for n in lt.nodes.values())
+    assert (
+        amap.trees["ritual"].nodes[amap.trees["ritual"].start_id].y
+        < amap.trees["delirium"].nodes[amap.trees["delirium"].start_id].y
+        < amap.trees["breach"].nodes[amap.trees["breach"].start_id].y
+    )
+
+    for right_tid in ("abyss", "expedition", "temple"):
+        rt = amap.trees[right_tid]
+        assert rt.nodes[rt.start_id].x > 2500, f"{right_tid} start_x not in right column"
+        assert (rt.bounds[0] + rt.bounds[2]) / 2.0 > 2500.0, f"{right_tid} center_x not > 2500"
+        assert sum(n.x for n in rt.nodes.values()) / len(rt.nodes) > 2500.0
+        assert all(n.x > 2350 and n.y < 0 for n in rt.nodes.values())
+    assert (
+        amap.trees["abyss"].nodes[amap.trees["abyss"].start_id].y
+        < amap.trees["expedition"].nodes[amap.trees["expedition"].start_id].y
+        < amap.trees["temple"].nodes[amap.trees["temple"].start_id].y
+    )
 
     # Match recommended nodes, nearest lookup, and stat/name search
     ritual = amap.trees["ritual"]
@@ -186,7 +242,9 @@ def test_atlas_tree_map_and_helpers(monkeypatch) -> None:
     assert nearest is not None and nearest.node_id == start_node.node_id
     assert search_atlas_nodes(ritual, "Ritual")
 
-    sample_notable = next(n for n in ritual.nodes.values() if n.kind in ("notable", "keystone") and len(n.name) >= 5)
+    sample_notable = next(
+        n for n in ritual.nodes.values() if n.kind in ("notable", "keystone", "choice") and len(n.name) >= 5
+    )
     assert sample_notable.node_id in match_recommended_node_ids(ritual, [f"Pick {sample_notable.name} first"])
 
     # PermissionError resilience on hot data lookup
@@ -868,14 +926,15 @@ def test_atlas_choice_nodes_decision_guides_and_connected_presets(monkeypatch) -
     assert set(guides.keys()) == set(ATLAS_TREE_ORDER)
 
     expected_choice_counts = {
-        "core": 27,
+        "core": 30,
         "breach": 4,
         "expedition": 6,
         "delirium": 1,
         "ritual": 2,
-        "abyss": 3,
+        "abyss": 4,
         "temple": 1,
     }
+    assert sum(expected_choice_counts.values()) == 48
 
     # Verify Vile Treasures (25524) exact 1/2/3 in-game sub-options
     abyss_tree = amap.trees["abyss"]
@@ -889,7 +948,7 @@ def test_atlas_choice_nodes_decision_guides_and_connected_presets(monkeypatch) -
     assert 25524 in search_atlas_nodes(abyss_tree, "Abyssal Eyes")
     assert 25524 in search_atlas_nodes(abyss_tree, "Lineage Supports")
 
-    # Verify Balance of Power (965) exact 1..4 in-game sub-options
+    # Verify Balance of Power (965) exact 1..4 in-game sub-options & 1.0.1 Armaments of Evil (59874) 1..3 choice keystone
     bop = abyss_tree.nodes[965]
     assert [(c.index, c.label) for c in bop.choices] == [
         (1, "Amanamu"),
@@ -897,9 +956,17 @@ def test_atlas_choice_nodes_decision_guides_and_connected_presets(monkeypatch) -
         (3, "Ulaman"),
         (4, "Any Faction"),
     ]
+    armaments = abyss_tree.nodes[59874]
+    assert armaments.is_choice is True and len(armaments.choices) == 3
 
-    # Verify all 268 Keystones/Notables, 44 Choice Keystones, and 21 BFS-connected Meta Presets
-    total_guides = 0
+    # Verify Core 1.0.1 The Chosen Path (55675, 6 options) & Divine Power (23554)
+    core_tree = amap.trees["core"]
+    assert core_tree.nodes[55675].name == "The Chosen Path"
+    assert len(core_tree.nodes[55675].choices) == 6
+    assert core_tree.nodes[23554].name == "Divine Power"
+
+    # Verify all 172 Choice/Notable nodes (+5 Core Unique Map nodes = 177 total guides), 48 Choice Keystones, and 21 BFS-connected Meta Presets
+    total_choice_and_notable_guides = 0
     for tid in ATLAS_TREE_ORDER:
         tree = amap.trees[tid]
         tg = guides[tid]
@@ -907,23 +974,24 @@ def test_atlas_choice_nodes_decision_guides_and_connected_presets(monkeypatch) -
         choice_nodes = [n for n in tree.nodes.values() if n.is_choice]
         assert len(choice_nodes) == expected_choice_counts[tid], f"{tid} choice count mismatch"
 
-        for nid, nd in tree.nodes.items():
-            if nd.kind not in ("keystone", "notable"):
-                continue
-            total_guides += 1
-            ng = tg.nodes.get(nid)
-            assert ng is not None, f"Missing decision guide for {tid}/{nid} ({nd.name})"
+        for nid, ng in tg.nodes.items():
+            assert nid in tree.nodes, f"Orphan guide entry {tid}/{nid}"
             assert ng.tier in ("S", "A", "B", "Trap")
             for lang in ("tr", "en", "zh"):
-                w_txt = loc_text(ng.what_it_does, lang)
-                d_txt = loc_text(ng.decision_guide, lang)
-                assert w_txt, f"Missing what_it_does {tid}/{nid}/{lang}"
-                assert d_txt, f"Missing decision_guide {tid}/{nid}/{lang}"
+                assert loc_text(ng.what_it_does, lang), f"Missing what_it_does {tid}/{nid}/{lang}"
+                assert loc_text(ng.decision_guide, lang), f"Missing decision_guide {tid}/{nid}/{lang}"
             assert loc_text(ng.decision_guide, "tr") != loc_text(ng.decision_guide, "en")
+
+        for nid, nd in tree.nodes.items():
+            if nd.kind not in ("choice", "keystone", "notable"):
+                continue
+            total_choice_and_notable_guides += 1
+            ng = tg.nodes.get(nid)
+            assert ng is not None, f"Missing decision guide for {tid}/{nid} ({nd.name})"
 
             if nd.is_choice:
                 assert ng.is_choice is True
-                assert len(ng.options) == len(nd.choices)
+                assert len(ng.options) == len(nd.choices), f"{tid}/{nid} option_guides count != choices"
                 assert 1 <= ng.default_choice <= len(ng.options)
                 for opt in ng.options:
                     for lang in ("tr", "en", "zh"):
@@ -935,17 +1003,24 @@ def test_atlas_choice_nodes_decision_guides_and_connected_presets(monkeypatch) -
         for pr in tg.presets:
             assert is_connected_atlas_path(tree, pr.allocated_node_ids), f"Preset disconnected: {tid}/{pr.id}"
             assert pr.points == len(set(pr.allocated_node_ids) - {tree.start_id})
-            assert 0 < pr.points <= pr.cap
+            assert 0 < pr.points <= pr.cap == tg.cap
             assert pr.source_credit
             assert pr.source_url.startswith("https://")
             for lang in ("tr", "en", "zh"):
                 assert loc_text(pr.name, lang)
                 assert loc_text(pr.summary, lang)
+            alloc_choices = {nid for nid in pr.allocated_node_ids if tree.nodes[nid].is_choice}
+            assert alloc_choices <= set(pr.selected_choices.keys()), (
+                f"Missing choice selection in {tid}/{pr.id}: {alloc_choices - set(pr.selected_choices.keys())}"
+            )
             for c_nid, opt_idx in pr.selected_choices.items():
+                assert c_nid in pr.allocated_node_ids, f"Unallocated choice {c_nid} in {tid}/{pr.id}"
                 assert c_nid in tg.nodes
                 assert 1 <= opt_idx <= len(tg.nodes[c_nid].options)
 
-    assert total_guides == 268
+    assert total_choice_and_notable_guides == 172
+    assert sum(len(tg.nodes) for tg in guides.values()) == 177
+    assert 23554 in guides["core"].presets[0].allocated_node_ids  # Divine Power route climbs to apex
     assert guides["breach"].nodes[7110].tier == "Trap"  # Reactive Hiveseeding trap
     assert len(guides["delirium"].nodes[55251].options) == 3  # Simulacrum wave-choice guide
 
@@ -961,14 +1036,25 @@ def test_atlas_choice_nodes_decision_guides_and_connected_presets(monkeypatch) -
     assert recommend_choice_option("abyss", 25524, None, "boss_rush") == 3      # Lineage Supports
     assert recommend_choice_option("abyss", 965, None, "currency_fast") == 1    # Amanamu
     assert recommend_choice_option("abyss", 965, None, "xp_safe") == 3          # Ulaman
+    assert recommend_choice_option("core", 55675, None, "currency_fast") == 1   # Strongboxes
+    assert recommend_choice_option("core", 55675, None, "boss_rush") == 6       # Summoning Circles
 
-    es_caster = BuildProfile(level=90, damage_types=["cold"], playstyle_tags=["spell"], defence_layers=["es"])
+    fire_minion = BuildProfile(level=90, damage_types=["fire", "chaos"], playstyle_tags=["minion"], defence_layers=["armour"])
     ev_bow = BuildProfile(level=90, damage_types=["lightning"], playstyle_tags=["bow", "projectile"], defence_layers=["evasion"])
     low_lv = BuildProfile(level=72, damage_types=["phys"], playstyle_tags=["melee"], defence_layers=["armour"])
-    assert recommend_choice_option("core", 41868, es_caster, "build_auto") == 3  # Intelligence
-    assert recommend_choice_option("core", 41868, ev_bow, "build_auto") == 2     # Dexterity
-    assert recommend_choice_option("core", 41868, low_lv, "build_auto") == 1     # Strength
+    assert recommend_choice_option("abyss", 965, fire_minion, "build_auto") == 1  # Amanamu
+    assert recommend_choice_option("abyss", 965, ev_bow, "build_auto") == 3       # Ulaman
+    assert recommend_choice_option("abyss", 35469, low_lv, "currency_fast") == 3      # <80 safe +20% extra Abyss
     assert recommend_choice_option("expedition", 42673, low_lv, "currency_fast") == 2  # <80 safe 0 Runic Mods
+    assert recommend_choice_option("ritual", 20223, low_lv, "currency_fast") == 1      # <80 safe 0 extra altar damage
+    assert recommend_choice_option("core", 1242, fire_minion, "build_auto") == 3       # 1.0.1 Well-equipped Opponents -> Int
+    assert recommend_choice_option("core", 1242, ev_bow, "build_auto") == 2            # 1.0.1 Well-equipped Opponents -> Dex
+    assert recommend_choice_option("core", 8652, low_lv, "build_auto") == 1            # 1.0.1 Craftsman's Creed -> Str
+    assert recommend_choice_option("core", 8652, low_lv, "xp_safe") == 4               # 1.0.1 Craftsman's Creed xp_safe -> No Prefix
+    assert recommend_choice_option("core", 16758, low_lv, "boss_rush") == 1            # <80 The Journey Ahead safe +10% Pack Size
+    assert recommend_choice_option("abyss", 59874, low_lv, "build_auto") == 3          # <80 Armaments of Evil max Sockets
+    assert recommend_choice_option("abyss", 59874, fire_minion, "build_auto") == 2     # Lv90+ Armaments of Evil 10% 2x Desecrated
+    assert recommend_choice_option("abyss", 25524, fire_minion, "build_auto") == 2     # Vile Treasures -> Omens
     assert "ulaman" in recommend_preset_for_tree("abyss", ev_bow, "build_auto")
     assert "boss" in recommend_preset_for_tree("abyss", ev_bow, "boss_rush")
 
@@ -1039,7 +1125,7 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
         assert "0/35" in tab.atlas_cap_pill.text()
         assert "(0/35)" in tab._tree_btn_refs["abyss"].toolTip()
 
-        # Re-activate MisoxShiru preset and test Breach Trap badge + Core 6-option compact grid
+        # Re-activate MisoxShiru preset and test Breach Trap badge + Core 6-option compact grid + Divine Power apex
         tab._preset_btn_refs["abyss_misox_omen_currency"].click()
         app.processEvents()
 
@@ -1053,10 +1139,18 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
         tab.focus_atlas_node("core", "The Chosen Path")
         app.processEvents()
         assert tab.sub_stack.currentIndex() == 0
+        assert tab.atlas_canvas.selected_node == ("core", 55675)
         assert set(tab._choice_opt_refs.keys()) == {1, 2, 3, 4, 5, 6}
         tab._choice_opt_refs[3].click()
         app.processEvents()
-        assert tab.atlas_canvas.active_choice("core", 4434) == 3
+        assert tab.atlas_canvas.active_choice("core", 55675) == 3
+
+        tab.focus_atlas_node("core", "Divine Power")
+        app.processEvents()
+        assert tab.atlas_canvas.selected_node == ("core", 23554)
+        assert tab.atlas_choice_box.isHidden()
+        assert not tab.atlas_node_guide_box.isHidden()
+        assert tab.atlas_node_tier_pill.text() == "TIER S"
 
         # Abyss -> Rehber & Öneriler inner sub-tab Vile Treasures jump button jumps to Abyss Atlas Ağacı
         tab.set_sub_tab(1)
@@ -1076,17 +1170,19 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
 
 
 def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_path: Path, capsys) -> None:
-    import importlib.util
-
-    # 1. Standalone build_atlas_tree_guides.py fallback without devbox scratch dir
-    script_path = Path(__file__).resolve().parent.parent / "scripts" / "build_atlas_tree_guides.py"
-    spec = importlib.util.spec_from_file_location("build_atlas_tree_guides", script_path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    fallback_doc = mod.build_guides(scratch_dir=tmp_path / "nonexistent_scratch", fetch_cn=False)
-    assert sum(len(t["nodes"]) for t in fallback_doc["trees"].values()) == 268
-    assert sum(len(t["presets"]) for t in fallback_doc["trees"].values()) == 21
+    # 1. Verify PoE 2 1.0.1 bundled guides & stage jump targets resolve 100% across all 7 trees
+    amap_check = load_atlas_tree_map()
+    guides_check = load_atlas_tree_guides()
+    eguide_check = load_endgame_guide()
+    assert sum(len(t.nodes) for t in guides_check.values()) == 177
+    assert sum(len(t.presets) for t in guides_check.values()) == 21
+    for tr_guide in eguide_check.atlas_trees:
+        t_graph = amap_check.trees[tr_guide.id]
+        for st in tr_guide.stages:
+            for sn in st.nodes:
+                assert match_recommended_node_ids(t_graph, [sn.name]), (
+                    f"Unresolved 1.0.1 stage jump target in {tr_guide.id}: {sn.name!r}"
+                )
 
     # 2. DashboardWindow responsive stress test (720px, 960px, 1380px + 680px compact),
     #    tr/en/zh/de hot-switch, zero horizontal overflow, frame-1 zero squash, reload_data, and zero QWidget::mapTo warnings
@@ -1517,7 +1613,8 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
     amap = load_atlas_tree_map()
     guides = load_atlas_tree_guides()
 
-    # 1. Verify all 7 stone backdrops, 9 Precursor node frames, 7 start medallions, 6 league buttons, and 530/530 circular icons
+    # 1. Verify all 7 stone backdrops, 9 Precursor node frames, 7 start medallions, 6 league buttons,
+    #    100% of amap.icons (87/87), and all 274/274 non-start node circular icons
     for tid in ATLAS_TREE_ORDER:
         bg_pm = get_atlas_bg_pixmap(tid)
         assert not bg_pm.isNull(), f"Missing stone backdrop bg_{tid}.png"
@@ -1532,19 +1629,33 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
             fr_pm = get_atlas_frame_pixmap(kind, state)
             assert not fr_pm.isNull(), f"Missing node frame frame_{kind}_{state}.png"
 
+    assert len(amap.icons) == 87
+    for icon_key in amap.icons:
+        act_pm, dim_pm = get_atlas_skill_icon_pair(icon_key)
+        assert not act_pm.isNull(), f"Null active circular pixmap for amap.icons entry {icon_key!r}"
+        assert not dim_pm.isNull(), f"Null dimmed circular pixmap for amap.icons entry {icon_key!r}"
+        assert (act_pm.width(), act_pm.height()) == (76, 76)
+        assert (dim_pm.width(), dim_pm.height()) == (76, 76)
+        act_img = act_pm.toImage()
+        dim_img = dim_pm.toImage()
+        assert act_img != dim_img, f"Dimmed pixmap identical to active for {icon_key!r}"
+        assert act_img.pixelColor(0, 0).alpha() == 0, f"Expected transparent circular mask corner on {icon_key!r}"
+        assert act_img.pixelColor(38, 38).alpha() == 255, f"Expected opaque center disc on {icon_key!r}"
+
     non_start_count = 0
     for tid in ATLAS_TREE_ORDER:
         for nd in amap.trees[tid].nodes.values():
             if nd.kind == "start":
                 continue
             non_start_count += 1
+            assert nd.icon in amap.icons, f"Node icon {nd.icon!r} missing from amap.icons ({tid}/{nd.node_id})"
             act_pm, dim_pm = get_atlas_skill_icon_pair(nd.icon)
             assert not act_pm.isNull(), f"Null active circular icon for {tid}/{nd.node_id} ({nd.icon})"
             assert not dim_pm.isNull(), f"Null dimmed circular icon for {tid}/{nd.node_id} ({nd.icon})"
             assert (act_pm.width(), act_pm.height()) == (76, 76)
             assert (dim_pm.width(), dim_pm.height()) == (76, 76)
             assert act_pm.toImage() != dim_pm.toImage(), f"Dimmed socket identical to active for {nd.icon}"
-    assert non_start_count == 530
+    assert non_start_count == 274
 
     # 2. Interactive Mobalytics BFS shortest-path allocation, disconnected branch pruning, and point cap guard
     tab = EndgameTabWidget(checklist_path=tmp_path / "chk_moba.json")
@@ -1633,7 +1744,7 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
         assert tab.atlas_node_plan_btn.isHidden()
         assert tab.toggle_atlas_node_allocation("temple", 14255) is False
 
-        # Core cap (75/75) enforcement check
+        # Core cap (75/75 out of 80 allocatable 1.0.1 Core nodes) enforcement check
         tab._select_tree("core")
         tab._preset_btn_refs["__free__"].click()
         app.processEvents()
@@ -1643,7 +1754,7 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
                 continue
             cur_core = tab.atlas_canvas.allocated_ids("core")
             used_core = len(cur_core - {core_graph.start_id})
-            if used_core >= 73:
+            if used_core >= 75:
                 break
             step_path = shortest_atlas_path_to_node(core_graph, cur_core, cand_nid)
             if 0 < len(step_path) <= (75 - used_core):
@@ -1651,7 +1762,7 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
 
         cur_core = tab.atlas_canvas.allocated_ids("core")
         used_core = len(cur_core - {core_graph.start_id})
-        assert 73 <= used_core <= 75
+        assert used_core == 75
         over_cap_nid = next(
             nid
             for nid in sorted(core_graph.nodes)
@@ -1696,51 +1807,62 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
     finally:
         tab.close()
 
-    # 3. High-clarity standalone Mobalytics visual preview PNGs
+    # 3. High-DPI (2x Retina) PoE 2 1.0.1 Mobalytics 1:1 visual verification PNGs
     if ARTIFACT_DIR.is_dir():
-        preview_canvas = AtlasTreeCanvas(amap)
-        preview_canvas.setStyleSheet(DARK_QSS)
-        for tid in ATLAS_TREE_ORDER:
-            tg = guides[tid]
-            pr = tg.presets[0]
-            preview_canvas.set_node_tiers(tid, {nid: ng.tier for nid, ng in tg.nodes.items()})
-            preview_canvas.set_allocated_path(
-                tid,
-                pr.allocated_node_ids,
-                selected_choices=dict(pr.selected_choices),
-            )
-        preview_canvas.show()
+        def _save_hidpi(widget, filename: str, dpr: int = 2) -> None:
+            pm = QPixmap(widget.width() * dpr, widget.height() * dpr)
+            pm.setDevicePixelRatio(float(dpr))
+            widget.render(pm)
+            assert pm.save(str(ARTIFACT_DIR / filename))
+
+        preview_tab = EndgameTabWidget(checklist_path=tmp_path / "chk_v164_preview.json")
+        preview_tab.setStyleSheet(DARK_QSS)
+        preview_tab.resize(1460, 1380)
+        preview_tab.show()
+        app.processEvents()
         try:
-            # 3a. Vaal Temple close-up at 960x720
-            preview_canvas.set_overview_mode(False)
-            preview_canvas.resize(960, 720)
-            preview_canvas.set_tree("temple", fit=True)
+            # 3a. Tümü (7 Ağaç) constellation view: central Core monolith + 3 left + 3 right medallions
+            preview_tab._select_tree("core")
+            preview_tab._set_atlas_overview(True)
+            preview_tab.atlas_canvas.setMinimumHeight(760)
+            preview_tab._sync_atlas_scroll_geometry()
             app.processEvents()
-            preview_canvas.fit_current()
+            preview_tab.atlas_canvas.fit_current()
+            preview_tab.atlas_canvas.select_node("core", 23554)
+            preview_tab._on_atlas_node_selected("core", 23554)
+            preview_tab.atlas_detail_scroll.verticalScrollBar().setValue(0)
             app.processEvents()
-            preview_canvas.grab().save(str(ARTIFACT_DIR / "atlas_moba_temple_canvas_preview.png"))
+            _save_hidpi(preview_tab, "atlas_v164_all7_moba_match.png")
 
-            # 3b. Core Atlas full astrolabe fortress view at 960x780
-            preview_canvas.resize(960, 780)
-            preview_canvas.set_tree("core", fit=True)
+            # 3b. Ana Atlas single-tree view with Divine Power route allocated & Divine Power inspected
+            preview_tab._set_atlas_overview(False)
+            preview_tab._select_tree("core")
+            preview_tab._preset_btn_refs["core_divine_power_tablet_engine"].click()
+            preview_tab.atlas_canvas.setMinimumHeight(740)
+            preview_tab.resize(1460, 1400)
+            preview_tab._sync_atlas_scroll_geometry()
             app.processEvents()
-            preview_canvas.fit_current()
+            preview_tab.atlas_canvas.fit_current()
+            preview_tab.atlas_canvas.select_node("core", 23554)
+            preview_tab._on_atlas_node_selected("core", 23554)
+            preview_tab.atlas_detail_scroll.verticalScrollBar().setValue(0)
             app.processEvents()
-            preview_canvas.grab().save(str(ARTIFACT_DIR / "atlas_moba_core_canvas_preview.png"))
+            _save_hidpi(preview_tab, "atlas_v164_core_divine_power.png")
 
-            # 3c. Unified 7-tree Mobalytics constellation at 1120x780
-            preview_canvas.resize(1120, 780)
-            preview_canvas.set_tree("temple", fit=False)
-            preview_canvas.set_overview_mode(True)
+            # 3c. Abyss 1.0 single-tree view with 33/35 route & Vile Treasures [1/2/3] inspected
+            preview_tab._select_tree("abyss")
+            preview_tab._preset_btn_refs["abyss_misox_omen_currency"].click()
+            preview_tab.atlas_canvas.setMinimumHeight(680)
+            preview_tab.resize(1460, 1520)
+            preview_tab._sync_atlas_scroll_geometry()
             app.processEvents()
-            preview_canvas.fit_current()
+            preview_tab.atlas_canvas.fit_current()
+            preview_tab.atlas_canvas.select_node("abyss", 25524)
+            preview_tab._on_atlas_node_selected("abyss", 25524)
+            preview_tab.atlas_detail_scroll.verticalScrollBar().setValue(0)
             app.processEvents()
-            preview_canvas.grab().save(str(ARTIFACT_DIR / "atlas_moba_all7_constellation_preview.png"))
+            _save_hidpi(preview_tab, "atlas_v164_abyss_10_tree.png")
         finally:
-            preview_canvas.close()
+            preview_tab.close()
 
     set_language("tr")
-
-
-
-
