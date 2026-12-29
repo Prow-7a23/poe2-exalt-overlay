@@ -11,6 +11,8 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
 ![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
+[![Lisans: MIT](https://img.shields.io/github/license/akinba/poe2-exalt-overlay?color=blue)](LICENSE)
+[![Discussions](https://img.shields.io/github/discussions/akinba/poe2-exalt-overlay?color=purple&label=Discussions)](https://github.com/akinba/poe2-exalt-overlay/discussions)
 
 ### ⬇️ [Windows Kurulum Sihirbazı İndir (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Taşınabilir ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [Sürümler](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
@@ -186,3 +188,14 @@ pytest -v
 ```
 
 *(Linux/headless ortamda arayüz testleri için `QT_QPA_PLATFORM=offscreen pytest -v` kullanın.)*
+
+## 🔒 Güvenlik, Doğrulama ve Lisans
+
+- **Açık Kaynak & MIT Lisansı**: Proje [MIT License](LICENSE) ile yayınlanmıştır; kaynak kodunu inceleyebilir veya `build_exe.bat` ile kendi `.exe` dosyanı derleyebilirsin.
+- **Temiz Paketleme**: Antivirüs yanlış uyarılarını azaltmak için PyInstaller `--onedir` (**UPX sıkıştırması olmadan**) kullanılır.
+- **İndirmeyi Doğrula (`SHA256SUMS.txt`)**: Her sürümde `SHA256SUMS.txt` dosyası yer alır. Windows PowerShell üzerinden kurulum dosyasını doğrulayabilirsin:
+  ```powershell
+  Get-FileHash .\PoE2-Exalt-Overlay-Setup.exe -Algorithm SHA256
+  ```
+- **VirusTotal & Windows SmartScreen**: Kod imzasız açık kaynak kurulum dosyalarında Windows SmartScreen uyarısı çıkabilir (*Ek bilgi → Yine de çalıştır*). Dilersen `.exe` dosyasını veya SHA-256 özetini [VirusTotal](https://www.virustotal.com/) üzerinde bağımsız olarak kontrol edebilirsin.
+- **Soru, Öneri ve Geri Bildirim**: [GitHub Discussions](https://github.com/akinba/poe2-exalt-overlay/discussions) sayfasına yazabilir veya [Issue](https://github.com/akinba/poe2-exalt-overlay/issues) açabilirsin. İşine yaradıysa GitHub'da ⭐ **Star** vermen diğer PoE 2 oyuncularının uygulamayı bulmasına yardımcı olur!
