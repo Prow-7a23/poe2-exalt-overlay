@@ -589,10 +589,7 @@ class EndgameTabWidget(QWidget):
         self._checkbox_refs: dict[str, QCheckBox] = {}
         self._conq_fac_chips: dict[str, QPushButton] = {}
         self._conq_status_chips: dict[str, QPushButton] = {}
-
-        # Hidden legacy splitter kept for DashboardWindow._register_splitter("endgame_atlas", ...) compatibility
-        self.atlas_splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.atlas_splitter.hide()
+        self._saved_horiz_ratio: float = 0.35
 
         from ..theme import ensure_fusion_style
 
@@ -776,32 +773,51 @@ class EndgameTabWidget(QWidget):
         self.atlas_inner_stack.setMinimumWidth(0)
         ws_lay.addWidget(self.atlas_inner_stack, 1)
 
-        # --- Inner Sub-Tab 0: <Adı> Atlas Ağacı (Full-Width Canvas + Preset Bar + Decision Inspector) ---
+        # --- Inner Sub-Tab 0: <Adı> Atlas Ağacı (Left ~35% Tree Canvas | Right ~65% Explanations) ---
         self.atlas_detail_inner = QWidget()
         self.atlas_detail_inner.setMinimumWidth(0)
         self.atlas_detail_lay = QVBoxLayout(self.atlas_detail_inner)
-        self.atlas_detail_lay.setContentsMargins(2, 2, 2, 8)
-        self.atlas_detail_lay.setSpacing(7)
+        self.atlas_detail_lay.setContentsMargins(2, 2, 2, 4)
+        self.atlas_detail_lay.setSpacing(6)
 
         self.atlas_hero_lay = QVBoxLayout()
         self.atlas_hero_lay.setContentsMargins(0, 0, 0, 0)
-        self.atlas_detail_lay.addLayout(self.atlas_hero_lay)
+        self.atlas_detail_lay.addLayout(self.atlas_hero_lay, 0)
 
-        canvas_card = _card_frame("SurfaceCard")
-        c_lay = QVBoxLayout(canvas_card)
-        c_lay.setContentsMargins(8, 7, 8, 7)
-        c_lay.setSpacing(5)
+        self.atlas_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.atlas_splitter.setObjectName("AtlasWorkspaceSplitter")
+        self.atlas_splitter.setMinimumWidth(0)
+        self.atlas_splitter.setChildrenCollapsible(False)
+        self.atlas_splitter.setHandleWidth(6)
+        self.atlas_splitter.setStyleSheet(
+            "QSplitter#AtlasWorkspaceSplitter::handle:horizontal {"
+            " background:#1D2536; border-left:1px solid #2A354E; border-right:1px solid #101520;"
+            " margin:2px 1px; border-radius:2px;"
+            "}"
+            "QSplitter#AtlasWorkspaceSplitter::handle:horizontal:hover { background:#C89B3C; }"
+            "QSplitter#AtlasWorkspaceSplitter::handle:vertical {"
+            " background:#1D2536; border-top:1px solid #2A354E; border-bottom:1px solid #101520;"
+            " margin:1px 2px; border-radius:2px;"
+            "}"
+            "QSplitter#AtlasWorkspaceSplitter::handle:vertical:hover { background:#C89B3C; }"
+        )
+
+        # Pane 0 (Left ~35%): Compact Tree Toolbar + Full-Height AtlasTreeCanvas
+        self.atlas_left_tree_card = _card_frame("SurfaceCard")
+        c_lay = QVBoxLayout(self.atlas_left_tree_card)
+        c_lay.setContentsMargins(7, 6, 7, 7)
+        c_lay.setSpacing(4)
 
         tb = QHBoxLayout()
-        tb.setSpacing(6)
-        self.atlas_view_single_btn = _MastersChipButton(min_hint_cap=32)
+        tb.setSpacing(4)
+        self.atlas_view_single_btn = _MastersChipButton(min_hint_cap=28)
         self.atlas_view_single_btn.setObjectName("ChipButton")
         self.atlas_view_single_btn.setCheckable(True)
         self.atlas_view_single_btn.setChecked(True)
         self.atlas_view_single_btn.setFixedHeight(24)
         self.atlas_view_single_btn.clicked.connect(lambda: self._set_atlas_overview(False))
 
-        self.atlas_view_all_btn = _MastersChipButton(min_hint_cap=32)
+        self.atlas_view_all_btn = _MastersChipButton(min_hint_cap=28)
         self.atlas_view_all_btn.setObjectName("ChipButton")
         self.atlas_view_all_btn.setCheckable(True)
         self.atlas_view_all_btn.setFixedHeight(24)
@@ -813,20 +829,21 @@ class EndgameTabWidget(QWidget):
         self.atlas_view_grp.addButton(self.atlas_view_all_btn, 1)
         tb.addWidget(self.atlas_view_single_btn)
         tb.addWidget(self.atlas_view_all_btn)
+        tb.addStretch(1)
 
         self.atlas_zoom_out_btn = QPushButton("−")
         self.atlas_zoom_out_btn.setObjectName("ChipButton")
-        self.atlas_zoom_out_btn.setFixedSize(26, 24)
+        self.atlas_zoom_out_btn.setFixedSize(24, 24)
         self.atlas_zoom_out_btn.setStyleSheet("padding:0px;font-size:14px;font-weight:700;")
         self.atlas_zoom_out_btn.clicked.connect(lambda: self.atlas_canvas.zoom_by(1.0 / 1.25))
 
         self.atlas_zoom_in_btn = QPushButton("+")
         self.atlas_zoom_in_btn.setObjectName("ChipButton")
-        self.atlas_zoom_in_btn.setFixedSize(26, 24)
+        self.atlas_zoom_in_btn.setFixedSize(24, 24)
         self.atlas_zoom_in_btn.setStyleSheet("padding:0px;font-size:14px;font-weight:700;")
         self.atlas_zoom_in_btn.clicked.connect(lambda: self.atlas_canvas.zoom_by(1.25))
 
-        self.atlas_fit_btn = _MastersChipButton(min_hint_cap=30)
+        self.atlas_fit_btn = _MastersChipButton(min_hint_cap=26)
         self.atlas_fit_btn.setObjectName("ChipButton")
         self.atlas_fit_btn.setFixedHeight(24)
         self.atlas_fit_btn.clicked.connect(lambda: self.atlas_canvas.fit_current())
@@ -834,16 +851,31 @@ class EndgameTabWidget(QWidget):
         tb.addWidget(self.atlas_zoom_out_btn)
         tb.addWidget(self.atlas_zoom_in_btn)
         tb.addWidget(self.atlas_fit_btn)
-
-        self.atlas_legend_lbl = QLabel()
-        self.atlas_legend_lbl.setMinimumWidth(0)
-        self.atlas_legend_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.atlas_legend_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.atlas_legend_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
-        tb.addWidget(self.atlas_legend_lbl, 1)
         c_lay.addLayout(tb)
 
-        # 1-Click Meta Preset Route Selector Bar
+        self.atlas_legend_lbl = _MastersWrapLabel()
+        self.atlas_legend_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
+        c_lay.addWidget(self.atlas_legend_lbl)
+
+        # Persistent AtlasTreeCanvas (shared across all 7 trees, fills 100% of left pane height!)
+        self.atlas_canvas = AtlasTreeCanvas(self._atlas_map)
+        self.atlas_canvas.setMinimumWidth(0)
+        self.atlas_canvas.setMinimumHeight(250)
+        self.atlas_canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.atlas_canvas.node_selected.connect(self._on_atlas_node_selected)
+        self.atlas_canvas.node_toggle_requested.connect(self.toggle_atlas_node_allocation)
+        self.atlas_canvas.tree_clicked_in_overview.connect(self._on_atlas_overview_tree_clicked)
+        c_lay.addWidget(self.atlas_canvas, 1)
+
+        # Pane 1 (Right ~65%): Dedicated Scrollable Explanations (Meta Rota + Inspector + Quick Stages)
+        self.atlas_right_inner = QWidget()
+        self.atlas_right_inner.setObjectName("AtlasRightScrollInner")
+        self.atlas_right_inner.setMinimumWidth(0)
+        self.atlas_right_lay = QVBoxLayout(self.atlas_right_inner)
+        self.atlas_right_lay.setContentsMargins(2, 0, 4, 6)
+        self.atlas_right_lay.setSpacing(7)
+
+        # 1. 1-Click Meta Preset Route Selector Bar
         self.atlas_preset_wrap = _card_frame(
             "AtlasPresetBar",
             "QFrame#AtlasPresetBar { background:#111725; border:1px solid #2A354E; border-radius:6px; }",
@@ -851,18 +883,9 @@ class EndgameTabWidget(QWidget):
         self.atlas_preset_lay = QVBoxLayout(self.atlas_preset_wrap)
         self.atlas_preset_lay.setContentsMargins(8, 5, 8, 5)
         self.atlas_preset_lay.setSpacing(4)
-        c_lay.addWidget(self.atlas_preset_wrap)
+        self.atlas_right_lay.addWidget(self.atlas_preset_wrap)
 
-        # Persistent Full-Width AtlasTreeCanvas (shared across all 7 trees!)
-        self.atlas_canvas = AtlasTreeCanvas(self._atlas_map)
-        self.atlas_canvas.setMinimumWidth(0)
-        self.atlas_canvas.setMinimumHeight(335)
-        self.atlas_canvas.node_selected.connect(self._on_atlas_node_selected)
-        self.atlas_canvas.node_toggle_requested.connect(self.toggle_atlas_node_allocation)
-        self.atlas_canvas.tree_clicked_in_overview.connect(self._on_atlas_overview_tree_clicked)
-        c_lay.addWidget(self.atlas_canvas)
-
-        # Rich Node Decision Guide & In-Game [1 / 2 / 3] Choice Inspector Card
+        # 2. Rich Node Decision Guide & In-Game [1 / 2 / 3] Choice Inspector Card
         self.atlas_inspector_card = _card_frame(
             "AtlasInspectorCard",
             "QFrame#AtlasInspectorCard { background:#101520; border:1px solid #2E3A55; border-radius:6px; }",
@@ -931,9 +954,29 @@ class EndgameTabWidget(QWidget):
         self.atlas_choice_box.hide()
         i_root.addWidget(self.atlas_choice_box)
 
-        c_lay.addWidget(self.atlas_inspector_card)
-        self.atlas_detail_lay.addWidget(canvas_card)
-        self.atlas_detail_lay.addStretch(1)
+        self.atlas_right_lay.addWidget(self.atlas_inspector_card)
+
+        # 3. Active-Tree Progression Stages & Traps Quick-Reference Card (with 1-click `⌖` canvas focus)
+        self.atlas_quick_stages_wrap = _card_frame(
+            "AtlasQuickStagesCard",
+            "QFrame#AtlasQuickStagesCard { background:#101520; border:1px solid #263148; border-radius:6px; }",
+        )
+        self.atlas_quick_stages_lay = QVBoxLayout(self.atlas_quick_stages_wrap)
+        self.atlas_quick_stages_lay.setContentsMargins(9, 7, 9, 8)
+        self.atlas_quick_stages_lay.setSpacing(5)
+        self.atlas_right_lay.addWidget(self.atlas_quick_stages_wrap)
+        self.atlas_right_lay.addStretch(1)
+
+        self.atlas_right_scroll = _make_scroll_area(self.atlas_right_inner, min_w=0, min_h=120)
+
+        self.atlas_splitter.addWidget(self.atlas_left_tree_card)
+        self.atlas_splitter.addWidget(self.atlas_right_scroll)
+        self.atlas_splitter.setStretchFactor(0, 35)
+        self.atlas_splitter.setStretchFactor(1, 65)
+        self.atlas_splitter.setSizes([385, 715])
+        self.atlas_splitter.splitterMoved.connect(self._on_atlas_splitter_moved)
+
+        self.atlas_detail_lay.addWidget(self.atlas_splitter, 1)
 
         self.atlas_detail_scroll = _make_scroll_area(self.atlas_detail_inner, min_w=0, min_h=110)
         self.atlas_inner_stack.addWidget(self.atlas_detail_scroll)
@@ -2072,16 +2115,22 @@ class EndgameTabWidget(QWidget):
         self.sub_group.blockSignals(False)
         self.sub_stack.setCurrentIndex(idx)
         self._render_active_atlas_workspace(fit_canvas=True)
+        if hasattr(self, "atlas_detail_scroll"):
+            self.atlas_detail_scroll.verticalScrollBar().setValue(0)
+        if hasattr(self, "atlas_right_scroll"):
+            self.atlas_right_scroll.verticalScrollBar().setValue(0)
 
     def _set_atlas_overview(self, enabled: bool) -> None:
         self.atlas_view_single_btn.setChecked(not enabled)
         self.atlas_view_all_btn.setChecked(enabled)
-        self.atlas_canvas.setMinimumHeight(445 if enabled else 335)
+        self.atlas_canvas.setMinimumHeight(280 if enabled else 250)
         self._sync_atlas_scroll_geometry()
         self.atlas_canvas.set_overview_mode(enabled)
         self.atlas_canvas.fit_current()
         if hasattr(self, "atlas_detail_scroll"):
             self.atlas_detail_scroll.verticalScrollBar().setValue(0)
+        if hasattr(self, "atlas_right_scroll"):
+            self.atlas_right_scroll.verticalScrollBar().setValue(0)
 
     def _on_atlas_overview_tree_clicked(self, tree_id: str) -> None:
         idx = ATLAS_TREE_TO_TOP_INDEX.get(tree_id, 0)
@@ -2117,6 +2166,7 @@ class EndgameTabWidget(QWidget):
         rec_set = set(self._rec.recommended_trees)
         self._sync_atlas_canvas_highlights()
         self._render_preset_bar(selected_tree.id, selected_tree.accent)
+        self._render_quick_stages_card(selected_tree)
         self.atlas_canvas.set_tree(
             selected_tree.id,
             fit=fit_canvas and not self.atlas_canvas.overview_mode,
@@ -2137,20 +2187,20 @@ class EndgameTabWidget(QWidget):
         else:
             self._on_atlas_node_selected(cur_sel[0], cur_sel[1])
 
-        # Compact Hero Header Card
+        # Compact Hero Header Card (kept tight vertically so the 35%/65% split below gets maximum height)
         hero = _card_frame(
             "GoldCard",
             f"QFrame#GoldCard {{ border:1px solid {selected_tree.accent}; border-radius:8px; background:#151924; }}",
         )
         h_lay = QVBoxLayout(hero)
-        h_lay.setContentsMargins(11, 8, 11, 8)
-        h_lay.setSpacing(4)
+        h_lay.setContentsMargins(10, 6, 10, 6)
+        h_lay.setSpacing(3)
 
         top_row = QHBoxLayout()
         top_row.setSpacing(8)
         emb_lbl = QLabel()
-        emb_lbl.setPixmap(make_atlas_tree_icon(selected_tree.id, 30, active=True).pixmap(30, 30))
-        emb_lbl.setFixedSize(32, 32)
+        emb_lbl.setPixmap(make_atlas_tree_icon(selected_tree.id, 28, active=True).pixmap(28, 28))
+        emb_lbl.setFixedSize(30, 30)
         emb_lbl.setStyleSheet("background:transparent;")
         top_row.addWidget(emb_lbl)
 
@@ -2199,7 +2249,7 @@ class EndgameTabWidget(QWidget):
                 "QFrame#SurfaceCard { background:#241F12; border:1px solid #8A6D29; border-radius:5px; }",
             )
             rb_lay = QHBoxLayout(reason_box)
-            rb_lay.setContentsMargins(8, 4, 8, 4)
+            rb_lay.setContentsMargins(8, 3, 8, 3)
             r_lbl = _MastersWrapLabel(f"★ {loc_text(self._rec.tree_reasons[selected_tree.id])}")
             r_lbl.setStyleSheet("color:#F8D476;font-size:10px;font-weight:600;background:transparent;")
             rb_lay.addWidget(r_lbl)
@@ -2213,7 +2263,7 @@ class EndgameTabWidget(QWidget):
                 min_hint_cap=36,
             )
             mkt_btn.setObjectName("GoldButton")
-            mkt_btn.setFixedHeight(24)
+            mkt_btn.setFixedHeight(23)
             mkt_btn.clicked.connect(
                 lambda _c=False, q=selected_tree.market_query: self.open_market_search_requested.emit(q)
             )
@@ -2221,7 +2271,7 @@ class EndgameTabWidget(QWidget):
 
         poe2db_btn = _MastersChipButton(t("dash.endgame.atlas.poe2db_btn"), min_hint_cap=32)
         poe2db_btn.setObjectName("ChipButton")
-        poe2db_btn.setFixedHeight(24)
+        poe2db_btn.setFixedHeight(23)
         poe2db_btn.clicked.connect(lambda: self.open_url_requested.emit(ATLAS_POE2DB_URL))
         act_row.addWidget(poe2db_btn)
 
@@ -2230,7 +2280,7 @@ class EndgameTabWidget(QWidget):
             min_hint_cap=34,
         )
         guide_jump_btn.setObjectName("GoldOutlineBtn")
-        guide_jump_btn.setFixedHeight(24)
+        guide_jump_btn.setFixedHeight(23)
         guide_jump_btn.clicked.connect(lambda: self.set_atlas_inner_tab(1))
         act_row.addWidget(guide_jump_btn)
 
@@ -2239,7 +2289,7 @@ class EndgameTabWidget(QWidget):
             min_hint_cap=34,
         )
         loot_jump_btn.setObjectName("ChipButton")
-        loot_jump_btn.setFixedHeight(24)
+        loot_jump_btn.setFixedHeight(23)
         loot_jump_btn.clicked.connect(lambda: self.set_atlas_inner_tab(2))
         act_row.addWidget(loot_jump_btn)
 
@@ -2247,7 +2297,94 @@ class EndgameTabWidget(QWidget):
         h_lay.addLayout(act_row)
 
         self.atlas_hero_lay.addWidget(hero)
+        if self.atlas_detail_inner.isVisible():
+            hero.show()
         self._sync_atlas_scroll_geometry()
+
+    def _focus_quick_stage_node(self, tree_id: str, node_id: int) -> None:
+        if self.atlas_canvas.overview_mode:
+            self._set_atlas_overview(False)
+        self.atlas_canvas.focus_node(tree_id, node_id)
+        self._on_atlas_node_selected(tree_id, node_id)
+        if hasattr(self, "atlas_right_scroll"):
+            self.atlas_right_scroll.verticalScrollBar().setValue(0)
+
+    def _render_quick_stages_card(self, selected_tree: AtlasTreeGuide) -> None:
+        _clear_layout_safe(self.atlas_quick_stages_lay)
+        traps = loc_list(selected_tree.traps)
+        if not selected_tree.stages and not traps:
+            self.atlas_quick_stages_wrap.hide()
+            return
+        self.atlas_quick_stages_wrap.show()
+
+        cur_graph = self._atlas_map.trees.get(selected_tree.id)
+        for st in selected_tree.stages:
+            st_box = _card_frame(
+                "SurfaceCard",
+                "QFrame#SurfaceCard { background:#141A27; border:1px solid #28334B; border-radius:5px; }",
+            )
+            s_lay = QVBoxLayout(st_box)
+            s_lay.setContentsMargins(8, 6, 8, 6)
+            s_lay.setSpacing(3)
+
+            s_hdr = QHBoxLayout()
+            s_hdr.setSpacing(6)
+            rng_pill = _MastersPillLabel(
+                f"{st.range_label} pts",
+                _pill_style(selected_tree.accent, "#FFF6DA", "#192030"),
+            )
+            s_hdr.addWidget(rng_pill, 0, Qt.AlignmentFlag.AlignTop)
+            st_title = _MastersWrapLabel(loc_text(st.title))
+            st_title.setStyleSheet("color:#F0F4FC;font-size:11px;font-weight:700;background:transparent;")
+            s_hdr.addWidget(st_title, 1)
+            s_lay.addLayout(s_hdr)
+
+            for nd in st.nodes:
+                matched_node = None
+                if cur_graph is not None:
+                    m_ids = match_recommended_node_ids(cur_graph, [nd.name])
+                    if m_ids:
+                        matched_node = cur_graph.nodes.get(sorted(m_ids)[0])
+                row_l = QHBoxLayout()
+                row_l.setSpacing(6)
+                nd_lbl = _MastersWrapLabel(
+                    f"• <b style='color:#F3CA63;'>{html.escape(nd.name)}</b> — {html.escape(loc_text(nd.desc))}"
+                )
+                nd_lbl.setStyleSheet("color:#CBD4E6;font-size:10px;background:transparent;")
+                row_l.addWidget(nd_lbl, 1)
+                if matched_node is not None:
+                    focus_btn = QPushButton("⌖")
+                    focus_btn.setObjectName("ChipButton")
+                    focus_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    focus_btn.setFixedSize(24, 21)
+                    focus_btn.setStyleSheet("padding:0px;font-size:13px;font-weight:700;")
+                    focus_btn.setToolTip(matched_node.name)
+                    focus_btn.clicked.connect(
+                        lambda _c=False, tid=selected_tree.id, nid=matched_node.node_id: self._focus_quick_stage_node(
+                            tid, nid
+                        )
+                    )
+                    row_l.addWidget(focus_btn, 0, Qt.AlignmentFlag.AlignTop)
+                s_lay.addLayout(row_l)
+
+            self.atlas_quick_stages_lay.addWidget(st_box)
+
+        if traps:
+            trap_box = _card_frame(
+                "WarningBanner",
+                "QFrame#WarningBanner { background:#201414; border:1px solid #68322E; border-radius:5px; }",
+            )
+            tr_lay = QVBoxLayout(trap_box)
+            tr_lay.setContentsMargins(8, 5, 8, 6)
+            tr_lay.setSpacing(2)
+            tr_hdr = _MastersWrapLabel(f"⚠ {t('dash.endgame.atlas.traps_title')}")
+            tr_hdr.setStyleSheet("color:#F59D73;font-size:10px;font-weight:700;background:transparent;")
+            tr_lay.addWidget(tr_hdr)
+            for tip in traps:
+                tl = _MastersWrapLabel(f"• {tip}")
+                tl.setStyleSheet("color:#F7D7C7;font-size:10px;background:transparent;")
+                tr_lay.addWidget(tl)
+            self.atlas_quick_stages_lay.addWidget(trap_box)
 
     def _render_preset_bar(self, tree_id: str, accent: str) -> None:
         _clear_layout_safe(self.atlas_preset_lay)
@@ -2297,7 +2434,8 @@ class EndgameTabWidget(QWidget):
         pr_grid.setContentsMargins(0, 0, 0, 0)
         pr_grid.setHorizontalSpacing(5)
         pr_grid.setVerticalSpacing(4)
-        cols = 3 if (len(tg.presets) == 3 and self._effective_responsive_width() >= 880) else (2 if len(tg.presets) >= 2 else 1)
+        eff_w = self._effective_responsive_width()
+        cols = 3 if (len(tg.presets) == 3 and eff_w >= 960) else (2 if len(tg.presets) >= 2 and eff_w >= 640 else 1)
         for idx, pr in enumerate(tg.presets):
             is_act = active_pr is not None and active_pr.id == pr.id
             is_rec = pr.id == rec_pid
@@ -2671,8 +2809,16 @@ class EndgameTabWidget(QWidget):
 
         self._sync_atlas_scroll_geometry()
 
+    def _on_atlas_splitter_moved(self, _pos: int, _index: int) -> None:
+        if hasattr(self, "atlas_splitter") and self.atlas_splitter.orientation() == Qt.Orientation.Horizontal:
+            sz = self.atlas_splitter.sizes()
+            tot = sum(sz)
+            if len(sz) == 2 and tot >= 400:
+                self._saved_horiz_ratio = max(0.22, min(0.58, sz[0] / tot))
+        self._sync_atlas_scroll_geometry()
+
     def _sync_atlas_scroll_geometry(self) -> None:
-        """Dinamik düğüm/dil/preset değişiminde QScrollArea iç genişlik ve yüksekliğini sıfır taşma ile senkronlar."""
+        """Dinamik düğüm/dil/preset/splitter değişiminde dış ve sağ QScrollArea iç boyutlarını sıfır taşma ile senkronlar."""
         if not hasattr(self, "atlas_detail_inner") or not hasattr(self, "atlas_detail_scroll"):
             return
         managed_toggles = {
@@ -2682,36 +2828,144 @@ class EndgameTabWidget(QWidget):
             self.atlas_node_guide_box,
             self.atlas_choice_box,
             self.atlas_preset_wrap,
+            getattr(self, "atlas_quick_stages_wrap", None),
         }
-        if self.atlas_detail_inner.isVisible():
-            for ch in self.atlas_detail_inner.findChildren(QWidget):
+        right_inner = getattr(self, "atlas_right_inner", None)
+        right_scroll = getattr(self, "atlas_right_scroll", None)
+        if right_inner is not None and self.atlas_detail_inner.isVisible():
+            for ch in right_inner.findChildren(QWidget):
                 if ch in managed_toggles:
                     continue
                 anc = ch.parentWidget()
                 hidden_anc = False
-                while anc is not None and anc is not self.atlas_detail_inner:
+                while anc is not None and anc is not right_inner:
                     if anc in managed_toggles and anc.isHidden():
                         hidden_anc = True
                         break
                     anc = anc.parentWidget()
                 if not hidden_anc:
                     ch.show()
-        for ch in self.atlas_detail_inner.findChildren(QWidget):
-            lay = ch.layout()
-            if lay is not None:
-                lay.invalidate()
-        self.atlas_inspector_card.updateGeometry()
-        self.atlas_detail_inner.updateGeometry()
+
+        is_vertical = (
+            hasattr(self, "atlas_splitter")
+            and self.atlas_splitter.orientation() == Qt.Orientation.Vertical
+        )
         vp = self.atlas_detail_scroll.viewport()
         vp_w = vp.width()
         vp_h = vp.height()
-        target_w = vp_w if vp_w > 160 else max(280, self.atlas_detail_inner.width())
+        fallback_w = max(320, self._effective_responsive_width() - 20)
+        target_w = vp_w if vp_w > 160 else max(fallback_w, self.atlas_detail_inner.width())
+
+        if is_vertical and right_inner is not None and right_scroll is not None:
+            # Vertical (< 860px) single-page scroll mode:
+            # Top tree pane keeps a crisp ~295px height (fitting 100% of tree),
+            # bottom right_scroll expands to its full natural content height with NO nested scrollbar!
+            for ch in right_inner.findChildren(QWidget):
+                lay = ch.layout()
+                if lay is not None:
+                    lay.invalidate()
+            self.atlas_preset_wrap.updateGeometry()
+            self.atlas_inspector_card.updateGeometry()
+            if hasattr(self, "atlas_quick_stages_wrap"):
+                self.atlas_quick_stages_wrap.updateGeometry()
+            right_inner.updateGeometry()
+
+            def _calc_right_natural_h(outer_w: int) -> int:
+                rw = max(180, outer_w - 8)
+                self.atlas_right_lay.invalidate()
+                h = (
+                    self.atlas_right_lay.totalHeightForWidth(rw)
+                    if self.atlas_right_lay.hasHeightForWidth()
+                    else self.atlas_right_lay.totalMinimumSize().height()
+                )
+                return max(180, h, self.atlas_right_lay.totalMinimumSize().height())
+
+            if hasattr(self, "atlas_left_tree_card"):
+                self.atlas_left_tree_card.setMaximumHeight(298)
+                if self.atlas_left_tree_card.layout() is not None:
+                    self.atlas_left_tree_card.layout().invalidate()
+                self.atlas_left_tree_card.updateGeometry()
+            if hasattr(self, "atlas_canvas"):
+                self.atlas_canvas.setMinimumHeight(235)
+
+            right_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            r_nat_h = _calc_right_natural_h(target_w)
+            right_scroll.setMinimumHeight(r_nat_h + 4)
+            self.atlas_splitter.setSizes([292, r_nat_h + 4])
+            self.atlas_splitter.updateGeometry()
+            self.atlas_detail_inner.updateGeometry()
+
+            self.atlas_detail_lay.invalidate()
+            req_h = (
+                self.atlas_detail_lay.totalHeightForWidth(target_w)
+                if self.atlas_detail_lay.hasHeightForWidth() and target_w > 0
+                else self.atlas_detail_lay.totalMinimumSize().height()
+            )
+            req_h = max(
+                req_h,
+                self.atlas_detail_lay.totalMinimumSize().height(),
+                self.atlas_detail_lay.totalSizeHint().height(),
+                vp_h,
+            )
+            if target_w > 0 and req_h > 0:
+                self.atlas_detail_inner.resize(target_w, req_h)
+                vp_w2 = vp.width()
+                if 160 < vp_w2 < target_w:
+                    r_nat_h = _calc_right_natural_h(vp_w2)
+                    right_scroll.setMinimumHeight(r_nat_h + 4)
+                    self.atlas_splitter.setSizes([292, r_nat_h + 4])
+                    self.atlas_splitter.updateGeometry()
+                    self.atlas_detail_lay.invalidate()
+                    req_h2 = (
+                        self.atlas_detail_lay.totalHeightForWidth(vp_w2)
+                        if self.atlas_detail_lay.hasHeightForWidth()
+                        else req_h
+                    )
+                    req_h2 = max(
+                        req_h2,
+                        self.atlas_detail_lay.totalMinimumSize().height(),
+                        self.atlas_detail_lay.totalSizeHint().height(),
+                        vp.height(),
+                    )
+                    self.atlas_detail_inner.resize(vp_w2, req_h2)
+            self.atlas_detail_lay.activate()
+
+            rvp = right_scroll.viewport()
+            r_final_w = rvp.width() if rvp.width() > 120 else max(180, (vp.width() if vp.width() > 160 else target_w) - 8)
+            self.atlas_right_lay.invalidate()
+            r_final_h = max(
+                r_nat_h,
+                rvp.height(),
+                self.atlas_right_lay.totalHeightForWidth(r_final_w)
+                if self.atlas_right_lay.hasHeightForWidth()
+                else self.atlas_right_lay.totalMinimumSize().height(),
+            )
+            if r_final_w > 0 and r_final_h > 0:
+                right_inner.resize(r_final_w, r_final_h)
+            self.atlas_right_lay.activate()
+            return
+
+        # Horizontal (>= 860px) desktop split mode:
+        # 1. Outer atlas_detail_scroll / atlas_detail_inner sync
+        if hasattr(self, "atlas_left_tree_card"):
+            if self.atlas_left_tree_card.layout() is not None:
+                self.atlas_left_tree_card.layout().invalidate()
+            self.atlas_left_tree_card.updateGeometry()
+        if hasattr(self, "atlas_splitter"):
+            self.atlas_splitter.updateGeometry()
+        self.atlas_detail_inner.updateGeometry()
+
         self.atlas_detail_lay.invalidate()
         if self.atlas_detail_lay.hasHeightForWidth() and target_w > 0:
             req_h = self.atlas_detail_lay.totalHeightForWidth(target_w)
         else:
             req_h = self.atlas_detail_lay.totalMinimumSize().height()
-        req_h = max(req_h, self.atlas_detail_lay.totalSizeHint().height(), vp_h)
+        req_h = max(
+            req_h,
+            self.atlas_detail_lay.totalMinimumSize().height(),
+            self.atlas_detail_lay.totalSizeHint().height(),
+            vp_h,
+        )
         if target_w > 0 and req_h > 0:
             self.atlas_detail_inner.resize(target_w, req_h)
             vp_w2 = vp.width()
@@ -2726,6 +2980,49 @@ class EndgameTabWidget(QWidget):
                     req_h2 = req_h
                 self.atlas_detail_inner.resize(vp_w2, req_h2)
         self.atlas_detail_lay.activate()
+
+        # 2. Inner right-pane atlas_right_scroll / atlas_right_inner sync (Frame-0 & Frame-1 zero squash!)
+        if right_inner is not None and right_scroll is not None:
+            for ch in right_inner.findChildren(QWidget):
+                lay = ch.layout()
+                if lay is not None:
+                    lay.invalidate()
+            self.atlas_preset_wrap.updateGeometry()
+            self.atlas_inspector_card.updateGeometry()
+            if hasattr(self, "atlas_quick_stages_wrap"):
+                self.atlas_quick_stages_wrap.updateGeometry()
+            right_inner.updateGeometry()
+
+            rvp = right_scroll.viewport()
+            rvp_w = rvp.width()
+            rvp_h = rvp.height()
+            r_fallback_w = max(220, int(round(target_w * (1.0 - self._saved_horiz_ratio))) - 18)
+            r_target_w = rvp_w if rvp_w > 120 else max(r_fallback_w, right_inner.width())
+            self.atlas_right_lay.invalidate()
+            if self.atlas_right_lay.hasHeightForWidth() and r_target_w > 0:
+                r_req_h = self.atlas_right_lay.totalHeightForWidth(r_target_w)
+            else:
+                r_req_h = self.atlas_right_lay.totalMinimumSize().height()
+            r_req_h = max(
+                r_req_h,
+                self.atlas_right_lay.totalMinimumSize().height(),
+                self.atlas_right_lay.totalSizeHint().height(),
+                rvp_h,
+            )
+            if r_target_w > 0 and r_req_h > 0:
+                right_inner.resize(r_target_w, r_req_h)
+                rvp_w2 = rvp.width()
+                if 100 < rvp_w2 < r_target_w:
+                    if self.atlas_right_lay.hasHeightForWidth():
+                        r_req_h2 = max(
+                            self.atlas_right_lay.totalHeightForWidth(rvp_w2),
+                            self.atlas_right_lay.totalMinimumSize().height(),
+                            rvp.height(),
+                        )
+                    else:
+                        r_req_h2 = r_req_h
+                    right_inner.resize(rvp_w2, r_req_h2)
+            self.atlas_right_lay.activate()
 
     def _sync_atlas_canvas_highlights(self) -> None:
         for tr in self._data.atlas_trees:
@@ -4935,8 +5232,11 @@ class EndgameTabWidget(QWidget):
     def apply_responsive_width(self, width: int) -> None:
         if width <= 0:
             return
+        prev_w = self._last_responsive_width
         prev_two_col = self._is_two_col_wide
         prev_step_cols = self._is_step_wide
+        prev_preset_cols = 3 if prev_w >= 960 else (2 if prev_w >= 640 else 1)
+        new_preset_cols = 3 if width >= 960 else (2 if width >= 640 else 1)
         self._last_responsive_width = int(width)
         self._is_two_col_wide = width >= 860
         self._is_step_wide = 4 if width >= 1020 else (2 if width >= 720 else 1)
@@ -4953,9 +5253,35 @@ class EndgameTabWidget(QWidget):
         if hasattr(self, "_mode_grid"):
             self._relayout_mode_bar(width)
 
-        sp_orient = Qt.Orientation.Vertical if width < 880 else Qt.Orientation.Horizontal
+        sp_orient = Qt.Orientation.Vertical if width < 860 else Qt.Orientation.Horizontal
+        orient_changed = False
         if hasattr(self, "atlas_splitter") and self.atlas_splitter.orientation() != sp_orient:
-            self.atlas_splitter.setOrientation(sp_orient)
+            orient_changed = True
+            if sp_orient == Qt.Orientation.Vertical:
+                sz = self.atlas_splitter.sizes()
+                tot = sum(sz)
+                if len(sz) == 2 and tot >= 600:
+                    self._saved_horiz_ratio = max(0.24, min(0.55, sz[0] / tot))
+                self.atlas_splitter.setOrientation(Qt.Orientation.Vertical)
+                if hasattr(self, "atlas_left_tree_card"):
+                    self.atlas_left_tree_card.setMaximumHeight(298)
+                if hasattr(self, "atlas_canvas"):
+                    self.atlas_canvas.setMinimumHeight(235)
+                if hasattr(self, "atlas_right_scroll"):
+                    self.atlas_right_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            else:
+                if hasattr(self, "atlas_left_tree_card"):
+                    self.atlas_left_tree_card.setMaximumHeight(16777215)
+                if hasattr(self, "atlas_canvas"):
+                    self.atlas_canvas.setMinimumHeight(280 if self.atlas_canvas.overview_mode else 250)
+                if hasattr(self, "atlas_right_scroll"):
+                    self.atlas_right_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+                    self.atlas_right_scroll.setMinimumHeight(120)
+                self.atlas_splitter.setOrientation(Qt.Orientation.Horizontal)
+                avail_w = max(840, int(width) - 20)
+                left_w = max(230, int(round(avail_w * self._saved_horiz_ratio)))
+                right_w = max(360, avail_w - left_w)
+                self.atlas_splitter.setSizes([left_w, right_w])
 
         for box_name, threshold in (
             ("_conq_hdr_box", 860),
@@ -4979,6 +5305,16 @@ class EndgameTabWidget(QWidget):
         if hasattr(self, "npc_grid_lay"):
             self._reflow_npc_grid(cols=(2 if width >= 760 else 1))
 
+        if prev_preset_cols != new_preset_cols:
+            sel_tree = self._current_atlas_tree_guide()
+            if sel_tree is not None:
+                self._render_preset_bar(sel_tree.id, sel_tree.accent)
+
+        if (prev_w >= 720) != (width >= 720) and hasattr(self, "atlas_canvas"):
+            cur_sel = self.atlas_canvas.selected_node
+            if cur_sel is not None:
+                self._on_atlas_node_selected(cur_sel[0], cur_sel[1])
+
         # Re-flow dynamic 2-col/1-col grids cleanly when crossing responsive breakpoints
         if prev_two_col != self._is_two_col_wide or prev_step_cols != self._is_step_wide:
             self._render_atlas_guide_subtab()
@@ -4992,6 +5328,13 @@ class EndgameTabWidget(QWidget):
             self._render_checklist_subtab()
 
         self._sync_atlas_scroll_geometry()
+        if orient_changed:
+            if hasattr(self, "atlas_detail_scroll"):
+                self.atlas_detail_scroll.verticalScrollBar().setValue(0)
+            if hasattr(self, "atlas_right_scroll"):
+                self.atlas_right_scroll.verticalScrollBar().setValue(0)
+            if hasattr(self, "atlas_canvas") and not self.atlas_canvas._user_adjusted_view:
+                self.atlas_canvas.fit_current()
         self._sync_master_scroll_geometry()
 
     def showEvent(self, event) -> None:  # noqa: N802

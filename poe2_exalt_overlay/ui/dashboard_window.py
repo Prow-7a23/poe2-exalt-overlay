@@ -330,7 +330,8 @@ class DashboardWindow(QMainWindow):
         "craft_h": [295, 733],
         "craft_v": [335, 165],
         "ascendancy_main": [820, 360],
-        "endgame_atlas": [285, 875],
+        "endgame_atlas": [420, 780],
+        "endgame_atlas_split": [420, 780],
     }
     _DEFAULT_TABLE_WIDTHS: dict[str, list[int]] = {
         "market": [310, 140, 105, 95, 95, 78, 140],
@@ -2421,7 +2422,7 @@ class DashboardWindow(QMainWindow):
         self.endgame_tab.open_exchange_subtab_requested.connect(self._open_exchange_subtab)
         self.endgame_tab.conquerors_refresh_requested.connect(self.endgame_conquerors_refresh_requested.emit)
         self.endgame_tab.open_url_requested.connect(self.open_trade_url_requested.emit)
-        self._register_splitter("endgame_atlas", self.endgame_tab.atlas_splitter)
+        self._register_splitter("endgame_atlas_split", self.endgame_tab.atlas_splitter)
 
         self.ascendancy_tab = AscendancyTabWidget()
         self.ascendancy_tab.search_requested.connect(self.ascendancy_search_requested.emit)
@@ -7833,6 +7834,12 @@ class DashboardWindow(QMainWindow):
         prev_splitters = dict((self.config.ui_layout or {}).get("splitters") or {})
         splitters_out: dict[str, list[int]] = {}
         for key, sp in self._managed_splitters.items():
+            if key == "endgame_atlas_split" and sp.orientation() != Qt.Orientation.Horizontal:
+                if isinstance(prev_splitters.get(key), list) and len(prev_splitters[key]) == sp.count():
+                    splitters_out[key] = [max(40, int(x)) for x in prev_splitters[key]]
+                elif key in self._DEFAULT_SPLITTER_SIZES:
+                    splitters_out[key] = list(self._DEFAULT_SPLITTER_SIZES[key])
+                continue
             sizes = [int(s) for s in sp.sizes()]
             if len(sizes) == sp.count() and sum(sizes) > 0 and all(s > 0 for s in sizes):
                 splitters_out[key] = sizes

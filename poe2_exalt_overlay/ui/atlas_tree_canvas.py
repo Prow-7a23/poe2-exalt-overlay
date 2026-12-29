@@ -580,7 +580,7 @@ class AtlasTreeCanvas(QWidget):
     node_toggle_requested = Signal(str, int)  # (tree_id, node_id) — Sağ tık / Sol çift tık
     tree_clicked_in_overview = Signal(str)  # (tree_id)
 
-    MIN_ZOOM = 0.022
+    MIN_ZOOM = 0.016
     MAX_ZOOM = 1.45
 
     def __init__(self, tree_map: AtlasTreeMap, parent: QWidget | None = None) -> None:
@@ -613,10 +613,11 @@ class AtlasTreeCanvas(QWidget):
         self._press_pos = QPointF()
         self._last_pos = QPointF()
         self._fitted_once = False
+        self._user_adjusted_view = False
 
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.WheelFocus)
-        self.setMinimumSize(420, 300)
+        self.setMinimumSize(200, 220)
         self.setStyleSheet("background-color: #050507;")
 
         self._edge_paths: dict[str, QPainterPath] = {}
@@ -822,6 +823,8 @@ class AtlasTreeCanvas(QWidget):
             self._current_tree_id = tree_id
             if changed and self._selected and self._selected[0] != tree_id:
                 self._selected = None
+            if changed or fit:
+                self._user_adjusted_view = False
             if fit and not self._overview_mode:
                 self.fit_current()
             else:
@@ -832,6 +835,7 @@ class AtlasTreeCanvas(QWidget):
         if flag != self._overview_mode:
             self._overview_mode = flag
             self._hovered = None
+            self._user_adjusted_view = False
             self.fit_current()
         else:
             self.update()
@@ -899,17 +903,19 @@ class AtlasTreeCanvas(QWidget):
         self._cam_x = float(nd.x)
         self._cam_y = float(nd.y)
         self._zoom = max(self._zoom, 0.24 if tree_id == "core" else 0.30)
+        self._user_adjusted_view = True
         self.update()
 
     def zoom_by(self, factor: float) -> None:
         new_zoom = max(self.MIN_ZOOM, min(self.MAX_ZOOM, self._zoom * factor))
         if abs(new_zoom - self._zoom) > 1e-6:
             self._zoom = new_zoom
+            self._user_adjusted_view = True
             self.update()
 
     def fit_current(self) -> None:
-        w = max(240.0, float(self.width()))
-        h = max(200.0, float(self.height()))
+        w = float(self.width()) if self.width() > 40 else 360.0
+        h = float(self.height()) if self.height() > 40 else 300.0
         if self._overview_mode:
             ov_x0, ov_y0, ov_x1, ov_y1 = self._map.overview_bounds
             min_x = float(ov_x0) - 240.0
@@ -946,6 +952,7 @@ class AtlasTreeCanvas(QWidget):
             self._cam_y = (uy0 + uy1) * 0.5
         self._zoom = max(self.MIN_ZOOM, min(self.MAX_ZOOM, min(w / span_x, h / span_y)))
         self._fitted_once = True
+        self._user_adjusted_view = False
         self.update()
 
     # --- Coordinate & Hit-Test Helpers ---
@@ -1010,12 +1017,16 @@ class AtlasTreeCanvas(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        if not self._fitted_once:
+        if not self._fitted_once or (
+            not self._user_adjusted_view and self.width() > 40 and self.height() > 40
+        ):
             self.fit_current()
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
-        if not self._fitted_once:
+        if not self._fitted_once or (
+            not self._user_adjusted_view and self.width() > 40 and self.height() > 40
+        ):
             self.fit_current()
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
@@ -1031,6 +1042,7 @@ class AtlasTreeCanvas(QWidget):
             wx_after, wy_after = self._screen_to_world(pos.x(), pos.y())
             self._cam_x += wx_before - wx_after
             self._cam_y += wy_before - wy_after
+            self._user_adjusted_view = True
             self.update()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
@@ -1091,6 +1103,7 @@ class AtlasTreeCanvas(QWidget):
             dy = pos.y() - self._last_pos.y()
             if (pos - self._press_pos).manhattanLength() > 4:
                 self._did_drag = True
+                self._user_adjusted_view = True
             self._cam_x -= dx / self._zoom
             self._cam_y -= dy / self._zoom
             self._last_pos = pos

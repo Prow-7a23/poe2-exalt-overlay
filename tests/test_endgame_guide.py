@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import httpx
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, qInstallMessageHandler
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt, qInstallMessageHandler
 from PySide6.QtGui import QImage, QMouseEvent, QPixmap, QWheelEvent
 from PySide6.QtWidgets import QApplication, QFrame, QPushButton
 
@@ -88,6 +88,11 @@ from poe2_exalt_overlay.ui.theme import DARK_QSS
 ARTIFACT_DIR = Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/ca523889-718d-48fe-929e-f06a9b1f1e25"
 )
+
+
+def _flush_qt_deletes(app: QApplication) -> None:
+    app.processEvents()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def _sample_castles_payload(count: int = 100) -> dict:
@@ -913,8 +918,11 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
             assert len(dash.endgame_tab.castle_canvas._snapshot.castles) == 100
         finally:
             dash.close()
+            dash.deleteLater()
     finally:
         tab.close()
+        tab.deleteLater()
+        _flush_qt_deletes(app)
         set_language("tr")
 
 
@@ -1166,6 +1174,8 @@ def test_endgame_choice_inspector_and_preset_ui_interactions(tmp_path: Path) -> 
         assert tab.atlas_canvas.selected_node == ("abyss", 25524)
     finally:
         tab.close()
+        tab.deleteLater()
+        _flush_qt_deletes(app)
         set_language("tr")
 
 
@@ -1237,27 +1247,29 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
         assert tab.master_tablet.is_compact_portrait_mode() is True
         assert tab.minimumSizeHint().height() <= 440
 
-        # Responsive width stress test (720px, 960px, 1380px) + tr/en/zh/de hot-switch across ALL 10 top tabs & sub-tabs
-        for w, h in ((720, 620), (960, 720), (1380, 820)):
-            dash.resize(w, h)
+        # Responsive width stress test (680px, 720px, 960px, 1380px, 1920px) + tr/en/zh/de/fr/es hot-switch
+        # across ALL 10 top tabs & all nested sub-tabs with zero horizontal overflow
+        test_resolutions = ((680, 560), (720, 620), (960, 720), (1380, 860), (1920, 1040))
+        for lang in ("tr", "en", "zh", "de", "fr", "es"):
+            set_language(lang)
+            tab.retranslate_ui()
             app.processEvents()
-            assert tab.master_tablet.is_compact_portrait_mode() is False
-            if w >= 1155:
-                assert dash.minimumSizeHint().height() <= 660
-            assert tab.minimumSizeHint().height() <= 440
 
-            for lang in ("tr", "en", "zh", "de"):
-                set_language(lang)
-                tab.retranslate_ui()
+            for top_idx in range(10):
+                tab.set_sub_tab(top_idx)
                 app.processEvents()
-                assert tab.mode_frame.width() <= tab.width(), (
-                    f"Top mode_frame overflow at {w}x{h} lang={lang}: {tab.mode_frame.width()} > {tab.width()}"
-                )
 
-                for top_idx in range(10):
-                    tab.set_sub_tab(top_idx)
-                    app.processEvents()
-                    if top_idx < 7:
+                if top_idx < 7:
+                    for w, h in test_resolutions:
+                        dash.resize(w, h)
+                        app.processEvents()
+                        assert tab.master_tablet.is_compact_portrait_mode() is (w < 720)
+                        if w >= 1155:
+                            assert dash.minimumSizeHint().height() <= 660
+                        assert tab.minimumSizeHint().height() <= 440
+                        assert tab.mode_frame.width() <= tab.width(), (
+                            f"Top mode_frame overflow at {w}x{h} lang={lang}: {tab.mode_frame.width()} > {tab.width()}"
+                        )
                         for inner_i, scroll, inner in (
                             (0, tab.atlas_detail_scroll, tab.atlas_detail_inner),
                             (1, tab.atlas_guide_scroll, tab.atlas_guide_inner),
@@ -1269,7 +1281,17 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
                                 f"Atlas[{TOP_TAB_ORDER[top_idx]}] inner={inner_i} horizontal overflow at {w}x{h} "
                                 f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
                             )
-                    elif top_idx == 7:
+                            if inner_i == 0:
+                                assert tab.atlas_right_inner.width() <= tab.atlas_right_scroll.viewport().width(), (
+                                    f"Atlas[{TOP_TAB_ORDER[top_idx]}] right_scroll horizontal overflow at {w}x{h} "
+                                    f"lang={lang}: right_inner={tab.atlas_right_inner.width()} > "
+                                    f"rvp={tab.atlas_right_scroll.viewport().width()}"
+                                )
+                elif top_idx == 7:
+                    for w, h in test_resolutions:
+                        dash.resize(w, h)
+                        app.processEvents()
+                        assert tab.mode_frame.width() <= tab.width()
                         for inner_i, scroll, inner in (
                             (0, tab.conq_map_scroll, tab.conq_map_inner),
                             (1, tab.conq_guide_scroll, tab.conq_guide_inner),
@@ -1281,9 +1303,14 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
                                 f"Conquerors inner={inner_i} horizontal overflow at {w}x{h} "
                                 f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
                             )
-                    elif top_idx == 8:
-                        for mid in ("doryani", "hilda", "jado"):
-                            tab._select_master(mid)
+                elif top_idx == 8:
+                    for mid in ("doryani", "hilda", "jado"):
+                        tab._select_master(mid)
+                        for w, h in test_resolutions:
+                            dash.resize(w, h)
+                            app.processEvents()
+                            assert tab.master_tablet.is_compact_portrait_mode() is (w < 720)
+                            assert tab.mode_frame.width() <= tab.width()
                             for inner_i, scroll, inner in (
                                 (0, tab.master_tree_scroll, tab.master_tree_inner),
                                 (1, tab.master_enc_scroll, tab.master_enc_inner),
@@ -1294,7 +1321,11 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
                                     f"Master={mid} inner={inner_i} horizontal overflow at {w}x{h} "
                                     f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
                                 )
-                    elif top_idx == 9:
+                elif top_idx == 9:
+                    for w, h in test_resolutions:
+                        dash.resize(w, h)
+                        app.processEvents()
+                        assert tab.mode_frame.width() <= tab.width()
                         for inner_i, scroll, inner in (
                             (0, tab.rules_scroll, tab.rules_inner),
                             (1, tab.npcs_scroll, tab.npcs_inner),
@@ -1306,6 +1337,7 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
                                 f"Guide/Ref inner={inner_i} horizontal overflow at {w}x{h} "
                                 f"lang={lang}: inner={inner.width()} > vp={scroll.viewport().width()}"
                             )
+            _flush_qt_deletes(app)
 
         map_to_warnings = [m for m in qt_messages if "QWidget::mapTo" in m]
         assert not map_to_warnings, f"Unexpected QWidget::mapTo warnings: {map_to_warnings}"
@@ -1314,6 +1346,8 @@ def test_endgame_dashboard_no_horizontal_clip_or_frame1_squash_and_reload(tmp_pa
     finally:
         qInstallMessageHandler(prev_handler)
         dash.close()
+        dash.deleteLater()
+        _flush_qt_deletes(app)
         set_language("tr")
 
 
@@ -1553,6 +1587,7 @@ def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
             assert not chk_path.exists()
         finally:
             tab_fresh.close()
+            tab_fresh.deleteLater()
 
         # Narrow < 720px DashboardWindow check (680x560) showing compact top portrait strip & stacked layout
         dash = DashboardWindow(AppConfig(language="tr"))
@@ -1572,8 +1607,11 @@ def test_master_stone_tablet_interactions_and_loadouts(tmp_path: Path) -> None:
             )
         finally:
             dash.close()
+            dash.deleteLater()
     finally:
         tab.close()
+        tab.deleteLater()
+        _flush_qt_deletes(app)
         set_language("tr")
 
 
@@ -1806,6 +1844,8 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
         assert tab.atlas_canvas.current_tree_id == "temple"
     finally:
         tab.close()
+        tab.deleteLater()
+        _flush_qt_deletes(app)
 
     # 3. High-DPI (2x Retina) PoE 2 1.0.1 Mobalytics 1:1 visual verification PNGs
     if ARTIFACT_DIR.is_dir():
@@ -1864,5 +1904,280 @@ def test_mobalytics_atlas_canvas_art_and_interactive_bfs_planning(tmp_path: Path
             _save_hidpi(preview_tab, "atlas_v164_abyss_10_tree.png")
         finally:
             preview_tab.close()
+            preview_tab.deleteLater()
+            _flush_qt_deletes(app)
 
     set_language("tr")
+
+
+def test_atlas_left_tree_right_explanations_split_and_responsive_reflow(tmp_path: Path, capsys) -> None:
+    app = QApplication.instance() or QApplication([])
+    set_language("tr")
+    amap = load_atlas_tree_map()
+    qt_messages: list[str] = []
+
+    def _qt_msg_handler(_mode, _ctx, message: str) -> None:
+        qt_messages.append(message)
+
+    prev_handler = qInstallMessageHandler(_qt_msg_handler)
+    try:
+        # 1. Legacy pre-v1.63 ui_layout ("endgame_atlas": [230, 950]) must NOT override the 35%/65% split
+        legacy_cfg = AppConfig(language="tr", ui_layout={"splitters": {"endgame_atlas": [230, 950]}})
+        dash_legacy = DashboardWindow(legacy_cfg)
+        dash_legacy.setStyleSheet(DARK_QSS)
+        dash_legacy.resize(1380, 860)
+        dash_legacy.show()
+        dash_legacy.open_endgame_tab(0)
+        app.processEvents()
+        try:
+            leg_sizes = dash_legacy.endgame_tab.atlas_splitter.sizes()
+            assert len(leg_sizes) == 2 and sum(leg_sizes) > 0
+            leg_ratio = leg_sizes[0] / sum(leg_sizes)
+            assert 0.28 <= leg_ratio <= 0.42, f"Legacy splitter config leaked into v1.64.1 split: {leg_sizes}"
+        finally:
+            dash_legacy.close()
+            dash_legacy.deleteLater()
+            _flush_qt_deletes(app)
+
+        # 2. Standalone EndgameTabWidget horizontal (1380x860) -> vertical (720x620, 680x560) -> restored horizontal
+        standalone_tab = EndgameTabWidget(checklist_path=tmp_path / "chk_split_standalone.json")
+        standalone_tab.setStyleSheet(DARK_QSS)
+        standalone_tab.resize(1380, 860)
+        standalone_tab.show()
+        app.processEvents()
+        try:
+            assert standalone_tab.atlas_splitter.isVisible() is True
+            assert standalone_tab.atlas_splitter.orientation() == Qt.Orientation.Horizontal
+            st_sz = standalone_tab.atlas_splitter.sizes()
+            assert 0.28 <= (st_sz[0] / sum(st_sz)) <= 0.42
+            for nw, nh in ((720, 620), (680, 560)):
+                standalone_tab.resize(nw, nh)
+                app.processEvents()
+                assert standalone_tab.atlas_splitter.orientation() == Qt.Orientation.Vertical
+                assert (
+                    standalone_tab.atlas_splitter.widget(0).geometry().y()
+                    < standalone_tab.atlas_splitter.widget(1).geometry().y()
+                )
+            standalone_tab.resize(1380, 860)
+            app.processEvents()
+            assert standalone_tab.atlas_splitter.orientation() == Qt.Orientation.Horizontal
+            st_restored = standalone_tab.atlas_splitter.sizes()
+            assert 0.28 <= (st_restored[0] / sum(st_restored)) <= 0.42
+        finally:
+            standalone_tab.close()
+            standalone_tab.deleteLater()
+            _flush_qt_deletes(app)
+
+        # 3. DashboardWindow desktop widths (1380x860 & 1920x1040) across ALL 7 Atlas trees
+        #    (Ana Atlas + Abyss, Breach, Delirium, Expedition, Ritual, Vaal Temple)
+        profile = BuildProfile(
+            level=88,
+            damage_types=["fire", "lightning"],
+            playstyle_tags=["attack", "bleed"],
+            defence_layers=["armour", "evasion"],
+            fire_res=75,
+            cold_res=75,
+            lightning_res=75,
+            chaos_res=45,
+            spirit_total=160,
+            spirit_reserved=140,
+        )
+        dash = DashboardWindow(AppConfig(language="tr"))
+        dash.setStyleSheet(DARK_QSS)
+        dash.endgame_tab.set_build_profile(profile)
+        dash.resize(1380, 860)
+        dash.show()
+        dash.open_endgame_tab(0)
+        app.processEvents()
+        try:
+            tab = dash.endgame_tab
+            assert tab.atlas_splitter.count() == 2
+            left_pane = tab.atlas_splitter.widget(0)
+            right_pane = tab.atlas_splitter.widget(1)
+            assert left_pane is tab.atlas_left_tree_card
+            assert right_pane is tab.atlas_right_scroll
+            assert left_pane.isAncestorOf(tab.atlas_canvas)
+            assert right_pane.isAncestorOf(tab.atlas_preset_wrap)
+            assert right_pane.isAncestorOf(tab.atlas_inspector_card)
+            assert right_pane.isAncestorOf(tab.atlas_quick_stages_wrap)
+
+            for w, h in ((1380, 860), (1920, 1040)):
+                dash.resize(w, h)
+                app.processEvents()
+                for idx, tid in enumerate(ATLAS_TOP_TAB_IDS):
+                    tab.set_sub_tab(idx)
+                    tab.set_atlas_inner_tab(0)
+                    tab._set_atlas_overview(False)
+                    app.processEvents()
+
+                    assert tab.atlas_splitter.isVisible() is True, f"{tid} @ {w}x{h} splitter not visible"
+                    assert tab.atlas_splitter.orientation() == Qt.Orientation.Horizontal, (
+                        f"{tid} @ {w}x{h} expected Horizontal splitter"
+                    )
+                    assert left_pane.geometry().x() < right_pane.geometry().x(), (
+                        f"{tid} @ {w}x{h} left pane x={left_pane.geometry().x()} >= right x={right_pane.geometry().x()}"
+                    )
+                    assert tab.atlas_canvas.isVisible() is True
+                    assert tab.atlas_preset_wrap.isVisible() is True
+                    assert tab.atlas_inspector_card.isVisible() is True
+                    assert tab.atlas_quick_stages_wrap.isVisible() is True
+
+                    canvas_x = tab.atlas_canvas.mapTo(tab.atlas_splitter, QPoint(0, 0)).x()
+                    preset_x = tab.atlas_preset_wrap.mapTo(tab.atlas_splitter, QPoint(0, 0)).x()
+                    inspector_x = tab.atlas_inspector_card.mapTo(tab.atlas_splitter, QPoint(0, 0)).x()
+                    assert canvas_x < preset_x and canvas_x < inspector_x, (
+                        f"{tid} @ {w}x{h} canvas_x={canvas_x} not left of preset_x={preset_x} / inspector_x={inspector_x}"
+                    )
+
+                    sz = tab.atlas_splitter.sizes()
+                    assert len(sz) == 2 and sum(sz) > 0
+                    ratio = sz[0] / sum(sz)
+                    geom_ratio = left_pane.width() / (left_pane.width() + right_pane.width())
+                    assert 0.28 <= ratio <= 0.42, f"{tid} @ {w}x{h} ratio={ratio:.4f} out of [0.28, 0.42] (sz={sz})"
+                    assert 0.28 <= geom_ratio <= 0.42, (
+                        f"{tid} @ {w}x{h} geom_ratio={geom_ratio:.4f} out of [0.28, 0.42]"
+                    )
+
+                    # Verify tree nodes auto-fit cleanly inside the left canvas pane without clipping or tiny scale
+                    cw, ch = tab.atlas_canvas.width(), tab.atlas_canvas.height()
+                    pts = [
+                        tab.atlas_canvas._world_to_screen(float(nd.x), float(nd.y))
+                        for nd in amap.trees[tid].nodes.values()
+                    ]
+                    min_sx = min(p.x() for p in pts)
+                    max_sx = max(p.x() for p in pts)
+                    min_sy = min(p.y() for p in pts)
+                    max_sy = max(p.y() for p in pts)
+                    assert min_sx >= 0.0 and max_sx <= cw and min_sy >= 0.0 and max_sy <= ch, (
+                        f"{tid} @ {w}x{h} tree clipped outside canvas {cw}x{ch}: "
+                        f"x=[{min_sx:.1f}, {max_sx:.1f}], y=[{min_sy:.1f}, {max_sy:.1f}]"
+                    )
+                    span_pct = max((max_sx - min_sx) / cw, (max_sy - min_sy) / ch)
+                    assert span_pct >= 0.55, f"{tid} @ {w}x{h} tree rendered too small (span_pct={span_pct:.2f})"
+                _flush_qt_deletes(app)
+
+            # Quick-stage focus button ("⌖") inside right pane focuses node on left canvas
+            tab.set_sub_tab(0)
+            tab.set_atlas_inner_tab(0)
+            app.processEvents()
+            quick_focus_btns = [
+                b for b in tab.atlas_quick_stages_wrap.findChildren(QPushButton) if b.text() == "⌖"
+            ]
+            assert quick_focus_btns
+            quick_focus_btns[0].click()
+            app.processEvents()
+            assert tab.atlas_inner_stack.currentIndex() == 0
+            assert tab.atlas_canvas.selected_node is not None
+            assert tab.atlas_canvas.selected_node[0] == "core"
+
+            # 4. Narrow widths (< 860px: 720x680, 720x620, 680x560) switch to single-scrollbar top-aligned Vertical
+            #    with 100% fitted tree; widening back to 1380x860 restores Horizontal ~35%/65%
+            tab._select_tree("core")
+            app.processEvents()
+            for nw, nh in ((720, 680), (720, 620), (680, 560)):
+                dash.resize(nw, nh)
+                tab.atlas_canvas.fit_current()
+                app.processEvents()
+                assert tab.atlas_splitter.orientation() == Qt.Orientation.Vertical, (
+                    f"Expected Vertical orientation at {nw}x{nh}"
+                )
+                assert left_pane.geometry().y() < right_pane.geometry().y(), (
+                    f"Expected tree pane above explanations pane at {nw}x{nh}"
+                )
+                assert 260 <= tab.atlas_left_tree_card.height() <= 325, (
+                    f"Unexpected vertical tree card height at {nw}x{nh}: {tab.atlas_left_tree_card.height()}"
+                )
+                assert tab.atlas_detail_scroll.verticalScrollBar().value() == 0
+                assert tab.atlas_right_scroll.verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+                assert not tab.atlas_right_scroll.verticalScrollBar().isVisible(), (
+                    f"Double-nested vertical scrollbar detected at {nw}x{nh}"
+                )
+                assert tab.atlas_detail_inner.height() >= tab.atlas_detail_inner.sizeHint().height() - 4
+                assert tab.atlas_detail_inner.width() <= tab.atlas_detail_scroll.viewport().width()
+                assert tab.atlas_right_inner.width() <= tab.atlas_right_scroll.viewport().width()
+
+                # Verify 100% of Ana Atlas nodes (Atlas Start through Divine Power) fit inside vertical canvas
+                vcw, vch = tab.atlas_canvas.width(), tab.atlas_canvas.height()
+                v_pts = [
+                    tab.atlas_canvas._world_to_screen(float(nd.x), float(nd.y))
+                    for nd in amap.trees["core"].nodes.values()
+                ]
+                assert min(p.x() for p in v_pts) >= 0.0 and max(p.x() for p in v_pts) <= vcw
+                assert min(p.y() for p in v_pts) >= 0.0 and max(p.y() for p in v_pts) <= vch
+
+            dash.resize(1380, 860)
+            app.processEvents()
+            assert tab.atlas_splitter.orientation() == Qt.Orientation.Horizontal
+            assert tab.atlas_right_scroll.verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            assert left_pane.geometry().x() < right_pane.geometry().x()
+            restored_sz = tab.atlas_splitter.sizes()
+            restored_ratio = restored_sz[0] / sum(restored_sz)
+            assert 0.28 <= restored_ratio <= 0.42, (
+                f"Restored 1380x860 ratio={restored_ratio:.4f} out of [0.28, 0.42] (sz={restored_sz})"
+            )
+
+            # 5. Render 3 high-DPI (2x) v1.64.1 DashboardWindow visual verification PNGs
+            if ARTIFACT_DIR.is_dir():
+                def _save_dash_hidpi(filename: str, dpr: int = 2) -> None:
+                    pm = QPixmap(dash.width() * dpr, dash.height() * dpr)
+                    pm.setDevicePixelRatio(float(dpr))
+                    dash.render(pm)
+                    assert pm.save(str(ARTIFACT_DIR / filename))
+
+                # 5a. 1920x1040 Ana Atlas Ağacı (~35% left tree + ~65% right Meta Rota + The Journey Ahead / Divine Power route)
+                dash.resize(1920, 1040)
+                app.processEvents()
+                tab.set_sub_tab(0)
+                tab.set_atlas_inner_tab(0)
+                tab._set_atlas_overview(False)
+                tab._select_tree("core")
+                tab._preset_btn_refs["core_divine_power_tablet_engine"].click()
+                app.processEvents()
+                tab.atlas_canvas.fit_current()
+                tab.atlas_canvas.select_node("core", 16758)
+                tab._on_atlas_node_selected("core", 16758)
+                tab.atlas_detail_scroll.verticalScrollBar().setValue(0)
+                tab.atlas_right_scroll.verticalScrollBar().setValue(0)
+                app.processEvents()
+                _save_dash_hidpi("atlas_v1641_wide_1920_core.png")
+
+                # 5b. 1380x860 Abyss Atlas Ağacı (~35% left tree + ~65% right Vile Treasures [1/2/3])
+                dash.resize(1380, 860)
+                app.processEvents()
+                tab._select_tree("abyss")
+                tab._preset_btn_refs["abyss_misox_omen_currency"].click()
+                app.processEvents()
+                tab.atlas_canvas.fit_current()
+                tab.atlas_canvas.select_node("abyss", 25524)
+                tab._on_atlas_node_selected("abyss", 25524)
+                tab.atlas_detail_scroll.verticalScrollBar().setValue(0)
+                tab.atlas_right_scroll.verticalScrollBar().setValue(0)
+                app.processEvents()
+                _save_dash_hidpi("atlas_v1641_1380_abyss.png")
+
+                # 5c. 720px narrow half-screen responsive vertical reflow (top-aligned, single scrollbar, full fitted tree)
+                dash.resize(720, 1020)
+                app.processEvents()
+                tab._select_tree("core")
+                tab._preset_btn_refs["core_divine_power_tablet_engine"].click()
+                app.processEvents()
+                tab.atlas_canvas.fit_current()
+                tab.atlas_canvas.select_node("core", 23554)
+                tab._on_atlas_node_selected("core", 23554)
+                tab.atlas_right_scroll.verticalScrollBar().setValue(0)
+                tab.atlas_detail_scroll.verticalScrollBar().setValue(0)
+                app.processEvents()
+                _save_dash_hidpi("atlas_v1641_narrow_720_responsive.png")
+        finally:
+            dash.close()
+            dash.deleteLater()
+            _flush_qt_deletes(app)
+
+        map_to_warnings = [m for m in qt_messages if "QWidget::mapTo" in m]
+        assert not map_to_warnings, f"Unexpected QWidget::mapTo warnings: {map_to_warnings}"
+        captured_err = capsys.readouterr().err
+        assert "QWidget::mapTo" not in captured_err
+    finally:
+        qInstallMessageHandler(prev_handler)
+        set_language("tr")
+

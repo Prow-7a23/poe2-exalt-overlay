@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.64.1",
+        date="2026-12-29",
+        title={
+            "tr": "7 Atlas Ağacında Yan Yana %35 Sol Ağaç / %65 Sağ Açıklama Bölünmüş Görünümü ve Dar Pencere (< 860px) Akıcı Dikey Uyum",
+            "en": "Side-by-Side 35% Left-Tree / 65% Right-Explanations Split Layout Across All 7 Atlas Trees & Seamless Narrow-Window (< 860px) Responsive Reflow",
+            "zh": "全部 7 棵异界天赋树左右分栏（左 35% 天赋树 / 右 65% 详解面板）可调布局与窄窗口（< 860px）无缝纵向自适应重排",
+        },
+        features={
+            "tr": [
+                "**Yan Yana `%35` Sol Ağaç / `%65` Sağ Açıklama Bölünmüş Atlas Çalışma Alanı (`ui/tabs/endgame_tab.py`, `ui/atlas_tree_canvas.py`, `ui/dashboard_window.py`)**: `Ana Atlas` ve 6 yan mekanik ağacının tamamında (`Abyss`, `Breach`, `Delirium`, `Expedition`, `Ritual`, `Vaal Temple`), `<Adı> Atlas Ağacı` görünümü artık tam yüksekliğe otomatik sığdırılan `AtlasTreeCanvas` tuvalini sol bölmeye (`~%35`, genişliği kullanıcı tarafından sürüklenip yeniden boyutlandırılabilen ve yerleşim ayarlarında kalıcı saklanan `QSplitter`), `Meta Rota` ön ayarlarını, Seçili Düğüm Karar Rehberini, `[1 / 2 / 3]` Çoktan Seçmeli Kilit Taşı seçeneklerini ve tıklanabilir `⌖` Hızlı Aşama öncelikli düğümlerini ise hemen yanındaki bağımsız kaydırılabilir sağ bölmeye (`~%65`) sabitler.",
+                "**Dar Pencerelerde (`< 860px`) Akıcı Tek Kaydırma Çubuklu Dikey Uyum (`ui/tabs/endgame_tab.py`)**: Pencere genişliği `860px` altına indiğinde bölünmüş panel otomatik olarak üstten hizalı, tek dış kaydırma çubuklu dikey düzene (%100 sığdırılmış tam ağaç üstte, açıklamalar ve rota rehberleri altta; iç içe çift kaydırma çubuğu olmadan) geçer; pencere tekrar genişletildiğinde `%35 / %65` yatay bölünmüş görünümü kusursuz biçimde geri yükler.",
+            ],
+            "en": [
+                "**Side-by-Side `35%` Left-Tree / `65%` Right-Explanations Atlas Workspace (`ui/tabs/endgame_tab.py`, `ui/atlas_tree_canvas.py`, `ui/dashboard_window.py`)**: Across `Core Atlas` and all 6 side-mechanic trees (`Abyss`, `Breach`, `Delirium`, `Expedition`, `Ritual`, `Vaal Temple`), `<Name> Atlas Tree` now places the full-height auto-fitted `AtlasTreeCanvas` on the left (`~35%`, via a user-resizable `QSplitter` persisted in layout config) while keeping `Meta Route` presets, the Selected Node Decision Guide, `[1 / 2 / 3]` Choice Keystone options, and clickable `⌖` Quick-Stage priority nodes pinned beside it in an independent scrollable right pane (`~65%`).",
+                "**Seamless Narrow-Window (`< 860px`) Single-Scrollbar Responsive Reflow (`ui/tabs/endgame_tab.py`)**: Narrow windows below `860px` automatically switch the splitter into a clean top-aligned, single-scrollbar vertical stack (100% fitted tree on top, route presets and node explanations below with zero double-nested scrollbars) and seamlessly restore the `35% / 65%` horizontal split when widened back.",
+            ],
+            "zh": [
+                "**左右分栏 `35%` 天赋树 / `65%` 详解面板异界工作区（`ui/tabs/endgame_tab.py`、`ui/atlas_tree_canvas.py`、`ui/dashboard_window.py`）**：在 `核心异界` 及全部 6 棵机制异界树（`深渊`、`裂痕`、`谵妄`、`远征`、`祭祀`、`瓦尔神庙`）中，`<名称>异界树` 子页签现将全高自动适配的 `AtlasTreeCanvas` 置于左侧（约 `35%`，支持通过 `QSplitter` 自由拖拽调节比例并持久化保存至布局配置），同时将 `主流路线` 预设、选中节点决策指南、`[1 / 2 / 3]` 多选基石分支与可点击 `⌖` 阶段优先节点固定在右侧独立滚动面板（约 `65%`）中同屏对照。",
+                "**窄窗口（`< 860px`）单滚动条无缝纵向自适应重排（`ui/tabs/endgame_tab.py`）**：当窗口宽度小于 `860px` 时，分栏器自动切换为顶部对齐的单滚动条纵向堆叠布局（上方完整适配 100% 天赋树，下方展示路线与节点详解，彻底消除双层嵌套滚动条），并在窗口重新拉宽时无缝恢复 `35% / 65%` 横向分栏比例。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.64.0",
         date="2026-12-28",
         title={
