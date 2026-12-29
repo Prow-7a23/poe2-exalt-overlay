@@ -11,6 +11,8 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
 ![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
+[![License: MIT](https://img.shields.io/github/license/akinba/poe2-exalt-overlay?color=blue)](LICENSE)
+[![Discussions](https://img.shields.io/github/discussions/akinba/poe2-exalt-overlay?color=purple&label=Discussions)](https://github.com/akinba/poe2-exalt-overlay/discussions)
 
 ### ⬇️ [Download Windows Installer (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Portable ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [All Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
@@ -184,3 +186,14 @@ pytest -v
 ```
 
 *(On Linux/headless environments, run `QT_QPA_PLATFORM=offscreen pytest -v`.)*
+
+## 🔒 Security, Verification & License
+
+- **Open Source & MIT Licensed**: Released under the [MIT License](LICENSE). You can inspect every line of code or build the `.exe` yourself via `build_exe.bat`.
+- **Clean Packaging**: Built with PyInstaller `--onedir` (**no UPX compression**) to minimize antivirus false positives.
+- **Verify Downloads (`SHA256SUMS.txt`)**: Every release ships a `SHA256SUMS.txt` checksum file. You can verify the installer on Windows PowerShell before running:
+  ```powershell
+  Get-FileHash .\PoE2-Exalt-Overlay-Setup.exe -Algorithm SHA256
+  ```
+- **VirusTotal & Windows SmartScreen**: Unsigned open-source installers may trigger Windows SmartScreen (*More info → Run anyway*). You can also upload the downloaded `.exe` or paste its SHA-256 hash on [VirusTotal](https://www.virustotal.com/) to inspect scan results independently.
+- **Feedback, Questions & Feature Requests**: Join [GitHub Discussions](https://github.com/akinba/poe2-exalt-overlay/discussions) or open an [Issue](https://github.com/akinba/poe2-exalt-overlay/issues). If you find the overlay helpful, a ⭐ **Star** on GitHub helps other PoE 2 players discover it!
