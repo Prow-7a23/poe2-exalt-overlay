@@ -11,6 +11,8 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
 ![UI](https://img.shields.io/badge/UI-PySide6-41CD52)
+[![License: MIT](https://img.shields.io/github/license/akinba/poe2-exalt-overlay?color=blue)](LICENSE)
+[![Discussions](https://img.shields.io/github/discussions/akinba/poe2-exalt-overlay?color=purple&label=Discussions)](https://github.com/akinba/poe2-exalt-overlay/discussions)
 
 ### ⬇️ [下载 Windows 安装程序 (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [便携版 ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [全部版本](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
@@ -184,3 +186,14 @@ pytest -v
 ```
 
 *（Linux 或无图形环境请使用 `QT_QPA_PLATFORM=offscreen pytest -v`。）*
+
+## 🔒 安全、校验与开源协议
+
+- **开源与 MIT 协议**：本项目基于 [MIT License](LICENSE) 开源，你可以随时审查源码或通过 `build_exe.bat` 自行构建。
+- **纯净打包**：使用 PyInstaller `--onedir`（**无 UPX 压缩**）以减少杀毒软件误报。
+- **校验下载（`SHA256SUMS.txt`）**：每个版本均提供 `SHA256SUMS.txt`，可在 Windows PowerShell 中验证哈希：
+  ```powershell
+  Get-FileHash .\PoE2-Exalt-Overlay-Setup.exe -Algorithm SHA256
+  ```
+- **VirusTotal 与 SmartScreen**：未签名的开源安装程序可能触发 Windows SmartScreen 提示，你也可以在 [VirusTotal](https://www.virustotal.com/) 上核对安装程序或哈希。
+- **反馈与建议**：欢迎前往 [GitHub Discussions](https://github.com/akinba/poe2-exalt-overlay/discussions) 交流或提交 [Issue](https://github.com/akinba/poe2-exalt-overlay/issues)。如果对你有帮助，欢迎点一个 ⭐ **Star**！
