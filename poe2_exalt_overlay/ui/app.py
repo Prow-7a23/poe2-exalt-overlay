@@ -90,7 +90,7 @@ from ..stat_matcher import (
     decode_trade_query_slug,
     to_live_trade_url,
 )
-from ..trade_client import Trade2Client, build_account_shop_query, localize_trade_api_error
+from ..trade_client import PoeSessionCheckResult, Trade2Client, build_account_shop_query, localize_trade_api_error
 from ..tr_item_normalizer import is_poe2_item_text
 from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder, infer_gear_slot
 from ..updater import AppUpdater, UpdateCheckResult, UpdateInfo
@@ -115,6 +115,7 @@ from .cheatsheet_overlay import CheatSheetOverlay
 from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
 from .live_search_window import LiveSearchWindow, sanitize_live_query_payload
+from .live_vertical_dock import LiveVerticalDockWidget
 from .overlay_window import OverlayWindow
 from .passive_tree_dialog import PassiveTreePickerDialog
 from .stash_highlight_overlay import StashHighlightOverlay
@@ -271,6 +272,7 @@ class PoE2OverlayController(QObject):
     _oauth_auth_url_ready_sig = Signal(int, str)
     _oauth_login_done_sig = Signal(int, object)
     _oauth_login_err_sig = Signal(int, str)
+    _poesessid_expired_from_worker_sig = Signal(object)
 
     HK_PRICE_CHECK = 1
     HK_OPEN_TRADE = 2
@@ -291,6 +293,12 @@ class PoE2OverlayController(QObject):
         self.economy = EconomyClient()
         self.matcher = StatMatcher()
         self.trade = Trade2Client(poesessid=self.config.poesessid)
+        self.trade.on_auth_expired = lambda res: self._poesessid_expired_from_worker_sig.emit(res)
+        self._poesessid_check_seq: int = 0
+        self._poesessid_init_timer: QTimer | None = None
+        self._poesessid_health_timer = QTimer(self)
+        self._poesessid_health_timer.setInterval(30 * 60 * 1000)
+        self._poesessid_health_timer.timeout.connect(self._on_poesessid_periodic_check)
         self.pricer = PriceChecker(self.config, self.economy, self.matcher, self.trade)
         self.shop_tracker = ShopTracker(
             self.config,
@@ -395,6 +403,15 @@ class PoE2OverlayController(QObject):
         )
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
 
+        self.live_vertical_dock = LiveVerticalDockWidget()
+        self.live_vertical_dock.set_dock_opacity(self.config.dock_opacity)
+        self.live_vertical_dock.set_sound_enabled(
+            bool(getattr(self.live_search_win, "_sound_enabled", True))
+        )
+        self.live_vertical_dock.restore_position(
+            (self.config.ui_layout or {}).get("live_vertical_dock_pos")
+        )
+
         self.poe_oauth = PoEOAuthClient(
             client_id=self.config.oauth_client_id,
             redirect_uri=self.config.oauth_redirect_uri,
@@ -433,6 +450,12 @@ class PoE2OverlayController(QObject):
         self._last_dock_pos: list[int] | None = (
             [int(init_dock[0]), int(init_dock[1])]
             if isinstance(init_dock, (list, tuple)) and len(init_dock) == 2
+            else None
+        )
+        init_live_v_dock = init_layout.get("live_vertical_dock_pos")
+        self._last_live_vertical_dock_pos: list[int] | None = (
+            [int(init_live_v_dock[0]), int(init_live_v_dock[1])]
+            if isinstance(init_live_v_dock, (list, tuple)) and len(init_live_v_dock) == 2
             else None
         )
         init_overlay = init_layout.get("overlay")
@@ -484,6 +507,16 @@ class PoE2OverlayController(QObject):
         self._load_equipped_gear_into_ui()
         self._restore_cached_oauth_into_ui()
 
+        self._sync_live_vertical_dock_watches()
+        init_sess = (self.config.poesessid or "").strip()
+        self.live_vertical_dock.set_poesessid_state("unknown" if init_sess else "missing")
+        if not init_sess:
+            self.dashboard.set_poesessid_check_state("missing")
+        if self.config.show_live_vertical_dock:
+            self.live_vertical_dock.show()
+            if IS_WINDOWS and self.live_vertical_dock.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+                set_window_topmost(int(self.live_vertical_dock.winId()), True)
+
         self.hotkey_filter = Win32HotkeyFilter(self._on_win32_hotkey)
         self.app.installNativeEventFilter(self.hotkey_filter)
         self._register_hotkeys()
@@ -494,6 +527,9 @@ class PoE2OverlayController(QObject):
         self._oauth_auth_url_ready_sig.connect(self._on_oauth_auth_url_ready)
         self._oauth_login_done_sig.connect(self._on_oauth_login_done)
         self._oauth_login_err_sig.connect(self._on_oauth_login_err)
+        self._poesessid_expired_from_worker_sig.connect(
+            lambda res: self._on_poesessid_check_result(res, user_initiated=False)
+        )
 
         self.overlay.trade_search_requested.connect(self._run_trade_search)
         self.overlay.open_trade_url_requested.connect(self._open_url)
@@ -534,6 +570,9 @@ class PoE2OverlayController(QObject):
         self.dashboard.news_refresh_requested.connect(lambda: self.refresh_news(force=True))
         self.dashboard.news_url_requested.connect(self._open_url)
         self.dashboard.maintenance_notice_dismissed.connect(self._on_maintenance_notice_dismissed)
+        self.dashboard.verify_poesessid_requested.connect(
+            lambda raw: self.verify_poesessid_async(raw, force=True, user_initiated=True)
+        )
 
         self.dashboard.oauth_login_requested.connect(self._start_oauth_login)
         self.dashboard.oauth_cancel_requested.connect(self._cancel_oauth_login)
@@ -547,6 +586,7 @@ class PoE2OverlayController(QObject):
         )
         self.dashboard.char_passive_tree_requested.connect(self._open_character_passive_tree_viewer)
         self.dashboard.dock_opacity_preview_changed.connect(self.dock.set_dock_opacity)
+        self.dashboard.dock_opacity_preview_changed.connect(self.live_vertical_dock.set_dock_opacity)
         self.dashboard.dock_visible_tabs_preview_changed.connect(self.dock.set_visible_tabs)
 
         self.dock.tab_requested.connect(self._open_dashboard_tab_overlay)
@@ -558,14 +598,44 @@ class PoE2OverlayController(QObject):
         self.dock.live_search_clicked.connect(self._open_live_search_from_dock)
         self.dock.live_quick_hideout_requested.connect(self._quick_hideout_from_dock)
         self.dock.maintenance_clicked.connect(self._on_dock_maintenance_clicked)
-        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "watch_summary_changed"):
-            self.live_search_win.watch_summary_changed.connect(self._on_live_watch_summary_changed)
-        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "drop_alert_triggered"):
-            self.live_search_win.drop_alert_triggered.connect(self._on_live_drop_alert_triggered)
-        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "ws_error_occurred"):
-            self.live_search_win.ws_error_occurred.connect(
-                lambda msg, code: self._maybe_flag_api_maintenance(msg, http_status=code)
-            )
+
+        self.live_vertical_dock.position_changed.connect(self._save_live_vertical_dock_position)
+        self.live_vertical_dock.open_live_window_requested.connect(self._open_live_window_from_vertical_dock)
+        self.live_vertical_dock.open_watch_requested.connect(self._open_watch_from_vertical_dock)
+        self.live_vertical_dock.hideout_requested.connect(self._on_vertical_dock_hideout_requested)
+        self.live_vertical_dock.open_url_requested.connect(self._open_url)
+        self.live_vertical_dock.sound_toggled.connect(self._on_vertical_dock_sound_toggled)
+        self.live_vertical_dock.toggle_all_watches_requested.connect(
+            self.live_search_win.toggle_all_watches_from_dock
+        )
+        self.live_vertical_dock.acknowledge_alerts_requested.connect(self._acknowledge_all_live_alerts)
+        self.live_vertical_dock.renew_poesessid_requested.connect(self._open_settings_from_live_search)
+
+        if hasattr(self, "live_search_win"):
+            if hasattr(self.live_search_win, "watch_summary_changed"):
+                self.live_search_win.watch_summary_changed.connect(self._on_live_watch_summary_changed)
+            if hasattr(self.live_search_win, "watches_changed"):
+                self.live_search_win.watches_changed.connect(self._sync_live_vertical_dock_watches)
+            if hasattr(self.live_search_win, "drop_received"):
+                self.live_search_win.drop_received.connect(self._on_live_drop_received)
+            if hasattr(self.live_search_win, "listing_passive_marked"):
+                self.live_search_win.listing_passive_marked.connect(self._on_live_listing_passive_marked)
+            if hasattr(self.live_search_win, "sound_state_changed"):
+                self.live_search_win.sound_state_changed.connect(self._on_live_sound_state_changed)
+            if hasattr(self.live_search_win, "unread_cleared"):
+                self.live_search_win.unread_cleared.connect(self._on_live_unread_cleared)
+            if hasattr(self.live_search_win, "auth_expired_detected"):
+                self.live_search_win.auth_expired_detected.connect(self._on_live_auth_expired_detected)
+            if hasattr(self.live_search_win, "minimize_to_vertical_dock_requested"):
+                self.live_search_win.minimize_to_vertical_dock_requested.connect(
+                    self._minimize_live_search_to_vertical_dock
+                )
+            if hasattr(self.live_search_win, "drop_alert_triggered"):
+                self.live_search_win.drop_alert_triggered.connect(self._on_live_drop_alert_triggered)
+            if hasattr(self.live_search_win, "ws_error_occurred"):
+                self.live_search_win.ws_error_occurred.connect(
+                    lambda msg, code: self._maybe_flag_api_maintenance(msg, http_status=code)
+                )
 
         self.dashboard.shop_scan_requested.connect(self._scan_shop)
         self.dashboard.shop_audit_item_requested.connect(self._audit_single_shop_item)
@@ -704,6 +774,8 @@ class PoE2OverlayController(QObject):
         self.cheatsheet.retranslate_ui()
         if hasattr(self, "live_search_win"):
             self.live_search_win.retranslate_ui()
+        if hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.retranslate_ui()
         self._retranslate_tray()
         if hasattr(self, "news_client") and self.config.show_news_ticker:
             self.refresh_news(force=False)
@@ -1125,8 +1197,13 @@ class PoE2OverlayController(QObject):
 
     def _known_overlay_hwnds(self) -> set[int]:
         hwnds: set[int] = set()
-        for win in (self.overlay, self.dashboard, self.dock):
-            if win.windowHandle() is not None or win is self.overlay:
+        for win in (
+            self.overlay,
+            self.dashboard,
+            self.dock,
+            getattr(self, "live_vertical_dock", None),
+        ):
+            if win is not None and (win.windowHandle() is not None or win is self.overlay):
                 hwnds.add(int(win.winId()))
         return hwnds
 
@@ -1142,6 +1219,7 @@ class PoE2OverlayController(QObject):
         if should_show:
             self.show_dashboard()
         self._sync_dock_visibility()
+        self._sync_live_vertical_dock_visibility()
         self.refresh_economy(force=False, include_all=False)
         self._reconfigure_char_sync_timer()
         should_init_char_sync = (
@@ -1169,6 +1247,18 @@ class PoE2OverlayController(QObject):
             ntimer.start(1200)
             if hasattr(self, "_news_timer") and not self._news_timer.isActive():
                 self._news_timer.start()
+        if (self.config.poesessid or "").strip():
+            if self._poesessid_init_timer is not None:
+                self._poesessid_init_timer.stop()
+            ptimer = QTimer(self)
+            ptimer.setSingleShot(True)
+            ptimer.timeout.connect(
+                lambda: self.verify_poesessid_async(None, force=False, user_initiated=False)
+            )
+            self._poesessid_init_timer = ptimer
+            ptimer.start(2500)
+        if hasattr(self, "_poesessid_health_timer") and not self._poesessid_health_timer.isActive():
+            self._poesessid_health_timer.start()
         if demo_text:
             self.check_clipboard_text(demo_text, None)
             return
@@ -1687,6 +1777,222 @@ class PoE2OverlayController(QObject):
         self.config.ui_layout = layout
         self.config.save()
 
+    def _save_live_vertical_dock_position(self, x: int, y: int) -> None:
+        pos = [int(x), int(y)]
+        self._last_live_vertical_dock_pos = pos
+        layout = dict(self.config.ui_layout) if isinstance(self.config.ui_layout, dict) else {}
+        layout["live_vertical_dock_pos"] = pos
+        self.config.ui_layout = layout
+        self.config.save()
+
+    def _sync_live_vertical_dock_visibility(self) -> None:
+        if not hasattr(self, "live_vertical_dock"):
+            return
+        if bool(getattr(self.config, "show_live_vertical_dock", True)):
+            if not self.live_vertical_dock.isVisible():
+                self.live_vertical_dock.show()
+            if IS_WINDOWS and self.live_vertical_dock.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+                set_window_topmost(int(self.live_vertical_dock.winId()), True)
+        else:
+            if self.live_vertical_dock.isVisible():
+                self.live_vertical_dock.hide()
+
+    def _sync_live_vertical_dock_watches(self) -> None:
+        if not hasattr(self, "live_vertical_dock") or not hasattr(self, "live_search_win"):
+            return
+        if hasattr(self.live_search_win, "watches_summary_for_dock"):
+            watches_list, active_cnt, total_cnt = self.live_search_win.watches_summary_for_dock()
+            self.live_vertical_dock.set_watches_summary(
+                watches_list,
+                active_count=active_cnt,
+                total_count=total_cnt,
+            )
+
+    def _open_live_window_from_vertical_dock(self) -> None:
+        self._acknowledge_all_live_alerts()
+        self._open_live_market_studio()
+
+    def _open_watch_from_vertical_dock(self, watch_id: str) -> None:
+        self._acknowledge_all_live_alerts()
+        self._present_live_search_window()
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "focus_watch"):
+            self.live_search_win.focus_watch(watch_id)
+
+    def _on_vertical_dock_hideout_requested(self, listing: TradeListing) -> None:
+        if listing is None:
+            return
+        stop_live_drop_alert()
+        if hasattr(self, "live_vertical_dock"):
+            if listing.listing_id:
+                self.live_vertical_dock.update_drop_state(listing.listing_id, "sending")
+            self.live_vertical_dock.acknowledge_unread()
+        self._travel_to_hideout(listing, source="live_vertical_dock")
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "mark_all_read"):
+            self.live_search_win.mark_all_read()
+
+    def _on_vertical_dock_sound_toggled(self, enabled: bool) -> None:
+        if hasattr(self, "live_search_win"):
+            if hasattr(self.live_search_win, "set_sound_enabled"):
+                self.live_search_win.set_sound_enabled(bool(enabled), emit_signal=False)
+            elif hasattr(self.live_search_win, "sound_btn"):
+                self.live_search_win.sound_btn.blockSignals(True)
+                self.live_search_win.sound_btn.setChecked(bool(enabled))
+                self.live_search_win.sound_btn.blockSignals(False)
+
+    def _on_live_sound_state_changed(self, enabled: bool) -> None:
+        if hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.set_sound_enabled(bool(enabled))
+
+    def _on_live_drop_received(
+        self,
+        listing: object,
+        watch_label: str,
+        watch_id: str,
+        live_url: str,
+    ) -> None:
+        if isinstance(listing, TradeListing) and hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.push_drop(
+                listing,
+                watch_label=watch_label,
+                watch_id=watch_id,
+                live_url=live_url,
+                mark_unread=True,
+            )
+
+    def _on_live_listing_passive_marked(self, listing_id: str, reason: str) -> None:
+        if hasattr(self, "live_vertical_dock") and listing_id:
+            st = "expired" if reason == "expired" else "sold"
+            self.live_vertical_dock.update_drop_state(listing_id, st)
+
+    def _on_live_unread_cleared(self) -> None:
+        if hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.acknowledge_unread()
+        if hasattr(self, "dock") and hasattr(self.dock, "stop_live_alert_flash"):
+            self.dock.stop_live_alert_flash()
+        if hasattr(self, "dashboard") and hasattr(self.dashboard, "stop_live_alert_flash"):
+            self.dashboard.stop_live_alert_flash()
+
+    def _acknowledge_all_live_alerts(self) -> None:
+        stop_live_drop_alert()
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "mark_all_read"):
+            self.live_search_win.mark_all_read()
+        if hasattr(self, "dock") and hasattr(self.dock, "stop_live_alert_flash"):
+            self.dock.stop_live_alert_flash()
+        if hasattr(self, "dashboard") and hasattr(self.dashboard, "stop_live_alert_flash"):
+            self.dashboard.stop_live_alert_flash()
+        if hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.acknowledge_unread()
+
+    def _minimize_live_search_to_vertical_dock(self) -> None:
+        if hasattr(self, "live_vertical_dock"):
+            self._sync_live_vertical_dock_watches()
+            self.live_vertical_dock.show()
+            self.live_vertical_dock.raise_()
+            if IS_WINDOWS and self.live_vertical_dock.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+                set_window_topmost(int(self.live_vertical_dock.winId()), True)
+        if hasattr(self, "live_search_win"):
+            self.live_search_win.hide()
+
+    def _on_live_auth_expired_detected(self, http_status: int, reason: str) -> None:
+        if hasattr(self, "trade") and hasattr(self.trade, "mark_poesessid_expired"):
+            self.trade.mark_poesessid_expired(reason, http_status=int(http_status or 401))
+
+    def _on_poesessid_periodic_check(self) -> None:
+        if getattr(self, "_shutting_down", False):
+            return
+        if not (self.config.poesessid or "").strip():
+            return
+        self.verify_poesessid_async(None, force=True, user_initiated=False)
+
+    def verify_poesessid_async(
+        self,
+        raw_poesessid: str | None = None,
+        *,
+        force: bool = False,
+        user_initiated: bool = False,
+    ) -> None:
+        """POESESSID geçerliliğini arka planda kontrol eder ve tüm UI yüzeylerini senkronize eder."""
+        if getattr(self, "_shutting_down", False):
+            return
+        sess = (self.config.poesessid if raw_poesessid is None else raw_poesessid or "").strip()
+        self._poesessid_check_seq = getattr(self, "_poesessid_check_seq", 0) + 1
+        seq = self._poesessid_check_seq
+        if not sess:
+            missing_res = PoeSessionCheckResult(state="missing", checked_at=time.time())
+            self._on_poesessid_check_result(
+                missing_res,
+                user_initiated=user_initiated,
+                checked_sess="",
+            )
+            return
+
+        if hasattr(self, "dashboard") and hasattr(self.dashboard, "set_poesessid_check_state"):
+            self.dashboard.set_poesessid_check_state("checking")
+        if hasattr(self, "live_vertical_dock") and sess == (self.config.poesessid or "").strip():
+            self.live_vertical_dock.set_poesessid_state("checking")
+
+        def _task() -> PoeSessionCheckResult:
+            return self.trade.verify_poesessid(sess, force=force)
+
+        def _done(res: PoeSessionCheckResult) -> None:
+            if getattr(self, "_shutting_down", False) or seq != getattr(self, "_poesessid_check_seq", 0):
+                return
+            self._on_poesessid_check_result(
+                res,
+                user_initiated=user_initiated,
+                checked_sess=sess,
+            )
+
+        def _err(msg: str) -> None:
+            if getattr(self, "_shutting_down", False) or seq != getattr(self, "_poesessid_check_seq", 0):
+                return
+            fallback = PoeSessionCheckResult(
+                state="network_error",
+                checked_at=time.time(),
+                detail=msg,
+            )
+            self._on_poesessid_check_result(
+                fallback,
+                user_initiated=user_initiated,
+                checked_sess=sess,
+            )
+
+        self._spawn(_task, _done, _err)
+
+    def _on_poesessid_check_result(
+        self,
+        result: PoeSessionCheckResult,
+        *,
+        user_initiated: bool = False,
+        checked_sess: str | None = None,
+    ) -> None:
+        del user_initiated
+        if getattr(self, "_shutting_down", False) or result is None:
+            return
+        state = (result.state or "unknown").strip().lower()
+        acct = (result.account_name or "").strip()
+        detail = (result.detail or "").strip()
+
+        if hasattr(self, "dashboard") and hasattr(self.dashboard, "set_poesessid_check_state"):
+            self.dashboard.set_poesessid_check_state(state, account_name=acct, detail=detail)
+
+        saved_sess = (getattr(self.config, "poesessid", "") or "").strip()
+        applies_to_saved = checked_sess is None or checked_sess == saved_sess
+        if not applies_to_saved:
+            return
+
+        if hasattr(self, "live_vertical_dock"):
+            if state in ("valid", "expired", "missing", "checking"):
+                self.live_vertical_dock.set_poesessid_state(state, account_name=acct, detail=detail)
+            else:
+                self.live_vertical_dock.set_poesessid_state("unknown", account_name=acct, detail=detail)
+
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "set_poesessid_expired_banner"):
+            if state == "expired":
+                self.live_search_win.set_poesessid_expired_banner(True, detail=detail)
+            elif state in ("valid", "missing"):
+                self.live_search_win.set_poesessid_expired_banner(False)
+
     def _sync_dock_visibility(self) -> None:
         if not self.config.show_ingame_dock:
             if self.dock.isVisible():
@@ -1886,6 +2192,7 @@ class PoE2OverlayController(QObject):
         latest_listing: object | None,
     ) -> None:
         self.dock.set_live_status(active_count, unread_count, latest_listing)
+        self._sync_live_vertical_dock_watches()
         if hasattr(self.dashboard, "set_live_alert_status"):
             self.dashboard.set_live_alert_status(active_count, unread_count, latest_listing)
         if unread_count <= 0 and self._dash_taskbar_flashing:
@@ -2995,9 +3302,10 @@ class PoE2OverlayController(QObject):
         self._spawn(_task, _done, _err)
 
     def _open_settings_from_live_search(self) -> None:
-        self.dashboard.show()
-        self.dashboard.raise_()
-        self.dashboard.activateWindow()
+        self.show_dashboard()
+        if hasattr(self.dashboard, "focus_poesessid_settings"):
+            self.dashboard.focus_poesessid_settings(open_guide=True)
+            return
         if hasattr(self.dashboard, "open_settings_tab"):
             self.dashboard.open_settings_tab()
             return
@@ -3360,6 +3668,10 @@ class PoE2OverlayController(QObject):
             min(1.0, float(payload.get("dashboard_opacity", self.config.dashboard_opacity))),
         )
         self.config.show_ingame_dock = bool(payload.get("show_ingame_dock", self.config.show_ingame_dock))
+        if "show_live_vertical_dock" in payload:
+            self.config.show_live_vertical_dock = bool(
+                payload.get("show_live_vertical_dock", self.config.show_live_vertical_dock)
+            )
         if "dock_opacity" in payload:
             self.config.dock_opacity = max(
                 0.45, min(1.0, float(payload.get("dock_opacity", self.config.dock_opacity)))
@@ -3413,7 +3725,7 @@ class PoE2OverlayController(QObject):
         cur = str(payload.get("upgrade_budget_currency", self.config.upgrade_budget_currency))
         self.config.upgrade_budget_currency = cur if cur in ("exalted_eq", "exalted", "divine", "chaos") else "exalted_eq"
         self.config.account_name = str(payload.get("account_name", ""))
-        self.config.poesessid = str(payload.get("poesessid", ""))
+        self.config.poesessid = str(payload.get("poesessid", "")).strip()
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
         prev_ticker = bool(self.config.show_news_ticker)
         prev_maint = bool(self.config.maintenance_alerts_enabled)
@@ -3499,6 +3811,8 @@ class PoE2OverlayController(QObject):
             show_deaths=self.config.hud_show_deaths,
             show_build=self.config.hud_show_build,
         )
+        if hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.set_dock_opacity(self.config.dock_opacity)
         self._update_dock_character_badge()
         self.dashboard.watcher_tab.set_running(self.config.watcher_enabled)
         self.dashboard.watcher_tab.set_interval(self.config.watcher_interval_s)
@@ -3529,6 +3843,8 @@ class PoE2OverlayController(QObject):
             self.cheatsheet.retranslate_ui()
             if hasattr(self, "live_search_win"):
                 self.live_search_win.retranslate_ui()
+            if hasattr(self, "live_vertical_dock"):
+                self.live_vertical_dock.retranslate_ui()
             self._retranslate_tray()
             if self.dashboard._selected_gear_slot:
                 opts = self.dashboard.current_upgrade_options()
@@ -3539,6 +3855,11 @@ class PoE2OverlayController(QObject):
                 )
         self._register_hotkeys()
         self._sync_dock_visibility()
+        self._sync_live_vertical_dock_visibility()
+        if self.config.poesessid:
+            self.verify_poesessid_async(self.config.poesessid, force=True, user_initiated=True)
+        else:
+            self.verify_poesessid_async("", force=True, user_initiated=False)
         self.refresh_economy(force=False, include_all=False)
 
     def _save_ui_layout(self, layout: dict[str, Any]) -> None:
@@ -3546,6 +3867,9 @@ class PoE2OverlayController(QObject):
         prev_dock = prev_layout.get("dock_pos")
         if not (isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2):
             prev_dock = self._last_dock_pos
+        prev_live_v_dock = prev_layout.get("live_vertical_dock_pos")
+        if not (isinstance(prev_live_v_dock, (list, tuple)) and len(prev_live_v_dock) == 2):
+            prev_live_v_dock = getattr(self, "_last_live_vertical_dock_pos", None)
         prev_overlay = prev_layout.get("overlay")
         if not (isinstance(prev_overlay, dict) and prev_overlay):
             prev_overlay = self._last_overlay_layout
@@ -3560,6 +3884,19 @@ class PoE2OverlayController(QObject):
             merged["dock_pos"] = list(self._last_dock_pos)
         elif isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2:
             merged["dock_pos"] = [int(prev_dock[0]), int(prev_dock[1])]
+
+        if (
+            "live_vertical_dock_pos" in merged
+            and isinstance(merged["live_vertical_dock_pos"], (list, tuple))
+            and len(merged["live_vertical_dock_pos"]) == 2
+        ):
+            self._last_live_vertical_dock_pos = [
+                int(merged["live_vertical_dock_pos"][0]),
+                int(merged["live_vertical_dock_pos"][1]),
+            ]
+            merged["live_vertical_dock_pos"] = list(self._last_live_vertical_dock_pos)
+        elif isinstance(prev_live_v_dock, (list, tuple)) and len(prev_live_v_dock) == 2:
+            merged["live_vertical_dock_pos"] = [int(prev_live_v_dock[0]), int(prev_live_v_dock[1])]
 
         if "overlay" in merged and isinstance(merged["overlay"], dict) and merged["overlay"]:
             self._last_overlay_layout = dict(merged["overlay"])
@@ -3584,9 +3921,20 @@ class PoE2OverlayController(QObject):
     def _travel_to_hideout(self, listing: TradeListing, source: str = "overlay") -> None:
         if listing is None:
             return
+        lid = (getattr(listing, "listing_id", "") or "").strip()
+        if lid and hasattr(self, "live_vertical_dock") and source in (
+            "live_vertical_dock",
+            "live_search",
+            "dock",
+        ):
+            self.live_vertical_dock.update_drop_state(lid, "sending")
+
+        def _update_vdock(state: str, detail: str = "") -> None:
+            if lid and hasattr(self, "live_vertical_dock"):
+                self.live_vertical_dock.update_drop_state(lid, state, detail=detail)
 
         def _notify(msg: str, kind: str) -> None:
-            if source == "live_search" and hasattr(self, "live_search_win"):
+            if source in ("live_search", "live_vertical_dock") and hasattr(self, "live_search_win"):
                 self.live_search_win.show_action_feedback(msg, kind=kind)
             elif source == "ascendancy":
                 asc_kind = "ok" if kind == "success" else kind
@@ -3597,7 +3945,7 @@ class PoE2OverlayController(QObject):
                 self.dashboard.set_upgrade_action_feedback(msg, kind=kind, listing=listing)
             elif source == "dashboard":
                 self.dashboard.set_upgrade_action_feedback(msg, kind=kind, listing=listing)
-            else:
+            elif hasattr(self, "overlay"):
                 self.overlay.show_action_feedback(msg, kind=kind, listing=listing)
 
         def _task() -> TradeActionResult:
@@ -3607,21 +3955,33 @@ class PoE2OverlayController(QObject):
             status = res.status
             if status == "success":
                 self._clear_api_503_notice()
-                _notify(t("trade.action.hideout_ok", seller=listing.seller), "success")
+                ok_msg = t("trade.action.hideout_ok", seller=listing.seller)
+                _update_vdock("sent", ok_msg)
+                _notify(ok_msg, "success")
                 return
             if status == "in_demand":
                 self._clear_api_503_notice()
-                _notify(t("trade.action.in_demand", seller=listing.seller), "warning")
+                dem_msg = t("trade.action.in_demand", seller=listing.seller)
+                _update_vdock("in_demand", dem_msg)
+                _notify(dem_msg, "warning")
                 return
             if status == "copied_whisper":
                 if res.whisper_text:
                     self.app.clipboard().setText(res.whisper_text)
-                _notify(t("trade.action.whisper_copied", seller=listing.seller), "success")
+                wh_msg = t("trade.action.whisper_copied", seller=listing.seller)
+                _update_vdock("sent", wh_msg)
+                _notify(wh_msg, "success")
                 return
             if status in ("auth_required", "token_expired", "no_token"):
-                if status == "token_expired" and listing.listing_id:
+                if status == "token_expired" and lid:
                     if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "mark_expired"):
-                        self.live_search_win.mark_expired([listing.listing_id])
+                        self.live_search_win.mark_expired([lid])
+                    _update_vdock("sold", res.message or "")
+                elif status in ("auth_required", "no_token"):
+                    _update_vdock(
+                        "auth_required" if status == "auth_required" else "ready",
+                        res.message or "",
+                    )
                 if status == "token_expired" and localize_trade_api_error(res.message or "", res.http_status) == t("trade.err.item_unavailable"):
                     _notify(t("trade.err.item_unavailable"), "warning")
                     return
@@ -3642,6 +4002,10 @@ class PoE2OverlayController(QObject):
                 return
             self._maybe_flag_api_maintenance(res.message or "", http_status=int(res.http_status or 0))
             friendly = localize_trade_api_error(res.message or "", res.http_status)
+            if friendly == t("trade.err.item_unavailable"):
+                _update_vdock("sold", friendly)
+            else:
+                _update_vdock("ready", friendly or res.message or "")
             if friendly:
                 _notify(friendly, "error")
             else:
@@ -3650,6 +4014,7 @@ class PoE2OverlayController(QObject):
         def _err(err_msg: str) -> None:
             self._maybe_flag_api_maintenance(err_msg)
             friendly = localize_trade_api_error(err_msg)
+            _update_vdock("ready", friendly or err_msg)
             if friendly:
                 _notify(friendly, "error")
             else:
@@ -3998,6 +4363,12 @@ class PoE2OverlayController(QObject):
         news_timer = getattr(self, "_news_timer", None)
         if news_timer is not None:
             news_timer.stop()
+        poe_init = getattr(self, "_poesessid_init_timer", None)
+        if poe_init is not None:
+            poe_init.stop()
+        poe_health = getattr(self, "_poesessid_health_timer", None)
+        if poe_health is not None:
+            poe_health.stop()
         live_fetch_timer = getattr(self, "_live_fetch_timer", None)
         if live_fetch_timer is not None:
             live_fetch_timer.stop()
@@ -4012,6 +4383,10 @@ class PoE2OverlayController(QObject):
         if hasattr(self.dashboard, "stop_live_alert_flash"):
             self.dashboard.stop_live_alert_flash()
         self.dock.hide()
+        if hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.acknowledge_unread()
+            self.live_vertical_dock.hide()
+            self.live_vertical_dock.close()
         self.stash_highlight.hide()
         if hasattr(self, "cheatsheet"):
             self.cheatsheet.hide()

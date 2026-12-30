@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections import deque
@@ -9,7 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from statistics import median
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 from urllib.parse import quote
 
 import httpx
@@ -442,6 +443,36 @@ def build_account_shop_query(account_name: str, status: str = "any") -> dict[str
     }
 
 
+_LOGIN_FORM_ACTION_RE = re.compile(r'action\s*=\s*["\']?[^"\'>\s]*/login\b', re.IGNORECASE)
+_SESSION_CACHE_TTL_S = 300.0
+
+
+def _is_invalid_poesessid_format(sess: str) -> bool:
+    if len(sess) < 16:
+        return True
+    for ch in sess:
+        if ch == ";" or ch.isspace() or ord(ch) < 32 or ord(ch) == 127:
+            return True
+    return False
+
+
+@dataclass
+class PoeSessionCheckResult:
+    state: str  # "valid" | "expired" | "missing" | "rate_limited" | "network_error"
+    account_name: str = ""
+    checked_at: float = 0.0
+    http_status: int = 0
+    detail: str = ""
+
+    @property
+    def is_valid(self) -> bool:
+        return self.state == "valid"
+
+    @property
+    def needs_renewal(self) -> bool:
+        return self.state == "expired"
+
+
 class Trade2Client:
     """PoE 2 /api/trade2/search ve /api/trade2/fetch istemcisi."""
 
@@ -452,6 +483,8 @@ class Trade2Client:
     ) -> None:
         self._lock = threading.RLock()
         self.poesessid = poesessid.strip()
+        self._last_session_check: tuple[str, PoeSessionCheckResult] | None = None
+        self.on_auth_expired: Callable[[PoeSessionCheckResult], None] | None = None
         self.limiter = RateLimiter()
         self._owns_client = http_client is None
         self.http = http_client or httpx.Client(
@@ -465,12 +498,297 @@ class Trade2Client:
         )
 
     def set_poesessid(self, poesessid: str) -> None:
+        clean = (poesessid or "").strip()
         with self._lock:
-            self.poesessid = poesessid.strip()
+            if clean != self.poesessid:
+                self._last_session_check = None
+            self.poesessid = clean
         try:
             self.http.cookies.clear()
         except Exception:
             pass
+
+    def last_poesessid_result(self) -> PoeSessionCheckResult | None:
+        with self._lock:
+            cur = (self.poesessid or "").strip()
+            cached = self._last_session_check
+        if cached is not None and bool(cur) and cached[0] == cur:
+            return cached[1]
+        return None
+
+    def mark_poesessid_expired(
+        self,
+        reason: str = "",
+        http_status: int = 401,
+    ) -> PoeSessionCheckResult:
+        now = time.time()
+        with self._lock:
+            cur = (self.poesessid or "").strip()
+            if not cur:
+                return PoeSessionCheckResult(
+                    state="missing",
+                    checked_at=now,
+                    http_status=http_status,
+                    detail=reason,
+                )
+            res = PoeSessionCheckResult(
+                state="expired",
+                checked_at=now,
+                http_status=http_status,
+                detail=reason,
+            )
+            self._last_session_check = (cur, res)
+            cb = self.on_auth_expired
+        if cb is not None:
+            try:
+                cb(res)
+            except Exception:
+                pass
+        return res
+
+    def _finalize_session_check(
+        self,
+        sess: str,
+        result: PoeSessionCheckResult,
+    ) -> PoeSessionCheckResult:
+        cb: Callable[[PoeSessionCheckResult], None] | None = None
+        with self._lock:
+            cur = (self.poesessid or "").strip()
+            if sess and sess == cur:
+                self._last_session_check = (sess, result)
+                if result.state == "expired":
+                    cb = self.on_auth_expired
+        if cb is not None:
+            try:
+                cb(result)
+            except Exception:
+                pass
+        return result
+
+    def verify_poesessid(
+        self,
+        poesessid: str | None = None,
+        *,
+        force: bool = False,
+    ) -> PoeSessionCheckResult:
+        with self._lock:
+            cur_sess = (self.poesessid or "").strip()
+            cached = self._last_session_check
+        sess = cur_sess if poesessid is None else (poesessid or "").strip()
+        now = time.time()
+        if not sess:
+            return PoeSessionCheckResult(state="missing", checked_at=now)
+
+        if _is_invalid_poesessid_format(sess):
+            if not force and cached is not None:
+                cached_sess, cached_res = cached
+                if (
+                    cached_sess == sess
+                    and cached_res.state == "expired"
+                    and (now - cached_res.checked_at) < _SESSION_CACHE_TTL_S
+                ):
+                    return cached_res
+            return self._finalize_session_check(
+                sess,
+                PoeSessionCheckResult(
+                    state="expired",
+                    checked_at=now,
+                    detail="invalid_format",
+                ),
+            )
+
+        if not force and cached is not None:
+            cached_sess, cached_res = cached
+            if (
+                cached_sess == sess
+                and cached_res.state in ("valid", "expired")
+                and (now - cached_res.checked_at) < _SESSION_CACHE_TTL_S
+            ):
+                return cached_res
+
+        primary_headers = {
+            "Cookie": f"POESESSID={sess}",
+            "Accept": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+        }
+        result: PoeSessionCheckResult | None = None
+        needs_fallback = False
+
+        try:
+            with self.limiter.reserve("session_check"):
+                req = self.http.build_request(
+                    "GET",
+                    "https://www.pathofexile.com/character-window/get-account-name",
+                    headers=primary_headers,
+                )
+                resp = self.http.send(req, follow_redirects=False)
+                self.limiter.update_from_headers("session_check", resp.headers, resp.status_code)
+
+                code = resp.status_code
+                if code == 200:
+                    try:
+                        data = resp.json()
+                    except Exception:
+                        data = None
+                    if not isinstance(data, dict):
+                        needs_fallback = True
+                    else:
+                        raw_acct = data.get("accountName")
+                        if isinstance(raw_acct, str) and raw_acct.strip():
+                            result = PoeSessionCheckResult(
+                                state="valid",
+                                account_name=raw_acct.strip(),
+                                checked_at=time.time(),
+                                http_status=200,
+                            )
+                        elif raw_acct is False or "error" in data or (
+                            "accountName" in data
+                            and (raw_acct is None or (isinstance(raw_acct, str) and not raw_acct.strip()))
+                        ):
+                            err_obj = data.get("error")
+                            if isinstance(err_obj, dict):
+                                err_detail = str(err_obj.get("message") or "expired").strip()
+                            elif err_obj:
+                                err_detail = str(err_obj).strip()
+                            else:
+                                err_detail = "account_name_false"
+                            result = PoeSessionCheckResult(
+                                state="expired",
+                                checked_at=time.time(),
+                                http_status=200,
+                                detail=err_detail,
+                            )
+                        else:
+                            needs_fallback = True
+                elif code in (401, 403):
+                    result = PoeSessionCheckResult(
+                        state="expired",
+                        checked_at=time.time(),
+                        http_status=code,
+                        detail=f"HTTP {code}",
+                    )
+                elif code in (301, 302, 303, 307, 308):
+                    loc = (resp.headers.get("Location") or "").strip()
+                    if "login" in loc.lower():
+                        result = PoeSessionCheckResult(
+                            state="expired",
+                            checked_at=time.time(),
+                            http_status=code,
+                            detail=f"redirect:{loc}",
+                        )
+                    else:
+                        needs_fallback = True
+                elif code == 429:
+                    result = PoeSessionCheckResult(
+                        state="rate_limited",
+                        checked_at=time.time(),
+                        http_status=429,
+                        detail="HTTP 429",
+                    )
+                elif code == 404:
+                    needs_fallback = True
+                else:
+                    result = PoeSessionCheckResult(
+                        state="network_error",
+                        checked_at=time.time(),
+                        http_status=code,
+                        detail=f"HTTP {code}",
+                    )
+
+                if needs_fallback and result is None:
+                    fb_headers = {
+                        "Cookie": f"POESESSID={sess}",
+                        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    }
+                    fb_req = self.http.build_request(
+                        "GET",
+                        "https://pathofexile2.com/my-account",
+                        headers=fb_headers,
+                    )
+                    fb_resp = self.http.send(fb_req, follow_redirects=False)
+                    self.limiter.update_from_headers("session_check", fb_resp.headers, fb_resp.status_code)
+
+                    fb_code = fb_resp.status_code
+                    if fb_code in (401, 403):
+                        result = PoeSessionCheckResult(
+                            state="expired",
+                            checked_at=time.time(),
+                            http_status=fb_code,
+                            detail=f"HTTP {fb_code}",
+                        )
+                    elif fb_code in (301, 302, 303, 307, 308):
+                        fb_loc = (fb_resp.headers.get("Location") or "").strip()
+                        if "login" in fb_loc.lower():
+                            result = PoeSessionCheckResult(
+                                state="expired",
+                                checked_at=time.time(),
+                                http_status=fb_code,
+                                detail=f"redirect:{fb_loc}",
+                            )
+                        else:
+                            result = PoeSessionCheckResult(
+                                state="network_error",
+                                checked_at=time.time(),
+                                http_status=fb_code,
+                                detail=f"redirect:{fb_loc}",
+                            )
+                    elif fb_code == 429:
+                        result = PoeSessionCheckResult(
+                            state="rate_limited",
+                            checked_at=time.time(),
+                            http_status=429,
+                            detail="HTTP 429",
+                        )
+                    elif fb_code == 200:
+                        body_text = fb_resp.text or ""
+                        has_login_form = bool(_LOGIN_FORM_ACTION_RE.search(body_text))
+                        has_logout = "/logout" in body_text.lower()
+                        if has_logout and not has_login_form:
+                            result = PoeSessionCheckResult(
+                                state="valid",
+                                checked_at=time.time(),
+                                http_status=200,
+                            )
+                        elif has_login_form:
+                            result = PoeSessionCheckResult(
+                                state="expired",
+                                checked_at=time.time(),
+                                http_status=200,
+                                detail="login_form",
+                            )
+                        else:
+                            result = PoeSessionCheckResult(
+                                state="network_error",
+                                checked_at=time.time(),
+                                http_status=200,
+                                detail="unrecognized_account_page",
+                            )
+                    else:
+                        result = PoeSessionCheckResult(
+                            state="network_error",
+                            checked_at=time.time(),
+                            http_status=fb_code,
+                            detail=f"HTTP {fb_code}",
+                        )
+        except RateLimitWaitError as exc:
+            result = PoeSessionCheckResult(
+                state="rate_limited",
+                checked_at=time.time(),
+                detail=str(exc),
+            )
+        except Exception as exc:
+            result = PoeSessionCheckResult(
+                state="network_error",
+                checked_at=time.time(),
+                detail=str(exc),
+            )
+        finally:
+            try:
+                self.http.cookies.clear()
+            except Exception:
+                pass
+
+        return self._finalize_session_check(sess, result)
 
     def close(self) -> None:
         if self._owns_client:
@@ -507,6 +825,8 @@ class Trade2Client:
             with self.limiter.reserve("search"):
                 resp = self.http.post(search_url, json=post_payload, headers=self._request_headers())
                 self.limiter.update_from_headers("search", resp.headers, resp.status_code)
+            if resp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if resp.status_code == 200:
                 body = resp.json()
                 query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
@@ -599,6 +919,8 @@ class Trade2Client:
                 error=t("trade.conn_err", err=exc),
             )
 
+        if resp.status_code == 401 and (self.poesessid or "").strip():
+            self.mark_poesessid_expired("HTTP 401", http_status=401)
         if resp.status_code >= 400:
             return TradeSearchResult(
                 query_id="",
@@ -684,6 +1006,8 @@ class Trade2Client:
                     error=t("trade.fetch_err", err=exc),
                 )
 
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 if raw_entries:
                     chunk_warn = t("trade.partial_fetch_http", code=fresp.status_code)
@@ -902,6 +1226,8 @@ class Trade2Client:
             with self.limiter.reserve("fetch"):
                 fresp = self.http.get(fetch_url, headers=self._request_headers())
                 self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 return [], _format_http_error(fresp, "trade.fetch_http")
             fetch_data = _safe_json_dict(fresp)
@@ -1002,6 +1328,8 @@ class Trade2Client:
                 except Exception as exc:
                     return alive_by_id, expired_ids, t("trade.fetch_err", err=exc)
 
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 return alive_by_id, expired_ids, _format_http_error(fresp, "trade.fetch_http")
 
@@ -1148,6 +1476,8 @@ class Trade2Client:
                 if resp.status_code == 401
                 else "Request blocked by server/Cloudflare (HTTP 403)."
             )
+            if (self.poesessid or "").strip():
+                self.mark_poesessid_expired(reason, http_status=resp.status_code)
             return TradeActionResult(
                 status="auth_required",
                 message=f"HTTP {resp.status_code}: {reason}",
@@ -1256,6 +1586,8 @@ class Trade2Client:
                 "warning": None,
             }
 
+        if resp.status_code == 401 and (self.poesessid or "").strip():
+            self.mark_poesessid_expired("HTTP 401", http_status=401)
         if resp.status_code >= 400:
             return {
                 "total": 0,
@@ -1330,6 +1662,8 @@ class Trade2Client:
                     "warning": None,
                 }
 
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 if raw_entries:
                     warning = t("trade.shop_partial_http", code=fresp.status_code)

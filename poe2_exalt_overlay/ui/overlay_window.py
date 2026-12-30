@@ -52,6 +52,7 @@ from ..trade_client import convert_to_exalted
 from .item_preview_popup import ItemPreviewPopup
 from .sparkline import SparklineWidget
 from .theme import (
+    enable_selectable_labels,
     format_b_o,
     format_divine,
     format_exalted,
@@ -528,6 +529,7 @@ class OverlayWindow(QWidget):
 
         self._build_ui()
         self.retranslate_ui()
+        enable_selectable_labels(self)
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -1336,6 +1338,7 @@ class OverlayWindow(QWidget):
             self._switch_page(1)
         else:
             self._resize_to_content()
+        enable_selectable_labels(self)
 
     def _screen_bounds(self, global_pos: QPoint | None = None) -> tuple[int, int]:
         screen = None
@@ -1410,8 +1413,11 @@ class OverlayWindow(QWidget):
                 sp = price_lay.spacing() if price_lay is not None else 8
                 for w in (self.hero_card, self.my_price_banner, self.status_banner):
                     if not w.isHidden():
-                        h_w = w.heightForWidth(inner_w) if w.hasHeightForWidth() else 0
-                        w_h = max(w.sizeHint().height(), w.minimumSizeHint().height(), h_w)
+                        if w.hasHeightForWidth():
+                            h_w = w.heightForWidth(inner_w)
+                            w_h = h_w if h_w > 0 else max(w.sizeHint().height(), w.minimumSizeHint().height())
+                        else:
+                            w_h = max(w.sizeHint().height(), w.minimumSizeHint().height())
                         price_chrome += w_h + sp
 
                 if has_unid:
@@ -1426,7 +1432,9 @@ class OverlayWindow(QWidget):
                 else:
                     target_h = price_chrome - sp
 
-            min_allowed = max(190, self.minimumSizeHint().height())
+            hfw_self = self.heightForWidth(target_w) if self.hasHeightForWidth() else 0
+            min_hint_h = hfw_self if hfw_self > 0 else self.minimumSizeHint().height()
+            min_allowed = max(190, min(self.minimumSizeHint().height(), min_hint_h))
             target_h = max(min_allowed, min(max_h, int(target_h)))
             self.resize(target_w, target_h)
 
@@ -2062,6 +2070,7 @@ class OverlayWindow(QWidget):
         initial_market = ctx.economy_quote.exalted_value if ctx.economy_quote else None
         self._refresh_grade_and_spotlight(median_exalted=initial_market)
         self._update_my_price_banner(initial_market)
+        enable_selectable_labels(self)
         self._resize_to_content()
 
     def set_economy_quote_preview(self, quote_obj: EconomyQuote, rates: CurrencyRates) -> None:
@@ -2166,6 +2175,7 @@ class OverlayWindow(QWidget):
             self.status_banner_lbl.setText(result.error)
             self.status_banner.show()
             self.listings_card.hide()
+            enable_selectable_labels(self.status_banner)
             self._resize_to_content()
             return
 
@@ -2242,6 +2252,7 @@ class OverlayWindow(QWidget):
             else:
                 self._stop_jackpot_pulse()
         self._update_my_price_banner(result.median_exalted)
+        enable_selectable_labels(self)
         self._resize_to_content()
 
     def _build_listing_actions_widget(self, row: int, lst: TradeListing) -> QWidget:

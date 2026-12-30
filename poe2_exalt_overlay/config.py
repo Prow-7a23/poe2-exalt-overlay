@@ -28,6 +28,7 @@ VALID_CHAR_SYNC_INTERVALS: tuple[int, ...] = (0, 15, 30, 60)
 _BOOL_FIELDS = (
     "dashboard_overlay_mode",
     "show_ingame_dock",
+    "show_live_vertical_dock",
     "auto_check_updates",
     "show_whats_new",
     "instant_buyout_only",
@@ -157,6 +158,7 @@ class AppConfig:
     dashboard_opacity: float = 0.95
     dock_opacity: float = 0.93
     show_ingame_dock: bool = True
+    show_live_vertical_dock: bool = True
     dock_visible_tabs: list[str] = field(
         default_factory=lambda: list(DEFAULT_DOCK_VISIBLE_TABS)
     )

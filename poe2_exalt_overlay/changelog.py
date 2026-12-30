@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.65.0",
+        date="2026-12-30",
+        title={
+            "tr": "Sol Kenar Dikey Canlı Arama Minibarı (Anlık Düşüş & Tek Tık Hideout), Canlı POESESSID Geçerlilik Doğrulayıcısı ve Kopyalanabilir Arayüz Metinleri",
+            "en": "Left-Edge Vertical Live Search Mini-Bar (Instant Drop Flash & 1-Click Hideout), Live POESESSID Session Verifier & Selectable/Copyable UI Text",
+            "zh": "左侧垂直实时搜索迷你栏（即时掉落闪烁与一键藏身处传送）、POESESSID 实时有效性验证与全局可复制界面文本",
+        },
+        features={
+            "tr": [
+                "**Sol Kenar Dikey Canlı Arama Minibarı ve Tek Tık `⚡ Hideout` Düşüş Kartları (`ui/live_vertical_dock.py`, `ui/live_search_window.py`, `ui/app.py`, `config.py`)**: Oyun ekranını kapatmadan sol kenara yerleşen ve daraltılabilir (`◧ Dikey Bar` küçültme butonu ve dar modda otomatik açılan düşüş önizlemesi dahil) yeni `LiveVerticalDockWidget` eklendi. Aktif canlı aramalarda yeni ilan düştüğünde anlık görsel düşüş flaşı ve sesli uyarı tetikler, son düşen eşyaları fiyatlarıyla listeler ve oyun içindeyken pencere değiştirmeden tek tıkla **`⚡ Hideout`** satıcı sığınağına ışınlanma (`⏳ Gidiliyor…` / `✓ Gidildi` / `⚡ Onayla!` / `✗ Satıldı` canlı durum takibiyle) imkânı sunar.",
+                "**Canlı `POESESSID` Geçerlilik Doğrulayıcısı ve Proaktif Yenileme Uyarıları (`trade_client.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `ui/app.py`)**: Ayarlar sekmesine eklenen **`✓ Kontrol Et`** butonu ile `POESESSID` oturumunuzun aktif olup olmadığını ve bağlı PoE 2 hesabınızı (`AccountName#1234`) anında doğrulayabilirsiniz. Uygulama başlangıcında, periyodik arka plan sağlık kontrolünde veya canlı arama / Hideout isteklerinde `HTTP 401/403` oturum düşmesi algılandığında tüm pencerelerde (`Ana Panel`, `Canlı Arama` ve `Dikey Canlı Arama Minibarı`) proaktif **`🔑 POESESSID Yenile`** / **`⚠ POESESSID Yenile`** uyarı şeridi gösterilir ve tek tıkla yenileme alanına odaklanılır.",
+                "**Uygulama Genelinde Fareyle Metin Seçme, `Ctrl+C` Kopyalama Desteği ve 12 Dil Yerelleştirme Uyumu (`ui/theme.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/overlay_window.py`, `locales/*.py`)**: `enable_selectable_labels` altyapısıyla bilgi etiketleri, rehber adımları, durum mesajları ve eşya/fiyat açıklamaları artık fareyle seçilip **`Ctrl+C`** veya sağ tık menüsüyle doğrudan kopyalanabilir (tıklanabilir Atlas çoktan seçmeli satırları ve sürükleme tutamaçları korunarak); tüm yeni dikey bar ve `POESESSID` doğrulama arayüzleri 12 dilin tamamına eksiksiz çevrildi.",
+            ],
+            "en": [
+                "**Left-Edge Vertical Live Search Mini-Bar & 1-Click `⚡ Hideout` Drop Cards (`ui/live_vertical_dock.py`, `ui/live_search_window.py`, `ui/app.py`, `config.py`)**: Added `LiveVerticalDockWidget`, an unobtrusive collapsible vertical dock pinned to the left screen edge (with a **`◧ Vertical Bar`** collapse toggle in `LiveSearchWindow` and automatic drop-peek when collapsed). Incoming live search matches trigger an instant visual drop flash and audio alert, stack recent drop cards with item name and price, and let you teleport straight to the seller's Hideout via 1-click **`⚡ Hideout`** (`⏳ Traveling…` / `✓ Sent` / `⚡ Confirm!` / `✗ Sold` live state tracking).",
+                "**Live `POESESSID` Validity Checker & Proactive Renewal Alerts Across All Windows (`trade_client.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `ui/app.py`)**: Added an on-demand **`✓ Verify`** button in Settings alongside startup & periodic background session health checks and automatic `HTTP 401/403` expiry detection on Live Search / Hideout calls. Confirming a valid session displays the authenticated account (`AccountName#1234`), while expired or invalid sessions immediately surface a proactive **`🔑 Renew POESESSID`** / **`⚠ Renew POESESSID`** banner across Dashboard, Live Search, and the Vertical Mini-Bar.",
+                "**App-Wide Mouse Text Selection, `Ctrl+C` Copyable Labels & Full 12-Language Localization (`ui/theme.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/overlay_window.py`, `locales/*.py`)**: Enabled mouse text highlighting and **`Ctrl+C`** / right-click copying across informational labels, setup guides, status lines, and item summaries via `enable_selectable_labels` (while preserving click-through handling on interactive Atlas choice rows and drag grips), with complete localization across all 12 supported languages.",
+            ],
+            "zh": [
+                "**屏幕左侧垂直实时搜索迷你栏与一键 `⚡ 藏身处` 掉落卡片（`ui/live_vertical_dock.py`、`ui/live_search_window.py`、`ui/app.py`、`config.py`）**：新增贴靠屏幕左侧且支持自由收起/展开的 `LiveVerticalDockWidget` 垂直迷你栏（含实时搜索窗口顶部的 **`◧ 垂直栏`** 切换按钮及收起状态自动弹出新捕获预览）。捕获新挂单时即时触发视觉闪烁与提示音，按序展示最新物品与价格卡片，并支持一键点击 **`⚡ 藏身处`** 直接传送至卖家藏身处（实时追踪 `⏳ 传送中…` / `✓ 已发送` / `⚡ 再次确认!` / `✗ 已售出` 状态）。",
+                "**`POESESSID` 实时有效性验证器与全窗口主动过期提醒（`trade_client.py`、`ui/dashboard_window.py`、`ui/live_search_window.py`、`ui/live_vertical_dock.py`、`ui/app.py`）**：在设置页新增 **`✓ 验证有效性`** 按钮（验证通过后直接显示当前绑定的 `AccountName#1234` 账号），并结合启动自检、后台定期健康巡检以及实时搜索/藏身处请求的 `HTTP 401/403` 自动过期识别；一旦会话失效，主面板、实时搜索窗口与垂直迷你栏将同步弹出 **`🔑 更新 POESESSID`** / **`⚠ 更新 POESESSID`** 醒目提醒条并支持一键跳转更新。",
+                "**全局鼠标划词选择、`Ctrl+C` 文本复制支持与 12 种语言完整本地化（`ui/theme.py`、`ui/dashboard_window.py`、`ui/live_search_window.py`、`ui/overlay_window.py`、`locales/*.py`）**：通过 `enable_selectable_labels` 为应用内说明标签、配置步骤、状态提示与物品详情开启鼠标划选及 **`Ctrl+C`** / 右键复制能力（同时完整保留异界多选基石行与拖拽手柄的点击交互），并同步完成全部 12 种界面语言翻译适配。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.64.1",
         date="2026-12-29",
         title={

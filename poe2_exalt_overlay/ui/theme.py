@@ -5,9 +5,12 @@ from __future__ import annotations
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractSpinBox,
     QApplication,
     QDoubleSpinBox,
+    QFrame,
+    QLabel,
     QSpinBox,
     QStyle,
     QStyleOptionSpinBox,
@@ -977,4 +980,146 @@ QPushButton#GoldOutlineBtn[alertState="unread"]:hover {
     border-color: #FFFFFF;
     color: #FFFFFF;
 }
+
+QLabel {
+    selection-background-color: #C89B3C;
+    selection-color: #0E1016;
+}
 """
+
+_NO_SELECT_OBJECT_TOKENS: tuple[str, ...] = (
+    "Dot",
+    "Grip",
+    "Drag",
+    "Icon",
+    "BadgeIcon",
+)
+
+_NO_SELECT_ANCESTOR_CLASSES: frozenset[str] = frozenset(
+    {
+        "_ChoiceOptionRowFrame",
+        "IngameDockWidget",
+        "LiveVerticalDockWidget",
+        "_MasterCardWidget",
+        "_PediaLootRowCard",
+        "_AnointNotableRow",
+        "_PassiveNodeCard",
+    }
+)
+
+
+def _is_ancestor_blocking_label_select(ancestor: QWidget) -> bool:
+    """Return True if an ancestor is a clickable card/button/dock/drag-bar that must keep mouse presses."""
+    if bool(ancestor.property("poe2_no_label_select")):
+        return True
+    if isinstance(ancestor, QAbstractButton):
+        return True
+    if type(ancestor).__name__ in _NO_SELECT_ANCESTOR_CLASSES:
+        return True
+    cur_shape = ancestor.cursor().shape()
+    if cur_shape == Qt.CursorShape.SizeAllCursor:
+        return True
+    if isinstance(ancestor, QFrame) and cur_shape in (
+        Qt.CursorShape.PointingHandCursor,
+        Qt.CursorShape.SizeAllCursor,
+    ):
+        return True
+    if ancestor.testAttribute(Qt.WidgetAttribute.WA_SetCursor) and cur_shape in (
+        Qt.CursorShape.PointingHandCursor,
+        Qt.CursorShape.SizeAllCursor,
+    ):
+        return True
+    return False
+
+
+def enable_selectable_labels(root: QWidget) -> int:
+    """Enable mouse text selection (Ctrl+C copy) on safe informational QLabels inside `root`.
+
+    Skips pure icon/dot/grip labels, frameless docks/drag handles, buttons, and clickable
+    QFrame/custom cards (`PointingHandCursor` / `SizeAllCursor` / custom `mousePressEvent`)
+    so custom click & drag interactions never regress.
+    """
+    if root is None:
+        return 0
+    if _is_ancestor_blocking_label_select(root):
+        return 0
+
+    labels: list[QLabel] = list(root.findChildren(QLabel))
+    if isinstance(root, QLabel) and root not in labels:
+        labels.insert(0, root)
+
+    target_flags = (
+        Qt.TextInteractionFlag.TextSelectableByMouse
+        | Qt.TextInteractionFlag.LinksAccessibleByMouse
+    )
+    browser_flags = Qt.TextInteractionFlag.TextBrowserInteraction
+    updated = 0
+
+    for lbl in labels:
+        if bool(lbl.property("poe2_no_label_select")):
+            continue
+        if lbl.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents):
+            continue
+        if not (lbl.text() or "").strip():
+            continue
+
+        obj_name = lbl.objectName() or ""
+        if obj_name and any(tok in obj_name for tok in _NO_SELECT_OBJECT_TOKENS):
+            continue
+
+        # Preserve custom clickable QLabel subclasses or instance-level mousePressEvent handlers
+        if (
+            type(lbl).mousePressEvent is not QLabel.mousePressEvent
+            or "mousePressEvent" in lbl.__dict__
+        ):
+            continue
+        if lbl.testAttribute(Qt.WidgetAttribute.WA_SetCursor) and lbl.cursor().shape() in (
+            Qt.CursorShape.PointingHandCursor,
+            Qt.CursorShape.SizeAllCursor,
+        ):
+            continue
+
+        blocked = False
+        ancestor = lbl.parentWidget()
+        while ancestor is not None:
+            if _is_ancestor_blocking_label_select(ancestor):
+                blocked = True
+                break
+            if ancestor is root:
+                # Continue walking above `root` too in case `root` is a child container inside a dock/card
+                ancestor = ancestor.parentWidget()
+                continue
+            ancestor = ancestor.parentWidget()
+        if blocked:
+            continue
+
+        cur_flags = lbl.textInteractionFlags()
+        if (cur_flags & browser_flags) == browser_flags:
+            new_flags = cur_flags
+        else:
+            new_flags = cur_flags | target_flags
+
+        cur_fp = lbl.focusPolicy()
+        if cur_fp in (
+            Qt.FocusPolicy.ClickFocus,
+            Qt.FocusPolicy.StrongFocus,
+            Qt.FocusPolicy.WheelFocus,
+        ):
+            new_fp = cur_fp
+        elif cur_fp == Qt.FocusPolicy.TabFocus:
+            new_fp = Qt.FocusPolicy.StrongFocus
+        else:
+            new_fp = Qt.FocusPolicy.ClickFocus
+
+        changed = False
+        if new_flags != cur_flags:
+            lbl.setTextInteractionFlags(new_flags)
+            changed = True
+        if new_fp != cur_fp:
+            lbl.setFocusPolicy(new_fp)
+            changed = True
+        if changed:
+            updated += 1
+
+    return updated
+

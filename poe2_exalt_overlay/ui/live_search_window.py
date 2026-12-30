@@ -69,7 +69,7 @@ from .search_studio import (
     SharedStatChipsBar,
     SharedStatFilterRow,
 )
-from .theme import DARK_QSS, DarkDoubleSpinBox, DarkSpinBox, format_exalted
+from .theme import DARK_QSS, DarkDoubleSpinBox, DarkSpinBox, enable_selectable_labels, format_exalted
 
 _COL_TIME = 0
 _COL_ITEM = 1
@@ -536,6 +536,44 @@ def _fmt_num(val: Any) -> str:
     if f.is_integer():
         return str(int(f))
     return f"{f:g}"
+
+
+def _extract_watch_price_hint(
+    payload: dict[str, Any] | None,
+    cap_exalted: float = 0.0,
+    min_exalted: float = 0.0,
+) -> str:
+    """Dikey minibar takip satırı için kısa fiyat ipucu üretir (örn. '≤5 Ex', '1–5 Div')."""
+    if isinstance(payload, dict):
+        q_obj = payload.get("query") or {}
+        if isinstance(q_obj, dict):
+            trf = (((q_obj.get("filters") or {}).get("trade_filters") or {}).get("filters")) or {}
+            price = trf.get("price")
+            if isinstance(price, dict):
+                raw_opt = str(price.get("option") or "").strip().lower()
+                cur_map = {
+                    "": "Ex",
+                    "exalted_eq": "Ex",
+                    "exalted": "Ex",
+                    "exalted_divine": "Ex/Div",
+                    "divine": "Div",
+                    "chaos": "Chaos",
+                }
+                cur = cur_map.get(raw_opt, raw_opt.capitalize())
+                p_min, p_max = price.get("min"), price.get("max")
+                if p_min is not None and p_max is not None:
+                    return f"{_fmt_num(p_min)}–{_fmt_num(p_max)} {cur}"
+                if p_max is not None:
+                    return f"≤{_fmt_num(p_max)} {cur}"
+                if p_min is not None:
+                    return f"≥{_fmt_num(p_min)} {cur}"
+    if min_exalted > 0 and cap_exalted > 0:
+        return f"{_fmt_num(min_exalted)}–{_fmt_num(cap_exalted)} Ex"
+    if cap_exalted > 0:
+        return f"≤{_fmt_num(cap_exalted)} Ex"
+    if min_exalted > 0:
+        return f"≥{_fmt_num(min_exalted)} Ex"
+    return ""
 
 
 def _shorten_stat_label(stat_id: str, stat_labels: dict[str, str] | None = None) -> str:
@@ -1110,6 +1148,12 @@ class LiveSearchWindow(QDialog):
     ws_error_occurred = Signal(str, int)  # error_message, http_status
     watches_changed = Signal()
     watch_start_requested = Signal(str, str, object, str)  # watch_id, league, payload, label
+    drop_received = Signal(object, str, str, str)  # listing, watch_label, watch_id, live_url
+    listing_passive_marked = Signal(str, str)  # listing_id, reason ("sold" | "expired")
+    sound_state_changed = Signal(bool)
+    unread_cleared = Signal()
+    auth_expired_detected = Signal(int, str)  # http_status, reason
+    minimize_to_vertical_dock_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1145,6 +1189,7 @@ class LiveSearchWindow(QDialog):
         self._min_exalted: float = 0.0
         self._cap_exalted: float = 0.0
         self._hide_above_cap: bool = False
+        self._poesessid_expired_banner_active: bool = False
 
         # Çoklu takip durumu
         self._watches: dict[str, LiveWatchSession] = {}
@@ -1191,6 +1236,7 @@ class LiveSearchWindow(QDialog):
         self.retranslate_ui()
         self._apply_toggle_button_styles()
         self._update_empty_state()
+        enable_selectable_labels(self)
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -1233,6 +1279,16 @@ class LiveSearchWindow(QDialog):
         self.sound_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.sound_btn.toggled.connect(self._on_sound_toggled)
         hdr_lay.addWidget(self.sound_btn)
+
+        self.vertical_dock_btn = QPushButton(t("live.top.to_vertical_dock"))
+        self.vertical_dock_btn.setObjectName("GoldOutlineBtn")
+        self.vertical_dock_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.vertical_dock_btn.setToolTip(t("live.top.to_vertical_dock_tip"))
+        self.vertical_dock_btn.setStyleSheet(
+            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; font-weight: 700; }"
+        )
+        self.vertical_dock_btn.clicked.connect(self.minimize_to_vertical_dock_requested.emit)
+        hdr_lay.addWidget(self.vertical_dock_btn)
 
         self.poll_btn = QPushButton()
         self.poll_btn.setCheckable(True)
@@ -1615,6 +1671,110 @@ class LiveSearchWindow(QDialog):
 
     def watch_count(self) -> int:
         return len(self._watches)
+
+    def watches_summary_for_dock(self) -> tuple[list[dict[str, Any]], int, int]:
+        """Dikey minibar için (watches_list, active_count, total_count) özetini üretir."""
+        watches_list: list[dict[str, Any]] = []
+        for sess in reversed(list(self._watches.values())):
+            is_act = self._is_watch_active(sess)
+            is_conn = bool(sess.auth_ok or sess.connected)
+            watches_list.append(
+                {
+                    "watch_id": sess.watch_id,
+                    "label": sess.label or sess.query_id or sess.league or "Live Watch",
+                    "active": is_act,
+                    "connected": is_conn,
+                    "price_hint": _extract_watch_price_hint(
+                        sess.payload, sess.cap_exalted, sess.min_exalted
+                    ),
+                    "unread": int(sess.unread_count or 0),
+                }
+            )
+        active_cnt = sum(1 for w in watches_list if w["active"])
+        return watches_list, active_cnt, len(watches_list)
+
+    def set_poesessid_expired_banner(self, expired: bool, detail: str = "") -> None:
+        """POESESSID süresi dolduğunda veya yenilendiğinde üst uyarı çubuğunu günceller."""
+        del detail
+        if expired:
+            self._poesessid_expired_banner_active = True
+            self._show_banner(t("poesessid.expired_banner"), kind="error", show_settings=True)
+            self.settings_btn.setText(t("poesessid.renew_btn"))
+            enable_selectable_labels(self.banner_frame)
+            return
+
+        was_expired = self._poesessid_expired_banner_active
+        self._poesessid_expired_banner_active = False
+        self.settings_btn.setText(t("live.btn.settings"))
+        for w in self._watches.values():
+            if w.last_ws_error in ("HTTP 401", "HTTP 403"):
+                w.last_ws_error = ""
+        if was_expired and not any(w.last_ws_error for w in self._watches.values()):
+            self._hide_banner()
+
+    def _notify_auth_expired(self, http_status: int, reason: str = "") -> None:
+        if not self._poesessid or http_status not in (401, 403):
+            return
+        self.set_poesessid_expired_banner(True, detail=reason)
+        self.auth_expired_detected.emit(int(http_status), str(reason or f"HTTP {http_status}"))
+
+    def toggle_all_watches_from_dock(self) -> None:
+        """Dikey minibar üzerinden aktif takipleri duraklatır veya kayıtlı takipleri başlatır."""
+        if self.active_watch_count() > 0:
+            self.stop_session()
+            return
+        if not self._poesessid:
+            self._last_explicit_status = (t("live.status.no_sess"), "#F3CA63")
+            self._set_status(t("live.status.no_sess"), "#F3CA63")
+            self._show_banner(t("live.err.no_sess"), kind="warning", show_settings=True)
+            self._sync_global_state()
+            return
+        if self._watches:
+            self._hide_banner()
+            for wid in list(self._watches.keys())[:8]:
+                self.start_watch(wid)
+        else:
+            self._sync_global_state()
+
+    def focus_watch(self, watch_id: str) -> None:
+        """Dikey minibardan seçilen takip kartına kaydırır ve vurgular."""
+        wid = (watch_id or "").strip()
+        sess = self._watches.get(wid)
+        if sess is None:
+            return
+        self._set_primary_watch(wid)
+        if not sess.expanded:
+            sess.expanded = True
+        had_unread = bool(sess.unread_count > 0 or sess.unread_ids)
+        if had_unread:
+            sess.unread_count = 0
+            sess.unread_ids.clear()
+            if self.total_unread_count() == 0:
+                self.stop_drop_alert_feedback()
+                self.unread_cleared.emit()
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+        if sess.card_frame is not None and hasattr(self, "watch_scroll"):
+            self.watch_scroll.ensureWidgetVisible(sess.card_frame, 0, 24)
+            sess.card_frame.setStyleSheet(
+                "QFrame#WatchCard { background: #1D2536; border: 1.5px solid #F3CA63; border-radius: 7px; }"
+            )
+            QTimer.singleShot(
+                1100,
+                lambda s=sess: self._refresh_watch_header(s) if s.watch_id in self._watches else None,
+            )
+
+    def set_sound_enabled(self, enabled: bool, *, emit_signal: bool = False) -> None:
+        """Sesli düşüş uyarısını sinyal döngüsü oluşturmadan günceller."""
+        self._sound_enabled = bool(enabled)
+        if not self._sound_enabled:
+            stop_live_drop_alert()
+        self.sound_btn.blockSignals(True)
+        self.sound_btn.setChecked(self._sound_enabled)
+        self.sound_btn.blockSignals(False)
+        self._apply_toggle_button_styles()
+        if emit_signal:
+            self.sound_state_changed.emit(self._sound_enabled)
 
     def set_poesessid(self, poesessid: str) -> None:
         self._poesessid = (poesessid or "").strip()
@@ -2627,6 +2787,9 @@ class LiveSearchWindow(QDialog):
             err_clean = error.strip()
             target.poll_error = err_clean
             err_low = err_clean.lower()
+            poll_http = _parse_ws_http_status(err_clean)
+            if poll_http in (401, 403) and self._poesessid:
+                self._notify_auth_expired(poll_http, err_clean)
             if rate_limit_wait_s <= 0.0 and any(
                 tok in err_low for tok in ("429", "hız", "rate limit", "限流")
             ):
@@ -2743,6 +2906,7 @@ class LiveSearchWindow(QDialog):
             else list(self._watches.values())
         )
         any_changed = False
+        emitted_sold: list[str] = []
         for sess in targets:
             changed = False
             for g in clean:
@@ -2752,6 +2916,8 @@ class LiveSearchWindow(QDialog):
                     if g in sess.unread_ids:
                         sess.unread_ids.discard(g)
                         sess.unread_count = max(0, sess.unread_count - 1)
+                    if g not in emitted_sold:
+                        emitted_sold.append(g)
                     changed = True
             if changed:
                 any_changed = True
@@ -2759,6 +2925,8 @@ class LiveSearchWindow(QDialog):
                 self._refresh_watch_header(sess)
         if any_changed:
             self._sync_global_state()
+            for g in emitted_sold:
+                self.listing_passive_marked.emit(g, "sold")
 
     def mark_expired(self, expired_ids: list[str] | set[str], *, watch_id: str | None = None) -> int:
         clean = [str(e).strip() for e in expired_ids if str(e).strip()]
@@ -2771,6 +2939,7 @@ class LiveSearchWindow(QDialog):
         )
         newly_marked = 0
         any_changed = False
+        emitted_expired: list[str] = []
         for sess in targets:
             changed = False
             for eid in clean:
@@ -2781,6 +2950,8 @@ class LiveSearchWindow(QDialog):
                     if eid in sess.unread_ids:
                         sess.unread_ids.discard(eid)
                         sess.unread_count = max(0, sess.unread_count - 1)
+                    if eid not in emitted_expired:
+                        emitted_expired.append(eid)
                     changed = True
                     newly_marked += 1
             if changed:
@@ -2789,6 +2960,8 @@ class LiveSearchWindow(QDialog):
                 self._refresh_watch_header(sess)
         if any_changed:
             self._sync_global_state()
+            for eid in emitted_expired:
+                self.listing_passive_marked.emit(eid, "expired")
         return newly_marked
 
     def check_watch_listings_expiry(self, watch_id: str, *, manual: bool = True) -> bool:
@@ -2885,6 +3058,7 @@ class LiveSearchWindow(QDialog):
                 changed = True
 
         newly_expired = 0
+        emitted_expired: list[str] = []
         for raw_eid in expired_ids:
             eid = str(raw_eid or "").strip()
             if not eid or eid in sess.sold_ids or eid in sess.expired_ids:
@@ -2895,12 +3069,15 @@ class LiveSearchWindow(QDialog):
                     sess.unread_ids.discard(eid)
                     sess.unread_count = max(0, sess.unread_count - 1)
                 newly_expired += 1
+                emitted_expired.append(eid)
                 changed = True
 
         if changed:
             self._render_watch_feed(sess)
         self._refresh_watch_header(sess)
         self._sync_global_state()
+        for eid in emitted_expired:
+            self.listing_passive_marked.emit(eid, "expired")
 
         if manual:
             if newly_expired > 0:
@@ -3079,6 +3256,10 @@ class LiveSearchWindow(QDialog):
                 self._refresh_watch_header(sess)
         self.stop_drop_alert_feedback()
         self._sync_global_state()
+        self.unread_cleared.emit()
+
+    _mark_all_watches_read = mark_all_read
+    _clear_unread_alert = mark_all_read
 
     def clear_feed(self) -> None:
         for sess in self._watches.values():
@@ -3093,12 +3274,14 @@ class LiveSearchWindow(QDialog):
             self._refresh_watch_header(sess)
         self.stop_drop_alert_feedback()
         self._sync_global_state()
+        self.unread_cleared.emit()
 
     def show_action_feedback(self, message: str, kind: str = "info") -> None:
         colors = {"success": "#6EE7A8", "warning": "#F3CA63", "error": "#F48B8B"}
         col = colors.get(kind, "#CFD6E6")
         self.action_lbl.setStyleSheet(f"color:{col};font-size:11px;font-weight:600;background:transparent;")
         self.action_lbl.setText(message)
+        enable_selectable_labels(self.action_lbl)
 
     def show_error_banner(self, message: str, *, show_settings: bool = False) -> None:
         self._show_banner(message, kind="error", show_settings=show_settings)
@@ -3107,7 +3290,14 @@ class LiveSearchWindow(QDialog):
         self._update_window_title("")
         self.clear_btn.setText(t("live.btn.clear"))
         self.browser_btn.setText(t("live.btn.browser"))
-        self.settings_btn.setText(t("live.btn.settings"))
+        if hasattr(self, "vertical_dock_btn"):
+            self.vertical_dock_btn.setText(t("live.top.to_vertical_dock"))
+            self.vertical_dock_btn.setToolTip(t("live.top.to_vertical_dock_tip"))
+        if self._poesessid_expired_banner_active:
+            self.banner_lbl.setText(t("poesessid.expired_banner"))
+            self.settings_btn.setText(t("poesessid.renew_btn"))
+        else:
+            self.settings_btn.setText(t("live.btn.settings"))
         self.empty_state_lbl.setText(
             _tr(
                 "live.empty_watches",
@@ -3174,6 +3364,7 @@ class LiveSearchWindow(QDialog):
 
         self._apply_toggle_button_styles()
         self._sync_global_state()
+        enable_selectable_labels(self)
 
     # --- Internal Toggle Button Styling ---
 
@@ -3865,6 +4056,7 @@ class LiveSearchWindow(QDialog):
             else:
                 sess.diag_lbl.setStyleSheet("color:#7D88A1;font-size:10px;padding:0px 8px;background:transparent;")
             sess.diag_lbl.setText("  ·  ".join(parts))
+        enable_selectable_labels(sess.card_frame)
 
     def _cleanup_table_widgets(self, tbl: QTableWidget) -> None:
         for r in range(tbl.rowCount()):
@@ -4048,11 +4240,15 @@ class LiveSearchWindow(QDialog):
         sess = self._watches.get(watch_id)
         if sess is None:
             return
+        had_unread = bool(sess.unread_count > 0 or sess.unread_ids)
         sess.unread_count = 0
         sess.unread_ids.clear()
         stop_live_drop_alert()
         self._refresh_watch_header(sess)
         self._sync_global_state()
+        if had_unread and self.total_unread_count() == 0:
+            self.stop_drop_alert_feedback()
+            self.unread_cleared.emit()
 
     def _edit_watch(self, watch_id: str) -> None:
         sess = self._watches.get(watch_id)
@@ -4084,6 +4280,9 @@ class LiveSearchWindow(QDialog):
             sess.unread_count = max(0, sess.unread_count - 1)
             self._refresh_watch_header(sess)
             self._sync_global_state()
+            if self.total_unread_count() == 0:
+                self.stop_drop_alert_feedback()
+                self.unread_cleared.emit()
         self.hideout_requested.emit(lst)
 
     def _add_listings_to_watch(
@@ -4097,6 +4296,7 @@ class LiveSearchWindow(QDialog):
         added = 0
         unread_added = 0
         latest_added: TradeListing | None = None
+        unread_drops: list[TradeListing] = []
         for lst in reversed(listings):
             lid = (lst.listing_id or "").strip()
             if lid and (lid in sess.listing_ids or lid in sess.dismissed_ids):
@@ -4114,9 +4314,11 @@ class LiveSearchWindow(QDialog):
                     sess.unread_ids.add(lid)
                     sess.unread_count += 1
                     unread_added += 1
+                    unread_drops.append(lst)
             elif mark_unread:
                 sess.unread_count += 1
                 unread_added += 1
+                unread_drops.append(lst)
             while len(sess.listings) > _MAX_WATCH_ROWS:
                 dropped = sess.listings.pop()
                 did = (dropped.listing_id or "").strip()
@@ -4132,6 +4334,11 @@ class LiveSearchWindow(QDialog):
             self._render_watch_feed(sess)
             self._refresh_watch_header(sess)
             self._sync_global_state()
+            if unread_drops:
+                w_lbl = sess.label or sess.query_id or sess.league or ""
+                w_url = self._normalized_watch_live_url(sess.league, sess.live_url, sess.payload)
+                for drop_lst in unread_drops:
+                    self.drop_received.emit(drop_lst, w_lbl, sess.watch_id, w_url)
             if beep and unread_added > 0:
                 self._trigger_live_drop_alert(latest_added)
 
@@ -4351,14 +4558,20 @@ class LiveSearchWindow(QDialog):
             sess.status_color = "#F48B8B"
             sess.last_ws_error = "HTTP 401"
             sess.ws_error_is_retry = False
-            self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
+            if self._poesessid:
+                self._notify_auth_expired(401, err_txt or "HTTP 401")
+            else:
+                self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
         elif http_status == 403 or "forbidden" in low:
             self._cancel_watch_reconnect(sess)
             sess.status_text = "HTTP 403"
             sess.status_color = "#F48B8B"
             sess.last_ws_error = "HTTP 403"
             sess.ws_error_is_retry = False
-            self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
+            if self._poesessid:
+                self._notify_auth_expired(403, err_txt or "HTTP 403")
+            else:
+                self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
         elif http_status == 429:
             code_label = _format_ws_error_code(err_txt, http_status, socket_error=err)
             if not self._schedule_watch_reconnect(
@@ -4448,7 +4661,10 @@ class LiveSearchWindow(QDialog):
             sess.status_color = "#F48B8B"
             sess.last_ws_error = "HTTP 401"
             sess.ws_error_is_retry = False
-            self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
+            if self._poesessid:
+                self._notify_auth_expired(401, "WS auth:false")
+            else:
+                self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
             self._refresh_watch_header(sess)
             self._sync_global_state()
 
@@ -4716,6 +4932,9 @@ class LiveSearchWindow(QDialog):
         )
 
     def _show_banner(self, text: str, *, kind: str = "warning", show_settings: bool = False) -> None:
+        if text != t("poesessid.expired_banner"):
+            self._poesessid_expired_banner_active = False
+            self.settings_btn.setText(t("live.btn.settings"))
         is_err = kind == "error"
         self.banner_frame.setObjectName("ErrorBanner" if is_err else "WarningBanner")
         self.banner_lbl.setStyleSheet(
@@ -4727,8 +4946,11 @@ class LiveSearchWindow(QDialog):
         self.banner_frame.style().unpolish(self.banner_frame)
         self.banner_frame.style().polish(self.banner_frame)
         self.banner_frame.show()
+        enable_selectable_labels(self.banner_frame)
 
     def _hide_banner(self) -> None:
+        self._poesessid_expired_banner_active = False
+        self.settings_btn.setText(t("live.btn.settings"))
         self.typo_fix_btn.hide()
         self.banner_frame.hide()
 
@@ -4764,6 +4986,7 @@ class LiveSearchWindow(QDialog):
         if not self._sound_enabled:
             stop_live_drop_alert()
         self._apply_toggle_button_styles()
+        self.sound_state_changed.emit(self._sound_enabled)
 
     def _on_open_browser(self) -> None:
         sess = self._primary_watch()

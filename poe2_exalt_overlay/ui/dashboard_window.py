@@ -131,6 +131,7 @@ from .theme import (
     DarkDoubleSpinBox,
     DarkSpinBox,
     create_exalt_icon,
+    enable_selectable_labels,
     ensure_fusion_style,
     format_b_o,
     format_divine,
@@ -423,12 +424,16 @@ class DashboardWindow(QMainWindow):
     char_passive_tree_requested = Signal()
     dock_opacity_preview_changed = Signal(float)
     dock_visible_tabs_preview_changed = Signal(list)
+    verify_poesessid_requested = Signal(str)
 
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.config = config
         set_language(config.language)
         self._overlay_mode: bool = bool(config.dashboard_overlay_mode)
+        self._poesessid_check_state: str = ""
+        self._poesessid_check_account: str = ""
+        self._poesessid_check_detail: str = ""
         self._live_active_count: int = 0
         self._live_unread_count: int = 0
         self._live_latest_listing: object | None = None
@@ -525,6 +530,7 @@ class DashboardWindow(QMainWindow):
         self.load_config_into_ui(config)
         self.apply_ui_layout(config.ui_layout)
         self._apply_responsive_layout(self.width())
+        enable_selectable_labels(self)
         self._restoring_layout = False
 
     def _make_kpi_card(self, caption: str, initial_val: str, color: str) -> tuple[QFrame, QLabel, QLabel]:
@@ -770,6 +776,58 @@ class DashboardWindow(QMainWindow):
         self.news_ticker.open_url_requested.connect(self.news_url_requested.emit)
         self.news_ticker.notice_dismissed.connect(self.maintenance_notice_dismissed.emit)
         main_lay.addWidget(self.news_ticker)
+
+        # POESESSID süresi dolduğunda tüm sekmelerin üstünde görünen yenileme uyarı şeridi
+        self.poesessid_expired_banner = QFrame(central)
+        self.poesessid_expired_banner.setObjectName("PoesessidExpiredBanner")
+        self.poesessid_expired_banner.setStyleSheet(
+            "QFrame#PoesessidExpiredBanner {"
+            "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #381519, stop:1 #241612);"
+            "  border: 1px solid #E05A5A;"
+            "  border-radius: 6px;"
+            "}"
+        )
+        peb_lay = QHBoxLayout(self.poesessid_expired_banner)
+        peb_lay.setContentsMargins(10, 5, 10, 5)
+        peb_lay.setSpacing(8)
+
+        self.poesessid_expired_banner_lbl = QLabel(self._format_poesessid_expired_banner_text())
+        self.poesessid_expired_banner_lbl.setWordWrap(True)
+        self.poesessid_expired_banner_lbl.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        self.poesessid_expired_banner_lbl.setStyleSheet(
+            "color:#FFD9D9;font-size:11px;font-weight:700;background:transparent;"
+        )
+        self.poesessid_expired_banner_lbl.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByMouse
+        )
+        self.poesessid_expired_banner_lbl.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        peb_lay.addWidget(self.poesessid_expired_banner_lbl, 1)
+
+        self.poesessid_banner_renew_btn = QPushButton(t("poesessid.renew_btn"))
+        self.poesessid_banner_renew_btn.setObjectName("GoldButton")
+        self.poesessid_banner_renew_btn.setFixedHeight(25)
+        self.poesessid_banner_renew_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poesessid_banner_renew_btn.clicked.connect(
+            lambda: self.focus_poesessid_settings(open_guide=True)
+        )
+        peb_lay.addWidget(self.poesessid_banner_renew_btn)
+
+        self.poesessid_banner_dismiss_btn = QPushButton("✕")
+        self.poesessid_banner_dismiss_btn.setFixedSize(24, 24)
+        self.poesessid_banner_dismiss_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poesessid_banner_dismiss_btn.setStyleSheet(
+            "QPushButton { background:#241418; border:1px solid #6E333C; border-radius:4px; "
+            "color:#F4A3A3; font-weight:700; padding:0px; }"
+            "QPushButton:hover { background:#3A1B22; border-color:#F87171; color:#FFFFFF; }"
+        )
+        self.poesessid_banner_dismiss_btn.clicked.connect(self.poesessid_expired_banner.hide)
+        peb_lay.addWidget(self.poesessid_banner_dismiss_btn)
+
+        self.poesessid_expired_banner.hide()
+        main_lay.addWidget(self.poesessid_expired_banner)
 
         # Sekmeler (6 ultra-kompakt ana sekme)
         self.tabs = QTabWidget()
@@ -2852,13 +2910,18 @@ class DashboardWindow(QMainWindow):
 
         poe_col = QVBoxLayout()
         poe_col.setSpacing(4)
-        poe_row = QHBoxLayout()
-        poe_row.setSpacing(5)
+        self._poesessid_row_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._poesessid_row_box.setContentsMargins(0, 0, 0, 0)
+        self._poesessid_row_box.setSpacing(5)
+
+        poe_in_sub = QHBoxLayout()
+        poe_in_sub.setContentsMargins(0, 0, 0, 0)
+        poe_in_sub.setSpacing(5)
         self.poesessid_edit = QLineEdit()
         self.poesessid_edit.setMinimumWidth(80)
         self.poesessid_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.poesessid_edit.setPlaceholderText(t("dash.set.poesessid_ph"))
-        poe_row.addWidget(self.poesessid_edit, 1)
+        poe_in_sub.addWidget(self.poesessid_edit, 1)
 
         self.poesessid_eye_btn = QPushButton("👁")
         self.poesessid_eye_btn.setCheckable(True)
@@ -2866,25 +2929,46 @@ class DashboardWindow(QMainWindow):
         self.poesessid_eye_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_eye_btn.setToolTip(t("dash.set.poesessid_eye_tip"))
         self.poesessid_eye_btn.toggled.connect(self._on_poesessid_eye_toggled)
-        poe_row.addWidget(self.poesessid_eye_btn)
+        poe_in_sub.addWidget(self.poesessid_eye_btn)
 
+        poe_btn_sub = QHBoxLayout()
+        poe_btn_sub.setContentsMargins(0, 0, 0, 0)
+        poe_btn_sub.setSpacing(5)
         self.poesessid_help_btn = QPushButton(t("dash.set.poesessid_help_show"))
         self.poesessid_help_btn.setCheckable(True)
         self.poesessid_help_btn.setChecked(False)
         self.poesessid_help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_help_btn.toggled.connect(self._on_poesessid_guide_toggled)
-        poe_row.addWidget(self.poesessid_help_btn)
+        poe_btn_sub.addWidget(self.poesessid_help_btn)
+
+        self.poesessid_check_btn = QPushButton(t("poesessid.check_btn"))
+        self.poesessid_check_btn.setObjectName("GoldOutlineBtn")
+        self.poesessid_check_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.poesessid_check_btn.setToolTip(t("poesessid.check_tip"))
+        self.poesessid_check_btn.clicked.connect(
+            lambda: self.verify_poesessid_requested.emit(self.poesessid_edit.text().strip())
+        )
+        poe_btn_sub.addWidget(self.poesessid_check_btn)
 
         self.poesessid_save_btn = QPushButton(t("dash.set.poesessid_save_btn"))
         self.poesessid_save_btn.setObjectName("GoldButton")
         self.poesessid_save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.poesessid_save_btn.clicked.connect(self._on_poesessid_save_clicked)
-        poe_row.addWidget(self.poesessid_save_btn)
-        poe_col.addLayout(poe_row)
+        poe_btn_sub.addWidget(self.poesessid_save_btn)
+        poe_btn_sub.addStretch(1)
+
+        self._poesessid_row_box.addLayout(poe_in_sub, 1)
+        self._poesessid_row_box.addLayout(poe_btn_sub)
+        poe_col.addLayout(self._poesessid_row_box)
 
         self.poesessid_status_lbl = QLabel("")
         self.poesessid_status_lbl.setWordWrap(True)
         self.poesessid_status_lbl.setStyleSheet("color:#6EE7A8;font-size:11px;font-weight:600;background:transparent;")
+        self.poesessid_status_lbl.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByMouse
+        )
+        self.poesessid_status_lbl.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.poesessid_status_lbl.hide()
         poe_col.addWidget(self.poesessid_status_lbl)
 
@@ -3027,7 +3111,13 @@ class DashboardWindow(QMainWindow):
         dock_card, dk_lay, self.dock_card_hdr_lbl = _make_card_section("GoldCard", "dash.set.sec.dock_custom")
         self.ingame_dock_chk = QCheckBox(t("dash.set.chk.dock"))
         self.ingame_dock_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.show_ingame_dock_chk = self.ingame_dock_chk
         dk_lay.addWidget(self.ingame_dock_chk)
+
+        self.show_live_vertical_dock_chk = QCheckBox(t("dash.set.show_live_vertical_dock"))
+        self.show_live_vertical_dock_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.show_live_vertical_dock_chk.setChecked(True)
+        dk_lay.addWidget(self.show_live_vertical_dock_chk)
 
         dk_op_row = QHBoxLayout()
         dk_op_row.setSpacing(8)
@@ -3210,6 +3300,7 @@ class DashboardWindow(QMainWindow):
         s_lay.addLayout(self._settings_cols_box)
         s_lay.addStretch(1)
 
+        self.settings_scroll = settings_scroll
         settings_scroll.setWidget(settings_inner)
         st_outer.addWidget(settings_scroll, 1)
         self.tabs.addTab(settings_tab, t("dash.tab.settings"))
@@ -3757,6 +3848,8 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "hideout_map_chk"):
             self.hideout_map_chk.setText(t("dash.set.chk.hideout_map"))
         self.ingame_dock_chk.setText(t("dash.set.chk.dock"))
+        if hasattr(self, "show_live_vertical_dock_chk"):
+            self.show_live_vertical_dock_chk.setText(t("dash.set.show_live_vertical_dock"))
         if hasattr(self, "session_hud_chk"):
             self.session_hud_chk.setText(t("dash.set.session_hud_en"))
         if hasattr(self, "hud_show_chaos_chk"):
@@ -3777,8 +3870,15 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "header_ver_btn"):
             self.header_ver_btn.setText(f"v{__version__}")
             self.header_ver_btn.setToolTip(t("dash.hdr.ver_tip"))
+        if hasattr(self, "poesessid_expired_banner_lbl"):
+            self.poesessid_expired_banner_lbl.setText(self._format_poesessid_expired_banner_text())
+        if hasattr(self, "poesessid_banner_renew_btn"):
+            self.poesessid_banner_renew_btn.setText(t("poesessid.renew_btn"))
         if hasattr(self, "poesessid_eye_btn"):
             self.poesessid_eye_btn.setToolTip(t("dash.set.poesessid_eye_tip"))
+        if hasattr(self, "poesessid_check_btn"):
+            self.poesessid_check_btn.setText(t("poesessid.check_btn"))
+            self.poesessid_check_btn.setToolTip(t("poesessid.check_tip"))
         if hasattr(self, "poesessid_save_btn"):
             self.poesessid_save_btn.setText(t("dash.set.poesessid_save_btn"))
         if hasattr(self, "poesessid_help_btn"):
@@ -3792,6 +3892,8 @@ class DashboardWindow(QMainWindow):
             self.poesessid_guide_intro_lbl.setText(t("dash.set.poesessid_guide_intro"))
             self.poesessid_guide_steps_lbl.setText(t("dash.set.poesessid_guide_steps"))
             self.poesessid_guide_warn_lbl.setText(t("dash.set.poesessid_guide_warn"))
+        if self._poesessid_check_state:
+            self._render_poesessid_check_label()
         self.show_start_chk.setText(t("dash.set.chk.start"))
         if hasattr(self, "show_news_ticker_chk"):
             self.show_news_ticker_chk.setText(t("dash.set.show_news_ticker"))
@@ -3819,6 +3921,7 @@ class DashboardWindow(QMainWindow):
         self.settings_reset_layout_btn.setText(t("dash.set.reset_btn"))
         self.settings_reset_layout_btn.setToolTip(t("dash.set.reset_tip"))
         self.save_status_lbl.setText("")
+        enable_selectable_labels(self)
 
     def _sync_shop_to_settings_account(self, text: str) -> None:
         if self.account_name_edit.text() != text:
@@ -4275,6 +4378,7 @@ class DashboardWindow(QMainWindow):
     def reload_endgame_data(self) -> None:
         if hasattr(self, "endgame_tab"):
             self.endgame_tab.reload_data()
+            enable_selectable_labels(self.endgame_tab)
 
     def set_conquerors_snapshot(self, snapshot: Any | None) -> None:
         if hasattr(self, "endgame_tab"):
@@ -6779,6 +6883,10 @@ class DashboardWindow(QMainWindow):
         self.dash_overlay_chk.setChecked(cfg.dashboard_overlay_mode)
         self.dash_opacity_slider.setValue(int(round(cfg.dashboard_opacity * 100)))
         self.ingame_dock_chk.setChecked(cfg.show_ingame_dock)
+        if hasattr(self, "show_live_vertical_dock_chk"):
+            self.show_live_vertical_dock_chk.setChecked(
+                bool(getattr(cfg, "show_live_vertical_dock", True))
+            )
         if hasattr(self, "dock_opacity_slider"):
             self.dock_opacity_slider.blockSignals(True)
             dock_op_pct = int(round(float(getattr(cfg, "dock_opacity", 0.93) or 0.93) * 100))
@@ -7696,13 +7804,97 @@ class DashboardWindow(QMainWindow):
                 t("dash.set.poesessid_help_hide") if checked else t("dash.set.poesessid_help_show")
             )
 
+    @staticmethod
+    def _format_poesessid_expired_banner_text() -> str:
+        txt = t("poesessid.expired_banner")
+        return txt if txt.lstrip().startswith("⚠") else f"⚠ {txt}"
+
+    def focus_poesessid_settings(self, open_guide: bool = True) -> None:
+        """Ayarlar sekmesine geçer, isteğe bağlı POESESSID kılavuzunu açar ve giriş alanına odaklanır."""
+        self.open_settings_tab()
+        if open_guide and hasattr(self, "poesessid_help_btn"):
+            if not self.poesessid_help_btn.isChecked():
+                self.poesessid_help_btn.setChecked(True)
+            elif hasattr(self, "poesessid_guide_card"):
+                self.poesessid_guide_card.setVisible(True)
+        if hasattr(self, "settings_scroll") and hasattr(self, "poesessid_edit"):
+            self.settings_scroll.ensureWidgetVisible(self.poesessid_edit, 0, 48)
+        if hasattr(self, "poesessid_edit"):
+            self.poesessid_edit.setFocus()
+            self.poesessid_edit.selectAll()
+
+    def _render_poesessid_check_label(self) -> None:
+        if not hasattr(self, "poesessid_status_lbl"):
+            return
+        state = self._poesessid_check_state
+        acct = self._poesessid_check_account
+        detail = self._poesessid_check_detail
+        if state == "checking":
+            msg = t("poesessid.checking")
+            col = "#F0CF7F"
+            busy = True
+        elif state == "valid":
+            msg = t("poesessid.valid_account", account=acct) if acct else t("poesessid.valid")
+            col = "#6EE7A8"
+            busy = False
+        elif state == "expired":
+            msg = t("poesessid.expired_status")
+            col = "#F87171"
+            busy = False
+        elif state == "missing":
+            msg = t("poesessid.missing_status")
+            col = "#9AA4B8"
+            busy = False
+        elif state == "rate_limited":
+            msg = t("poesessid.rate_limited")
+            col = "#E6B566"
+            busy = False
+        elif state == "network_error":
+            msg = t("poesessid.network_error", err=detail or "?")
+            col = "#E6B566"
+            busy = False
+        else:
+            return
+        if hasattr(self, "poesessid_check_btn"):
+            self.poesessid_check_btn.setEnabled(not busy)
+        self.poesessid_status_lbl.setStyleSheet(
+            f"color:{col};font-size:11px;font-weight:600;background:transparent;"
+        )
+        self.poesessid_status_lbl.setText(msg)
+        self.poesessid_status_lbl.show()
+        enable_selectable_labels(self.poesessid_status_lbl)
+
+    def set_poesessid_check_state(
+        self,
+        state: str,
+        *,
+        account_name: str = "",
+        detail: str = "",
+    ) -> None:
+        """POESESSID doğrulama sonucunu Ayarlar etiketi ve tüm-sekmeler üst uyarı şeridine yansıtır."""
+        norm = (state or "").strip().lower()
+        self._poesessid_check_state = norm
+        self._poesessid_check_account = (account_name or "").strip()
+        self._poesessid_check_detail = (detail or "").strip()
+        self._render_poesessid_check_label()
+        if hasattr(self, "poesessid_expired_banner"):
+            if norm == "expired":
+                self.poesessid_expired_banner_lbl.setText(self._format_poesessid_expired_banner_text())
+                self.poesessid_expired_banner.show()
+            elif norm in ("valid", "missing"):
+                self.poesessid_expired_banner.hide()
+
     def _on_poesessid_save_clicked(self) -> None:
-        self._save_settings()
         val = self.poesessid_edit.text().strip()
         if hasattr(self, "poesessid_status_lbl"):
             msg = t("dash.set.poesessid_saved") if val else t("dash.set.poesessid_cleared")
+            self._poesessid_check_state = ""
+            self.poesessid_status_lbl.setStyleSheet(
+                "color:#6EE7A8;font-size:11px;font-weight:600;background:transparent;"
+            )
             self.poesessid_status_lbl.setText(msg)
             self.poesessid_status_lbl.show()
+        self._save_settings()
 
     def _save_settings(self) -> None:
         dock_vis = [
@@ -7728,6 +7920,11 @@ class DashboardWindow(QMainWindow):
             "dashboard_overlay_mode": self.dash_overlay_chk.isChecked(),
             "dashboard_opacity": self.dash_opacity_slider.value() / 100.0,
             "show_ingame_dock": self.ingame_dock_chk.isChecked(),
+            "show_live_vertical_dock": (
+                self.show_live_vertical_dock_chk.isChecked()
+                if hasattr(self, "show_live_vertical_dock_chk")
+                else True
+            ),
             "dock_opacity": (
                 self.dock_opacity_slider.value() / 100.0
                 if hasattr(self, "dock_opacity_slider")
@@ -7776,7 +7973,7 @@ class DashboardWindow(QMainWindow):
             "stash_heatmap_enabled": self.shop_heatmap_btn.isChecked() if hasattr(self, "shop_heatmap_btn") else True,
             "alerts_enabled": self.alerts_enabled_chk.isChecked() if hasattr(self, "alerts_enabled_chk") else True,
             "alerts_mid_exalted": float(self.alerts_mid_spin.value()) if hasattr(self, "alerts_mid_spin") else 15.0,
-            "alerts_high_divines": float(self.alerts_high_spin.value()) if hasattr(self, "alerts_high_spin") else 1.0,
+            "alerts_high_divines": float(self.alerts_high_spin.value()) if hasattr(self, "alerts_high_divines") else 1.0,
             "chat_macros_enabled": self.chat_macros_chk.isChecked() if hasattr(self, "chat_macros_chk") else False,
             "quick_replies": [
                 line.strip()[:250]
@@ -7857,6 +8054,9 @@ class DashboardWindow(QMainWindow):
         prev_dock_pos = (self.config.ui_layout or {}).get("dock_pos")
         if isinstance(prev_dock_pos, (list, tuple)) and len(prev_dock_pos) == 2:
             out["dock_pos"] = [int(prev_dock_pos[0]), int(prev_dock_pos[1])]
+        prev_live_dock_pos = (self.config.ui_layout or {}).get("live_vertical_dock_pos")
+        if isinstance(prev_live_dock_pos, (list, tuple)) and len(prev_live_dock_pos) == 2:
+            out["live_vertical_dock_pos"] = [int(prev_live_dock_pos[0]), int(prev_live_dock_pos[1])]
         prev_overlay = (self.config.ui_layout or {}).get("overlay")
         if isinstance(prev_overlay, dict) and prev_overlay:
             out["overlay"] = dict(prev_overlay)
@@ -7927,6 +8127,9 @@ class DashboardWindow(QMainWindow):
         prev_dock = prev_cfg.get("dock_pos")
         if isinstance(prev_dock, (list, tuple)) and len(prev_dock) == 2:
             preserved["dock_pos"] = [int(prev_dock[0]), int(prev_dock[1])]
+        prev_live_dock = prev_cfg.get("live_vertical_dock_pos")
+        if isinstance(prev_live_dock, (list, tuple)) and len(prev_live_dock) == 2:
+            preserved["live_vertical_dock_pos"] = [int(prev_live_dock[0]), int(prev_live_dock[1])]
         prev_overlay = prev_cfg.get("overlay")
         if isinstance(prev_overlay, dict) and prev_overlay:
             preserved["overlay"] = dict(prev_overlay)
@@ -7968,6 +8171,7 @@ class DashboardWindow(QMainWindow):
         for sbox_attr in (
             "_local_builds_row_box",
             "_oauth_btn_box",
+            "_poesessid_row_box",
             "_alerts_thresh_box",
             "_upd_btn_box",
             "_data_btn_box",
