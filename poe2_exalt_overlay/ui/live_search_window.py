@@ -12,6 +12,7 @@ import copy
 import json
 import logging
 import re
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -339,6 +340,7 @@ class LiveSearchFilterSpec:
     corrupt_state: str = ""  # "" | "true" | "false"
     stats: list[LiveStatFilterSpec] = field(default_factory=list)
     preserved_filters: dict[str, Any] = field(default_factory=dict)
+    auto_hideout: bool = False
 
 
 @dataclass
@@ -360,6 +362,7 @@ class LiveWatchSession:
     min_exalted: float = 0.0
     cap_exalted: float = 0.0
     hide_above_cap: bool = False
+    auto_hideout: bool = False
     connected: bool = False
     auth_ok: bool = False
     expanded: bool = True
@@ -400,12 +403,13 @@ class LiveWatchSession:
 
     # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
     card_frame: QFrame | None = None
-    collapse_btn: QPushButton | None = None
+    collapse_btn: QLabel | QPushButton | None = None
     status_lbl: QLabel | None = None
     label_lbl: QLabel | None = None
     chips_lay: QHBoxLayout | None = None
     unread_btn: QPushButton | None = None
     clear_expired_btn: QPushButton | None = None
+    auto_ho_btn: QPushButton | None = None
     check_btn: QPushButton | None = None
     toggle_btn: QPushButton | None = None
     trade_btn: QPushButton | None = None
@@ -1154,6 +1158,8 @@ class LiveSearchWindow(QDialog):
     unread_cleared = Signal()
     auth_expired_detected = Signal(int, str)  # http_status, reason
     minimize_to_vertical_dock_requested = Signal()
+    auto_hideout_state_changed = Signal(bool, int)  # any_armed, armed_count
+    auto_hideout_requested = Signal(object, str)  # listing: TradeListing, watch_id: str
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1191,8 +1197,11 @@ class LiveSearchWindow(QDialog):
         self._hide_above_cap: bool = False
         self._poesessid_expired_banner_active: bool = False
 
-        # Çoklu takip durumu
+        # Çoklu takip durumu & thread-safe Auto-Hideout hızlı önbelleği
         self._watches: dict[str, LiveWatchSession] = {}
+        self._auto_ho_snapshot_lock = threading.RLock()
+        self._auto_ho_by_qid: dict[str, tuple[bool, float, float, str]] = {}
+        self._last_emitted_auto_ho_state: tuple[bool, int] | None = None
         self._primary_watch_id: str = ""
         self._editing_watch_id: str = ""
         self._has_external_watch_starter: bool = False
@@ -1243,22 +1252,64 @@ class LiveSearchWindow(QDialog):
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
 
-        # Header card
+        # Header card (2-row responsive header so 780px width never overflows in long locales)
         hdr = QFrame()
         hdr.setObjectName("SurfaceCard")
-        hdr_lay = QHBoxLayout(hdr)
-        hdr_lay.setContentsMargins(10, 7, 10, 7)
-        hdr_lay.setSpacing(6)
+        hdr_vbox = QVBoxLayout(hdr)
+        hdr_vbox.setContentsMargins(10, 7, 10, 7)
+        hdr_vbox.setSpacing(5)
+
+        hdr_top = QHBoxLayout()
+        hdr_top.setContentsMargins(0, 0, 0, 0)
+        hdr_top.setSpacing(6)
 
         self.title_lbl = QLabel()
         self.title_lbl.setStyleSheet("color:#F0CF7F;font-size:13px;font-weight:700;background:transparent;")
-        hdr_lay.addWidget(self.title_lbl)
+        hdr_top.addWidget(self.title_lbl)
 
         self.status_pill = QLabel()
         self.status_pill.setObjectName("BadgePill")
-        hdr_lay.addWidget(self.status_pill)
+        hdr_top.addWidget(self.status_pill)
 
-        hdr_lay.addStretch(1)
+        hdr_top.addStretch(1)
+
+        self.vertical_dock_btn = QPushButton(t("live.top.to_vertical_dock"))
+        self.vertical_dock_btn.setObjectName("GoldOutlineBtn")
+        self.vertical_dock_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.vertical_dock_btn.setToolTip(t("live.top.to_vertical_dock_tip"))
+        self.vertical_dock_btn.setStyleSheet(
+            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; font-weight: 700; }"
+        )
+        self.vertical_dock_btn.clicked.connect(self.minimize_to_vertical_dock_requested.emit)
+        hdr_top.addWidget(self.vertical_dock_btn)
+
+        self.clear_btn = QPushButton()
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.setStyleSheet("QPushButton { padding: 3px 9px; font-size: 11px; }")
+        self.clear_btn.clicked.connect(self.clear_feed)
+        hdr_top.addWidget(self.clear_btn)
+
+        self.browser_btn = QPushButton()
+        self.browser_btn.setObjectName("GoldOutlineBtn")
+        self.browser_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.browser_btn.setStyleSheet(
+            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; }"
+        )
+        self.browser_btn.clicked.connect(self._on_open_browser)
+        hdr_top.addWidget(self.browser_btn)
+
+        self.toggle_btn = QPushButton()
+        self.toggle_btn.setObjectName("GoldButton")
+        self.toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.toggle_btn.setStyleSheet("QPushButton#GoldButton { padding: 3px 11px; font-size: 11px; font-weight: 700; }")
+        self.toggle_btn.clicked.connect(self._on_toggle_clicked)
+        hdr_top.addWidget(self.toggle_btn)
+
+        hdr_vbox.addLayout(hdr_top)
+
+        hdr_lay = QHBoxLayout()
+        hdr_lay.setContentsMargins(0, 0, 0, 0)
+        hdr_lay.setSpacing(6)
 
         self.filter_toggle_btn = QPushButton()
         self.filter_toggle_btn.setCheckable(True)
@@ -1280,15 +1331,11 @@ class LiveSearchWindow(QDialog):
         self.sound_btn.toggled.connect(self._on_sound_toggled)
         hdr_lay.addWidget(self.sound_btn)
 
-        self.vertical_dock_btn = QPushButton(t("live.top.to_vertical_dock"))
-        self.vertical_dock_btn.setObjectName("GoldOutlineBtn")
-        self.vertical_dock_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.vertical_dock_btn.setToolTip(t("live.top.to_vertical_dock_tip"))
-        self.vertical_dock_btn.setStyleSheet(
-            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; font-weight: 700; }"
-        )
-        self.vertical_dock_btn.clicked.connect(self.minimize_to_vertical_dock_requested.emit)
-        hdr_lay.addWidget(self.vertical_dock_btn)
+        self.auto_ho_master_btn = QPushButton()
+        self.auto_ho_master_btn.setCheckable(True)
+        self.auto_ho_master_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.auto_ho_master_btn.clicked.connect(self.toggle_all_auto_hideout)
+        hdr_lay.addWidget(self.auto_ho_master_btn)
 
         self.poll_btn = QPushButton()
         self.poll_btn.setCheckable(True)
@@ -1297,27 +1344,8 @@ class LiveSearchWindow(QDialog):
         self.poll_btn.toggled.connect(self._on_poll_toggled)
         hdr_lay.addWidget(self.poll_btn)
 
-        self.clear_btn = QPushButton()
-        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.clear_btn.setStyleSheet("QPushButton { padding: 3px 9px; font-size: 11px; }")
-        self.clear_btn.clicked.connect(self.clear_feed)
-        hdr_lay.addWidget(self.clear_btn)
-
-        self.browser_btn = QPushButton()
-        self.browser_btn.setObjectName("GoldOutlineBtn")
-        self.browser_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.browser_btn.setStyleSheet(
-            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; }"
-        )
-        self.browser_btn.clicked.connect(self._on_open_browser)
-        hdr_lay.addWidget(self.browser_btn)
-
-        self.toggle_btn = QPushButton()
-        self.toggle_btn.setObjectName("GoldButton")
-        self.toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.toggle_btn.setStyleSheet("QPushButton#GoldButton { padding: 3px 11px; font-size: 11px; font-weight: 700; }")
-        self.toggle_btn.clicked.connect(self._on_toggle_clicked)
-        hdr_lay.addWidget(self.toggle_btn)
+        hdr_lay.addStretch(1)
+        hdr_vbox.addLayout(hdr_lay)
 
         root.addWidget(hdr)
 
@@ -1419,7 +1447,7 @@ class LiveSearchWindow(QDialog):
         row2.addStretch(1)
         fc_lay.addLayout(row2)
 
-        # Row 2b: Req Lvl / DPS + Corrupt / Instant / Hide Outside Range toggles
+        # Row 2b: Req Lvl / DPS + Corrupt toggle
         row2b = QHBoxLayout()
         row2b.setSpacing(8)
         self.flt_req_lvl_lbl = QLabel()
@@ -1445,17 +1473,32 @@ class LiveSearchWindow(QDialog):
         self.corrupt_toggle = SharedCorruptToggle()
         self.corrupt_toggle.state_changed.connect(lambda _s: self._refresh_query_preview())
         row2b.addWidget(self.corrupt_toggle)
+        row2b.addStretch(1)
+        fc_lay.addLayout(row2b)
+
+        # Row 2c: Filter Studio checkboxes row (Instant / Hide Outside Range / Auto-Hideout on drop)
+        row2c = QHBoxLayout()
+        row2c.setContentsMargins(0, 0, 0, 0)
+        row2c.setSpacing(12)
 
         self.flt_instant_chk = QCheckBox()
         self.flt_instant_chk.toggled.connect(lambda _c: self._refresh_query_preview())
-        row2b.addWidget(self.flt_instant_chk)
+        row2c.addWidget(self.flt_instant_chk)
 
         self.flt_hide_over_chk = QCheckBox()
         self.flt_hide_over_chk.toggled.connect(lambda _c: self._sync_cap_exalted())
-        row2b.addWidget(self.flt_hide_over_chk)
+        row2c.addWidget(self.flt_hide_over_chk)
 
-        row2b.addStretch(1)
-        fc_lay.addLayout(row2b)
+        self.flt_auto_ho_chk = QCheckBox(t("live.auto_ho.flt_chk"))
+        self.flt_auto_ho_chk.setToolTip(t("live.auto_ho.flt_tip"))
+        self.flt_auto_ho_chk.setStyleSheet(
+            "QCheckBox { color: #F5D78E; font-weight: 700; }"
+            "QCheckBox::indicator:checked { background: #FFB830; border: 1px solid #FFF0B3; border-radius: 3px; }"
+        )
+        row2c.addWidget(self.flt_auto_ho_chk)
+
+        row2c.addStretch(1)
+        fc_lay.addLayout(row2c)
 
         # Smart 1-click chips bar (Unique / Magic / Rare / Vaal Hunt)
         self.smart_chips_bar = SharedStatChipsBar()
@@ -1672,6 +1715,126 @@ class LiveSearchWindow(QDialog):
     def watch_count(self) -> int:
         return len(self._watches)
 
+    def auto_hideout_watch_count(self) -> int:
+        return sum(1 for w in self._watches.values() if bool(w.auto_hideout))
+
+    def _is_watch_eligible_for_auto_hideout(self, sess: LiveWatchSession) -> bool:
+        if not sess.auto_hideout or not (sess.query_id or "").strip():
+            return False
+        if self._is_watch_active(sess):
+            return True
+        # Offscreen/headless callers with auto_open=False have manual_stop=False and no fatal WS error
+        return (not sess.manual_stop) and (not sess.last_ws_error)
+
+    def _rebuild_auto_hideout_snapshot(self, *, force_emit: bool = False) -> None:
+        snap: dict[str, tuple[bool, float, float, str]] = {}
+        for sess in self._watches.values():
+            qid = (sess.query_id or "").strip()
+            if not qid:
+                continue
+            armed = self._is_watch_eligible_for_auto_hideout(sess)
+            entry = (armed, float(sess.min_exalted or 0.0), float(sess.cap_exalted or 0.0), sess.watch_id)
+            prev = snap.get(qid)
+            if prev is None or (armed and not prev[0]):
+                snap[qid] = entry
+        with self._auto_ho_snapshot_lock:
+            self._auto_ho_by_qid = snap
+
+        armed_cnt = self.auto_hideout_watch_count()
+        state_pair = (armed_cnt > 0, armed_cnt)
+        if force_emit or state_pair != self._last_emitted_auto_ho_state:
+            self._last_emitted_auto_ho_state = state_pair
+            self.auto_hideout_state_changed.emit(state_pair[0], state_pair[1])
+
+    def get_auto_hideout_spec_for_query(self, query_id: str) -> tuple[bool, float, float, str]:
+        """Arka plan /fetch iş parçacığından Qt bileşenlerine dokunmadan 0ms'de Auto-Hideout durumunu döndürür."""
+        qid = (query_id or "").strip()
+        if not qid:
+            return False, 0.0, 0.0, ""
+        with self._auto_ho_snapshot_lock:
+            return self._auto_ho_by_qid.get(qid, (False, 0.0, 0.0, ""))
+
+    def set_watch_auto_hideout(
+        self,
+        watch_id: str,
+        enabled: bool,
+        *,
+        announce: bool = False,
+    ) -> bool:
+        """Tek bir takibin Otomatik Hideout modunu günceller ve kalıcı olarak kaydeder."""
+        sess = self._watches.get((watch_id or "").strip())
+        if sess is None:
+            return False
+        new_val = bool(enabled)
+        changed = bool(sess.auto_hideout) != new_val
+        sess.auto_hideout = new_val
+        self._refresh_watch_header(sess)
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot(force_emit=changed)
+        if changed and not self._suppress_watch_persist:
+            self.watches_changed.emit()
+        if announce:
+            armed_cnt = self.auto_hideout_watch_count()
+            if new_val:
+                self.show_action_feedback(
+                    t("live.auto_ho.armed_feedback", count=max(1, armed_cnt)),
+                    kind="success",
+                )
+            elif armed_cnt == 0:
+                self.show_action_feedback(t("live.auto_ho.disarmed_feedback"), kind="info")
+            else:
+                self.show_action_feedback(
+                    t("live.auto_ho.armed_feedback", count=armed_cnt),
+                    kind="info",
+                )
+        return True
+
+    def toggle_all_auto_hideout(self, _checked: Any = None) -> int:
+        """Üst çubuk veya dikey minibar ana şalterinden tüm takiplerde Otomatik Hideout'u açar/kapatır."""
+        del _checked
+        armed_cnt = self.auto_hideout_watch_count()
+        if armed_cnt > 0:
+            for sess in self._watches.values():
+                if sess.auto_hideout:
+                    sess.auto_hideout = False
+                    self._refresh_watch_header(sess)
+            self._apply_toggle_button_styles()
+            self._rebuild_auto_hideout_snapshot(force_emit=True)
+            if not self._suppress_watch_persist:
+                self.watches_changed.emit()
+            self.show_action_feedback(t("live.auto_ho.disarmed_feedback"), kind="info")
+            return 0
+
+        if not self._watches:
+            if hasattr(self, "flt_auto_ho_chk"):
+                if self.flt_auto_ho_chk.isChecked():
+                    self.flt_auto_ho_chk.setChecked(False)
+                    self._apply_toggle_button_styles()
+                    self._rebuild_auto_hideout_snapshot(force_emit=True)
+                    self.show_action_feedback(t("live.auto_ho.disarmed_feedback"), kind="info")
+                    return 0
+                self.flt_auto_ho_chk.setChecked(True)
+            self._apply_toggle_button_styles()
+            self._rebuild_auto_hideout_snapshot(force_emit=True)
+            self.show_action_feedback(t("live.auto_ho.armed_feedback", count=0), kind="info")
+            return 0
+
+        active_watches = [w for w in self._watches.values() if self._is_watch_active(w)]
+        targets = active_watches if active_watches else list(self._watches.values())
+        for sess in targets:
+            sess.auto_hideout = True
+            self._refresh_watch_header(sess)
+        new_count = self.auto_hideout_watch_count()
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot(force_emit=True)
+        if not self._suppress_watch_persist:
+            self.watches_changed.emit()
+        self.show_action_feedback(
+            t("live.auto_ho.armed_feedback", count=new_count),
+            kind="success",
+        )
+        return new_count
+
     def watches_summary_for_dock(self) -> tuple[list[dict[str, Any]], int, int]:
         """Dikey minibar için (watches_list, active_count, total_count) özetini üretir."""
         watches_list: list[dict[str, Any]] = []
@@ -1684,6 +1847,7 @@ class LiveSearchWindow(QDialog):
                     "label": sess.label or sess.query_id or sess.league or "Live Watch",
                     "active": is_act,
                     "connected": is_conn,
+                    "auto_hideout": bool(sess.auto_hideout),
                     "price_hint": _extract_watch_price_hint(
                         sess.payload, sess.cap_exalted, sess.min_exalted
                     ),
@@ -1825,6 +1989,7 @@ class LiveSearchWindow(QDialog):
                     payload=copy.deepcopy(sess.payload) if isinstance(sess.payload, dict) else None,
                     hide_above_cap=bool(sess.hide_above_cap),
                     expanded=bool(sess.expanded),
+                    auto_hideout=bool(sess.auto_hideout),
                 )
             )
         return items
@@ -1885,6 +2050,7 @@ class LiveSearchWindow(QDialog):
                     min_exalted=min_ex,
                     cap_exalted=cap_ex,
                     hide_above_cap=bool(item.hide_above_cap),
+                    auto_hideout=bool(getattr(item, "auto_hideout", False)),
                     expanded=bool(item.expanded),
                     status_text=t("live.status.stopped"),
                     status_color="#8E97AD",
@@ -1903,6 +2069,8 @@ class LiveSearchWindow(QDialog):
         if any_migrated:
             self.watches_changed.emit()
 
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot(force_emit=(restored > 0))
         if restored > 0:
             self._update_empty_state()
             prim = self._primary_watch()
@@ -2040,13 +2208,17 @@ class LiveSearchWindow(QDialog):
     def set_rates(self, rates: CurrencyRates | None) -> None:
         self._rates = rates
         self._sync_cap_exalted()
+        bounds_changed = False
         for sess in self._watches.values():
             if sess.payload:
                 new_min, new_cap = _extract_price_bounds(sess.payload, self._rates)
                 if new_min != sess.min_exalted or new_cap != sess.cap_exalted:
                     sess.min_exalted = new_min
                     sess.cap_exalted = new_cap
+                    bounds_changed = True
                     self._render_watch_feed(sess)
+        if bounds_changed:
+            self._rebuild_auto_hideout_snapshot()
 
     def set_filters_visible(self, visible: bool) -> None:
         self.filter_toggle_btn.setChecked(visible)
@@ -2075,6 +2247,7 @@ class LiveSearchWindow(QDialog):
             corrupt_state=self.corrupt_toggle.corrupt_state(),
             stats=stat_specs,
             preserved_filters=copy.deepcopy(self._preserved_filters),
+            auto_hideout=self.flt_auto_ho_chk.isChecked(),
         )
 
     def build_current_payload(self) -> dict[str, Any]:
@@ -2094,6 +2267,8 @@ class LiveSearchWindow(QDialog):
         self.corrupt_toggle.set_corrupt_state("")
         self.flt_instant_chk.setChecked(False)
         self.flt_hide_over_chk.setChecked(False)
+        if hasattr(self, "flt_auto_ho_chk"):
+            self.flt_auto_ho_chk.setChecked(False)
         for row in list(self._stat_rows):
             self._remove_stat_row(row)
         self._preserved_filters = {}
@@ -2268,6 +2443,7 @@ class LiveSearchWindow(QDialog):
         query_payload: dict[str, Any] | None = None,
         watch_id: str | None = None,
         hide_above_cap: bool = False,
+        auto_hideout: bool | None = None,
         auto_open: bool = True,
         initial_total: int | None = None,
         initial_result_ids: list[str] | None = None,
@@ -2307,6 +2483,11 @@ class LiveSearchWindow(QDialog):
 
         sess = self._watches.get(target_id)
         if sess is None:
+            effective_auto_ho = (
+                bool(self.flt_auto_ho_chk.isChecked())
+                if (auto_hideout is None and hasattr(self, "flt_auto_ho_chk"))
+                else bool(auto_hideout)
+            )
             ws = self._create_watch_socket(target_id)
             sess = LiveWatchSession(
                 watch_id=target_id,
@@ -2319,6 +2500,7 @@ class LiveSearchWindow(QDialog):
                 min_exalted=min_ex,
                 cap_exalted=cap_ex,
                 hide_above_cap=bool(hide_above_cap),
+                auto_hideout=effective_auto_ho,
                 status_text=t("live.status.stopped"),
                 status_color="#8E97AD",
                 ws=ws,
@@ -2349,6 +2531,10 @@ class LiveSearchWindow(QDialog):
             if label or (editing_in_place and query_payload is not None):
                 sess.label = effective_label
             sess.hide_above_cap = bool(hide_above_cap)
+            if auto_hideout is not None:
+                sess.auto_hideout = bool(auto_hideout)
+            elif editing_in_place and hasattr(self, "flt_auto_ho_chk"):
+                sess.auto_hideout = bool(self.flt_auto_ho_chk.isChecked())
             if initial_total is not None:
                 sess.poll_total = int(initial_total)
             elif needs_reconnect:
@@ -2378,6 +2564,8 @@ class LiveSearchWindow(QDialog):
         self._set_primary_watch(target_id)
         self._update_empty_state()
         self._update_window_title(effective_label if len(self._watches) == 1 else "")
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot()
         if not self._suppress_watch_persist:
             self.watches_changed.emit()
 
@@ -2421,6 +2609,7 @@ class LiveSearchWindow(QDialog):
         self._sync_cap_exalted()
         target_id = self._primary_watch_id if self._primary_watch_id in self._watches else "default"
         existing = self._watches.get(target_id)
+        keep_auto_ho = bool(existing.auto_hideout) if existing is not None else False
         if existing is not None:
             self._stop_watch_socket(existing)
             existing.listings.clear()
@@ -2432,6 +2621,7 @@ class LiveSearchWindow(QDialog):
             existing.unread_count = 0
             self._render_watch_feed(existing)
         self.action_lbl.setText("")
+        flt_auto = bool(self.flt_auto_ho_chk.isChecked()) if hasattr(self, "flt_auto_ho_chk") else False
         self.add_or_update_watch(
             league,
             query_id,
@@ -2441,6 +2631,7 @@ class LiveSearchWindow(QDialog):
             query_payload=query_payload,
             watch_id=target_id,
             hide_above_cap=self.flt_hide_over_chk.isChecked(),
+            auto_hideout=bool(keep_auto_ho or flt_auto),
             auto_open=True,
         )
 
@@ -3342,6 +3533,9 @@ class LiveSearchWindow(QDialog):
         self.flt_instant_chk.setText(t("live.flt.instant"))
         self.flt_hide_over_chk.setText(t("live.flt.hide_over"))
         self.flt_hide_over_chk.setToolTip(t("live.flt.hide_over_tip"))
+        if hasattr(self, "flt_auto_ho_chk"):
+            self.flt_auto_ho_chk.setText(t("live.auto_ho.flt_chk"))
+            self.flt_auto_ho_chk.setToolTip(t("live.auto_ho.flt_tip"))
         self.flt_add_stat_btn.setText(t("live.flt.add_stat"))
         self.flt_clear_btn.setText(t("live.flt.clear_flt"))
         self.flt_apply_btn.setText(t("live.flt.apply"))
@@ -3424,6 +3618,30 @@ class LiveSearchWindow(QDialog):
                 "color: #6E788E; font-size: 11px; font-weight: 500; padding: 3px 9px; }"
                 "QPushButton:hover { border-color: #4A5670; color: #A6B0C6; }"
             )
+
+        # Auto-Hideout master button — Electric Amber/Gold active / Slate inactive
+        if hasattr(self, "auto_ho_master_btn"):
+            armed_cnt = self.auto_hideout_watch_count()
+            auto_on = armed_cnt > 0
+            self.auto_ho_master_btn.blockSignals(True)
+            self.auto_ho_master_btn.setChecked(auto_on)
+            self.auto_ho_master_btn.blockSignals(False)
+            if auto_on:
+                self.auto_ho_master_btn.setText(f"● {t('live.auto_ho.top_on', count=armed_cnt)}")
+                self.auto_ho_master_btn.setToolTip(t("live.auto_ho.top_tip_on", count=armed_cnt))
+                self.auto_ho_master_btn.setStyleSheet(
+                    "QPushButton { background: #3B280C; border: 1.5px solid #FFB830; border-radius: 5px; "
+                    "color: #FFE58F; font-size: 11px; font-weight: 800; padding: 3px 9px; }"
+                    "QPushButton:hover { border-color: #FFF0B3; background: #4C3410; color: #FFFFFF; }"
+                )
+            else:
+                self.auto_ho_master_btn.setText(f"○ {t('live.auto_ho.top_off')}")
+                self.auto_ho_master_btn.setToolTip(t("live.auto_ho.top_tip_off"))
+                self.auto_ho_master_btn.setStyleSheet(
+                    "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 5px; "
+                    "color: #6E788E; font-size: 11px; font-weight: 500; padding: 3px 9px; }"
+                    "QPushButton:hover { border-color: #FFB830; color: #FFE58F; }"
+                )
 
         # Fallback Poll button — Cyan active / Slate inactive
         poll_on = self.poll_btn.isChecked()
@@ -3754,6 +3972,18 @@ class LiveSearchWindow(QDialog):
         clear_expired_btn.hide()
         hdr.addWidget(clear_expired_btn)
 
+        auto_ho_btn = QPushButton()
+        auto_ho_btn.setCheckable(True)
+        auto_ho_btn.setChecked(bool(sess.auto_hideout))
+        auto_ho_btn.setFixedHeight(23)
+        auto_ho_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        auto_ho_btn.clicked.connect(
+            lambda checked=False, wid=sess.watch_id: self.set_watch_auto_hideout(
+                wid, bool(checked), announce=True
+            )
+        )
+        hdr.addWidget(auto_ho_btn)
+
         check_btn = QPushButton("↻")
         check_btn.setFixedSize(26, 23)
         check_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -3842,6 +4072,7 @@ class LiveSearchWindow(QDialog):
         sess.chips_lay = chips_lay
         sess.unread_btn = unread_btn
         sess.clear_expired_btn = clear_expired_btn
+        sess.auto_ho_btn = auto_ho_btn
         sess.check_btn = check_btn
         sess.toggle_btn = toggle_btn
         sess.trade_btn = trade_btn
@@ -3941,6 +4172,28 @@ class LiveSearchWindow(QDialog):
                 sess.clear_expired_btn.show()
             else:
                 sess.clear_expired_btn.hide()
+
+        if sess.auto_ho_btn is not None:
+            auto_lbl = t("live.auto_ho.watch_btn")
+            is_armed = bool(sess.auto_hideout)
+            sess.auto_ho_btn.blockSignals(True)
+            sess.auto_ho_btn.setChecked(is_armed)
+            sess.auto_ho_btn.blockSignals(False)
+            sess.auto_ho_btn.setText(f"{'●' if is_armed else '○'} {auto_lbl}")
+            if is_armed:
+                sess.auto_ho_btn.setToolTip(t("live.auto_ho.watch_tip_on"))
+                sess.auto_ho_btn.setStyleSheet(
+                    "QPushButton { background: #3B280C; border: 1.5px solid #FFB830; border-radius: 4px; "
+                    "color: #FFE58F; font-size: 10px; font-weight: 800; padding: 0 7px; }"
+                    "QPushButton:hover { border-color: #FFF0B3; background: #4C3410; color: #FFFFFF; }"
+                )
+            else:
+                sess.auto_ho_btn.setToolTip(t("live.auto_ho.watch_tip_off"))
+                sess.auto_ho_btn.setStyleSheet(
+                    "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 4px; "
+                    "color: #6E788E; font-size: 10px; font-weight: 600; padding: 0 7px; }"
+                    "QPushButton:hover { border-color: #FFB830; color: #FFE58F; background: #221B10; }"
+                )
 
         if sess.check_btn is not None:
             can_check = (not sess.poll_in_flight and not sess.expiry_check_in_flight) and (
@@ -4255,10 +4508,16 @@ class LiveSearchWindow(QDialog):
         if sess is None:
             return
         self._set_primary_watch(watch_id)
+        saved_hide_over = bool(sess.hide_above_cap)
+        saved_auto_ho = bool(sess.auto_hideout)
         if sess.payload:
             self.prefill_from_payload(sess.payload, label=sess.label)
         else:
+            self.clear_filters()
             self.flt_name_edit.setText(sess.label)
+        self.flt_hide_over_chk.setChecked(saved_hide_over)
+        if hasattr(self, "flt_auto_ho_chk"):
+            self.flt_auto_ho_chk.setChecked(saved_auto_ho)
         self._editing_watch_id = watch_id
         self.set_filters_visible(True)
         self.flt_name_edit.setFocus()
@@ -4339,6 +4598,27 @@ class LiveSearchWindow(QDialog):
                 w_url = self._normalized_watch_live_url(sess.league, sess.live_url, sess.payload)
                 for drop_lst in unread_drops:
                     self.drop_received.emit(drop_lst, w_lbl, sess.watch_id, w_url)
+                if mark_unread and sess.auto_hideout:
+                    eligible_auto = [
+                        cand
+                        for cand in unread_drops
+                        if bool(cand.hideout_token or cand.whisper_token)
+                        and (
+                            sess.min_exalted <= 0
+                            or cand.exalted_value <= 0
+                            or cand.exalted_value >= sess.min_exalted
+                        )
+                        and (
+                            sess.cap_exalted <= 0
+                            or cand.exalted_value <= 0
+                            or cand.exalted_value <= sess.cap_exalted
+                        )
+                    ]
+                    if eligible_auto:
+                        eligible_auto.sort(
+                            key=lambda c: (c.exalted_value if c.exalted_value > 0 else float("inf"))
+                        )
+                        self.auto_hideout_requested.emit(eligible_auto[0], sess.watch_id)
             if beep and unread_added > 0:
                 self._trigger_live_drop_alert(latest_added)
 
@@ -4681,9 +4961,10 @@ class LiveSearchWindow(QDialog):
         if batches:
             sess.last_ws_drop_mono = time.monotonic()
             sess.ws_ids_received += reported_count
-            self._refresh_watch_header(sess)
+            self._rebuild_auto_hideout_snapshot()
             for batch in batches:
                 self.new_ids_received.emit(sess.league, sess.query_id, batch)
+            self._refresh_watch_header(sess)
 
         gone_ids = data.get("gone")
         if isinstance(gone_ids, list) and gone_ids:
@@ -4721,6 +5002,7 @@ class LiveSearchWindow(QDialog):
             min_exalted=self._min_exalted,
             cap_exalted=self._cap_exalted,
             hide_above_cap=self._hide_above_cap,
+            auto_hideout=bool(self.flt_auto_ho_chk.isChecked()) if hasattr(self, "flt_auto_ho_chk") else False,
             status_text=t("live.status.stopped"),
             status_color="#8E97AD",
             ws=ws,
@@ -4729,6 +5011,8 @@ class LiveSearchWindow(QDialog):
         self._build_watch_card(sess)
         self._set_primary_watch(wid)
         self._update_empty_state()
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot()
         return sess
 
     def _set_primary_watch(self, watch_id: str) -> None:
@@ -4910,6 +5194,8 @@ class LiveSearchWindow(QDialog):
             else:
                 self.clear_expired_btn.hide()
 
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot()
         self._sync_poll_timer()
         total_unread = self.total_unread_count()
         latest_lst, _latest_wid, latest_url = self._latest_unsold_listing()

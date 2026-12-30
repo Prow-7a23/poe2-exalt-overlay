@@ -287,6 +287,7 @@ class _VerticalDropCard(QFrame):
             "ready",
             "sending",
             "sent",
+            "auto_sent",
             "in_demand",
             "sold",
             "expired",
@@ -306,6 +307,14 @@ class _VerticalDropCard(QFrame):
             base_tip = txt
         elif norm == "sent":
             txt = _tr("livedock.hideout_sent", "✓ Gidildi", "✓ Sent")
+            enabled = True
+            base_tip = _tr(
+                "livedock.hideout_tip",
+                "Satıcının sığınağına (Hideout) anında ışınlan",
+                "Teleport directly to seller's Hideout",
+            )
+        elif norm == "auto_sent":
+            txt = _tr("livedock.hideout_auto_sent", "⚡ Oto-Gidildi", "⚡ Auto-Sent")
             enabled = True
             base_tip = _tr(
                 "livedock.hideout_tip",
@@ -380,6 +389,7 @@ class LiveVerticalDockWidget(QWidget):
     hideout_requested = Signal(object)
     open_url_requested = Signal(str)
     sound_toggled = Signal(bool)
+    auto_hideout_toggled = Signal(bool)
     toggle_all_watches_requested = Signal()
     acknowledge_alerts_requested = Signal()
     renew_poesessid_requested = Signal()
@@ -393,6 +403,8 @@ class LiveVerticalDockWidget(QWidget):
         self._peek_drops: bool = False
         self._dock_opacity: float = 0.94
         self._sound_enabled: bool = True
+        self._auto_hideout_enabled: bool = False
+        self._auto_hideout_count: int = 0
 
         self._watches: list[dict[str, Any]] = []
         self._active_watches: int = 0
@@ -546,6 +558,36 @@ class LiveVerticalDockWidget(QWidget):
             "QPushButton#LiveSoundBtn:hover, QPushButton#LiveSlimSoundBtn:hover {"
             "  border-color: #E6B84C;"
             "}"
+            "QPushButton#LiveAutoHoBtn, QPushButton#LiveSlimAutoHoBtn {"
+            "  background-color: #181D2A;"
+            "  border: 1px solid #303950;"
+            "  border-radius: 5px;"
+            "  color: #8E97AD;"
+            "  font-size: 10px;"
+            "  font-weight: 700;"
+            "  padding: 2px 4px;"
+            "}"
+            "QPushButton#LiveSlimAutoHoBtn {"
+            "  font-size: 11px;"
+            "  padding: 0px;"
+            "}"
+            "QPushButton#LiveAutoHoBtn:checked, QPushButton#LiveSlimAutoHoBtn:checked {"
+            "  border: 1.5px solid #FFB830;"
+            "  background: #3B280C;"
+            "  background-color: #3B280C;"
+            "  color: #FFE58F;"
+            "  font-weight: 800;"
+            "}"
+            "QPushButton#LiveAutoHoBtn:hover, QPushButton#LiveSlimAutoHoBtn:hover {"
+            "  border-color: #E6B84C;"
+            "  color: #FFE59E;"
+            "}"
+            "QPushButton#LiveAutoHoBtn:checked:hover, QPushButton#LiveSlimAutoHoBtn:checked:hover {"
+            "  background: #4E3510;"
+            "  background-color: #4E3510;"
+            "  border: 1.5px solid #FFD466;"
+            "  color: #FFF4C2;"
+            "}"
             "QPushButton#LiveQuickBtn[watchActive=\"true\"],"
             "QPushButton#LiveSlimToolBtn[watchActive=\"true\"] {"
             "  background-color: #252014;"
@@ -635,6 +677,16 @@ class LiveVerticalDockWidget(QWidget):
             "  border-color: #265743;"
             "  color: #E6F7EE;"
             "}"
+            "QPushButton#LiveWatchRowBtn[autoHideout=\"true\"] {"
+            "  background-color: #1E1A12;"
+            "  border-color: #9A7426;"
+            "  color: #FFF0C4;"
+            "}"
+            "QPushButton#LiveWatchRowBtn[watchActive=\"true\"][autoHideout=\"true\"] {"
+            "  background-color: #16241B;"
+            "  border-color: #C89B3C;"
+            "  color: #FFF5D4;"
+            "}"
             "QPushButton#LiveWatchRowBtn:hover {"
             "  background-color: #232A3E;"
             "  border-color: #C89B3C;"
@@ -678,6 +730,10 @@ class LiveVerticalDockWidget(QWidget):
             "QFrame#VerticalDropCard[dropState=\"sent\"] {"
             "  background-color: #11241C;"
             "  border: 1px solid #2F8A5B;"
+            "}"
+            "QFrame#VerticalDropCard[dropState=\"auto_sent\"] {"
+            "  background-color: #13281E;"
+            "  border: 1.5px solid #E5B842;"
             "}"
             "QFrame#VerticalDropCard[dropState=\"sold\"] {"
             "  background-color: #12151E;"
@@ -737,6 +793,20 @@ class LiveVerticalDockWidget(QWidget):
             "  background-color: #143D2A;"
             "  border: 1px solid #4ADE80;"
             "  color: #BBF7D0;"
+            "}"
+            "QPushButton#LiveSnipeHideoutBtn[actionState=\"auto_sent\"] {"
+            "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
+            "    stop:0 #16462E, stop:1 #3B290E);"
+            "  background-color: #1A442C;"
+            "  border: 1.5px solid #FFB830;"
+            "  color: #FFE89E;"
+            "}"
+            "QPushButton#LiveSnipeHideoutBtn[actionState=\"auto_sent\"]:hover {"
+            "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
+            "    stop:0 #1F5E3E, stop:1 #4F3813);"
+            "  background-color: #22583A;"
+            "  border-color: #FFF0B8;"
+            "  color: #FFFFFF;"
             "}"
             "QPushButton#LiveSnipeHideoutBtn[actionState=\"auth_required\"] {"
             "  background-color: #42191D;"
@@ -839,6 +909,12 @@ class LiveVerticalDockWidget(QWidget):
         self.slim_open_btn.clicked.connect(self.open_live_window_requested.emit)
         slim_lay.addWidget(self.slim_open_btn, 0, Qt.AlignmentFlag.AlignHCenter)
 
+        self.slim_auto_ho_btn = _make_slim_btn("⚡", "LiveSlimAutoHoBtn")
+        self.slim_auto_ho_btn.setCheckable(True)
+        self.slim_auto_ho_btn.setChecked(self._auto_hideout_enabled)
+        self.slim_auto_ho_btn.clicked.connect(self._on_auto_ho_btn_clicked)
+        slim_lay.addWidget(self.slim_auto_ho_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+
         self.slim_sound_btn = _make_slim_btn("🔔", "LiveSlimSoundBtn")
         self.slim_sound_btn.setCheckable(True)
         self.slim_sound_btn.setChecked(self._sound_enabled)
@@ -936,6 +1012,16 @@ class LiveVerticalDockWidget(QWidget):
         ctrl_row = QHBoxLayout()
         ctrl_row.setContentsMargins(0, 0, 0, 0)
         ctrl_row.setSpacing(4)
+
+        self.auto_ho_btn = QPushButton("⚡")
+        self.auto_ho_btn.setObjectName("LiveAutoHoBtn")
+        self.auto_ho_btn.setCheckable(True)
+        self.auto_ho_btn.setChecked(self._auto_hideout_enabled)
+        self.auto_ho_btn.setFixedHeight(24)
+        self.auto_ho_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.auto_ho_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.auto_ho_btn.clicked.connect(self._on_auto_ho_btn_clicked)
+        ctrl_row.addWidget(self.auto_ho_btn, 1)
 
         self.btn_sound = QPushButton("🔔")
         self.btn_sound.setObjectName("LiveSoundBtn")
@@ -1225,6 +1311,22 @@ class LiveVerticalDockWidget(QWidget):
     def is_sound_enabled(self) -> bool:
         return self._sound_enabled
 
+    def set_auto_hideout_state(self, enabled: bool, armed_count: int = 0) -> None:
+        try:
+            cnt = max(0, int(armed_count or 0))
+        except (TypeError, ValueError):
+            cnt = 0
+        self._auto_hideout_enabled = bool(enabled)
+        self._auto_hideout_count = cnt if self._auto_hideout_enabled else 0
+        for btn in (self.auto_ho_btn, self.slim_auto_ho_btn):
+            btn.blockSignals(True)
+            btn.setChecked(self._auto_hideout_enabled)
+            btn.blockSignals(False)
+        self._refresh_auto_hideout_buttons()
+
+    def is_auto_hideout_enabled(self) -> bool:
+        return self._auto_hideout_enabled
+
     def set_watches_summary(
         self,
         watches: list[dict[str, Any]],
@@ -1245,6 +1347,10 @@ class LiveVerticalDockWidget(QWidget):
             self._total_watches = len(cleaned)
         else:
             self._total_watches = max(len(cleaned), int(total_count or 0))
+
+        if cleaned and any("auto_hideout" in w for w in cleaned):
+            armed_cnt = sum(1 for w in cleaned if bool(w.get("auto_hideout")))
+            self.set_auto_hideout_state(armed_cnt > 0, armed_cnt)
 
         self._rebuild_watches_list()
         self._refresh_poesessid_controls()
@@ -1430,6 +1536,41 @@ class LiveVerticalDockWidget(QWidget):
             )
         self.btn_sound.setToolTip(tip)
         self.slim_sound_btn.setToolTip(tip)
+
+    def _refresh_auto_hideout_buttons(self) -> None:
+        if self._auto_hideout_enabled:
+            if self._auto_hideout_count > 0:
+                exp_txt = (
+                    f"⚡{self._auto_hideout_count}"
+                    if self._auto_hideout_count <= 99
+                    else "⚡99+"
+                )
+                slim_txt = (
+                    f"⚡{self._auto_hideout_count}"
+                    if self._auto_hideout_count <= 9
+                    else "⚡9+"
+                )
+            else:
+                exp_txt = "⚡"
+                slim_txt = "⚡"
+            tip = _tr(
+                "livedock.auto_ho_on_tip",
+                "Otomatik Hideout AÇIK ({count} takip) — kapatmak için tıkla",
+                "Auto-Hideout ON ({count} watch(es)) — click to disable",
+                count=max(1, self._auto_hideout_count),
+            )
+        else:
+            exp_txt = "⚡"
+            slim_txt = "⚡"
+            tip = _tr(
+                "livedock.auto_ho_off_tip",
+                "Otomatik Hideout KAPALI — eşya düşünce anında ışınlanmak için aç",
+                "Auto-Hideout OFF — enable to teleport immediately on drop",
+            )
+        self.auto_ho_btn.setText(exp_txt)
+        self.slim_auto_ho_btn.setText(slim_txt)
+        self.auto_ho_btn.setToolTip(tip)
+        self.slim_auto_ho_btn.setToolTip(tip)
 
     def _refresh_poesessid_controls(self) -> None:
         show_warn = self._is_auth_warning_visible()
@@ -1622,6 +1763,7 @@ class LiveVerticalDockWidget(QWidget):
             label = str(w_info.get("label") or "?").strip()
             active = bool(w_info.get("active"))
             connected = bool(w_info.get("connected", active))
+            auto_ho = bool(w_info.get("auto_hideout"))
             price_hint = str(w_info.get("price_hint") or "").strip()
             unread = max(0, int(w_info.get("unread") or 0))
 
@@ -1632,9 +1774,12 @@ class LiveVerticalDockWidget(QWidget):
             else:
                 dot = "⏸"
 
+            display_label = (label if label.startswith("⚡") else f"⚡ {label}") if auto_ho else label
+
             btn = QPushButton()
             btn.setObjectName("LiveWatchRowBtn")
             btn.setProperty("watchActive", "true" if active else "false")
+            btn.setProperty("autoHideout", "true" if auto_ho else "false")
             btn.setFixedHeight(23)
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1647,7 +1792,7 @@ class LiveVerticalDockWidget(QWidget):
             suffix = f"  {' · '.join(suffix_parts)}" if suffix_parts else ""
 
             fm = QFontMetrics(btn.font())
-            full_row = f"{dot} {label}{suffix}"
+            full_row = f"{dot} {display_label}{suffix}"
             btn.setText(fm.elidedText(full_row, Qt.TextElideMode.ElideRight, 154))
 
             status_word = (
@@ -1655,7 +1800,15 @@ class LiveVerticalDockWidget(QWidget):
                 if active
                 else _tr("livedock.status_paused", "DURAKLATILDI ({count})", "PAUSED ({count})", count=1)
             )
-            tip_lines = [label, status_word]
+            tip_lines = [display_label, status_word]
+            if auto_ho:
+                tip_lines.append(
+                    _tr(
+                        "live.auto_ho.watch_tip_on",
+                        "Bu takipte Otomatik Hideout AÇIK: yeni eşya düştüğü anda otomatik Hideout'a gidilir",
+                        "Auto-Hideout ON for this watch: teleports to Hideout automatically the instant a new item drops",
+                    )
+                )
             if price_hint:
                 tip_lines.append(price_hint)
             if unread > 0:
@@ -1743,6 +1896,7 @@ class LiveVerticalDockWidget(QWidget):
         )
 
         self._refresh_sound_buttons()
+        self._refresh_auto_hideout_buttons()
         self._rebuild_watches_list()
         self._refresh_poesessid_controls()
         self._refresh_drops_box_visibility()
@@ -1755,6 +1909,12 @@ class LiveVerticalDockWidget(QWidget):
     def _on_sound_btn_clicked(self, checked: bool) -> None:
         self.set_sound_enabled(bool(checked))
         self.sound_toggled.emit(self._sound_enabled)
+
+    def _on_auto_ho_btn_clicked(self, checked: bool) -> None:
+        new_enabled = bool(checked)
+        new_count = self._auto_hideout_count if new_enabled else 0
+        self.set_auto_hideout_state(new_enabled, new_count)
+        self.auto_hideout_toggled.emit(self._auto_hideout_enabled)
 
     def _on_collapse_btn_clicked(self) -> None:
         if self._collapsed and self._is_showing_expanded():

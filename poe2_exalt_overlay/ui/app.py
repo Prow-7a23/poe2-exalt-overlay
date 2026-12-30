@@ -265,9 +265,14 @@ def launch_external_url(url: str) -> bool:
         return False
 
 
+_AUTO_HIDEOUT_POST_SUCCESS_COOLDOWN_S = 6.0
+_AUTO_HIDEOUT_MAX_ATTEMPTED_IDS = 2000
+
+
 class PoE2OverlayController(QObject):
     """Overlay, Dashboard, Tray ve Win32 kısayollarını koordine eder."""
 
+    _AUTO_HIDEOUT_POST_SUCCESS_COOLDOWN_S = _AUTO_HIDEOUT_POST_SUCCESS_COOLDOWN_S
     _open_url_requested_sig = Signal(str, bool)
     _oauth_auth_url_ready_sig = Signal(int, str)
     _oauth_login_done_sig = Signal(int, object)
@@ -471,6 +476,10 @@ class PoE2OverlayController(QObject):
         self._live_fetch_timer = QTimer(self)
         self._live_fetch_timer.setSingleShot(True)
         self._live_fetch_timer.timeout.connect(self._drain_live_fetch_queue)
+        self._auto_ho_lock = threading.Lock()
+        self._auto_ho_attempted_ids: set[str] = set()
+        self._auto_ho_attempted_order: deque[str] = deque()
+        self._auto_ho_cooldown_until: float = 0.0
 
         self._dock_watch_timer = QTimer(self)
         self._dock_watch_timer.setInterval(600)
@@ -508,6 +517,13 @@ class PoE2OverlayController(QObject):
         self._restore_cached_oauth_into_ui()
 
         self._sync_live_vertical_dock_watches()
+        init_auto_cnt = (
+            self.live_search_win.auto_hideout_watch_count()
+            if hasattr(self.live_search_win, "auto_hideout_watch_count")
+            else 0
+        )
+        if hasattr(self.live_vertical_dock, "set_auto_hideout_state"):
+            self.live_vertical_dock.set_auto_hideout_state(init_auto_cnt > 0, init_auto_cnt)
         init_sess = (self.config.poesessid or "").strip()
         self.live_vertical_dock.set_poesessid_state("unknown" if init_sess else "missing")
         if not init_sess:
@@ -605,6 +621,12 @@ class PoE2OverlayController(QObject):
         self.live_vertical_dock.hideout_requested.connect(self._on_vertical_dock_hideout_requested)
         self.live_vertical_dock.open_url_requested.connect(self._open_url)
         self.live_vertical_dock.sound_toggled.connect(self._on_vertical_dock_sound_toggled)
+        if hasattr(self.live_vertical_dock, "auto_hideout_toggled") and hasattr(
+            self.live_search_win, "toggle_all_auto_hideout"
+        ):
+            self.live_vertical_dock.auto_hideout_toggled.connect(
+                self.live_search_win.toggle_all_auto_hideout
+            )
         self.live_vertical_dock.toggle_all_watches_requested.connect(
             self.live_search_win.toggle_all_watches_from_dock
         )
@@ -616,6 +638,14 @@ class PoE2OverlayController(QObject):
                 self.live_search_win.watch_summary_changed.connect(self._on_live_watch_summary_changed)
             if hasattr(self.live_search_win, "watches_changed"):
                 self.live_search_win.watches_changed.connect(self._sync_live_vertical_dock_watches)
+            if hasattr(self.live_search_win, "auto_hideout_state_changed") and hasattr(
+                self.live_vertical_dock, "set_auto_hideout_state"
+            ):
+                self.live_search_win.auto_hideout_state_changed.connect(
+                    self.live_vertical_dock.set_auto_hideout_state
+                )
+            if hasattr(self.live_search_win, "auto_hideout_requested"):
+                self.live_search_win.auto_hideout_requested.connect(self._on_poll_auto_hideout_requested)
             if hasattr(self.live_search_win, "drop_received"):
                 self.live_search_win.drop_received.connect(self._on_live_drop_received)
             if hasattr(self.live_search_win, "listing_passive_marked"):
@@ -2969,6 +2999,11 @@ class PoE2OverlayController(QObject):
                         and hasattr(self.live_search_win, "flt_hide_over_chk")
                         and self.live_search_win.flt_hide_over_chk.isChecked()
                     )
+                    auto_ho = (
+                        bool(self.live_search_win.flt_auto_ho_chk.isChecked())
+                        if (not prefill and hasattr(self.live_search_win, "flt_auto_ho_chk"))
+                        else None
+                    )
                     try:
                         self.live_search_win.add_or_update_watch(
                             league=league,
@@ -2978,6 +3013,7 @@ class PoE2OverlayController(QObject):
                             label=label,
                             query_payload=payload,
                             hide_above_cap=hide_over,
+                            auto_hideout=auto_ho,
                             initial_total=total,
                             initial_result_ids=init_ids,
                         )
@@ -3060,6 +3096,180 @@ class PoE2OverlayController(QObject):
                 return
         self._open_url(live_url)
 
+    def _ensure_auto_hideout_state(self) -> tuple[threading.Lock, set[str], deque[str]]:
+        lock = getattr(self, "_auto_ho_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._auto_ho_lock = lock
+        attempted = getattr(self, "_auto_ho_attempted_ids", None)
+        if attempted is None:
+            attempted = set()
+            self._auto_ho_attempted_ids = attempted
+        order = getattr(self, "_auto_ho_attempted_order", None)
+        if order is None:
+            order = deque()
+            self._auto_ho_attempted_order = order
+        if not hasattr(self, "_auto_ho_cooldown_until"):
+            self._auto_ho_cooldown_until = 0.0
+        return lock, attempted, order
+
+    def _record_auto_ho_attempt_locked(self, lid: str) -> None:
+        clean = (lid or "").strip()
+        if not clean or clean in self._auto_ho_attempted_ids:
+            return
+        while len(self._auto_ho_attempted_ids) >= _AUTO_HIDEOUT_MAX_ATTEMPTED_IDS:
+            if self._auto_ho_attempted_order:
+                oldest = self._auto_ho_attempted_order.popleft()
+                self._auto_ho_attempted_ids.discard(oldest)
+            else:
+                self._auto_ho_attempted_ids.pop()
+        self._auto_ho_attempted_ids.add(clean)
+        self._auto_ho_attempted_order.append(clean)
+
+    def _apply_auto_hideout_result(self, listing: TradeListing, res: TradeActionResult) -> None:
+        if listing is None or res is None:
+            return
+        lid = (getattr(listing, "listing_id", "") or "").strip()
+        item_title = (
+            listing.item_name
+            or (listing.parsed_item.display_title if listing.parsed_item is not None else "")
+            or "Item"
+        ).strip()
+        price_txt = (
+            f"{listing.original_amount:g} {listing.original_currency}".strip()
+            if listing.original_amount
+            else format_exalted(listing.exalted_value)
+        )
+        seller = (listing.seller or "—").strip()
+        status = res.status
+
+        if status in ("success", "copied_whisper"):
+            if hasattr(self, "_clear_api_503_notice"):
+                self._clear_api_503_notice()
+            if status == "copied_whisper" and res.whisper_text:
+                app_obj = getattr(self, "app", None) or QApplication.instance()
+                if app_obj is not None and hasattr(app_obj, "clipboard"):
+                    cb = app_obj.clipboard()
+                    if cb is not None:
+                        cb.setText(res.whisper_text)
+            ok_msg = t("live.auto_ho.sent_ok", item=item_title, price=price_txt, seller=seller)
+            if lid and hasattr(self, "live_vertical_dock"):
+                self.live_vertical_dock.update_drop_state(lid, "auto_sent", detail=ok_msg)
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "show_action_feedback"):
+                self.live_search_win.show_action_feedback(ok_msg, kind="success")
+            return
+
+        if status == "in_demand":
+            if hasattr(self, "_clear_api_503_notice"):
+                self._clear_api_503_notice()
+            dem_msg = t("trade.action.in_demand", seller=seller)
+            if lid and hasattr(self, "live_vertical_dock"):
+                self.live_vertical_dock.update_drop_state(lid, "in_demand", detail=dem_msg)
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "show_action_feedback"):
+                self.live_search_win.show_action_feedback(
+                    t("live.auto_ho.failed", item=item_title, err=dem_msg),
+                    kind="warning",
+                )
+            return
+
+        friendly = localize_trade_api_error(res.message or "", res.http_status)
+        if status == "token_expired" or friendly == t("trade.err.item_unavailable"):
+            unavail_msg = (
+                friendly if friendly == t("trade.err.item_unavailable") else t("trade.action.token_expired")
+            )
+            if lid:
+                if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "mark_expired"):
+                    self.live_search_win.mark_expired([lid])
+                if hasattr(self, "live_vertical_dock"):
+                    self.live_vertical_dock.update_drop_state(lid, "sold", detail=unavail_msg)
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "show_action_feedback"):
+                self.live_search_win.show_action_feedback(
+                    t("live.auto_ho.failed", item=item_title, err=unavail_msg),
+                    kind="warning",
+                )
+            return
+
+        if status == "auth_required":
+            if res.http_status == 401:
+                auth_msg = t("trade.action.auth_invalid")
+            elif res.http_status == 403:
+                auth_msg = t("trade.action.auth_forbidden")
+            else:
+                auth_msg = t("trade.action.auth_required")
+            if lid and hasattr(self, "live_vertical_dock"):
+                self.live_vertical_dock.update_drop_state(
+                    lid,
+                    "auth_required",
+                    detail=res.message or auth_msg,
+                )
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "show_action_feedback"):
+                self.live_search_win.show_action_feedback(
+                    t("live.auto_ho.failed", item=item_title, err=auth_msg),
+                    kind="warning",
+                )
+            return
+
+        if hasattr(self, "_maybe_flag_api_maintenance"):
+            self._maybe_flag_api_maintenance(res.message or "", http_status=int(res.http_status or 0))
+        if status == "no_token":
+            err_txt = t("trade.action.token_missing")
+            kind = "warning"
+        else:
+            err_txt = friendly or res.message or "Unknown"
+            kind = "warning" if status == "rate_limited" else "error"
+        if lid and hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.update_drop_state(lid, "ready", detail=err_txt)
+        if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "show_action_feedback"):
+            self.live_search_win.show_action_feedback(
+                t("live.auto_ho.failed", item=item_title, err=err_txt),
+                kind=kind,
+            )
+
+    def _on_poll_auto_hideout_requested(self, listing: object, watch_id: str = "") -> None:
+        del watch_id
+        if not isinstance(listing, TradeListing) or getattr(self, "_shutting_down", False):
+            return
+        if not (listing.hideout_token or listing.whisper_token):
+            return
+        if not hasattr(self, "trade") or not hasattr(self.trade, "travel_to_hideout"):
+            return
+        lid = (listing.listing_id or "").strip()
+        lock, attempted_ids, _order = self._ensure_auto_hideout_state()
+        with lock:
+            if time.monotonic() < self._auto_ho_cooldown_until:
+                return
+            if lid and lid in attempted_ids:
+                return
+            if lid:
+                self._record_auto_ho_attempt_locked(lid)
+
+        if lid and hasattr(self, "live_vertical_dock"):
+            self.live_vertical_dock.update_drop_state(lid, "sending")
+
+        def _task() -> TradeActionResult:
+            try:
+                res = self.trade.travel_to_hideout(listing, auto_confirm_in_demand=True)
+            except TypeError:
+                res = self.trade.travel_to_hideout(listing)
+            if res is not None and res.status in ("success", "copied_whisper"):
+                with lock:
+                    self._auto_ho_cooldown_until = (
+                        time.monotonic() + self._AUTO_HIDEOUT_POST_SUCCESS_COOLDOWN_S
+                    )
+            return res
+
+        def _done(res: TradeActionResult) -> None:
+            if res is not None:
+                self._apply_auto_hideout_result(listing, res)
+
+        def _err(err_msg: str) -> None:
+            self._apply_auto_hideout_result(
+                listing,
+                TradeActionResult(status="error", message=err_msg),
+            )
+
+        self._spawn(_task, _done, _err)
+
     def _ensure_live_fetch_state(self) -> tuple[deque[tuple[str, str, list[str], int]], QTimer]:
         q = getattr(self, "_live_fetch_queue", None)
         if q is None:
@@ -3113,7 +3323,7 @@ class PoE2OverlayController(QObject):
             if payload is None:
                 payload = self.live_search_win.active_query_payload
 
-        def _task() -> tuple[list[TradeListing], str, float]:
+        def _task() -> tuple:
             limiter = getattr(self.trade, "limiter", None)
             if limiter is not None:
                 wait_s = float(limiter.remaining_wait("fetch", background=False))
@@ -3129,16 +3339,67 @@ class PoE2OverlayController(QObject):
                     query_payload=payload,
                     exclude_account=self.config.account_name,
                 )
-                return listings, err, 0.0
-            res_list = self.trade.fetch_listings_by_ids(
-                league=league,
-                query_id=query_id,
-                item_ids=item_ids,
-                rates=rates,
-                query_payload=payload,
-                exclude_account=self.config.account_name,
-            )
-            return res_list, "", 0.0
+            else:
+                listings = self.trade.fetch_listings_by_ids(
+                    league=league,
+                    query_id=query_id,
+                    item_ids=item_ids,
+                    rates=rates,
+                    query_payload=payload,
+                    exclude_account=self.config.account_name,
+                )
+                err = ""
+
+            auto_cand: TradeListing | None = None
+            auto_res: TradeActionResult | None = None
+            lsw = getattr(self, "live_search_win", None)
+            if (
+                listings
+                and not err
+                and lsw is not None
+                and hasattr(lsw, "get_auto_hideout_spec_for_query")
+                and hasattr(self.trade, "travel_to_hideout")
+            ):
+                armed, min_ex, cap_ex, _watch_id = lsw.get_auto_hideout_spec_for_query(query_id)
+                if armed:
+                    eligible = [
+                        cand
+                        for cand in listings
+                        if bool(cand.hideout_token or cand.whisper_token)
+                        and (min_ex <= 0 or cand.exalted_value <= 0 or cand.exalted_value >= min_ex)
+                        and (cap_ex <= 0 or cand.exalted_value <= 0 or cand.exalted_value <= cap_ex)
+                    ]
+                    if eligible:
+                        eligible.sort(
+                            key=lambda c: (c.exalted_value if c.exalted_value > 0 else float("inf"))
+                        )
+                        lock, attempted_ids, _order = self._ensure_auto_hideout_state()
+                        with lock:
+                            if time.monotonic() >= self._auto_ho_cooldown_until:
+                                for cand in eligible:
+                                    cand_id = (cand.listing_id or "").strip()
+                                    if cand_id and cand_id in attempted_ids:
+                                        continue
+                                    auto_cand = cand
+                                    if cand_id:
+                                        self._record_auto_ho_attempt_locked(cand_id)
+                                    break
+                        if auto_cand is not None:
+                            try:
+                                auto_res = self.trade.travel_to_hideout(
+                                    auto_cand,
+                                    auto_confirm_in_demand=True,
+                                )
+                            except TypeError:
+                                auto_res = self.trade.travel_to_hideout(auto_cand)
+                            except Exception as exc:
+                                auto_res = TradeActionResult(status="error", message=str(exc))
+                            if auto_res is not None and auto_res.status in ("success", "copied_whisper"):
+                                with lock:
+                                    self._auto_ho_cooldown_until = (
+                                        time.monotonic() + self._AUTO_HIDEOUT_POST_SUCCESS_COOLDOWN_S
+                                    )
+            return listings, err, 0.0, auto_cand, auto_res
 
         def _schedule_next() -> None:
             if q and not getattr(self, "_shutting_down", False):
@@ -3151,8 +3412,10 @@ class PoE2OverlayController(QObject):
                 delay_ms = min(12_000, max(350, rem_ms))
                 tmr.start(delay_ms)
 
-        def _done(out: tuple[list[TradeListing], str, float]) -> None:
-            listings, err, retry_wait_s = out
+        def _done(out: tuple) -> None:
+            listings, err, retry_wait_s = out[:3]
+            auto_cand: TradeListing | None = out[3] if len(out) >= 5 else None
+            auto_res: TradeActionResult | None = out[4] if len(out) >= 5 else None
             self._live_fetch_in_flight = False
             if retry_wait_s > 0.0 and retries < 1 and not getattr(self, "_shutting_down", False):
                 q.appendleft((league, query_id, item_ids, retries + 1))
@@ -3166,6 +3429,8 @@ class PoE2OverlayController(QObject):
                         self.live_search_win.add_listings_for_query(query_id, listings)
                     else:
                         self.live_search_win.add_listings(listings)
+            if auto_cand is not None and auto_res is not None:
+                self._apply_auto_hideout_result(auto_cand, auto_res)
             _schedule_next()
 
         def _err(msg: str) -> None:

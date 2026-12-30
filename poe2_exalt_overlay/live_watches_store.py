@@ -42,6 +42,7 @@ class SavedLiveWatch:
     payload: dict[str, Any] | None = None
     hide_above_cap: bool = False
     expanded: bool = True
+    auto_hideout: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -53,6 +54,7 @@ class SavedLiveWatch:
             "payload": copy.deepcopy(self.payload) if isinstance(self.payload, dict) else None,
             "hide_above_cap": bool(self.hide_above_cap),
             "expanded": bool(self.expanded),
+            "auto_hideout": bool(self.auto_hideout),
         }
 
     @classmethod
@@ -82,6 +84,7 @@ class SavedLiveWatch:
             payload=payload,
             hide_above_cap=_parse_bool(data.get("hide_above_cap"), False),
             expanded=_parse_bool(data.get("expanded"), True),
+            auto_hideout=_parse_bool(data.get("auto_hideout"), False),
         )
 
 

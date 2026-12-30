@@ -1396,8 +1396,13 @@ class Trade2Client:
             keep_unrated=keep_unrated,
         )
 
-    def travel_to_hideout(self, listing: TradeListing) -> TradeActionResult:
-        """Satıcının Hideout'una git / whisper gönder isteğini yürütür (tek atış, auto-retry yok)."""
+    def travel_to_hideout(
+        self,
+        listing: TradeListing,
+        *,
+        auto_confirm_in_demand: bool = False,
+    ) -> TradeActionResult:
+        """Satıcının Hideout'una git / whisper gönder isteğini yürütür (auto_confirm_in_demand=True ise en fazla 1 onay isteği gönderir)."""
         token = listing.hideout_token or listing.whisper_token
         has_sess = bool(self.poesessid and self.poesessid.strip())
         if not has_sess:
@@ -1437,110 +1442,126 @@ class Trade2Client:
         headers["Accept"] = "application/json, text/plain, */*"
         headers["Content-Type"] = "application/json"
 
+        had_continue_on_entry = bool(listing.continue_token)
         payload: dict[str, Any] = {"token": token}
         if listing.continue_token:
             payload["continue"] = listing.continue_token
 
-        try:
-            with self.limiter.reserve("whisper"):
-                resp = self.http.post(
-                    "https://pathofexile2.com/api/trade/whisper",
-                    json=payload,
-                    headers=headers,
+        def _post_and_parse(req_payload: dict[str, Any]) -> tuple[int, TradeActionResult]:
+            try:
+                with self.limiter.reserve("whisper"):
+                    resp = self.http.post(
+                        "https://pathofexile2.com/api/trade/whisper",
+                        json=req_payload,
+                        headers=headers,
+                    )
+                    self.limiter.update_from_headers("whisper", resp.headers, resp.status_code)
+            except RateLimitWaitError as exc:
+                return 0, TradeActionResult(
+                    status="error",
+                    message=str(exc),
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
                 )
-                self.limiter.update_from_headers("whisper", resp.headers, resp.status_code)
-        except RateLimitWaitError as exc:
-            return TradeActionResult(
-                status="error",
-                message=str(exc),
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-            )
-        except Exception as exc:
-            return TradeActionResult(
-                status="error",
-                message=str(exc),
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-            )
+            except Exception as exc:
+                return 0, TradeActionResult(
+                    status="error",
+                    message=str(exc),
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                )
 
-        try:
-            body = resp.json()
-        except Exception:
-            body = {}
+            try:
+                body = resp.json()
+            except Exception:
+                body = {}
 
-        if resp.status_code in (401, 403):
-            listing.continue_token = ""
-            reason = (
-                "POESESSID invalid, expired, or from wrong domain (pathofexile2.com required)."
-                if resp.status_code == 401
-                else "Request blocked by server/Cloudflare (HTTP 403)."
-            )
-            if (self.poesessid or "").strip():
-                self.mark_poesessid_expired(reason, http_status=resp.status_code)
-            return TradeActionResult(
-                status="auth_required",
-                message=f"HTTP {resp.status_code}: {reason}",
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=resp.status_code,
-            )
-
-        if isinstance(body, dict) and isinstance(body.get("error"), dict):
-            err = body["error"]
-            err_code = err.get("code")
-            err_msg = str(err.get("message") or f"HTTP {resp.status_code}")
-            if err_code in (2, 6, 8):
+            if resp.status_code in (401, 403):
                 listing.continue_token = ""
-                return TradeActionResult(
-                    status="token_expired",
+                reason = (
+                    "POESESSID invalid, expired, or from wrong domain (pathofexile2.com required)."
+                    if resp.status_code == 401
+                    else "Request blocked by server/Cloudflare (HTTP 403)."
+                )
+                if (self.poesessid or "").strip():
+                    self.mark_poesessid_expired(reason, http_status=resp.status_code)
+                return resp.status_code, TradeActionResult(
+                    status="auth_required",
+                    message=f"HTTP {resp.status_code}: {reason}",
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                    http_status=resp.status_code,
+                )
+
+            if isinstance(body, dict) and isinstance(body.get("error"), dict):
+                err = body["error"]
+                err_code = err.get("code")
+                err_msg = str(err.get("message") or f"HTTP {resp.status_code}")
+                if err_code in (2, 6, 8):
+                    listing.continue_token = ""
+                    return resp.status_code, TradeActionResult(
+                        status="token_expired",
+                        message=err_msg,
+                        seller_url=listing.seller_url,
+                        whisper_text=listing.whisper_text,
+                        http_status=resp.status_code,
+                    )
+                return resp.status_code, TradeActionResult(
+                    status="error",
                     message=err_msg,
                     seller_url=listing.seller_url,
                     whisper_text=listing.whisper_text,
                     http_status=resp.status_code,
                 )
-            return TradeActionResult(
-                status="error",
-                message=err_msg,
+
+            if resp.status_code == 429:
+                return resp.status_code, TradeActionResult(
+                    status="error",
+                    message=t("trade.http_429"),
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                    http_status=429,
+                )
+
+            if resp.status_code >= 400:
+                return resp.status_code, TradeActionResult(
+                    status="error",
+                    message=f"HTTP {resp.status_code}",
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                    http_status=resp.status_code,
+                )
+
+            if isinstance(body, dict) and body.get("continue"):
+                cont = str(body["continue"])
+                listing.continue_token = cont
+                return resp.status_code, TradeActionResult(
+                    status="in_demand",
+                    message="High demand item; click Hideout again to confirm.",
+                    continue_token=cont,
+                    seller_url=listing.seller_url,
+                )
+
+            listing.continue_token = ""
+            return resp.status_code, TradeActionResult(
+                status="success",
+                message=f"Travel request sent for {listing.seller}.",
                 seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=resp.status_code,
             )
 
-        if resp.status_code == 429:
-            return TradeActionResult(
-                status="error",
-                message=t("trade.http_429"),
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=429,
-            )
-
-        if resp.status_code >= 400:
-            return TradeActionResult(
-                status="error",
-                message=f"HTTP {resp.status_code}",
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=resp.status_code,
-            )
-
-        if isinstance(body, dict) and body.get("continue"):
-            cont = str(body["continue"])
-            listing.continue_token = cont
-            return TradeActionResult(
-                status="in_demand",
-                message="High demand item; click Hideout again to confirm.",
-                continue_token=cont,
-                seller_url=listing.seller_url,
-            )
-
-        listing.continue_token = ""
-        return TradeActionResult(
-            status="success",
-            message=f"Travel request sent for {listing.seller}.",
-            seller_url=listing.seller_url,
-        )
+        code1, res1 = _post_and_parse(payload)
+        if (
+            auto_confirm_in_demand
+            and not had_continue_on_entry
+            and code1 == 200
+            and res1.status == "in_demand"
+        ):
+            cont = res1.continue_token.strip()
+            if cont:
+                listing.continue_token = cont
+                _code2, res2 = _post_and_parse({"token": token, "continue": cont})
+                return res2
+        return res1
 
     def fetch_account_listings(
         self,

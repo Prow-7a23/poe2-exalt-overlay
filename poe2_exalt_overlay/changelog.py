@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.66.0",
+        date="2026-12-30",
+        title={
+            "tr": "Sıfır Gecikmeli Otomatik Hideout (⚡ Oto-Hideout) Snipe Motoru, Otomatik Yüksek Talep (In-Demand) Onayı ve 4 Yönlü Senkron Kontrol",
+            "en": "Zero-Latency Auto-Hideout (⚡ Auto-Hideout) Snipe Engine, Automatic High-Demand (In-Demand) Confirmation & 4-Way Synced Controls",
+            "zh": "零延迟自动藏身处（⚡ 自动藏身处）瞬移抢购引擎、热门物品（In-Demand）自动二次确认与四向同步控制",
+        },
+        features={
+            "tr": [
+                "**Sıfır Gecikmeli Otomatik Hideout (`⚡ Oto-Hideout`) Arka Plan Sıcak Bağlantı Motoru (`trade_client.py`, `ui/app.py`)**: Canlı aramada yeni bir eşya düştüğü milisaniyede arayüz çizimini veya kullanıcı tıklamasını beklemeden arka plan sıcak HTTP bağlantı havuzu üzerinden `/api/trade/fetch` tamamlanır tamamlanmaz aynı iş parçacığında anında `/api/trade/whisper` sığınak ışınlanmasını ateşler; yoğun talep gören ilanlarda GGG'nin döndürdüğü `in-demand` (`continue`) yüksek talep onay adımını da tek çağrıda otomatik tamamlayarak ikinci tıklama gecikmesini ortadan kaldırır.",
+                "**Akıllı Sığınak Koruma Kalkanı, `0 sn` Satılmış İlan Kurtarma ve Fiyat Tavanı Güvenliği (`ui/app.py`, `trade_client.py`)**: Başarılı bir otomatik ışınlanma sonrasında karakterinizi satıcının sığınağından koparmamak için `6 sn` koruma kalkanı uygular; buna karşılık ilan saliseler içinde satılmışsa (`HTTP 404`) `0 sn` bekleme ile kalkanı sıfırlayarak hemen sıradaki düşüşü yakalar, aynı WebSocket paketindeki çoklu eşyalardan en ucuz uygun ilanı seçer, takip fiyat tavanını aşan yem ilanları reddeder ve arka planda asla istenmeyen tarayıcı sekmesi açmaz (ilk taban çizgisi yoklamasında eski ilanlara ışınlanmama koruması dahil).",
+                "**4 Yönlü Senkron `⚡ Oto-Hideout` Kontrolleri, `live_watches.json` Kalıcılığı ve 12 Dil Yerelleştirmesi (`live_watches_store.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `locales/*.py`)**: Takip kartı bazlı **`⚡ Oto-HO`** anahtarı, Filtre Stüdyosu **`⚡ Eşya düşünce Otomatik Hideout'a git`** kutusu, Canlı Arama üst bar **`⚡ Oto-Hideout ({count})`** toplu kontrolü ve Sol Kenar Dikey Minibar **`⚡`** rozeti / **`⚡ Oto-Gidildi`** zümrüt durum göstergesi tam zamanlı 4 yönlü senkron çalışır; seçimler `live_watches.json` içinde kalıcı olarak saklanır ve 12 dilin tamamına eksiksiz çevrilmiştir.",
+            ],
+            "en": [
+                "**Zero-Latency Auto-Hideout (`⚡ Auto-Hideout`) Warm-Connection Snipe Engine (`trade_client.py`, `ui/app.py`)**: Fires `/api/trade/whisper` Hideout travel inline on the warm background HTTP connection pool the exact millisecond `/api/trade/fetch` resolves on a Live Search drop — completely bypassing UI render latency and human reaction delay — while automatically completing GGG's two-step `in-demand` (`continue`) high-demand confirmation in a single call.",
+                "**Smart Anti-Yank Cooldown Shield, `0s` Sold-Item Recovery & Price-Cap Safety (`ui/app.py`, `trade_client.py`)**: Applies a `6s` post-success anti-yank shield so subsequent drops do not pull you out of a seller's Hideout mid-trade, while immediately resetting to `0s` cooldown on `HTTP 404` sold listings to catch the very next drop; automatically picks the cheapest eligible listing in multi-item WebSocket batches, blocks over-cap bait listings, suppresses background browser tab popups, and skips stale baseline poll listings.",
+                "**4-Way Synced `⚡ Auto-Hideout` Controls, `live_watches.json` Persistence & 12-Language Localization (`live_watches_store.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `locales/*.py`)**: Synchronizes per-watch **`⚡ Auto-HO`** pills, Filter Studio **`⚡ Auto-Hideout on drop`**, the Live Search top-bar **`⚡ Auto-Hideout ({count})`** master toggle, and Left-Edge Vertical Mini-Bar **`⚡`** indicators / **`⚡ Auto-Sent`** emerald drop-card badges in real time, persisted across restarts in `live_watches.json` with full translations across all 12 supported languages.",
+            ],
+            "zh": [
+                "**零延迟自动藏身处（`⚡ 自动藏身处`）后台热连接瞬移引擎（`trade_client.py`、`ui/app.py`）**：实时搜索捕获新上架物品的毫秒级瞬间，无需等待界面渲染或手动点击，直接在后台持久化热 HTTP 连接池中于 `/api/trade/fetch` 完成当下立即同线程触发 `/api/trade/whisper` 藏身处传送，并在单次调用内自动完成 GGG 热门物品（`in-demand` / `continue`）二次确认，彻底消除二次点击延迟。",
+                "**智能防拉回保护盾、`0 秒`已售出极速续抢与价格上限安全防护（`ui/app.py`、`trade_client.py`）**：成功自动传送后启动 `6 秒`防拉回保护冷却以免交易途中被后续掉落拉出卖家藏身处；若目标物品已被秒售（`HTTP 404`）则立即归零冷却（`0 秒`等待）无缝捕捉下一件掉落，支持多物品批次自动优选最低价合规挂单、严格拦截超预算诱饵挂单、全程零后台浏览器弹窗并跳过初始基线旧挂单。",
+                "**四向实时同步 `⚡ 自动藏身处` 控件、`live_watches.json` 持久化与 12 种语言完整本地化（`live_watches_store.py`、`ui/live_search_window.py`、`ui/live_vertical_dock.py`、`locales/*.py`）**：单条监控 **`⚡ 自动藏身`** 开关、筛选器工作室 **`⚡ 出新物品时自动进藏身处`** 勾选项、实时搜索顶栏 **`⚡ 自动藏身处 ({count})`** 总控按钮与左侧垂直迷你栏 **`⚡`** 标记 / **`⚡ 自动传送`** 翡翠绿状态徽章实现四向实时联动，配置持久化保存至 `live_watches.json` 并完整适配全部 12 种界面语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.65.0",
         date="2026-12-30",
         title={
