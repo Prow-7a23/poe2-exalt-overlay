@@ -21,6 +21,37 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.66.4",
+        date="2026-12-30",
+        title={
+            "tr": "Türkçe İstemci Yalın Taban & Çoğul Sınıf Normalizasyonu ve Yenilenen PoE 2 1.0 Kağıt Bebek İkonları",
+            "en": "Turkish Client Nominative Base & Plural Class Normalization and Refreshed PoE 2 1.0 Paperdoll Icons",
+            "zh": "土耳其语客户端主格基底与复数物品类别规范化及 PoE 2 1.0 纸娃娃图标刷新",
+        },
+        features={
+            "tr": [
+                "**PoE 2 1.0 `base_icons.json` Görsel Kataloğu, Ön Ek Geri Dönüşü ve Gerçek Sınıf İkonları (`data/base_icons.json`, `icon_resolver.py`, `ui/paperdoll_widget.py`)**: `base_icons.json` kataloğu PoE 2 1.0 görselleriyle güncellendi (+26 yeni 1.0 taban görseli, +3 benzersiz eşya), `Runeforged`, `Runemastered`, `Enriched`, `Exceptional`, `Advanced` ve `Expert` gibi otomatik taban ön ek geri dönüşleri eklendi ve `PaperdollWidget` içinde paketli sınıf bazlı gerçek PoE 2 görsel geri dönüşleri etkinleştirilerek yapıştırılan eşyaların hiçbir zaman çizgi film/yer tutucu silüetlere düşmemesi sağlandı.",
+            ],
+            "en": [
+                "**Refreshed PoE 2 1.0 `base_icons.json` Artwork Catalog, Base-Prefix Fallback & Real Per-Class Art (`data/base_icons.json`, `icon_resolver.py`, `ui/paperdoll_widget.py`)**: Refreshed `base_icons.json` with PoE 2 1.0 artworks (+26 new 1.0 base artworks, +3 uniques), added automatic base-prefix fallback (`Runeforged`, `Runemastered`, `Enriched`, `Exceptional`, `Advanced`, `Expert`), and enabled bundled per-class real PoE 2 artwork fallbacks in `PaperdollWidget` so pasted items never fall back to cartoon/placeholder silhouettes.",
+            ],
+            "zh": [
+                "**刷新 PoE 2 1.0 `base_icons.json` 图鉴、前缀回退与真实职业装备图标（`data/base_icons.json`、`icon_resolver.py`、`ui/paperdoll_widget.py`）**：更新 PoE 2 1.0 `base_icons.json` 图鉴（新增 26 个 1.0 基底立绘与 3 件暗金），新增 `Runeforged`、`Runemastered`、`Enriched`、`Exceptional`、`Advanced`、`Expert` 自动基底前缀回退，并在 `PaperdollWidget` 中启用内置按物品类别的真实 PoE 2 装备图回退，确保粘贴的装备绝不会回退为卡通/占位轮廓。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Türkçe PoE 2 İstemcisi Yalın Taban Türü ve Çoğul Eşya Sınıfı Normalizasyonu (`client_normalizer.py`)**: 2.518 Türkçe taban türünün tamamında yalın taban adları (`Topaz Yüzük` → `Topaz Ring`, `Dengeli Uzun Kılıç` → `Balanced Longsword`, `Başlıklı Maske` → `Hooded Mask`), çoğul eşya sınıfları (`Eşya Sınıfı: Yüzükler` → `Rings`) ve kalite/kademe ön ekleri (`Üstün`, `Rün İşlemeli`, `Rün Ustalıklı`) doğru şekilde normalize edilerek hem Kağıt Bebek ikon eşleşmesi hem de Trade2/Yükseltme taban eşleştirmesi düzeltildi.",
+            ],
+            "en": [
+                "**Turkish PoE 2 Client Nominative Base-Type & Plural Item-Class Normalization (`client_normalizer.py`)**: Properly normalizes nominative Turkish base types (`Topaz Yüzük` → `Topaz Ring`, `Dengeli Uzun Kılıç` → `Balanced Longsword`, `Başlıklı Maske` → `Hooded Mask`), plural item classes (`Eşya Sınıfı: Yüzükler` → `Rings`), and quality/tier prefixes (`Üstün`, `Rün İşlemeli`, `Rün Ustalıklı`), fixing both Paperdoll icons and Trade2/Upgrade base matching across all 2,518 Turkish base types.",
+            ],
+            "zh": [
+                "**修复土耳其语 PoE 2 客户端主格基底名称与复数物品类别规范化（`client_normalizer.py`）**：准确规范化全部 2,518 个土耳其语基底的主格名称（`Topaz Yüzük` → `Topaz Ring`、`Dengeli Uzun Kılıç` → `Balanced Longsword`、`Başlıklı Maske` → `Hooded Mask`）、复数物品类别（`Eşya Sınıfı: Yüzükler` → `Rings`）以及品质/等阶前缀（`Üstün`、`Rün İşlemeli`、`Rün Ustalıklı`），同步修复纸娃娃图标与 Trade2/升级查找的基底匹配。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.66.3",
         date="2026-12-30",
         title={

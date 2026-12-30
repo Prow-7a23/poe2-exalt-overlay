@@ -406,7 +406,7 @@ class EquipmentPaperdollWidget(QWidget):
         self._resolved_icons.clear()
         resolver = get_icon_resolver()
         for slot_key, item in self._items.items():
-            url = item.icon_url or resolver.resolve(item)
+            url = item.icon_url or resolver.resolve(item, allow_class_fallback=True)
             if url:
                 self._resolved_icons[slot_key] = url
                 self._icon_fetcher.fetch_async(url)
