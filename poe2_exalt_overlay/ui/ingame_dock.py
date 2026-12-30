@@ -2,13 +2,81 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QGuiApplication, QMouseEvent
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QGuiApplication,
+    QIcon,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..config import DEFAULT_DOCK_VISIBLE_TABS, DOCK_TAB_KEYS
 from ..i18n import t
 from .theme import create_exalt_icon
+
+
+def _create_left_sidebar_dock_icon(checked: bool, size: int = 14) -> QIcon:
+    """Draw a crisp 14x14 (1x + 2x HiDPI) left vertical sidebar dock icon without font dependencies."""
+    frame_color = QColor("#c8a86b") if checked else QColor("#8a8694")
+    strip_color = QColor("#2ecc71") if checked else QColor("#6c6878")
+    bg_color = QColor("#0B1119") if checked else QColor("#0E131D")
+
+    icon = QIcon()
+    for dpr in (1.0, 2.0):
+        px = max(12, int(round(size * dpr)))
+        pm = QPixmap(px, px)
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.GlobalColor.transparent)
+
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        s = float(size)
+        outer_rect = QRectF(1.0, 1.75, s - 2.0, s - 3.5)
+        radius = 2.0
+
+        outer_path = QPainterPath()
+        outer_path.addRoundedRect(outer_rect, radius, radius)
+
+        # Right viewport dark backdrop
+        painter.fillPath(outer_path, bg_color)
+
+        # Left filled vertical sidebar strip clipped cleanly to rounded outer corners
+        strip_w = round((s - 2.0) * 0.37, 2)  # ~4.45px inside 12px frame
+        painter.save()
+        painter.setClipPath(outer_path)
+        painter.fillRect(QRectF(outer_rect.left(), outer_rect.top(), strip_w, outer_rect.height()), strip_color)
+        if checked:
+            # Subtle warm gold top header pip on the active left vertical dock strip
+            painter.fillRect(
+                QRectF(outer_rect.left(), outer_rect.top(), strip_w, 2.1),
+                QColor("#f5b041"),
+            )
+        painter.restore()
+
+        # Vertical sidebar divider + rounded outer frame
+        div_x = outer_rect.left() + strip_w
+        div_pen = QPen(frame_color, 1.05)
+        painter.setPen(div_pen)
+        painter.drawLine(
+            QPointF(div_x, outer_rect.top() + 0.4),
+            QPointF(div_x, outer_rect.bottom() - 0.4),
+        )
+
+        frame_pen = QPen(frame_color, 1.25)
+        painter.setPen(frame_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(outer_rect, radius, radius)
+        painter.end()
+
+        icon.addPixmap(pm)
+    return icon
 
 
 class IngameDockWidget(QWidget):
@@ -19,6 +87,7 @@ class IngameDockWidget(QWidget):
     watcher_requested = Signal()
     live_search_clicked = Signal()
     live_quick_hideout_requested = Signal(object)
+    toggle_live_vertical_dock_requested = Signal()
     maintenance_clicked = Signal()
     cheatsheet_requested = Signal()
     toggle_dashboard_requested = Signal()
@@ -58,6 +127,7 @@ class IngameDockWidget(QWidget):
         self._live_active_count: int = 0
         self._live_unread_count: int = 0
         self._live_latest_listing: object | None = None
+        self._live_vdock_enabled: bool = True
         self._live_alert_pulse_on: bool = False
         self._live_alert_timer = QTimer(self)
         self._live_alert_timer.setInterval(420)
@@ -321,6 +391,7 @@ class IngameDockWidget(QWidget):
         lay = QHBoxLayout()
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
+        self._top_row_lay = lay
 
         # Sürükleme tutamacı (ikon + başlık)
         self.drag_handle = QWidget()
@@ -421,6 +492,7 @@ class IngameDockWidget(QWidget):
         cl_lay = QHBoxLayout(self.collapsed_live_wrap)
         cl_lay.setContentsMargins(0, 1, 0, 0)
         cl_lay.setSpacing(4)
+        self._collapsed_live_lay = cl_lay
 
         self.collapsed_maint_btn = self._make_hud_chip("DockMaintPill", self.maintenance_clicked.emit)
         cl_lay.addWidget(self.collapsed_maint_btn)
@@ -442,6 +514,7 @@ class IngameDockWidget(QWidget):
         hud_lay = QHBoxLayout(self.hud_wrap)
         hud_lay.setContentsMargins(0, 1, 0, 0)
         hud_lay.setSpacing(4)
+        self._hud_lay = hud_lay
 
         self.hud_maint_btn = self._make_hud_chip("DockMaintPill", self.maintenance_clicked.emit)
         hud_lay.addWidget(self.hud_maint_btn)
@@ -477,12 +550,29 @@ class IngameDockWidget(QWidget):
         hud_lay.addWidget(self.hud_build_lbl)
 
         self.live_pill_btn = self._make_hud_chip("DockLivePillIdle", self.live_search_clicked.emit)
+        self.live_btn = self.live_pill_btn
         hud_lay.addWidget(self.live_pill_btn)
 
         self.live_quick_ho_btn = self._make_hud_chip(
             "DockLiveQuickHoBtn", self._emit_live_quick_hideout
         )
         hud_lay.addWidget(self.live_quick_ho_btn)
+
+        self._vdock_icon_checked = _create_left_sidebar_dock_icon(True, 14)
+        self._vdock_icon_unchecked = _create_left_sidebar_dock_icon(False, 14)
+
+        self.live_vdock_toggle_btn = QPushButton("")
+        self.live_vdock_toggle_btn.setObjectName("DockLiveVdockToggleBtn")
+        self.live_vdock_toggle_btn.setCheckable(True)
+        self.live_vdock_toggle_btn.setChecked(self._live_vdock_enabled)
+        self.live_vdock_toggle_btn.setIconSize(QSize(14, 14))
+        self.live_vdock_toggle_btn.setFixedSize(25, 20)
+        self.live_vdock_toggle_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.live_vdock_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.live_vdock_toggle_btn.toggled.connect(self._on_live_vdock_btn_toggled)
+        self.live_vdock_toggle_btn.clicked.connect(self._on_live_vdock_toggle_clicked)
+        self._refresh_live_vdock_toggle_btn()
+        hud_lay.addWidget(self.live_vdock_toggle_btn)
 
         self.hud_watcher_lbl = self._make_hud_chip("DockHudChipWatcher", self.watcher_requested.emit)
         hud_lay.addWidget(self.hud_watcher_lbl)
@@ -677,6 +767,7 @@ class IngameDockWidget(QWidget):
 
         self.hud_wrap.setVisible((self._hud_enabled or self._maintenance_active) and not self._collapsed and any_chip)
         self.collapsed_live_wrap.setVisible(self._collapsed)
+        self._sync_live_vdock_toggle_placement()
 
     def _apply_tab_button_visibility(self) -> None:
         for key, btn in self._tab_buttons.items():
@@ -918,6 +1009,99 @@ class IngameDockWidget(QWidget):
         self.collapsed_ho_btn.setVisible(show_ho)
         self._apply_live_alert_visuals()
 
+    def _on_live_vdock_btn_toggled(self, checked: bool) -> None:
+        self._live_vdock_enabled = bool(checked)
+        self._refresh_live_vdock_toggle_btn()
+
+    def _on_live_vdock_toggle_clicked(self, checked: bool) -> None:
+        self._live_vdock_enabled = bool(checked)
+        self._refresh_live_vdock_toggle_btn()
+        self.toggle_live_vertical_dock_requested.emit()
+
+    def _refresh_live_vdock_toggle_btn(self) -> None:
+        self.live_vdock_toggle_btn.setText("")
+        self.live_vdock_toggle_btn.setIcon(
+            self._vdock_icon_checked if self._live_vdock_enabled else self._vdock_icon_unchecked
+        )
+        self.live_vdock_toggle_btn.setIconSize(QSize(14, 14))
+        if self._live_vdock_enabled:
+            self.live_vdock_toggle_btn.setStyleSheet(
+                "QPushButton {"
+                "  border: 1px solid #3A7D5C;"
+                "  background-color: #11261D;"
+                "  color: #7CE8B2;"
+                "  border-radius: 4px;"
+                "  font-size: 11px;"
+                "  font-weight: 700;"
+                "  padding: 0px;"
+                "}"
+                "QPushButton:hover {"
+                "  border-color: #E6B84C;"
+                "  background-color: #173326;"
+                "  color: #FFE8A3;"
+                "}"
+            )
+        else:
+            self.live_vdock_toggle_btn.setStyleSheet(
+                "QPushButton {"
+                "  border: 1px solid #343C50;"
+                "  background-color: #131824;"
+                "  color: #7E88A0;"
+                "  border-radius: 4px;"
+                "  font-size: 11px;"
+                "  font-weight: 600;"
+                "  padding: 0px;"
+                "}"
+                "QPushButton:hover {"
+                "  border-color: #C89B3C;"
+                "  background-color: #1D2436;"
+                "  color: #F5E8C4;"
+                "}"
+            )
+        self.live_vdock_toggle_btn.setToolTip(
+            self._tr_fallback(
+                "dock.live_vdock_toggle_tip",
+                "Sol kenar Dikey Canlı Arama Minibarını göster / gizle",
+            )
+        )
+
+    def _sync_live_vdock_toggle_placement(self) -> None:
+        if self._collapsed:
+            target_parent = self.collapsed_live_wrap
+            target_lay = self._collapsed_live_lay
+        elif self._hud_enabled:
+            target_parent = self.hud_wrap
+            target_lay = self._hud_lay
+        else:
+            target_parent = self.root
+            target_lay = self._top_row_lay
+
+        if self.live_vdock_toggle_btn.parentWidget() is not target_parent:
+            for candidate_lay in (self._hud_lay, self._collapsed_live_lay, self._top_row_lay):
+                if candidate_lay.indexOf(self.live_vdock_toggle_btn) >= 0:
+                    candidate_lay.removeWidget(self.live_vdock_toggle_btn)
+            if target_lay is self._collapsed_live_lay:
+                anchor_idx = target_lay.indexOf(self.collapsed_ho_btn)
+                insert_idx = anchor_idx + 1 if anchor_idx >= 0 else max(0, target_lay.count() - 1)
+            elif target_lay is self._hud_lay:
+                anchor_idx = target_lay.indexOf(self.live_quick_ho_btn)
+                insert_idx = anchor_idx + 1 if anchor_idx >= 0 else max(0, target_lay.count() - 1)
+            else:
+                anchor_idx = target_lay.indexOf(self.btn_collapse)
+                insert_idx = anchor_idx if anchor_idx >= 0 else target_lay.count()
+            target_lay.insertWidget(insert_idx, self.live_vdock_toggle_btn)
+        self.live_vdock_toggle_btn.setVisible(True)
+
+    def set_live_vertical_dock_enabled(self, enabled: bool) -> None:
+        self._live_vdock_enabled = bool(enabled)
+        self.live_vdock_toggle_btn.blockSignals(True)
+        self.live_vdock_toggle_btn.setChecked(self._live_vdock_enabled)
+        self.live_vdock_toggle_btn.blockSignals(False)
+        self._refresh_live_vdock_toggle_btn()
+
+    def is_live_vertical_dock_enabled(self) -> bool:
+        return self._live_vdock_enabled
+
     def set_live_status(
         self,
         active_count: int,
@@ -1030,6 +1214,7 @@ class IngameDockWidget(QWidget):
         self.btn_cheat.setToolTip(t("dock.tip.cheat"))
         self.btn_collapse.setToolTip(t("dock.tip.collapse"))
         self.set_hotkey_label(self._hotkey_label)
+        self._refresh_live_vdock_toggle_btn()
         self._refresh_hud_visibility()
         self._fit_size()
 

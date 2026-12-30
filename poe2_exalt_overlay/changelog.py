@@ -21,6 +21,40 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.66.1",
+        date="2026-12-30",
+        title={
+            "tr": "Resmi Trade2 POESESSID Doğrulama Düzeltmesi, Kontrol Sonrası Otomatik Kayıt ve 5 Yönlü Dikey Canlı Arama Minibarı Kontrolleri",
+            "en": "Official Trade2 POESESSID Verification Fix, Auto-Save on Check & 5-Way Left Vertical Live Search Mini-Bar Controls",
+            "zh": "官方 Trade2 POESESSID 验证修复、检测通过自动保存与左侧垂直实时搜索迷你栏五向开关控制",
+        },
+        features={
+            "tr": [
+                "**Sol Dikey Canlı Arama Minibarı İçin 5 Yönlü Açma/Kapatma Kontrolleri ve Akıllı Ana Panel Gizlemesi (`ui/live_vertical_dock.py`, `ui/ingame_dock.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/app.py`)**: Sol kenar dikey canlı arama barı artık 5 senkron noktadan anında açılıp kapatılabilir: geniş ve dar dikey bar başlığındaki **`✕`** kapatma butonu, üst yatay oyun içi minibarda Canlı Arama rozetinin yanındaki keskin vektör (`QPainter`) sol kenar çubuğu butonu, Sistem Tepsisi (System Tray) işaretlenebilir menü satırı, Ayarlar sekmesindeki **`Kaydet`** gerektirmeyen anlık onay kutusu ve Canlı Arama penceresindeki **`Dikey Bar`** butonu; ayrıca Ana Panel / Ayarlar penceresi açıkken dikey bar akıllıca gizlenir ve 12 dilin tamamında başlık kırpılması giderildi.",
+            ],
+            "en": [
+                "**5-Way Synced Open/Close Controls for the Left Vertical Live Search Mini-Bar & Smart Dashboard Auto-Hide (`ui/live_vertical_dock.py`, `ui/ingame_dock.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/app.py`)**: Toggle the Left-Edge Vertical Live Search Mini-Bar instantaneously from 5 synced entry points: a dedicated **`✕`** close button on both expanded and collapsed vertical bar headers, a crisp `QPainter` vector left-sidebar toggle button next to the Live Search badge on the top horizontal mini-bar, a checkable System Tray toggle, live-apply checkbox toggling in Settings without clicking Save, and the **`Vertical Bar`** button in the Live Search window — plus automatic smart hiding while the Dashboard/Settings window is open and unclipped 12-locale header sizing.",
+            ],
+            "zh": [
+                "**左侧垂直实时搜索迷你栏五向联动开关与主面板智能避让隐藏（`ui/live_vertical_dock.py`、`ui/ingame_dock.py`、`ui/dashboard_window.py`、`ui/live_search_window.py`、`ui/app.py`）**：现可通过 5 处实时同步入口随时开启或关闭左侧垂直实时搜索迷你栏：垂直栏展开与收起顶栏的 **`✕`** 关闭按钮、顶部横向游戏迷你栏实时搜索徽章旁的矢量（`QPainter`）侧边栏切换按钮、系统托盘可勾选开关、设置页免点保存即时生效的复选框以及实时搜索窗口内的 **`垂直栏`** 按钮；同时在打开主控制面板/设置窗口时自动智能隐藏防遮挡，并修复全部 12 种语言标题宽度显示。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**PoE 2 `pathofexile2.com` Trade2 `POESESSID` Doğrulama Motoru ve Çerez İzolasyonu Düzeltildi (`trade_client.py`)**: `pathofexile2.com` üzerinde artık kullanılmayan PoE 1 `/character-window` uç noktaları ve boş Vue SPA kabuğu dönerek geçerli oturumlarda yanlış `unrecognized_account_page` hatası üreten `/my-account` kontrolü kaldırıldı; yerine izole tek kullanımlık istemciyle doğrudan gerçek PoE 2 Trade2 `POST /api/trade/whisper` yetki yoklaması getirildi (`HTTP 401/403` oturum düşmesi ile `HTTP 400/404` geçerli oturum ayrımı, anonim `Set-Cookie` çerez ezilme koruması ve Cloudflare `403` geçici engel güvenliği dahil).",
+                "**`✓ Kontrol Et` Sonrası Otomatik `POESESSID` Kaydı, Anında `401` Sıfırlama ve 12 Dilde Çerez Yenileme Rehberi (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Ayarlar'da **`✓ Kontrol Et`** ile doğrulanan geçerli bir `POESESSID` artık ek olarak `Kaydet` butonuna basmayı beklemeden anında diske kaydedilir, canlı `TradeClient` istemcilerine uygulanır, eski `HTTP 401` uyarı şeritlerini tüm pencerelerde sıfırlar ve kopmuş Canlı Arama WebSocket bağlantılarını yeniden başlatır; ayrıca dar ekranda kesilmeyen esnek `POESESSID` buton satırı ve 12 dilde `pathofexile2.com` **`Log Out → Log In`** taze çerez alma rehberi eklendi.",
+            ],
+            "en": [
+                "**Fixed PoE 2 `pathofexile2.com` Trade2 `POESESSID` Verification & Anonymous `Set-Cookie` Isolation (`trade_client.py`)**: Replaced broken PoE 1 `/character-window` probes and the Vue SPA shell `/my-account` check (which falsely triggered `unrecognized_account_page` on valid PoE 2 sessions) with an isolated direct `POST /api/trade/whisper` Trade2 auth probe on `www.pathofexile2.com`, cleanly distinguishing expired/unauthenticated sessions (`HTTP 401/403` JSON `Unauthorized`) from valid authenticated sessions (`HTTP 400/404` invalid token) while preventing anonymous `Set-Cookie` jar overwrites and protecting against transient Cloudflare `403` challenges.",
+                "**Automatic Save & Instant `HTTP 401` Reset on `✓ Verify`, Non-Clipping Settings Button Row & 12-Language Cookie Refresh Guide (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Validating a `POESESSID` via **`✓ Verify`** now auto-persists to config immediately, hot-applies the cookie to active `TradeClient` instances, clears stale `HTTP 401` expiry banners across all windows, and reconnects paused Live Search WebSockets without requiring a separate click on Save — accompanied by a responsive non-clipping Settings `POESESSID` button row and clear `pathofexile2.com` **`Log Out → Log In`** cookie refresh guidance across all 12 languages.",
+            ],
+            "zh": [
+                "**修复 PoE 2 `pathofexile2.com` Trade2 `POESESSID` 验证机制与匿名 `Set-Cookie` 污染隔离（`trade_client.py`）**：移除在 `pathofexile2.com` 上已失效的 PoE 1 `/character-window` 接口及因返回空 Vue SPA 外壳而误报 `unrecognized_account_page` 的 `/my-account` 检测，改用独立一次性客户端直接执行 `www.pathofexile2.com` 官方 Trade2 `POST /api/trade/whisper` 鉴权探测（精准区分 `HTTP 401/403` 会话失效与 `HTTP 400/404` 有效登录态，彻底防止匿名请求 `Set-Cookie` 覆盖有效会话并兼容 Cloudflare `403` 临时盾防误判）。",
+                "**`✓ 验证有效性` 通过后自动保存与即时解除 `HTTP 401` 警报、防裁切按钮行及 12 种语言刷新指引（`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：点击 **`✓ 验证有效性`** 验证通过后现会自动持久化保存 `POESESSID`、热更新至所有活动 `TradeClient` 实例、立即清除全窗口 `HTTP 401` 过期横幅并自动重连中断的实时搜索 WebSocket（无需再额外点击保存）；同时优化设置页自适应不裁切的 `POESESSID` 按钮行，并在全部 12 种语言中补充 `pathofexile2.com` **`退出登录 → 重新登录（Log Out → Log In）`** 获取新 Cookie 的操作说明。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.66.0",
         date="2026-12-30",
         title={

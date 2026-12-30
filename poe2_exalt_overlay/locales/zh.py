@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. 在左侧展开 <b>Cookies</b> → 点击 <b>https://pathofexile2.com</b>。<br/>"
         "4. 复制 <b>POESESSID</b> 一行的 <b>Value</b> 值，粘贴至上方，点击 <b>保存设置</b> 后 <b>重新搜索</b>。"
     ),
-    "dash.set.poesessid_guide_warn": "🔒 安全提示：此值等同于您的登录会话密钥，请勿分享给任何人。它仅保存在您的本地电脑上。",
+    "dash.set.poesessid_guide_warn": "🔒 重要提示：即使网站显示已登录仍遇到 HTTP 401，请在 pathofexile2.com 右上角点击登出（Log Out）后重新登录，即可生成全新的有效 POESESSID。切勿将此 Cookie 分享给任何人。",
     "dash.set.lbl.start": "启动项：",
     "dash.set.chk.start": "启动程序时自动显示主控面板",
     "dash.set.save_btn": "保存设置",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ 正在验证 POESESSID 会话有效性…",
     "poesessid.valid": "✓ POESESSID 有效且处于活动状态。",
     "poesessid.valid_account": "✓ POESESSID 有效 — 账号：{account}",
-    "poesessid.expired_status": "⚠ POESESSID 已过期或无效！请从浏览器复制新的 POESESSID 并保存。",
-    "poesessid.expired_banner": "⚠ 您的 POESESSID 会话已过期或无效 — 请更新以恢复实时搜索与一键藏身处传送。",
+    "poesessid.expired_status": "⚠ POESESSID 已过期或处于匿名状态！提示：即使 pathofexile2.com 右上角显示已登录账号，Cookie 也可能已失效 — 请在 pathofexile2.com 点击登出（Log Out）再重新登录，并复制新生成的 POESESSID。",
+    "poesessid.expired_banner": "⚠ POESESSID 已过期或匿名 — 请在 pathofexile2.com 登出（Log Out）→ 重新登录，然后复制并保存新的 POESESSID。",
     "poesessid.renew_btn": "🔑 更新 POESESSID",
     "poesessid.missing_status": "ℹ 尚未配置 POESESSID（实时搜索与直接传送藏身处需要此项）。",
     "poesessid.rate_limited": "⏳ 正在等待 GGG 请求速率限制冷却，请稍后再试。",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "自动藏身处已开启（{count} 个监控）— 点击关闭",
     "livedock.auto_ho_off_tip": "自动藏身处已关闭 — 开启后捕获新物品立即自动传送",
     "livedock.hideout_auto_sent": "⚡ 自动传送",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSID 已验证并自动保存！",
+    "livedock.close_tip": "隐藏左侧垂直迷你栏（可随时通过顶部栏 ◧、实时搜索 ◧ 垂直栏、系统托盘或设置重新打开）",
+    "dock.live_vdock_toggle_tip": "显示 / 隐藏左侧边缘实时搜索垂直迷你栏",
+    "app.tray.toggle_live_vdock": "左侧实时搜索垂直栏",
 }

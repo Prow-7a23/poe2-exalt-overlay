@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. In the left sidebar expand <b>Cookies</b> → click <b>https://pathofexile2.com</b>.<br/>"
         "4. Copy the <b>Value</b> of the <b>POESESSID</b> row, paste it above, click <b>Save Settings</b>, and <b>re-run your search</b>."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 Security note: Treat this like your login session key — never share it with anyone. It is stored only locally on your PC.",
+    "dash.set.poesessid_guide_warn": "🔒 Important: If you get HTTP 401 even while appearing logged in, click Log Out on pathofexile2.com and Log In again to mint a fresh authenticated POESESSID. Never share this cookie with anyone.",
     "dash.set.lbl.start": "Startup:",
     "dash.set.chk.start": "Show Dashboard window when the app launches",
     "dash.set.save_btn": "Save Settings",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ Verifying POESESSID session…",
     "poesessid.valid": "✓ POESESSID is valid and active.",
     "poesessid.valid_account": "✓ POESESSID is valid — Account: {account}",
-    "poesessid.expired_status": "⚠ POESESSID is expired or invalid! Please copy a fresh POESESSID from your browser and save.",
-    "poesessid.expired_banner": "⚠ Your POESESSID session has expired or is invalid — Renew it for Live Search and 1-click Hideout.",
+    "poesessid.expired_status": "⚠ POESESSID is expired or anonymous! Tip: Even if pathofexile2.com shows your account at top-right, the cookie may have expired — click Log Out then Log In on pathofexile2.com and copy the newly issued POESESSID.",
+    "poesessid.expired_banner": "⚠ POESESSID expired or anonymous — Log Out → Log In on pathofexile2.com, then copy & save the new POESESSID.",
     "poesessid.renew_btn": "🔑 Renew POESESSID",
     "poesessid.missing_status": "ℹ No POESESSID configured yet (required for Live Search and direct Hideout teleport).",
     "poesessid.rate_limited": "⏳ Waiting for GGG rate limit; please try again shortly.",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "Auto-Hideout ON ({count} watch(es)) — click to disable",
     "livedock.auto_ho_off_tip": "Auto-Hideout OFF — enable to teleport immediately on drop",
     "livedock.hideout_auto_sent": "⚡ Auto-Sent",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSID verified and saved automatically!",
+    "livedock.close_tip": "Hide left vertical mini-bar (re-open anytime via top bar ◧, Live Search ◧ Vertical Bar, System Tray, or Settings)",
+    "dock.live_vdock_toggle_tip": "Show / hide left-edge Vertical Live Search Mini-Bar",
+    "app.tray.toggle_live_vdock": "Left Vertical Live Search Bar",
 }

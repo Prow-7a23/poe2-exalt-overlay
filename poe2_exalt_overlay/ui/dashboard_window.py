@@ -425,6 +425,8 @@ class DashboardWindow(QMainWindow):
     dock_opacity_preview_changed = Signal(float)
     dock_visible_tabs_preview_changed = Signal(list)
     verify_poesessid_requested = Signal(str)
+    live_vertical_dock_toggled = Signal(bool)
+    visibility_changed = Signal(bool)
 
     def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -434,6 +436,7 @@ class DashboardWindow(QMainWindow):
         self._poesessid_check_state: str = ""
         self._poesessid_check_account: str = ""
         self._poesessid_check_detail: str = ""
+        self._poesessid_check_auto_saved: bool = False
         self._live_active_count: int = 0
         self._live_unread_count: int = 0
         self._live_latest_listing: object | None = None
@@ -2726,7 +2729,7 @@ class DashboardWindow(QMainWindow):
         oauth_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         oauth_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
-        self._local_builds_row_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._local_builds_row_box = QBoxLayout(QBoxLayout.Direction.TopToBottom)
         self._local_builds_row_box.setContentsMargins(0, 0, 0, 0)
         self._local_builds_row_box.setSpacing(6)
 
@@ -2785,7 +2788,7 @@ class DashboardWindow(QMainWindow):
         _add_form_row(oauth_form, "char.oauth.redirect_and_interval", redirect_sync_row)
         oc_lay.addLayout(oauth_form)
 
-        self._oauth_btn_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._oauth_btn_box = QBoxLayout(QBoxLayout.Direction.TopToBottom)
         self._oauth_btn_box.setContentsMargins(0, 0, 0, 0)
         self._oauth_btn_box.setSpacing(6)
 
@@ -2910,7 +2913,7 @@ class DashboardWindow(QMainWindow):
 
         poe_col = QVBoxLayout()
         poe_col.setSpacing(4)
-        self._poesessid_row_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._poesessid_row_box = QBoxLayout(QBoxLayout.Direction.TopToBottom)
         self._poesessid_row_box.setContentsMargins(0, 0, 0, 0)
         self._poesessid_row_box.setSpacing(5)
 
@@ -3117,6 +3120,7 @@ class DashboardWindow(QMainWindow):
         self.show_live_vertical_dock_chk = QCheckBox(t("dash.set.show_live_vertical_dock"))
         self.show_live_vertical_dock_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.show_live_vertical_dock_chk.setChecked(True)
+        self.show_live_vertical_dock_chk.toggled.connect(self.live_vertical_dock_toggled.emit)
         dk_lay.addWidget(self.show_live_vertical_dock_chk)
 
         dk_op_row = QHBoxLayout()
@@ -6864,6 +6868,12 @@ class DashboardWindow(QMainWindow):
         self.hide()
         self.hidden_to_game_requested.emit()
 
+    def set_live_vertical_dock_checked(self, enabled: bool) -> None:
+        if hasattr(self, "show_live_vertical_dock_chk"):
+            self.show_live_vertical_dock_chk.blockSignals(True)
+            self.show_live_vertical_dock_chk.setChecked(bool(enabled))
+            self.show_live_vertical_dock_chk.blockSignals(False)
+
     def load_config_into_ui(self, cfg: AppConfig) -> None:
         self.config = cfg
         lang_idx = self.lang_combo.findData(cfg.language)
@@ -6883,10 +6893,7 @@ class DashboardWindow(QMainWindow):
         self.dash_overlay_chk.setChecked(cfg.dashboard_overlay_mode)
         self.dash_opacity_slider.setValue(int(round(cfg.dashboard_opacity * 100)))
         self.ingame_dock_chk.setChecked(cfg.show_ingame_dock)
-        if hasattr(self, "show_live_vertical_dock_chk"):
-            self.show_live_vertical_dock_chk.setChecked(
-                bool(getattr(cfg, "show_live_vertical_dock", True))
-            )
+        self.set_live_vertical_dock_checked(bool(getattr(cfg, "show_live_vertical_dock", True)))
         if hasattr(self, "dock_opacity_slider"):
             self.dock_opacity_slider.blockSignals(True)
             dock_op_pct = int(round(float(getattr(cfg, "dock_opacity", 0.93) or 0.93) * 100))
@@ -7834,7 +7841,12 @@ class DashboardWindow(QMainWindow):
             col = "#F0CF7F"
             busy = True
         elif state == "valid":
-            msg = t("poesessid.valid_account", account=acct) if acct else t("poesessid.valid")
+            if acct:
+                msg = t("poesessid.valid_account", account=acct)
+            elif self._poesessid_check_auto_saved:
+                msg = t("poesessid.auto_saved_valid")
+            else:
+                msg = t("poesessid.valid")
             col = "#6EE7A8"
             busy = False
         elif state == "expired":
@@ -7870,12 +7882,14 @@ class DashboardWindow(QMainWindow):
         *,
         account_name: str = "",
         detail: str = "",
+        auto_saved: bool = False,
     ) -> None:
         """POESESSID doğrulama sonucunu Ayarlar etiketi ve tüm-sekmeler üst uyarı şeridine yansıtır."""
         norm = (state or "").strip().lower()
         self._poesessid_check_state = norm
         self._poesessid_check_account = (account_name or "").strip()
         self._poesessid_check_detail = (detail or "").strip()
+        self._poesessid_check_auto_saved = bool(auto_saved and norm == "valid")
         self._render_poesessid_check_label()
         if hasattr(self, "poesessid_expired_banner"):
             if norm == "expired":
@@ -7889,6 +7903,7 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "poesessid_status_lbl"):
             msg = t("dash.set.poesessid_saved") if val else t("dash.set.poesessid_cleared")
             self._poesessid_check_state = ""
+            self._poesessid_check_auto_saved = False
             self.poesessid_status_lbl.setStyleSheet(
                 "color:#6EE7A8;font-size:11px;font-weight:600;background:transparent;"
             )
@@ -8166,12 +8181,20 @@ class DashboardWindow(QMainWindow):
                 self._hdr_box.setDirection(hdr_dir)
 
         # 2. Settings Tab: wrap inner rows first, then choose 2 columns vs 1 column dynamically
-        sub_wrap = (1120 <= w < 1500) or (w < 820)
-        sub_dir = QBoxLayout.Direction.TopToBottom if sub_wrap else QBoxLayout.Direction.LeftToRight
+        wide_sub_dir = (
+            QBoxLayout.Direction.TopToBottom if w < 1580 else QBoxLayout.Direction.LeftToRight
+        )
         for sbox_attr in (
             "_local_builds_row_box",
             "_oauth_btn_box",
             "_poesessid_row_box",
+        ):
+            sbox = getattr(self, sbox_attr, None)
+            if sbox is not None and sbox.direction() != wide_sub_dir:
+                sbox.setDirection(wide_sub_dir)
+        sub_wrap = (1120 <= w < 1500) or (w < 820)
+        sub_dir = QBoxLayout.Direction.TopToBottom if sub_wrap else QBoxLayout.Direction.LeftToRight
+        for sbox_attr in (
             "_alerts_thresh_box",
             "_upd_btn_box",
             "_data_btn_box",
@@ -8241,6 +8264,7 @@ class DashboardWindow(QMainWindow):
         super().showEvent(event)
         self._apply_responsive_layout(self.width())
         self.shop_highlight_context_changed.emit(self._is_shop_view_active())
+        self.visibility_changed.emit(True)
 
     def set_news_snapshot(self, snapshot: NewsFeedSnapshot | None) -> None:
         if hasattr(self, "news_ticker"):
@@ -8336,6 +8360,7 @@ class DashboardWindow(QMainWindow):
             self.news_ticker.stop()
         self.shop_highlight_context_changed.emit(False)
         super().hideEvent(event)
+        self.visibility_changed.emit(False)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._hide_upgrade_preview()

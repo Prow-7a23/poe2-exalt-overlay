@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. Dans le panneau gauche, dépliez <b>Cookies</b> → cliquez sur <b>https://pathofexile2.com</b>.<br/>"
         "4. Copiez la <b>Valeur</b> de la ligne <b>POESESSID</b>, collez-la ci-dessus, cliquez sur <b>Enregistrer</b> et <b>relancez la recherche</b>."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 Note de sécurité : traitez cette clé comme un mot de passe — ne la partagez jamais. Elle reste stockée localement sur votre PC.",
+    "dash.set.poesessid_guide_warn": "🔒 Important : si vous recevez une erreur HTTP 401 alors que votre compte semble connecté, cliquez sur Déconnexion (Log Out) sur pathofexile2.com puis reconnectez-vous pour générer un nouveau POESESSID actif. Ne partagez jamais ce cookie.",
     "dash.set.lbl.start": "Démarrage :",
     "dash.set.chk.start": "Afficher le panneau au lancement de l'application",
     "dash.set.save_btn": "Enregistrer",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ Vérification de la session POESESSID…",
     "poesessid.valid": "✓ POESESSID est valide et actif.",
     "poesessid.valid_account": "✓ POESESSID valide — Compte : {account}",
-    "poesessid.expired_status": "⚠ POESESSID expiré ou invalide ! Veuillez copier un nouveau POESESSID depuis votre navigateur et enregistrer.",
-    "poesessid.expired_banner": "⚠ Votre session POESESSID a expiré ou est invalide — Renouvelez-la pour le Live Search et le Repaire en 1 clic.",
+    "poesessid.expired_status": "⚠ POESESSID expiré ou anonyme ! Astuce : même si pathofexile2.com affiche votre compte en haut à droite, le cookie a pu expirer — cliquez sur Déconnexion (Log Out) puis reconnectez-vous sur pathofexile2.com et copiez le nouveau POESESSID.",
+    "poesessid.expired_banner": "⚠ POESESSID expiré ou anonyme — Déconnexion (Log Out) → Connexion sur pathofexile2.com, puis copiez et enregistrez le nouveau POESESSID.",
     "poesessid.renew_btn": "🔑 Renouveler POESESSID",
     "poesessid.missing_status": "ℹ Aucun POESESSID configuré (requis pour le Live Search et la téléportation directe au Repaire).",
     "poesessid.rate_limited": "⏳ Limite de requêtes GGG atteinte ; veuillez réessayer dans un instant.",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "Auto-Repaire ACTIVÉ ({count} veille(s)) — cliquer pour désactiver",
     "livedock.auto_ho_off_tip": "Auto-Repaire DÉSACTIVÉ — activer pour se téléporter dès détection",
     "livedock.hideout_auto_sent": "⚡ Auto-Envoyé",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSID vérifié et enregistré automatiquement !",
+    "livedock.close_tip": "Masquer la mini-barre verticale gauche (réouvrable à tout moment via ◧ sur la barre supérieure, Live Search ◧ Barre verticale, l'icône système ou Paramètres)",
+    "dock.live_vdock_toggle_tip": "Afficher / masquer la mini-barre verticale Live Search (bord gauche)",
+    "app.tray.toggle_live_vdock": "Barre verticale gauche Live Search",
 }

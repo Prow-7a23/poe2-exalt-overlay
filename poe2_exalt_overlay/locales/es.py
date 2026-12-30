@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. En el panel izquierdo despliega <b>Cookies</b> → pulsa <b>https://pathofexile2.com</b>.<br/>"
         "4. Copia el <b>Value</b> de la fila <b>POESESSID</b>, pégalo arriba, pulsa <b>Guardar ajustes</b> y <b>repite tu búsqueda</b>."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 Seguridad: trátalo como tu clave de sesión — nunca lo compartas. Solo se guarda localmente en tu PC.",
+    "dash.set.poesessid_guide_warn": "🔒 Importante: Si recibes HTTP 401 aunque parezcas conectado, haz clic en Cerrar sesión (Log Out) en pathofexile2.com e inicia sesión de nuevo para generar un POESESSID autenticado nuevo. Nunca compartas esta cookie con nadie.",
     "dash.set.lbl.start": "Inicio:",
     "dash.set.chk.start": "Mostrar la ventana del panel al iniciar la app",
     "dash.set.save_btn": "Guardar ajustes",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ Verificando sesión POESESSID…",
     "poesessid.valid": "✓ POESESSID es válido y está activo.",
     "poesessid.valid_account": "✓ POESESSID válido — Cuenta: {account}",
-    "poesessid.expired_status": "⚠ ¡POESESSID ha caducado o no es válido! Copia un POESESSID nuevo desde tu navegador y guárdalo.",
-    "poesessid.expired_banner": "⚠ Tu sesión POESESSID ha caducado o no es válida — Renuévala para Búsqueda en vivo y Guarida en 1 clic.",
+    "poesessid.expired_status": "⚠ ¡POESESSID ha caducado o es anónimo! Consejo: aunque pathofexile2.com muestre tu cuenta arriba a la derecha, la cookie puede haber caducado — haz clic en Cerrar sesión (Log Out) y vuelve a iniciar sesión en pathofexile2.com, luego copia el nuevo POESESSID.",
+    "poesessid.expired_banner": "⚠ POESESSID caducado o anónimo — Cierra sesión (Log Out) → Inicia sesión en pathofexile2.com, luego copia y guarda el nuevo POESESSID.",
     "poesessid.renew_btn": "🔑 Renovar POESESSID",
     "poesessid.missing_status": "ℹ Aún no se ha configurado POESESSID (necesario para Búsqueda en vivo y viaje directo a la guarida).",
     "poesessid.rate_limited": "⏳ Esperando límite de peticiones de GGG; inténtalo de nuevo en breve.",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "Auto-Guarida ACTIVADA ({count} alerta(s)) — clic para desactivar",
     "livedock.auto_ho_off_tip": "Auto-Guarida DESACTIVADA — actívala para teletransportarte al instante",
     "livedock.hideout_auto_sent": "⚡ Auto-Enviado",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ ¡POESESSID verificado y guardado automáticamente!",
+    "livedock.close_tip": "Ocultar mini barra vertical izquierda (reábrela cuando quieras desde ◧ en la barra superior, Búsqueda en vivo ◧ Barra vertical, bandeja del sistema o Ajustes)",
+    "dock.live_vdock_toggle_tip": "Mostrar / ocultar mini barra vertical de Búsqueda en vivo (borde izquierdo)",
+    "app.tray.toggle_live_vdock": "Barra vertical izquierda de Búsqueda en vivo",
 }

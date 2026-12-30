@@ -407,6 +407,8 @@ class PoE2OverlayController(QObject):
             show_build=self.config.hud_show_build,
         )
         self.dock.restore_position((self.config.ui_layout or {}).get("dock_pos"))
+        if hasattr(self.dock, "set_live_vertical_dock_enabled"):
+            self.dock.set_live_vertical_dock_enabled(bool(self.config.show_live_vertical_dock))
 
         self.live_vertical_dock = LiveVerticalDockWidget()
         self.live_vertical_dock.set_dock_opacity(self.config.dock_opacity)
@@ -484,6 +486,7 @@ class PoE2OverlayController(QObject):
         self._dock_watch_timer = QTimer(self)
         self._dock_watch_timer.setInterval(600)
         self._dock_watch_timer.timeout.connect(self._sync_dock_visibility)
+        self._dock_watch_timer.timeout.connect(self._sync_live_vertical_dock_visibility)
         self._dock_watch_timer.start()
 
         self._session_timer = QTimer(self)
@@ -528,10 +531,7 @@ class PoE2OverlayController(QObject):
         self.live_vertical_dock.set_poesessid_state("unknown" if init_sess else "missing")
         if not init_sess:
             self.dashboard.set_poesessid_check_state("missing")
-        if self.config.show_live_vertical_dock:
-            self.live_vertical_dock.show()
-            if IS_WINDOWS and self.live_vertical_dock.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
-                set_window_topmost(int(self.live_vertical_dock.winId()), True)
+        self._sync_live_vertical_dock_visibility()
 
         self.hotkey_filter = Win32HotkeyFilter(self._on_win32_hotkey)
         self.app.installNativeEventFilter(self.hotkey_filter)
@@ -589,6 +589,14 @@ class PoE2OverlayController(QObject):
         self.dashboard.verify_poesessid_requested.connect(
             lambda raw: self.verify_poesessid_async(raw, force=True, user_initiated=True)
         )
+        if hasattr(self.dashboard, "live_vertical_dock_toggled"):
+            self.dashboard.live_vertical_dock_toggled.connect(
+                lambda on: self.set_live_vertical_dock_enabled(bool(on))
+            )
+        if hasattr(self.dashboard, "visibility_changed"):
+            self.dashboard.visibility_changed.connect(
+                lambda _vis: self._sync_live_vertical_dock_visibility()
+            )
 
         self.dashboard.oauth_login_requested.connect(self._start_oauth_login)
         self.dashboard.oauth_cancel_requested.connect(self._cancel_oauth_login)
@@ -613,6 +621,8 @@ class PoE2OverlayController(QObject):
         self.dock.position_changed.connect(self._save_dock_position)
         self.dock.live_search_clicked.connect(self._open_live_search_from_dock)
         self.dock.live_quick_hideout_requested.connect(self._quick_hideout_from_dock)
+        if hasattr(self.dock, "toggle_live_vertical_dock_requested"):
+            self.dock.toggle_live_vertical_dock_requested.connect(self.toggle_live_vertical_dock)
         self.dock.maintenance_clicked.connect(self._on_dock_maintenance_clicked)
 
         self.live_vertical_dock.position_changed.connect(self._save_live_vertical_dock_position)
@@ -632,6 +642,10 @@ class PoE2OverlayController(QObject):
         )
         self.live_vertical_dock.acknowledge_alerts_requested.connect(self._acknowledge_all_live_alerts)
         self.live_vertical_dock.renew_poesessid_requested.connect(self._open_settings_from_live_search)
+        if hasattr(self.live_vertical_dock, "close_dock_requested"):
+            self.live_vertical_dock.close_dock_requested.connect(
+                lambda: self.set_live_vertical_dock_enabled(False)
+            )
 
         if hasattr(self, "live_search_win"):
             if hasattr(self.live_search_win, "watch_summary_changed"):
@@ -749,6 +763,13 @@ class PoE2OverlayController(QObject):
         self._act_ingame_dock.setChecked(self.config.show_ingame_dock)
         self._act_ingame_dock.toggled.connect(self._toggle_ingame_dock)
 
+        self._act_toggle_live_vdock = menu.addAction(t("app.tray.toggle_live_vdock"))
+        self._act_toggle_live_vdock.setCheckable(True)
+        self._act_toggle_live_vdock.setChecked(bool(self.config.show_live_vertical_dock))
+        self._act_toggle_live_vdock.toggled.connect(
+            lambda checked: self.set_live_vertical_dock_enabled(bool(checked))
+        )
+
         self._act_clip = menu.addAction(t("app.tray.clip"))
         self._act_clip.triggered.connect(self._check_current_clipboard)
 
@@ -785,6 +806,8 @@ class PoE2OverlayController(QObject):
         self._act_upgrade.setText(t("app.tray.upgrade"))
         self._act_craft.setText(t("app.tray.craft"))
         self._act_ingame_dock.setText(t("app.tray.dock"))
+        if hasattr(self, "_act_toggle_live_vdock"):
+            self._act_toggle_live_vdock.setText(t("app.tray.toggle_live_vdock"))
         self._act_clip.setText(t("app.tray.clip"))
         self._act_quick.setText(t("app.tray.quick"))
         self._act_refresh.setText(t("app.tray.refresh"))
@@ -1334,6 +1357,7 @@ class PoE2OverlayController(QObject):
         if self.dashboard.is_overlay_mode() and IS_WINDOWS:
             bring_window_to_front(int(self.dashboard.winId()), topmost=True)
         self._sync_dock_visibility()
+        self._sync_live_vertical_dock_visibility()
 
     def toggle_dashboard_overlay(self) -> None:
         if self.dashboard.isVisible() and not self.dashboard.isMinimized():
@@ -1342,6 +1366,7 @@ class PoE2OverlayController(QObject):
             else:
                 self.dashboard.hide()
                 self._sync_dock_visibility()
+                self._sync_live_vertical_dock_visibility()
         else:
             if not self.dashboard.is_overlay_mode() and self.config.dashboard_overlay_mode:
                 self.dashboard.set_overlay_mode(True, opacity=self.config.dashboard_opacity)
@@ -1790,6 +1815,7 @@ class PoE2OverlayController(QObject):
     def _on_dashboard_hidden_to_game(self) -> None:
         self._restore_game_focus(fallback_poe2=True)
         self._sync_dock_visibility()
+        self._sync_live_vertical_dock_visibility()
 
     def _toggle_ingame_dock(self, checked: bool) -> None:
         self.config.show_ingame_dock = bool(checked)
@@ -1798,6 +1824,25 @@ class PoE2OverlayController(QObject):
         self.dashboard.ingame_dock_chk.blockSignals(False)
         self.config.save()
         self._sync_dock_visibility()
+
+    def set_live_vertical_dock_enabled(self, enabled: bool, *, save: bool = True) -> None:
+        on = bool(enabled)
+        self.config.show_live_vertical_dock = on
+        if save:
+            self.config.save()
+        if hasattr(self, "dashboard") and hasattr(self.dashboard, "set_live_vertical_dock_checked"):
+            self.dashboard.set_live_vertical_dock_checked(on)
+        if hasattr(self, "dock") and hasattr(self.dock, "set_live_vertical_dock_enabled"):
+            self.dock.set_live_vertical_dock_enabled(on)
+        if hasattr(self, "_act_toggle_live_vdock"):
+            self._act_toggle_live_vdock.blockSignals(True)
+            self._act_toggle_live_vdock.setChecked(on)
+            self._act_toggle_live_vdock.blockSignals(False)
+        self._sync_live_vertical_dock_visibility()
+
+    def toggle_live_vertical_dock(self) -> None:
+        cur = bool(getattr(self.config, "show_live_vertical_dock", True))
+        self.set_live_vertical_dock_enabled(not cur)
 
     def _save_dock_position(self, x: int, y: int) -> None:
         pos = [int(x), int(y)]
@@ -1816,16 +1861,20 @@ class PoE2OverlayController(QObject):
         self.config.save()
 
     def _sync_live_vertical_dock_visibility(self) -> None:
-        if not hasattr(self, "live_vertical_dock"):
+        if getattr(self, "_shutting_down", False) or not hasattr(self, "live_vertical_dock"):
             return
-        if bool(getattr(self.config, "show_live_vertical_dock", True)):
-            if not self.live_vertical_dock.isVisible():
-                self.live_vertical_dock.show()
-            if IS_WINDOWS and self.live_vertical_dock.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
-                set_window_topmost(int(self.live_vertical_dock.winId()), True)
-        else:
+        if not bool(getattr(self.config, "show_live_vertical_dock", True)):
             if self.live_vertical_dock.isVisible():
                 self.live_vertical_dock.hide()
+            return
+        if hasattr(self, "dashboard") and self.dashboard.isVisible() and not self.dashboard.isMinimized():
+            if self.live_vertical_dock.isVisible():
+                self.live_vertical_dock.hide()
+            return
+        if not self.live_vertical_dock.isVisible():
+            self.live_vertical_dock.show()
+        if IS_WINDOWS and self.live_vertical_dock.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
+            set_window_topmost(int(self.live_vertical_dock.winId()), True)
 
     def _sync_live_vertical_dock_watches(self) -> None:
         if not hasattr(self, "live_vertical_dock") or not hasattr(self, "live_search_win"):
@@ -1916,7 +1965,8 @@ class PoE2OverlayController(QObject):
     def _minimize_live_search_to_vertical_dock(self) -> None:
         if hasattr(self, "live_vertical_dock"):
             self._sync_live_vertical_dock_watches()
-            self.live_vertical_dock.show()
+        self.set_live_vertical_dock_enabled(True)
+        if hasattr(self, "live_vertical_dock") and self.live_vertical_dock.isVisible():
             self.live_vertical_dock.raise_()
             if IS_WINDOWS and self.live_vertical_dock.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
                 set_window_topmost(int(self.live_vertical_dock.winId()), True)
@@ -1931,6 +1981,11 @@ class PoE2OverlayController(QObject):
         if getattr(self, "_shutting_down", False):
             return
         if not (self.config.poesessid or "").strip():
+            return
+        if hasattr(self, "live_search_win") and any(
+            bool(getattr(w, "connected", False) and getattr(w, "auth_ok", False))
+            for w in getattr(self.live_search_win, "_watches", {}).values()
+        ):
             return
         self.verify_poesessid_async(None, force=True, user_initiated=False)
 
@@ -1996,17 +2051,36 @@ class PoE2OverlayController(QObject):
         user_initiated: bool = False,
         checked_sess: str | None = None,
     ) -> None:
-        del user_initiated
         if getattr(self, "_shutting_down", False) or result is None:
             return
         state = (result.state or "unknown").strip().lower()
         acct = (result.account_name or "").strip()
         detail = (result.detail or "").strip()
 
-        if hasattr(self, "dashboard") and hasattr(self.dashboard, "set_poesessid_check_state"):
-            self.dashboard.set_poesessid_check_state(state, account_name=acct, detail=detail)
-
         saved_sess = (getattr(self.config, "poesessid", "") or "").strip()
+        auto_saved = False
+        if state == "valid" and checked_sess and checked_sess != saved_sess:
+            self.config.poesessid = checked_sess
+            self.config.save()
+            self.trade.set_poesessid(checked_sess)
+            if hasattr(self.trade, "_store_session_result"):
+                self.trade._store_session_result(checked_sess, result)
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "set_poesessid"):
+                self.live_search_win.set_poesessid(checked_sess)
+            if hasattr(self, "dashboard") and hasattr(self.dashboard, "poesessid_edit"):
+                if self.dashboard.poesessid_edit.text().strip() != checked_sess:
+                    self.dashboard.poesessid_edit.setText(checked_sess)
+            saved_sess = checked_sess
+            auto_saved = True
+
+        if hasattr(self, "dashboard") and hasattr(self.dashboard, "set_poesessid_check_state"):
+            self.dashboard.set_poesessid_check_state(
+                state,
+                account_name=acct,
+                detail=detail,
+                auto_saved=bool(auto_saved and user_initiated),
+            )
+
         applies_to_saved = checked_sess is None or checked_sess == saved_sess
         if not applies_to_saved:
             return
@@ -3909,6 +3983,7 @@ class PoE2OverlayController(QObject):
 
     def _apply_settings(self, payload: dict[str, Any]) -> None:
         prev_lang = self.config.language
+        prev_sess = (self.config.poesessid or "").strip()
         if "language" in payload:
             self.config.language = set_language(str(payload.get("language", self.config.language)))
         self.config.league = str(payload.get("league", "auto"))
@@ -3990,7 +4065,8 @@ class PoE2OverlayController(QObject):
         cur = str(payload.get("upgrade_budget_currency", self.config.upgrade_budget_currency))
         self.config.upgrade_budget_currency = cur if cur in ("exalted_eq", "exalted", "divine", "chaos") else "exalted_eq"
         self.config.account_name = str(payload.get("account_name", ""))
-        self.config.poesessid = str(payload.get("poesessid", "")).strip()
+        new_sess = str(payload.get("poesessid", "")).strip()
+        self.config.poesessid = new_sess
         self.config.show_dashboard_on_start = bool(payload.get("show_dashboard_on_start", True))
         prev_ticker = bool(self.config.show_news_ticker)
         prev_maint = bool(self.config.maintenance_alerts_enabled)
@@ -4095,6 +4171,13 @@ class PoE2OverlayController(QObject):
         self.trade.set_poesessid(self.config.poesessid)
         if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "set_poesessid"):
             self.live_search_win.set_poesessid(self.config.poesessid)
+        if new_sess != prev_sess:
+            if hasattr(self.dashboard, "poesessid_expired_banner"):
+                self.dashboard.poesessid_expired_banner.hide()
+            if hasattr(self, "live_search_win") and hasattr(self.live_search_win, "set_poesessid_expired_banner"):
+                self.live_search_win.set_poesessid_expired_banner(False)
+            if hasattr(self, "live_vertical_dock"):
+                self.live_vertical_dock.set_poesessid_state("checking" if new_sess else "missing")
         if prev_lang != self.config.language:
             idx = self.dashboard.lang_combo.findData(self.config.language)
             if idx >= 0 and self.dashboard.lang_combo.currentIndex() != idx:
@@ -4120,7 +4203,7 @@ class PoE2OverlayController(QObject):
                 )
         self._register_hotkeys()
         self._sync_dock_visibility()
-        self._sync_live_vertical_dock_visibility()
+        self.set_live_vertical_dock_enabled(self.config.show_live_vertical_dock, save=False)
         if self.config.poesessid:
             self.verify_poesessid_async(self.config.poesessid, force=True, user_initiated=True)
         else:
@@ -4297,6 +4380,7 @@ class PoE2OverlayController(QObject):
             self.dashboard.flush_ui_layout()
             self.dashboard.hide()
             self._sync_dock_visibility()
+            self._sync_live_vertical_dock_visibility()
         self._launch_url(url)
 
     def _open_url(self, url: str) -> None:

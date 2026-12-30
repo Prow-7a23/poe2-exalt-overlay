@@ -24,8 +24,8 @@ from .theme import rarity_color
 
 _SLIM_WIDTH_PX = 72
 _SLIM_MIN_HEIGHT_PX = 216
-_EXPANDED_WIDTH_PX = 198
-_EXPANDED_MIN_HEIGHT_PX = 246
+_EXPANDED_WIDTH_PX = 214
+_EXPANDED_MIN_HEIGHT_PX = 252
 _MAX_VISIBLE_WATCHES = 4
 _MAX_DROP_CARDS = 3
 
@@ -235,9 +235,9 @@ class _VerticalDropCard(QFrame):
         dimmed = self._action_state in ("sold", "expired")
 
         fm_item = QFontMetrics(self.item_lbl.font())
-        elided_name = fm_item.elidedText(raw_name, Qt.TextElideMode.ElideRight, 138)
-        if len(elided_name) > 22:
-            elided_name = raw_name[:20].rstrip() + "…"
+        elided_name = fm_item.elidedText(raw_name, Qt.TextElideMode.ElideRight, 152)
+        if len(elided_name) > 24:
+            elided_name = raw_name[:22].rstrip() + "…"
         self.item_lbl.setText(elided_name)
         name_color = "#7D8597" if dimmed else r_hex
         self.item_lbl.setStyleSheet(
@@ -251,7 +251,7 @@ class _VerticalDropCard(QFrame):
         seller_tag = f"@{seller}" if seller else ""
         meta_raw = self.watch_label or seller_tag or str(getattr(self.listing, "age_text", "") or "")
         fm_meta = QFontMetrics(self.meta_lbl.font())
-        self.meta_lbl.setText(fm_meta.elidedText(meta_raw, Qt.TextElideMode.ElideRight, 86))
+        self.meta_lbl.setText(fm_meta.elidedText(meta_raw, Qt.TextElideMode.ElideRight, 102))
 
         tip_lines = [raw_name, f"💰 {price_txt}"]
         if self.watch_label:
@@ -393,6 +393,7 @@ class LiveVerticalDockWidget(QWidget):
     toggle_all_watches_requested = Signal()
     acknowledge_alerts_requested = Signal()
     renew_poesessid_requested = Signal()
+    close_dock_requested = Signal()
     position_changed = Signal(int, int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -522,6 +523,20 @@ class LiveVerticalDockWidget(QWidget):
             "  background-color: #262E44;"
             "  border-color: #C89B3C;"
             "  color: #FFE59E;"
+            "}"
+            "QPushButton#LiveHdrBtn, QPushButton#LiveSlimBtn {"
+            "  background-color: #181E2D;"
+            "  border: 1px solid #2E3850;"
+            "  border-radius: 5px;"
+            "  color: #B8C2D8;"
+            "  font-size: 11px;"
+            "  font-weight: 700;"
+            "  padding: 0px;"
+            "}"
+            "QPushButton#LiveHdrBtn:hover, QPushButton#LiveSlimBtn:hover {"
+            "  background-color: #2B1920;"
+            "  border-color: #F87171;"
+            "  color: #F87171;"
             "}"
             "QPushButton#LiveQuickBtn {"
             "  background-color: #171D2B;"
@@ -930,29 +945,33 @@ class LiveVerticalDockWidget(QWidget):
         self.slim_expand_btn.clicked.connect(lambda: self.set_collapsed(False))
         slim_lay.addWidget(self.slim_expand_btn, 0, Qt.AlignmentFlag.AlignHCenter)
 
+        self.slim_close_btn = _make_slim_btn("✕", "LiveSlimBtn")
+        self.slim_close_btn.clicked.connect(self.close_dock_requested.emit)
+        slim_lay.addWidget(self.slim_close_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+
         slim_lay.addStretch(1)
         frame_lay.addWidget(self.slim_wrap)
 
         # =====================================================================
-        # 2) GENİŞLETİLMİŞ DİKEY SÜTUN (~198px x 256..480px, height > width)
+        # 2) GENİŞLETİLMİŞ DİKEY SÜTUN (~214px x 256..480px, height > width)
         # =====================================================================
         self.expanded_wrap = QWidget()
         self.expanded_wrap.setObjectName("LiveExpandedWrap")
         exp_lay = QVBoxLayout(self.expanded_wrap)
-        exp_lay.setContentsMargins(8, 7, 8, 8)
+        exp_lay.setContentsMargins(6, 7, 6, 8)
         exp_lay.setSpacing(6)
 
         # 2.1 Top Drag & Brand Header
         hdr_row = QHBoxLayout()
         hdr_row.setContentsMargins(0, 0, 0, 0)
-        hdr_row.setSpacing(3)
+        hdr_row.setSpacing(2)
 
         self.drag_grip = QWidget()
         self.drag_grip.setObjectName("LiveHeaderDragGrip")
         self.drag_grip.setCursor(Qt.CursorShape.SizeAllCursor)
         dg_lay = QHBoxLayout(self.drag_grip)
-        dg_lay.setContentsMargins(0, 0, 2, 0)
-        dg_lay.setSpacing(4)
+        dg_lay.setContentsMargins(0, 0, 1, 0)
+        dg_lay.setSpacing(2)
 
         self.grip_dots_lbl = QLabel("⋮⋮")
         self.grip_dots_lbl.setObjectName("LiveDragDots")
@@ -962,29 +981,41 @@ class LiveVerticalDockWidget(QWidget):
 
         self.brand_title_lbl = QLabel("⚡ CANLI ARAMA")
         self.brand_title_lbl.setObjectName("LiveDragTitle")
+        self.brand_title_lbl.setMinimumWidth(0)
         self.brand_title_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.brand_title_lbl.setStyleSheet(
-            "color: #F3CA63; font-size: 10px; font-weight: 800; letter-spacing: 0.2px;"
+            "color: #F3CA63; font-size: 10px; font-weight: 800;"
         )
         dg_lay.addWidget(self.brand_title_lbl, 1)
         hdr_row.addWidget(self.drag_grip, 1)
 
         self.btn_collapse = QPushButton("◂")
         self.btn_collapse.setObjectName("LiveHdrIconBtn")
-        self.btn_collapse.setFixedSize(22, 22)
+        self.btn_collapse.setFixedSize(21, 21)
         self.btn_collapse.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_collapse.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_collapse.setStyleSheet("color: #F3CA63;")
         self.btn_collapse.clicked.connect(self._on_collapse_btn_clicked)
+        self.collapse_btn = self.btn_collapse
         hdr_row.addWidget(self.btn_collapse)
 
         self.btn_open_live = QPushButton("↗")
         self.btn_open_live.setObjectName("LiveHdrIconBtn")
-        self.btn_open_live.setFixedSize(22, 22)
+        self.btn_open_live.setFixedSize(21, 21)
         self.btn_open_live.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_open_live.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_open_live.clicked.connect(self.open_live_window_requested.emit)
+        self.open_btn = self.btn_open_live
         hdr_row.addWidget(self.btn_open_live)
+
+        self.close_btn = QPushButton("✕")
+        self.close_btn.setObjectName("LiveHdrBtn")
+        self.close_btn.setFixedSize(21, 21)
+        self.close_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_btn.clicked.connect(self.close_dock_requested.emit)
+        self.btn_close = self.close_btn
+        hdr_row.addWidget(self.close_btn)
         exp_lay.addLayout(hdr_row)
 
         # 2.2 Live Status + Quick Action Strip
@@ -1677,7 +1708,7 @@ class LiveVerticalDockWidget(QWidget):
             pill_txt = raw_idle if raw_idle.startswith(("○", "●")) else f"○ {raw_idle}"
             _set_dynamic_prop(self.status_pill_lbl, "liveMode", "idle")
 
-        max_pill_px = 116 if self.session_valid_lbl.isVisible() else 160
+        max_pill_px = 132 if self.session_valid_lbl.isVisible() else 180
         fm_pill = QFontMetrics(self.status_pill_lbl.font())
         self.status_pill_lbl.setText(
             fm_pill.elidedText(pill_txt, Qt.TextElideMode.ElideRight, max_pill_px)
@@ -1793,7 +1824,7 @@ class LiveVerticalDockWidget(QWidget):
 
             fm = QFontMetrics(btn.font())
             full_row = f"{dot} {display_label}{suffix}"
-            btn.setText(fm.elidedText(full_row, Qt.TextElideMode.ElideRight, 154))
+            btn.setText(fm.elidedText(full_row, Qt.TextElideMode.ElideRight, 174))
 
             status_word = (
                 _tr("livedock.status_active", "CANLI ({count})", "LIVE ({count})", count=1)
@@ -1849,9 +1880,10 @@ class LiveVerticalDockWidget(QWidget):
         raw_title = _tr("livedock.title", "CANLI ARAMA", "LIVE SEARCH")
         self.setWindowTitle(f"PoE2 — {raw_title}")
         hdr_title = raw_title if raw_title.startswith("⚡") else f"⚡ {raw_title}"
+        self.brand_title_lbl.ensurePolished()
         fm_hdr = QFontMetrics(self.brand_title_lbl.font())
         self.brand_title_lbl.setText(
-            fm_hdr.elidedText(hdr_title, Qt.TextElideMode.ElideRight, 128)
+            fm_hdr.elidedText(hdr_title, Qt.TextElideMode.ElideRight, 114)
         )
 
         drag_tip = _tr("dock.drag_tip", "Sürükleyerek taşıyın", "Drag to move")
@@ -1865,6 +1897,14 @@ class LiveVerticalDockWidget(QWidget):
         )
         self.btn_open_live.setToolTip(open_tip)
         self.slim_open_btn.setToolTip(open_tip)
+
+        close_tip = _tr(
+            "livedock.close_tip",
+            "Sol dikey minibarı gizle",
+            "Hide left vertical mini-bar",
+        )
+        self.close_btn.setToolTip(close_tip)
+        self.slim_close_btn.setToolTip(close_tip)
 
         self.btn_ack.setToolTip(
             _tr(

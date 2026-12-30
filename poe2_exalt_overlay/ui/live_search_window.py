@@ -1877,7 +1877,7 @@ class LiveSearchWindow(QDialog):
             self._hide_banner()
 
     def _notify_auth_expired(self, http_status: int, reason: str = "") -> None:
-        if not self._poesessid or http_status not in (401, 403):
+        if not self._poesessid or int(http_status) != 401:
             return
         self.set_poesessid_expired_banner(True, detail=reason)
         self.auth_expired_detected.emit(int(http_status), str(reason or f"HTTP {http_status}"))
@@ -1941,7 +1941,30 @@ class LiveSearchWindow(QDialog):
             self.sound_state_changed.emit(self._sound_enabled)
 
     def set_poesessid(self, poesessid: str) -> None:
-        self._poesessid = (poesessid or "").strip()
+        clean = (poesessid or "").strip()
+        changed = clean != self._poesessid
+        self._poesessid = clean
+        if changed:
+            self._poesessid_expired_banner_active = False
+            self.settings_btn.setText(t("live.btn.settings"))
+            no_sess_txt = t("live.status.no_sess")
+            for w in self._watches.values():
+                if w.status_text in ("HTTP 401", "HTTP 403", no_sess_txt) or w.last_ws_error in (
+                    "HTTP 401",
+                    "HTTP 403",
+                    "WS auth:false",
+                ):
+                    w.last_ws_error = ""
+                    w.ws_error_is_retry = False
+                    if not w.connected:
+                        w.status_text = t("live.status.stopped") if clean else no_sess_txt
+                        w.status_color = "#8E97AD" if clean else "#F3CA63"
+                    self._refresh_watch_header(w)
+            if self._last_explicit_status[0] in ("HTTP 401", "HTTP 403", no_sess_txt):
+                self._last_explicit_status = (t("live.status.stopped"), "#8E97AD")
+            if not any(w.last_ws_error for w in self._watches.values()):
+                self._hide_banner()
+            self._sync_global_state()
 
     def set_external_watch_starter(self, enabled: bool) -> None:
         self._has_external_watch_starter = bool(enabled)
@@ -2979,7 +3002,7 @@ class LiveSearchWindow(QDialog):
             target.poll_error = err_clean
             err_low = err_clean.lower()
             poll_http = _parse_ws_http_status(err_clean)
-            if poll_http in (401, 403) and self._poesessid:
+            if poll_http == 401 and self._poesessid:
                 self._notify_auth_expired(poll_http, err_clean)
             if rate_limit_wait_s <= 0.0 and any(
                 tok in err_low for tok in ("429", "hız", "rate limit", "限流")
@@ -4848,10 +4871,7 @@ class LiveSearchWindow(QDialog):
             sess.status_color = "#F48B8B"
             sess.last_ws_error = "HTTP 403"
             sess.ws_error_is_retry = False
-            if self._poesessid:
-                self._notify_auth_expired(403, err_txt or "HTTP 403")
-            else:
-                self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
+            self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
         elif http_status == 429:
             code_label = _format_ws_error_code(err_txt, http_status, socket_error=err)
             if not self._schedule_watch_reconnect(

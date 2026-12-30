@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. Klappe links <b>Cookies</b> aus → klicke auf <b>https://pathofexile2.com</b>.<br/>"
         "4. Kopiere den <b>Wert</b> (Value) von <b>POESESSID</b>, füge ihn oben ein, klicke <b>Speichern</b> und <b>starte deine Suche erneut</b>."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 Sicherheitshinweis: Behandle diesen Wert wie dein Passwort — teile ihn mit niemandem. Er bleibt nur lokal auf deinem PC.",
+    "dash.set.poesessid_guide_warn": "🔒 Wichtig: Falls trotz sichtbarem Login HTTP 401 auftritt, klicke auf pathofexile2.com oben rechts auf Abmelden (Log Out) und melde dich erneut an, um eine frische POESESSID zu erzeugen. Teile dieses Cookie niemals mit anderen.",
     "dash.set.lbl.start": "Autostart:",
     "dash.set.chk.start": "Dashboard beim App-Start anzeigen",
     "dash.set.save_btn": "Einstellungen speichern",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ POESESSID-Sitzung wird überprüft…",
     "poesessid.valid": "✓ POESESSID ist gültig und aktiv.",
     "poesessid.valid_account": "✓ POESESSID gültig — Konto: {account}",
-    "poesessid.expired_status": "⚠ POESESSID ist abgelaufen oder ungültig! Bitte kopiere eine neue POESESSID aus dem Browser und speichere sie.",
-    "poesessid.expired_banner": "⚠ Deine POESESSID-Sitzung ist abgelaufen oder ungültig — Erneuere sie für Live-Suche und 1-Klick-Versteck.",
+    "poesessid.expired_status": "⚠ POESESSID ist abgelaufen oder anonym! Tipp: Selbst wenn pathofexile2.com oben rechts dein Konto anzeigt, kann das Cookie abgelaufen sein — klicke auf pathofexile2.com auf Abmelden (Log Out), melde dich wieder an und kopiere die neu ausgestellte POESESSID.",
+    "poesessid.expired_banner": "⚠ POESESSID abgelaufen oder anonym — auf pathofexile2.com Abmelden (Log Out) → Anmelden, dann die neue POESESSID kopieren & speichern.",
     "poesessid.renew_btn": "🔑 POESESSID erneuern",
     "poesessid.missing_status": "ℹ Noch keine POESESSID hinterlegt (erforderlich für Live-Suche und direkten Versteck-Teleport).",
     "poesessid.rate_limited": "⏳ GGG-Ratenlimit aktiv; bitte versuche es gleich noch einmal.",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "Auto-Versteck AN ({count} Wache(n)) — klicken zum Deaktivieren",
     "livedock.auto_ho_off_tip": "Auto-Versteck AUS — aktivieren, um bei Fund sofort zu teleportieren",
     "livedock.hideout_auto_sent": "⚡ Auto-Gesendet",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSID geprüft und automatisch gespeichert!",
+    "livedock.close_tip": "Linke vertikale Minileiste ausblenden (jederzeit wieder öffnen über obere Leiste ◧, Live-Suche ◧ Vertikalleiste, System-Tray oder Optionen)",
+    "dock.live_vdock_toggle_tip": "Vertikale Live-Suche-Minileiste am linken Rand ein- / ausblenden",
+    "app.tray.toggle_live_vdock": "Linke vertikale Live-Suche-Leiste",
 }

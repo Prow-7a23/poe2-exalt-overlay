@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. Слева раскройте <b>Cookies</b> → нажмите <b>https://pathofexile2.com</b>.<br/>"
         "4. Скопируйте <b>Value</b> строки <b>POESESSID</b>, вставьте выше, нажмите <b>Сохранить настройки</b> и <b>повторите поиск</b>."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 Безопасность: берегите этот ключ как пароль сессии — никому его не передавайте. Он хранится только локально на вашем ПК.",
+    "dash.set.poesessid_guide_warn": "🔒 Важно: если вы получаете HTTP 401, хотя на сайте виден ваш аккаунт, нажмите Выйти (Log Out) на pathofexile2.com и войдите снова, чтобы получить новый активный POESESSID. Никому не передавайте этот cookie.",
     "dash.set.lbl.start": "Запуск:",
     "dash.set.chk.start": "Показывать панель при запуске приложения",
     "dash.set.save_btn": "Сохранить настройки",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ Проверка сессии POESESSID…",
     "poesessid.valid": "✓ POESESSID действителен и активен.",
     "poesessid.valid_account": "✓ POESESSID действителен — Аккаунт: {account}",
-    "poesessid.expired_status": "⚠ POESESSID истёк или недействителен! Скопируйте новый POESESSID из браузера и сохраните.",
-    "poesessid.expired_banner": "⚠ Ваша сессия POESESSID истекла или недействительна — обновите её для живого поиска и перехода в убежище в 1 клик.",
+    "poesessid.expired_status": "⚠ POESESSID истёк или анонимен! Совет: даже если pathofexile2.com показывает ваш аккаунт справа вверху, cookie мог устареть — нажмите Выйти (Log Out) и снова войдите на pathofexile2.com, затем скопируйте новый POESESSID.",
+    "poesessid.expired_banner": "⚠ POESESSID истёк или анонимен — выполните Выход (Log Out) → Вход на pathofexile2.com, затем скопируйте и сохраните новый POESESSID.",
     "poesessid.renew_btn": "🔑 Обновить POESESSID",
     "poesessid.missing_status": "ℹ POESESSID ещё не указан (требуется для живого поиска и прямого перехода в убежище).",
     "poesessid.rate_limited": "⏳ Ожидание лимита запросов GGG; пожалуйста, повторите попытку чуть позже.",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "Авто-убежище ВКЛ (наблюдений: {count}) — нажмите, чтобы отключить",
     "livedock.auto_ho_off_tip": "Авто-убежище ВЫКЛ — включите для мгновенного перехода при появлении лота",
     "livedock.hideout_auto_sent": "⚡ Авто-отпр.",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSID проверен и автоматически сохранён!",
+    "livedock.close_tip": "Скрыть левую вертикальную мини-панель (открыть снова можно через ◧ на верхней панели, Живой поиск ◧ Верт. панель, системный трей или Настройки)",
+    "dock.live_vdock_toggle_tip": "Показать / скрыть левую вертикальную мини-панель живого поиска",
+    "app.tray.toggle_live_vdock": "Левая вертикальная панель живого поиска",
 }

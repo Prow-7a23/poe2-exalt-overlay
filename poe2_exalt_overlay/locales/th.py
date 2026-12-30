@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. แถบซ้ายขยาย <b>Cookies</b> → คลิก <b>https://pathofexile2.com</b>.<br/>"
         "4. คัดลอกค่า <b>Value</b> ของแถว <b>POESESSID</b> มาวางด้านบน กด <b>บันทึกการตั้งค่า</b> แล้ว <b>ค้นหาใหม่อีกครั้ง</b>."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 คำเตือนความปลอดภัย: โปรดเก็บรักษาเหมือนคีย์ล็อกอิน — ห้ามแชร์ให้ใครเด็ดขาด ข้อมูลจะเก็บไว้ในเครื่องคุณเท่านั้น",
+    "dash.set.poesessid_guide_warn": "🔒 สำคัญ: หากยังพบ HTTP 401 แม้บนเว็บจะดูเหมือนล็อกอินอยู่ ให้คลิกออกจากระบบ (Log Out) ที่มุมขวาบนของ pathofexile2.com แล้วเข้าสู่ระบบใหม่เพื่อออก POESESSID ใหม่ที่ใช้งานได้ ห้ามแชร์คุกกี้นี้ให้ใครเด็ดขาด",
     "dash.set.lbl.start": "ตอนเริ่มโปรแกรม:",
     "dash.set.chk.start": "แสดงหน้าต่างแดชบอร์ดเมื่อเปิดโปรแกรม",
     "dash.set.save_btn": "บันทึกการตั้งค่า",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ กำลังตรวจสอบความถูกต้องของ POESESSID…",
     "poesessid.valid": "✓ POESESSID ถูกต้องและใช้งานได้",
     "poesessid.valid_account": "✓ POESESSID ใช้งานได้ — บัญชี: {account}",
-    "poesessid.expired_status": "⚠ POESESSID หมดอายุหรือไม่ถูกต้อง! กรุณาคัดลอก POESESSID ใหม่จากเบราว์เซอร์แล้วบันทึก",
-    "poesessid.expired_banner": "⚠ เซสชัน POESESSID ของคุณหมดอายุหรือไม่ถูกต้อง — กรุณาต่ออายุเพื่อใช้ค้นหาสดและวาร์ปไปที่ซ่อนใน 1 คลิก",
+    "poesessid.expired_status": "⚠ POESESSID หมดอายุหรือเป็นแบบนิรนาม! เคล็ดลับ: แม้ pathofexile2.com จะแสดงชื่อบัญชีที่มุมขวาบน แต่คุกกี้อาจหมดอายุแล้ว — ให้คลิกออกจากระบบ (Log Out) แล้วเข้าสู่ระบบใหม่บน pathofexile2.com จากนั้นคัดลอก POESESSID ที่สร้างใหม่",
+    "poesessid.expired_banner": "⚠ POESESSID หมดอายุหรือเป็นแบบนิรนาม — ออกจากระบบ (Log Out) → เข้าสู่ระบบบน pathofexile2.com แล้วคัดลอกและบันทึก POESESSID ใหม่",
     "poesessid.renew_btn": "🔑 ต่ออายุ POESESSID",
     "poesessid.missing_status": "ℹ ยังไม่ได้ตั้งค่า POESESSID (จำเป็นสำหรับการค้นหาสดและวาร์ปไปที่ซ่อนโดยตรง)",
     "poesessid.rate_limited": "⏳ กำลังรอคูลดาวน์ขีดจำกัดคำขอของ GGG โปรดลองอีกครั้งในอีกสักครู่",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "ออโต้ที่ซ่อน เปิดอยู่ ({count} รายการเฝ้าดู) — คลิกเพื่อปิด",
     "livedock.auto_ho_off_tip": "ออโต้ที่ซ่อน ปิดอยู่ — เปิดเพื่อวาร์ปทันทีเมื่อเจอของ",
     "livedock.hideout_auto_sent": "⚡ ส่งออโต้แล้ว",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ ตรวจสอบและบันทึก POESESSID โดยอัตโนมัติแล้ว!",
+    "livedock.close_tip": "ซ่อนมินิบาร์แนวตั้งด้านซ้าย (เปิดใหม่ได้ทุกเมื่อผ่านปุ่ม ◧ บนแถบด้านบน, ค้นหาสด ◧ แถบแนวตั้ง, ถาดระบบ หรือ ตั้งค่า)",
+    "dock.live_vdock_toggle_tip": "แสดง / ซ่อนมินิบาร์ค้นหาสดแนวตั้งขอบซ้าย",
+    "app.tray.toggle_live_vdock": "แถบค้นหาสดแนวตั้งด้านซ้าย",
 }

@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. 왼쪽 사이드바에서 <b>Cookies</b> 확장 → <b>https://pathofexile2.com</b>을 클릭하세요.<br/>"
         "4. <b>POESESSID</b> 행의 <b>Value</b>를 복사해 위 칸에 붙여넣고 <b>설정 저장</b>을 클릭한 뒤 <b>다시 검색</b>하세요."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 보안 안내: 로그인 세션 키와 같으므로 절대 타인과 공유하지 마세요. 이 값은 내 PC에만 로컬로 저장됩니다.",
+    "dash.set.poesessid_guide_warn": "🔒 중요: 사이트에서 로그인된 것처럼 보여도 HTTP 401이 발생한다면 pathofexile2.com 우측 상단에서 로그아웃(Log Out) 후 다시 로그인하여 새 인증 POESESSID를 발급받으세요. 이 쿠키는 절대 타인과 공유하지 마세요.",
     "dash.set.lbl.start": "시작:",
     "dash.set.chk.start": "앱 실행 시 대시보드 창 표시",
     "dash.set.save_btn": "설정 저장",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ POESESSID 세션 유효성 확인 중…",
     "poesessid.valid": "✓ POESESSID가 유효하며 활성 상태입니다.",
     "poesessid.valid_account": "✓ POESESSID 유효함 — 계정: {account}",
-    "poesessid.expired_status": "⚠ POESESSID가 만료되었거나 유효하지 않습니다! 브라우저에서 새 POESESSID를 복사해 저장하세요.",
-    "poesessid.expired_banner": "⚠ POESESSID 세션이 만료되었거나 유효하지 않습니다 — 실시간 검색 및 원클릭 은신처 이동을 위해 갱신하세요.",
+    "poesessid.expired_status": "⚠ POESESSID가 만료되었거나 익명 상태입니다! 팁: pathofexile2.com 우측 상단에 계정이 표시되어도 쿠키가 만료되었을 수 있습니다 — pathofexile2.com에서 로그아웃(Log Out) 후 다시 로그인하여 새로 발급된 POESESSID를 복사하세요.",
+    "poesessid.expired_banner": "⚠ POESESSID 만료 또는 익명 — pathofexile2.com에서 로그아웃(Log Out) → 로그인 후 새 POESESSID를 복사해 저장하세요.",
     "poesessid.renew_btn": "🔑 POESESSID 갱신",
     "poesessid.missing_status": "ℹ 아직 POESESSID가 설정되지 않았습니다 (실시간 검색 및 은신처 즉시 이동에 필요).",
     "poesessid.rate_limited": "⏳ GGG 요청 제한 대기 중입니다. 잠시 후 다시 시도하세요.",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "자동 은신처 켜짐 ({count}개 감시) — 클릭하여 끄기",
     "livedock.auto_ho_off_tip": "자동 은신처 꺼짐 — 매물 포착 즉시 이동하려면 켜기",
     "livedock.hideout_auto_sent": "⚡ 자동 전송됨",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSID가 확인되어 자동으로 저장되었습니다!",
+    "livedock.close_tip": "왼쪽 세로 미니바 숨기기 (상단 바 ◧, 실시간 검색 ◧ 세로 바, 시스템 트레이 또는 설정에서 언제든 다시 열 수 있음)",
+    "dock.live_vdock_toggle_tip": "왼쪽 가장자리 실시간 검색 세로 미니바 표시 / 숨기기",
+    "app.tray.toggle_live_vdock": "왼쪽 세로 실시간 검색 바",
 }

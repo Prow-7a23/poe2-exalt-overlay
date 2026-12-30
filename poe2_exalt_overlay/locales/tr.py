@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. Soldan <b>Cookies</b> → <b>https://pathofexile2.com</b> satırını aç.<br/>"
         "4. Listedeki <b>POESESSID</b> satırının <b>Value</b> (uzun harf/rakam dizisi) değerini kopyala, yukarıdaki alana yapıştır, <b>Ayarları Kaydet</b>'e bas ve <b>aramayı yenile</b>."
     ),
-    "dash.set.poesessid_guide_warn": "🔒 Güvenlik notu: Bu değer hesap oturum anahtarın gibidir; kimseyle paylaşma. Sadece kendi bilgisayarında yerel olarak saklanır.",
+    "dash.set.poesessid_guide_warn": "🔒 Önemli: Sitede hesabınız açık görünse bile HTTP 401 alıyorsanız pathofexile2.com sağ üstten Çıkış (Log Out) yapıp tekrar Giriş yapın; bu işlem taze bir POESESSID üretir. Bu kodu kimseyle paylaşmayın.",
     "dash.set.lbl.start": "Başlangıç:",
     "dash.set.chk.start": "Uygulama açıldığında Kontrol Panelini göster",
     "dash.set.save_btn": "Ayarları Kaydet",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ POESESSID geçerliliği kontrol ediliyor…",
     "poesessid.valid": "✓ POESESSID geçerli ve aktif.",
     "poesessid.valid_account": "✓ POESESSID geçerli — Hesap: {account}",
-    "poesessid.expired_status": "⚠ POESESSID süresi dolmuş veya geçersiz! Lütfen tarayıcıdan yeni POESESSID alıp kaydedin.",
-    "poesessid.expired_banner": "⚠ POESESSID oturumunuzun süresi dolmuş veya geçersiz — Canlı arama ve tek tık Hideout için yenileyin.",
+    "poesessid.expired_status": "⚠ POESESSID süresi dolmuş veya anonim! İpucu: pathofexile2.com sağ üstte hesabınızı açık gösterse bile çerez düşmüş olabilir — sitede sağ üstten Çıkış Yap (Log Out) deyip tekrar Giriş Yapın ve yeni oluşan POESESSID'yi kopyalayın.",
+    "poesessid.expired_banner": "⚠ POESESSID geçersiz veya anonim — pathofexile2.com'da Çıkış Yap (Log Out) → Giriş Yap yapıp yeni POESESSID'yi kaydedin.",
     "poesessid.renew_btn": "🔑 POESESSID Yenile",
     "poesessid.missing_status": "ℹ Henüz POESESSID girilmedi (Canlı arama ve doğrudan Hideout için gereklidir).",
     "poesessid.rate_limited": "⏳ GGG hız limiti bekleniyor; lütfen biraz sonra tekrar deneyin.",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "Otomatik Hideout AÇIK ({count} takip) — kapatmak için tıkla",
     "livedock.auto_ho_off_tip": "Otomatik Hideout KAPALI — eşya düşünce anında ışınlanmak için aç",
     "livedock.hideout_auto_sent": "⚡ Oto-Gidildi",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSID doğrulandı ve otomatik olarak kaydedildi!",
+    "livedock.close_tip": "Sol dikey minibarı gizle (Üst çubuktaki ◧, Canlı Arama ◧ Dikey Bar, Sistem Tepsisi veya Ayarlar'dan tekrar açabilirsiniz)",
+    "dock.live_vdock_toggle_tip": "Sol kenar Dikey Canlı Arama Minibarını göster / gizle",
+    "app.tray.toggle_live_vdock": "Sol Dikey Canlı Arama Çubuğu",
 }

@@ -1069,7 +1069,7 @@ STRINGS: dict[str, str] = {
         "3. 左側で <b>Cookies</b> を展開 → <b>https://pathofexile2.com</b> をクリックします。<br/>"
         "4. <b>POESESSID</b> 行の <b>Value</b> をコピーして上に貼り付け、<b>設定を保存</b>を押して<b>再検索</b>してください。"
     ),
-    "dash.set.poesessid_guide_warn": "🔒 セキュリティ注意: ログインセッションキーと同等ですので絶対に他人と共有しないでください。PC内ローカルのみに保存されます。",
+    "dash.set.poesessid_guide_warn": "🔒 重要: ログイン中に見えてもHTTP 401が出る場合は、pathofexile2.com右上から一度ログアウト（Log Out）して再ログインすると新しい認証済みPOESESSIDが発行されます。このCookieは絶対に他人と共有しないでください。",
     "dash.set.lbl.start": "起動時:",
     "dash.set.chk.start": "アプリ起動時にダッシュボードウィンドウを表示する",
     "dash.set.save_btn": "設定を保存",
@@ -2128,8 +2128,8 @@ STRINGS: dict[str, str] = {
     "poesessid.checking": "⏳ POESESSIDセッションを確認中…",
     "poesessid.valid": "✓ POESESSIDは有効でアクティブです。",
     "poesessid.valid_account": "✓ POESESSID有効 — アカウント: {account}",
-    "poesessid.expired_status": "⚠ POESESSIDの有効期限切れ、または無効です！ブラウザから新しいPOESESSIDをコピーして保存してください。",
-    "poesessid.expired_banner": "⚠ POESESSIDセッションが期限切れまたは無効です — ライブ検索と1クリックハイドアウト移動のために更新してください。",
+    "poesessid.expired_status": "⚠ POESESSIDが期限切れまたは匿名状態です！ヒント: pathofexile2.com右上にアカウント名が表示されていてもCookieが失効している場合があります — pathofexile2.comでログアウト（Log Out）→再ログインし、新しく発行されたPOESESSIDをコピーしてください。",
+    "poesessid.expired_banner": "⚠ POESESSIDが期限切れまたは匿名です — pathofexile2.comでログアウト（Log Out）→再ログインし、新しいPOESESSIDをコピーして保存してください。",
     "poesessid.renew_btn": "🔑 POESESSIDを更新",
     "poesessid.missing_status": "ℹ POESESSIDが未設定です（ライブ検索およびハイドアウトへの直接移動に必要です）。",
     "poesessid.rate_limited": "⏳ GGGのレート制限待機中です。少し待ってから再試行してください。",
@@ -2151,4 +2151,9 @@ STRINGS: dict[str, str] = {
     "livedock.auto_ho_on_tip": "自動ハイドアウト ON（{count} 件の監視）— クリックで無効化",
     "livedock.auto_ho_off_tip": "自動ハイドアウト OFF — 新着時に即座にテレポートするには有効化",
     "livedock.hideout_auto_sent": "⚡ 自動送信済",
+    # v1.66.1: POESESSID Auto-Save & Left Vertical Mini-Bar Easy Toggle
+    "poesessid.auto_saved_valid": "✓ POESESSIDを確認し、自動的に保存しました！",
+    "livedock.close_tip": "左端の縦型ミニバーを非表示（上部バーの ◧、ライブ検索の ◧ 縦型バー、システムトレイ、または設定からいつでも再表示可能）",
+    "dock.live_vdock_toggle_tip": "画面左端のライブ検索・縦型ミニバーを表示 / 非表示",
+    "app.tray.toggle_live_vdock": "左端・縦型ライブ検索バー",
 }
