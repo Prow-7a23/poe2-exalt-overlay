@@ -321,10 +321,6 @@ if IS_WINDOWS:
     def bring_window_to_front(hwnd: int, topmost: bool = True) -> None:
         if not hwnd:
             return
-        fg_hwnd = int(user32.GetForegroundWindow() or 0)
-        fg_tid = int(user32.GetWindowThreadProcessId(fg_hwnd, None) or 0) if fg_hwnd else 0
-        cur_tid = int(kernel32.GetCurrentThreadId() or 0)
-        attached = False
         try:
             if user32.IsIconic(hwnd):
                 user32.ShowWindow(hwnd, SW_RESTORE)
@@ -338,41 +334,26 @@ if IS_WINDOWS:
                     0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
                 )
-            if fg_tid and cur_tid and fg_tid != cur_tid:
-                attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
-            user32.BringWindowToTop(int(hwnd))
-            user32.SetForegroundWindow(int(hwnd))
+            fg_hwnd = int(user32.GetForegroundWindow() or 0)
+            if fg_hwnd != int(hwnd):
+                user32.BringWindowToTop(int(hwnd))
+                user32.SetForegroundWindow(int(hwnd))
         except Exception:
             pass
-        finally:
-            if attached:
-                try:
-                    user32.AttachThreadInput(fg_tid, cur_tid, False)
-                except Exception:
-                    pass
 
     def restore_window_focus(hwnd: int) -> None:
         if not hwnd:
             return
-        fg_hwnd = int(user32.GetForegroundWindow() or 0)
-        fg_tid = int(user32.GetWindowThreadProcessId(fg_hwnd, None) or 0) if fg_hwnd else 0
-        cur_tid = int(kernel32.GetCurrentThreadId() or 0)
-        attached = False
         try:
             if user32.IsIconic(hwnd):
                 user32.ShowWindow(hwnd, SW_RESTORE)
-            if fg_tid and cur_tid and fg_tid != cur_tid:
-                attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+            fg_hwnd = int(user32.GetForegroundWindow() or 0)
+            if fg_hwnd == int(hwnd):
+                return
             user32.BringWindowToTop(int(hwnd))
             user32.SetForegroundWindow(int(hwnd))
         except Exception:
             pass
-        finally:
-            if attached:
-                try:
-                    user32.AttachThreadInput(fg_tid, cur_tid, False)
-                except Exception:
-                    pass
 
     def flash_window_taskbar(
         hwnd: int,

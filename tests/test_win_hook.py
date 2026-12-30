@@ -1,6 +1,7 @@
 """win_hook.py yapı boyutları ve kısayol ayrıştırma testleri."""
 
 import ctypes
+import inspect
 
 from poe2_exalt_overlay.win_hook import (
     FLASHWINFO,
@@ -19,6 +20,7 @@ from poe2_exalt_overlay.win_hook import (
     get_foreground_window_info,
     is_poe2_title,
     parse_hotkey,
+    restore_window_focus,
     set_window_topmost,
 )
 
@@ -54,6 +56,7 @@ def test_parse_hotkey_and_poe2_title() -> None:
     # HWND=0 / Linux no-op safety checks
     set_window_topmost(0, True)
     bring_window_to_front(0, True)
+    restore_window_focus(0)
     assert flash_window_taskbar(0) is False
     fg_hwnd, fg_title = get_foreground_window_info()
     assert isinstance(fg_hwnd, int) and isinstance(fg_title, str)
@@ -66,3 +69,11 @@ def test_parse_hotkey_and_poe2_title() -> None:
         assert flash_window_taskbar(12345, start=False) is False
         assert flash_window_taskbar(12345, stop=True) is False
         assert flash_window_taskbar(12345, count=0, until_focus=True) is False
+
+
+def test_focus_helpers_do_not_use_attach_thread_input() -> None:
+    restore_window_focus(0)
+    bring_window_to_front(0, False)
+    if IS_WINDOWS:
+        assert "AttachThreadInput" not in inspect.getsource(bring_window_to_front)
+        assert "AttachThreadInput" not in inspect.getsource(restore_window_focus)

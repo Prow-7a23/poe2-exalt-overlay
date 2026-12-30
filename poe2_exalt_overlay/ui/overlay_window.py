@@ -2553,6 +2553,7 @@ class OverlayWindow(QWidget):
 
     def _handle_close(self) -> None:
         self._hide_item_preview()
+        self.unsetCursor()
         self.hide()
         self.closed_requested.emit()
 
@@ -2593,6 +2594,7 @@ class OverlayWindow(QWidget):
 
     def hideEvent(self, event) -> None:
         self._hide_item_preview()
+        self.unsetCursor()
         self._jackpot_pulse_timer.stop()
         self.flush_ui_layout()
         super().hideEvent(event)

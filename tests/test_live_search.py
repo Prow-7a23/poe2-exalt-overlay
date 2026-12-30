@@ -1030,6 +1030,7 @@ def test_v148_listing_expiry_check_passive_display_and_removal() -> None:
 
 
 def test_v149_live_drop_3s_audio_flashing_and_ack() -> None:
+    import tempfile
     from pathlib import Path
     from unittest.mock import patch
 
@@ -1200,10 +1201,7 @@ def test_v149_live_drop_3s_audio_flashing_and_ack() -> None:
         p.drawPixmap(10, y, pm_col)
         p.end()
 
-        out_png = Path(
-            "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
-            "ca523889-718d-48fe-929e-f06a9b1f1e25/live_drop_alert_flash_preview.png"
-        )
+        out_png = Path(tempfile.gettempdir()) / "live_drop_alert_flash_preview.png"
         assert canvas.save(str(out_png), "PNG")
         assert out_png.is_file()
 
