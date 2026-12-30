@@ -34,7 +34,12 @@ from ..build_profile import (
     load_build_profile,
     save_build_profile,
 )
-from ..client_log import ClientLogTailer, get_current_zone_status
+from ..client_log import (
+    ClientLogTailer,
+    DetectedClientCharacter,
+    get_current_zone_status,
+    get_latest_client_character,
+)
 from ..client_normalizer import load_client_lang_map
 from ..config import AppConfig, DOCK_TAB_KEYS, VALID_CHAR_SYNC_INTERVALS, get_config_dir
 from ..craft_advisor import CraftAdvisor, load_craft_pools
@@ -76,6 +81,7 @@ from ..poe_oauth import (
     PoEOAuthClient,
     PoEOAuthError,
     SyncedCharacter,
+    _norm_char_key,
     default_poe2_build_dirs,
     normalize_poe_ninja_account_key,
 )
@@ -435,6 +441,9 @@ class PoE2OverlayController(QObject):
         self._char_sync_timer.timeout.connect(self._on_auto_char_sync_tick)
         self._cached_char_list: list[PoECharacterSummary] = self.poe_oauth.store.load_character_list()
         self._synced_character: SyncedCharacter | None = self.poe_oauth.store.load_synced_character()
+        self._live_client_char: DetectedClientCharacter | None = None
+        self._last_auto_current_char_key: str = ""
+        self._manual_char_selection: bool = False
 
         self.stash_highlight = StashHighlightOverlay()
         self.stash_highlight.set_grid_config(
@@ -605,9 +614,7 @@ class PoE2OverlayController(QObject):
         self.dashboard.char_list_refresh_requested.connect(
             lambda: self.refresh_poe2_character_list(auto_sync_selected=True, background=False)
         )
-        self.dashboard.char_sync_requested.connect(
-            lambda cname: self.sync_poe2_character(cname, background=False)
-        )
+        self.dashboard.char_sync_requested.connect(self._on_manual_char_sync_requested)
         self.dashboard.char_passive_tree_requested.connect(self._open_character_passive_tree_viewer)
         self.dashboard.dock_opacity_preview_changed.connect(self.dock.set_dock_opacity)
         self.dashboard.dock_opacity_preview_changed.connect(self.live_vertical_dock.set_dock_opacity)
@@ -931,6 +938,12 @@ class PoE2OverlayController(QObject):
                 for ev in events:
                     if getattr(ev, "kind", "") == "server_notice":
                         self._handle_client_log_server_notice(ev)
+                    elif (
+                        getattr(ev, "kind", "") == "level_up"
+                        and getattr(ev, "char_name", "")
+                        and getattr(ev, "area_level", None)
+                    ):
+                        self._handle_client_log_level_up(ev)
                 self._session_tracker.ingest_events(events)
         except Exception as exc:
             logger.debug("Session log poll failed: %s", exc)
@@ -1598,6 +1611,107 @@ class PoE2OverlayController(QObject):
         self._reconfigure_char_sync_timer()
         self.dashboard.set_oauth_state(False)
 
+    def _resolve_live_client_character(self) -> DetectedClientCharacter | None:
+        detected: DetectedClientCharacter | None = None
+        try:
+            detected = get_latest_client_character(self.config.client_log_path)
+        except Exception as exc:
+            logger.debug("Live Client.txt character detection failed: %s", exc)
+        prev = self._live_client_char
+        if detected is None:
+            return prev
+        if prev is None:
+            self._live_client_char = detected
+            return detected
+        if _norm_char_key(prev.name) == _norm_char_key(detected.name):
+            if detected.level > prev.level or (
+                detected.level == prev.level and detected.timestamp > prev.timestamp
+            ):
+                winner = detected
+                fallback_cls = prev.char_class
+            else:
+                winner = prev
+                fallback_cls = detected.char_class
+            if not winner.char_class and fallback_cls:
+                winner = DetectedClientCharacter(
+                    name=winner.name,
+                    char_class=fallback_cls,
+                    level=winner.level,
+                    timestamp=winner.timestamp,
+                    log_path=winner.log_path,
+                )
+        else:
+            if detected.timestamp > prev.timestamp:
+                winner = detected
+            else:
+                winner = prev
+        self._live_client_char = winner
+        return winner
+
+    def _on_manual_char_sync_requested(self, char_name: str) -> None:
+        self._manual_char_selection = True
+        self.sync_poe2_character(char_name, background=False)
+
+    def _handle_client_log_level_up(self, ev: Any) -> None:
+        cname = str(getattr(ev, "char_name", "") or "").strip()
+        raw_lvl = getattr(ev, "area_level", None)
+        if not cname or raw_lvl is None:
+            return
+        try:
+            lvl = int(raw_lvl)
+        except (TypeError, ValueError):
+            return
+        if lvl <= 0:
+            return
+        ccls = str(getattr(ev, "char_class", "") or "").strip()
+        cname_key = _norm_char_key(cname)
+        prev_live = self._live_client_char
+        if not ccls and prev_live is not None and _norm_char_key(prev_live.name) == cname_key:
+            ccls = prev_live.char_class
+        try:
+            resolved_log_path = str(self._client_log_tailer.resolved_path() or "")
+        except Exception:
+            resolved_log_path = ""
+        self._live_client_char = DetectedClientCharacter(
+            name=cname,
+            char_class=ccls,
+            level=lvl,
+            timestamp=float(getattr(ev, "timestamp", 0.0) or 0.0),
+            log_path=resolved_log_path,
+        )
+        if (
+            self._synced_character is not None
+            and _norm_char_key(self._synced_character.name) == cname_key
+        ):
+            if lvl > self._synced_character.level:
+                self._synced_character.level = lvl
+                self.config.character_level = max(0, min(100, lvl))
+                self.dashboard.char_level_spin.blockSignals(True)
+                self.dashboard.char_level_spin.setValue(self.config.character_level)
+                self.dashboard.char_level_spin.blockSignals(False)
+                self.dashboard.upg_max_lvl_spin.blockSignals(True)
+                self.dashboard.upg_max_lvl_spin.setValue(self.config.character_level)
+                self.dashboard.upg_max_lvl_spin.blockSignals(False)
+                for ch in self._cached_char_list:
+                    if _norm_char_key(getattr(ch, "name", "")) == cname_key:
+                        ch.level = max(int(getattr(ch, "level", 0) or 0), lvl)
+                        break
+                if self._cached_char_list:
+                    self.dashboard.set_character_list(
+                        self._cached_char_list,
+                        selected_league=self.config.selected_char_league,
+                        selected_name=self.config.selected_char_name,
+                    )
+                self.dashboard.set_synced_character(self._synced_character)
+                self._update_dock_character_badge()
+                try:
+                    self.poe_oauth.store.save_synced_character(self._synced_character)
+                except Exception as exc:
+                    logger.debug("Failed to persist live character level update: %s", exc)
+        else:
+            self._manual_char_selection = False
+            self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
+
     def refresh_poe2_character_list(
         self,
         *,
@@ -1611,6 +1725,12 @@ class PoE2OverlayController(QObject):
         is_auth = self.poe_oauth.is_authenticated
         acct = (self.config.account_name or "").strip()
         local_dir = str(getattr(self.config, "local_builds_dir", "") or "").strip()
+        fallback_league = self.config.league or "Standard"
+        prev_char_keys = {
+            _norm_char_key(getattr(c, "name", ""))
+            for c in self._cached_char_list
+            if getattr(c, "name", "")
+        }
         self._char_sync_in_flight = True
         if not background:
             self.dashboard.set_char_sync_busy(True)
@@ -1621,9 +1741,13 @@ class PoE2OverlayController(QObject):
                     self.poe_oauth.fetch_profile(background=background)
                 except Exception:
                     pass
+            client_char = self._resolve_live_client_character()
             return self.poe_oauth.list_characters_auto(
                 account_name=acct,
                 local_builds_dir=local_dir,
+                force_refresh=not background,
+                client_log_char=client_char,
+                fallback_league=fallback_league,
                 background=background,
             )
 
@@ -1631,6 +1755,38 @@ class PoE2OverlayController(QObject):
             self._char_sync_in_flight = False
             self.dashboard.set_char_sync_busy(False)
             self._cached_char_list = list(chars)
+
+            cur_ch = next((c for c in chars if getattr(c, "current", False)), None)
+            cur_key = _norm_char_key(cur_ch.name) if cur_ch is not None else ""
+            should_auto_switch = False
+            if cur_ch is not None and cur_key:
+                synced_key = _norm_char_key(
+                    self._synced_character.name if self._synced_character else ""
+                )
+                if not (self.config.selected_char_name or "").strip():
+                    should_auto_switch = True
+                elif cur_key not in prev_char_keys:
+                    should_auto_switch = True
+                elif self._last_auto_current_char_key and cur_key != self._last_auto_current_char_key:
+                    should_auto_switch = True
+                elif not self._manual_char_selection and cur_key != synced_key:
+                    should_auto_switch = True
+            if cur_key:
+                self._last_auto_current_char_key = cur_key
+            if should_auto_switch and cur_ch is not None:
+                cur_ident = (
+                    cur_ch.id
+                    if cur_ch.id.startswith(("local:", "ninja:", "client:"))
+                    else cur_ch.name
+                )
+                self.config.selected_char_name = cur_ident
+                if (
+                    self.config.selected_char_league
+                    and (cur_ch.league or "") != self.config.selected_char_league
+                ):
+                    self.config.selected_char_league = cur_ch.league or ""
+                self._manual_char_selection = False
+
             self.dashboard.set_character_list(
                 chars,
                 selected_league=self.config.selected_char_league,
@@ -1689,15 +1845,20 @@ class PoE2OverlayController(QObject):
             return
         acct = (self.config.account_name or "").strip()
         local_dir = str(getattr(self.config, "local_builds_dir", "") or "").strip()
+        fallback_league = self.config.league or "Standard"
         self._char_sync_in_flight = True
         if not background:
             self.dashboard.set_char_sync_busy(True)
 
         def _task() -> tuple[SyncedCharacter, BuildProfile | None]:
+            client_char = self._resolve_live_client_character()
             return self.poe_oauth.sync_character_auto(
                 target,
                 account_name=acct,
                 local_builds_dir=local_dir,
+                force_refresh=not background,
+                client_log_char=client_char,
+                fallback_league=fallback_league,
                 background=background,
             )
 
@@ -1730,7 +1891,7 @@ class PoE2OverlayController(QObject):
         self._synced_character = synced
         ident = (identifier or "").strip()
         self.config.selected_char_name = (
-            ident if ident.startswith(("local:", "ninja:")) else synced.name
+            ident if ident.startswith(("local:", "ninja:", "client:")) else synced.name
         )
         if synced.level > 0:
             self.config.character_level = max(0, min(100, int(synced.level)))
@@ -1768,16 +1929,34 @@ class PoE2OverlayController(QObject):
 
         # 3) Push character metadata (passives, skills, jewels, anoint, ascendancy) to UI & Mini Bar
         self.dashboard.set_synced_character(synced)
-        self.dashboard.set_oauth_state(
-            self.poe_oauth.is_authenticated,
-            username=self.poe_oauth.tokens.username or synced.account_name,
-            status_message=t(
+        gear_count = len(synced.equipped_by_slot)
+        passive_count = len(synced.allocated_passive_set())
+        skill_count = len(synced.skills)
+        if gear_count == 0 and passive_count == 0 and skill_count > 0:
+            status_msg = t(
+                "char.sync.done_status_skills",
+                name=synced.name,
+                level=synced.level,
+                skills=skill_count,
+            )
+        elif ident.startswith("client:") and gear_count == 0 and skill_count == 0:
+            status_msg = t(
+                "char.sync.live_client_level",
+                name=synced.name,
+                level=synced.level,
+            )
+        else:
+            status_msg = t(
                 "char.sync.done_status",
                 name=synced.name,
                 level=synced.level,
-                gear=len(synced.equipped_by_slot),
-                passives=len(synced.allocated_passive_set()),
-            ),
+                gear=gear_count,
+                passives=passive_count,
+            )
+        self.dashboard.set_oauth_state(
+            self.poe_oauth.is_authenticated,
+            username=self.poe_oauth.tokens.username or synced.account_name,
+            status_message=status_msg,
             status_color="#6EE7A8",
         )
         self._update_dock_character_badge()

@@ -1994,6 +1994,8 @@ STRINGS: dict[str, str] = {
     "char.sync.interval_off": "Kapalı (Manuel)",
     "char.sync.interval_min": "Her {mins} dk",
     "char.sync.done_status": "✓ {name} (Lv {level}) senkronlandı · {gear} ekipman · {passives} pasif",
+    "char.sync.done_status_skills": "✓ {name} (Lv {level}) senkronlandı · {skills} yetenek (ekipman/pasif için PoB2 .xml veya oyundan Ctrl+C)",
+    "char.sync.live_client_level": "✓ {name} (Lv {level}) Client.txt üzerinden canlı algılandı",
     "char.sync.local_dir_lbl": "PoB2 / Build Klasörü:",
     "char.sync.local_dir_ph": "Otomatik (Belgeler\\Path of Building (PoE2)\\Builds & BuildPlanner)",
     "char.sync.browse_dir_btn": "📂 Klasör Seç",

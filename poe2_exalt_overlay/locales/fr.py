@@ -1994,6 +1994,8 @@ STRINGS: dict[str, str] = {
     "char.sync.interval_off": "Désactivé (Manuel)",
     "char.sync.interval_min": "Toutes les {mins} min",
     "char.sync.done_status": "✓ {name} (Niv {level}) synchronisé · {gear} équip. · {passives} passifs",
+    "char.sync.done_status_skills": "✓ {name} (Niv {level}) synchronisé · {skills} compétences (utilisez PoB2 .xml ou Ctrl+C en jeu pour l'équip./passifs)",
+    "char.sync.live_client_level": "✓ {name} (Niv {level}) détecté en direct via Client.txt",
     "char.sync.local_dir_lbl": "Dossier PoB2 / Builds :",
     "char.sync.local_dir_ph": "Auto (Documents\\Path of Building (PoE2)\\Builds & BuildPlanner)",
     "char.sync.browse_dir_btn": "📂 Parcourir",

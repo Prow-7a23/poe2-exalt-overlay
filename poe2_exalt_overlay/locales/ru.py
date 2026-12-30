@@ -1994,6 +1994,8 @@ STRINGS: dict[str, str] = {
     "char.sync.interval_off": "Выкл. (Вручную)",
     "char.sync.interval_min": "Каждые {mins} мин",
     "char.sync.done_status": "✓ {name} (Ур. {level}) обновлён · {gear} слотов · {passives} пассивок",
+    "char.sync.done_status_skills": "✓ {name} (Ур. {level}) обновлён · {skills} умений (используйте PoB2 .xml или Ctrl+C в игре для экипировки/пассивок)",
+    "char.sync.live_client_level": "✓ {name} (Ур. {level}) обнаружен в реальном времени из Client.txt",
     "char.sync.local_dir_lbl": "Папка PoB2 / билдов:",
     "char.sync.local_dir_ph": "Авто (Documents\\Path of Building (PoE2)\\Builds и BuildPlanner)",
     "char.sync.browse_dir_btn": "📂 Обзор",

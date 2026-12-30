@@ -234,3 +234,218 @@ def test_client_log_tailer_incremental_partial_and_truncation(tmp_path: Path) ->
     assert events4[0].kind == "level_up"
 
 
+def test_normalize_client_class_name_tr_en_and_multilang() -> None:
+    from poe2_exalt_overlay.client_log import _normalize_client_class_name
+
+    # Turkish base classes (PoE 2 1.0 TR client)
+    assert _normalize_client_class_name("Avcı") == "Huntress"
+    assert _normalize_client_class_name("avci") == "Huntress"
+    assert _normalize_client_class_name("AVCI") == "Huntress"
+    assert _normalize_client_class_name("Korucu") == "Ranger"
+    assert _normalize_client_class_name("Savaşçı") == "Warrior"
+    assert _normalize_client_class_name("savasci") == "Warrior"
+    assert _normalize_client_class_name("Cadı") == "Witch"
+    assert _normalize_client_class_name("Büyücü") == "Sorceress"
+    assert _normalize_client_class_name("Paralı Asker") == "Mercenary"
+    assert _normalize_client_class_name("Keşiş") == "Monk"
+    assert _normalize_client_class_name("Düellocu") == "Duelist"
+    assert _normalize_client_class_name("Druid") == "Druid"
+    assert _normalize_client_class_name("Gölge") == "Shadow"
+    assert _normalize_client_class_name("Tapınakçı") == "Templar"
+    assert _normalize_client_class_name("Yağmacı") == "Marauder"
+
+    # Turkish ascendancies
+    assert _normalize_client_class_name("Ölüm Gözü") == "Deadeye"
+    assert _normalize_client_class_name("Yol Bulucu") == "Pathfinder"
+    assert _normalize_client_class_name("Amazon") == "Amazon"
+    assert _normalize_client_class_name("Ritüelist") == "Ritualist"
+    assert _normalize_client_class_name("Şaman") == "Shaman"
+    assert _normalize_client_class_name("Kahin") == "Oracle"
+    assert _normalize_client_class_name("Suikastçı") == "Assassin"
+    assert _normalize_client_class_name("Gladyatör") == "Gladiator"
+    assert _normalize_client_class_name("Silah Ustası") == "Master at Arms"
+    assert _normalize_client_class_name("Kan Büyücüsü") == "Blood Mage"
+    assert _normalize_client_class_name("Cehennemci") == "Infernalist"
+    assert _normalize_client_class_name("Fırtına Dokuyucu") == "Stormweaver"
+    assert _normalize_client_class_name("Zaman Büyücüsü") == "Chronomancer"
+    assert _normalize_client_class_name("Cadı Avcısı") == "Witchhunter"
+    assert _normalize_client_class_name("Taktisyen") == "Tactician"
+    assert _normalize_client_class_name("Titan") == "Titan"
+    assert _normalize_client_class_name("Savaş Getiren") == "Warbringer"
+    assert _normalize_client_class_name("Şövalye") == "Knight"
+
+    # Canonical English (including I-prefixed names not broken by Turkish casefolding)
+    assert _normalize_client_class_name("huntress") == "Huntress"
+    assert _normalize_client_class_name("master at arms") == "Master at Arms"
+    assert _normalize_client_class_name("acolyte of chayula") == "Acolyte of Chayula"
+    assert _normalize_client_class_name("Invoker") == "Invoker"
+    assert _normalize_client_class_name("Infiltrator") == "Infiltrator"
+    assert _normalize_client_class_name("Infernalist") == "Infernalist"
+    assert _normalize_client_class_name("knight") == "Knight"
+
+    # Unrecognized / empty
+    assert _normalize_client_class_name("  FutureAscendancy  ") == "FutureAscendancy"
+    assert _normalize_client_class_name("   ") == ""
+
+
+def test_parse_level_up_en_tr_and_multilang() -> None:
+    from poe2_exalt_overlay.client_log import _parse_level_up_line, parse_log_line
+
+    # English
+    assert _parse_level_up_line("] : KizilYara (Huntress) is now level 19.") == ("KizilYara", "Huntress", 19)
+    assert _parse_level_up_line("] : KizilYara is now level 19.") == ("KizilYara", "", 19)
+
+    ev_tr = parse_log_line(
+        "2026/12/19 12:05:00 100 [INFO Client 1234] : KizilYara (Avcı) artık 19. seviyede."
+    )
+    assert ev_tr is not None
+    assert ev_tr.kind == "level_up"
+    assert ev_tr.char_name == "KizilYara"
+    assert ev_tr.char_class == "Huntress"
+    assert ev_tr.area_level == 19
+
+    # Turkish variants
+    assert _parse_level_up_line("] : KizilYara (Avcı) artık 19. seviyede.") == ("KizilYara", "Huntress", 19)
+    assert _parse_level_up_line("] : KizilYara (Avcı) 19. seviyeye ulaştı.") == ("KizilYara", "Huntress", 19)
+    assert _parse_level_up_line("] : KizilYara (Avcı) seviye 19 oldu.") == ("KizilYara", "Huntress", 19)
+    assert _parse_level_up_line("] : KizilYara (Avcı) şimdi 19. seviye.") == ("KizilYara", "Huntress", 19)
+    assert _parse_level_up_line("] : 19. seviyedesiniz.") == ("", "", 19)
+    assert _parse_level_up_line("] : Artık 19. seviyedesiniz.") == ("", "", 19)
+
+    # Multi-language (DE, FR, ES, PT, RU, JA, KO, ZH-CN, ZH-TW)
+    assert _parse_level_up_line("] : Greta (Jägerin) ist jetzt Stufe 19.") == ("Greta", "Huntress", 19)
+    assert _parse_level_up_line("] : Camille (Chasseresse) est maintenant niveau 19.") == ("Camille", "Huntress", 19)
+    assert _parse_level_up_line("] : Sofia (Cazadora) ahora es nivel 19.") == ("Sofia", "Huntress", 19)
+    assert _parse_level_up_line("] : Bruna (Caçadora) agora está no nível 19.") == ("Bruna", "Huntress", 19)
+    assert _parse_level_up_line("] : Ivan (Воин) достиг 19 уровня.") == ("Ivan", "Warrior", 19)
+    assert _parse_level_up_line("] : Anna (Ведьма) достигла 19 уровня.") == ("Anna", "Witch", 19)
+    assert _parse_level_up_line("] : Kenji (ハントレス) はレベル19になりました。") == ("Kenji", "Huntress", 19)
+    assert _parse_level_up_line("] : Minji (헌트리스) 캐릭터가 19 레벨이 되었습니다.") == ("Minji", "Huntress", 19)
+    assert _parse_level_up_line("] : Lin (女猎手) 现在是 19 级。") == ("Lin", "Huntress", 19)
+    assert _parse_level_up_line("] : Lin (女獵手) 現在為 19 級。") == ("Lin", "Huntress", 19)
+
+    # Level bounds (1..100)
+    assert _parse_level_up_line("] : KizilYara (Huntress) is now level 1.") == ("KizilYara", "Huntress", 1)
+    assert _parse_level_up_line("] : KizilYara (Huntress) is now level 100.") == ("KizilYara", "Huntress", 100)
+    assert _parse_level_up_line("] : KizilYara (Huntress) is now level 0.") is None
+    assert _parse_level_up_line("] : KizilYara (Huntress) is now level 101.") is None
+
+
+def test_level_up_rejects_chat_channel_spoofing() -> None:
+    from poe2_exalt_overlay.client_log import _parse_level_up_line, parse_log_line
+
+    spoof_lines = [
+        "2026/12/19 12:02:00 104 [INFO Client 1234] @From Troll: FakeChar (Huntress) is now level 99.",
+        "2026/12/19 12:02:00 104 [INFO Client 1234] @To Troll: FakeChar (Huntress) is now level 99.",
+        "2026/12/19 12:02:00 104 [INFO Client 1234] #GlobalUser: FakeChar (Huntress) is now level 99.",
+        "2026/12/19 12:02:00 104 [INFO Client 1234] $TradeUser: FakeChar (Avcı) artık 99. seviyede.",
+        "2026/12/19 12:02:00 104 [INFO Client 1234] %PartyUser: FakeChar (Huntress) is now level 99.",
+        "2026/12/19 12:02:00 104 [INFO Client 1234] &GuildUser: FakeChar (Huntress) is now level 99.",
+        "2026/12/19 12:02:00 104 [INFO Client 1234] LocalUser: FakeChar (Huntress) is now level 99.",
+        "2026/12/19 12:02:00 104 [INFO Client 1234] #Troll: [INFO Client 1] : FakeChar (Huntress) is now level 99.",
+        "FakeChar (Huntress) is now level 99.",
+    ]
+    for line in spoof_lines:
+        assert _parse_level_up_line(line) is None, f"Should reject spoof line: {line}"
+        ev = parse_log_line(line)
+        assert ev is None or ev.kind != "level_up", f"Should not parse as level_up: {line}"
+
+
+def test_parse_latest_character_progression_and_switch() -> None:
+    from poe2_exalt_overlay.client_log import parse_latest_character_from_text
+
+    # Empty or anonymous-only logs yield None
+    assert parse_latest_character_from_text("") is None
+    assert (
+        parse_latest_character_from_text(
+            "2026/12/19 12:00:00 100 [INFO Client 1234] : 19. seviyedesiniz.\n"
+        )
+        is None
+    )
+
+    # Same character progressing + preserving class when omitted + ascending + spoof ignored
+    base_log = """
+2026/12/19 10:00:00 100 [INFO Client 1234] : KizilYara (Avcı) artık 18. seviyede.
+2026/12/19 10:15:00 101 [INFO Client 1234] : KizilYara is now level 19.
+"""
+    preserved = parse_latest_character_from_text(base_log, log_path="Client.txt")
+    assert preserved is not None
+    assert preserved.name == "KizilYara"
+    assert preserved.char_class == "Huntress"
+    assert preserved.level == 19
+
+    log_text = base_log + """
+2026/12/19 10:30:00 102 [INFO Client 1234] : KizilYara (Amazon) artık 25. seviyede.
+2026/12/19 10:35:00 103 [INFO Client 1234] #GlobalTroll: [x] : Spoofed (Titan) is now level 100.
+"""
+    detected = parse_latest_character_from_text(log_text, log_path="Client.txt")
+    assert detected is not None
+    assert detected.name == "KizilYara"
+    assert detected.char_class == "Amazon"
+    assert detected.level == 25
+    assert detected.timestamp > 0.0
+    assert detected.log_path == "Client.txt"
+
+    # Switching to a newer alt character with a lower level replaces active character
+    switched_log = log_text + (
+        "2026/12/19 11:00:00 200 [INFO Client 1234] : DemirYumruk (Savaşçı) 12. seviyeye ulaştı.\n"
+    )
+    switched = parse_latest_character_from_text(switched_log, log_path="Client.txt")
+    assert switched is not None
+    assert switched.name == "DemirYumruk"
+    assert switched.char_class == "Warrior"
+    assert switched.level == 12
+
+
+def test_get_latest_client_character_from_file_and_tail_fallback(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.client_log import (
+        _TAIL_BYTES,
+        ClientLogTailer,
+        get_latest_client_character,
+    )
+
+    missing = get_latest_client_character(str(tmp_path / "missing_Client.txt"))
+    assert missing is None
+
+    log_file = tmp_path / "Client.txt"
+    log_file.write_text(
+        "2026/12/19 12:00:00 100 [INFO Client 1234] : KizilYara (Avcı) artık 19. seviyede.\n"
+        "2026/12/19 12:05:00 101 [INFO Client 1234] : You have entered Clearfell Encampment.\n",
+        encoding="utf-8",
+    )
+    found = get_latest_client_character(str(log_file))
+    assert found is not None
+    assert found.name == "KizilYara"
+    assert found.char_class == "Huntress"
+    assert found.level == 19
+    assert found.log_path == str(log_file)
+
+    # Real-time tailer emits char_name & normalized char_class on live level-up
+    tailer = ClientLogTailer(log_file, start_at_end=True)
+    with log_file.open("a", encoding="utf-8") as fh:
+        fh.write("2026/12/19 12:12:00 102 [INFO Client 1234] : KizilYara (Avcı) artık 20. seviyede.\n")
+    live_events = tailer.poll()
+    assert len(live_events) == 1
+    assert live_events[0].kind == "level_up"
+    assert live_events[0].char_name == "KizilYara"
+    assert live_events[0].char_class == "Huntress"
+    assert live_events[0].area_level == 20
+
+    # Place level-up older than _TAIL_BYTES (512 KB) but within 2 MB fallback window
+    filler_line = '2026/12/19 12:10:00 200 [INFO Client 1234] Generating level 79 area "MapCemetery" with seed 1\n'
+    filler_count = (_TAIL_BYTES // len(filler_line)) + 200
+    large_log = tmp_path / "LargeClient.txt"
+    large_log.write_text(
+        "2026/12/19 11:00:00 100 [INFO Client 1234] : KizilYara (Fırtına Dokuyucu) artık 72. seviyede.\n"
+        + (filler_line * filler_count),
+        encoding="utf-8",
+    )
+    found_large = get_latest_client_character(str(large_log))
+    assert found_large is not None
+    assert found_large.name == "KizilYara"
+    assert found_large.char_class == "Stormweaver"
+    assert found_large.level == 72
+    assert found_large.log_path == str(large_log)
+
+
+

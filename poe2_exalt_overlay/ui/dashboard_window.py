@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..config import AppConfig, DEFAULT_DOCK_VISIBLE_TABS, DOCK_TAB_KEYS, VALID_CHAR_SYNC_INTERVALS
 from ..news_client import NewsFeedSnapshot, ServerNotice
-from ..poe_oauth import PoEOAuthError, default_poe2_build_dirs, normalize_poe_ninja_account_key
+from ..poe_oauth import PoEOAuthError, _norm_char_key, default_poe2_build_dirs, normalize_poe_ninja_account_key
 from .news_ticker import NewsTickerBar
 from ..economy_client import (
     ALL_EXCHANGE_CATEGORIES,
@@ -4258,7 +4258,7 @@ class DashboardWindow(QMainWindow):
             for ch, disp in zip(filtered, raw_labels):
                 cname = str(getattr(ch, "name", "") or "").strip()
                 cid = str(getattr(ch, "id", "") or "").strip()
-                item_data = cid if cid.startswith(("local:", "ninja:")) else cname
+                item_data = cid if cid.startswith(("local:", "ninja:", "client:")) else cname
                 label = disp
                 if cid.startswith("local:") and raw_labels.count(disp) > 1:
                     stem = Path(cid[len("local:") :]).stem.strip()
@@ -4270,10 +4270,17 @@ class DashboardWindow(QMainWindow):
                 sel = (self.config.selected_char_name or "").strip()
                 idx = self.hdr_char_combo.findData(sel) if sel else -1
                 if idx < 0 and sel:
-                    sel_low = sel.lower()
+                    sel_raw = sel
+                    if sel_raw.startswith("client:"):
+                        sel_raw = sel_raw[len("client:") :]
+                    elif sel_raw.startswith("ninja:"):
+                        parts = sel_raw.split(":", 2)
+                        if len(parts) == 3:
+                            sel_raw = parts[2]
+                    sel_key = _norm_char_key(sel_raw)
                     for i, ch in enumerate(filtered):
                         cname = str(getattr(ch, "name", "") or "").strip()
-                        if cname.lower() == sel_low:
+                        if sel_key and _norm_char_key(cname) == sel_key:
                             idx = i
                             break
                 if idx < 0:

@@ -1994,6 +1994,8 @@ STRINGS: dict[str, str] = {
     "char.sync.interval_off": "끄기 (수동)",
     "char.sync.interval_min": "{mins}분마다",
     "char.sync.done_status": "✓ {name} (Lv {level}) 동기화 완료 · 장비 {gear}개 · 패시브 {passives}개",
+    "char.sync.done_status_skills": "✓ {name} (Lv {level}) 동기화 완료 · 스킬 {skills}개 (장비/패시브는 PoB2 .xml 또는 게임 내 Ctrl+C 사용)",
+    "char.sync.live_client_level": "✓ {name} (Lv {level}) Client.txt에서 실시간 감지됨",
     "char.sync.local_dir_lbl": "PoB2 / 빌드 폴더:",
     "char.sync.local_dir_ph": "자동 (Documents\\Path of Building (PoE2)\\Builds & BuildPlanner)",
     "char.sync.browse_dir_btn": "📂 폴더 선택",

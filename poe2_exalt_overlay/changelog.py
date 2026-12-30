@@ -21,6 +21,40 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.66.2",
+        date="2026-12-30",
+        title={
+            "tr": "poe.ninja /0 24 Saatlik CDN Önbellek Donması Düzeltmesi, Otomatik Aktif Karakter Geçişi ve Gerçek Zamanlı Client.txt Seviye Senkronizasyonu",
+            "en": "poe.ninja /0 24h CDN Cache Fix, Automatic Active Character Switching & Real-Time Client.txt Live Level Sync",
+            "zh": "修复 poe.ninja /0 24 小时 CDN 缓存冻结、自动切换当前角色与 Client.txt 实时等级同步",
+        },
+        features={
+            "tr": [
+                "**Otomatik Aktif Karakter Geçişi ve Çok Dilli `Client.txt` Sınıf Tanıma (`poe_oauth.py`, `client_log.py`, `ui/app.py`)**: `poe.ninja` `isCurrent` alanı değiştiğinde veya PoE 2 `Client.txt` seviye atlama satırlarından yeni bir karakter canlı olarak algılandığında aktif karakter artık otomatik olarak güncellenir; İngilizce, Türkçe (`Avcı` → `Huntress`) ve 10'dan fazla oyun istemcisi dilini destekler ve Türkçe `İ`/`I`/`ı` harf duyarlılığına tam uyumlu eşleştirme yapar.",
+                "**Gerçek Zamanlı `Client.txt` Canlı Seviye Senkronizasyonu ve 12 Dilde Daha Net Yetenek Durum Metni (`client_log.py`, `ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: `Client.txt` üzerinden okunan canlı seviye bilgisi bayat `poe.ninja` karakter seviyelerini anında yükseltir, `poe.ninja` dizinlemeden önce yeni oluşturulan karakterleri algılar ve her seviye atlamada Oyun İçi Minibar ile Üst Başlığı gerçek zamanlı günceller; ayrıca 12 dilin tamamında yetenek senkronizasyonu durum metinleri daha anlaşılır hale getirildi.",
+            ],
+            "en": [
+                "**Automatic Active Character Switching & Multilingual `Client.txt` Class Detection (`poe_oauth.py`, `client_log.py`, `ui/app.py`)**: Automatically switches the active character whenever `poe.ninja`'s `isCurrent` flag changes or a new character is detected live from PoE 2 `Client.txt` level-up lines — supporting English, Turkish (`Avcı` → `Huntress`), and 10+ game client languages with Turkish `İ`/`I`/`ı` case-safe matching.",
+                "**Real-Time `Client.txt` Live Level Sync & Clearer 12-Language Skills-Synced Status (`client_log.py`, `ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: Immediately upgrades stale `poe.ninja` character levels from live `Client.txt` readings, detects brand-new characters before `poe.ninja` indexes them, and updates the Mini-Bar and Dashboard Header live on every level-up — paired with clearer skills-synced status text across all 12 supported languages.",
+            ],
+            "zh": [
+                "**自动切换活跃角色与多语言 `Client.txt` 职业识别（`poe_oauth.py`、`client_log.py`、`ui/app.py`）**：当 `poe.ninja` 返回的 `isCurrent` 标记变化，或从 PoE 2 `Client.txt` 升级日志实时检测到新角色时自动切换当前活跃角色；支持英语、土耳其语（`Avcı` → `Huntress`）及 10 余种游戏客户端语言，并完整兼容土耳其语 `İ`/`I`/`ı` 大小写安全匹配。",
+                "**`Client.txt` 实时等级同步与 12 种语言更清晰的技能同步状态提示（`client_log.py`、`ui/app.py`、`ui/dashboard_window.py`、`locales/*.py`）**：实时用 `Client.txt` 最新等级覆盖滞后的 `poe.ninja` 等级，在 `poe.ninja` 完成索引前即刻识别新建角色，并在每次升级时同步刷新游戏内迷你栏与主面板顶栏；同时优化全部 12 种语言的技能同步状态提示文案。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**`poe.ninja` `/0` 24 Saatlik Cloudflare CDN Önbellek Donması Giderildi (`poe_oauth.py`)**: Yeni oluşturulan karakterlerin günlerce görünmemesine yol açan sabit `/0` uç noktasının 24 saatlik Cloudflare CDN önbellek kilidi, nazik zaman dilimli (time-bucketed) isteklerle (`manuel senkronizasyonda 1 dk`, `arka plan senkronizasyonunda 5 dk` ve güvenlik için `/0` yedek dönüşü) değiştirilerek yeni karakterlerin anında listelenmesi sağlandı.",
+            ],
+            "en": [
+                "**Fixed `poe.ninja` `/0` 24-Hour Cloudflare CDN Cache Freeze (`poe_oauth.py`)**: Replaced pinned `/0` overview fetches that froze newly created characters behind a 24-hour Cloudflare CDN cache with polite time-bucketed requests (`1-min` buckets on manual sync, `5-min` buckets on background sync, with automatic `/0` safety fallback) so newly created characters appear immediately without waiting days.",
+            ],
+            "zh": [
+                "**修复 `poe.ninja` `/0` 24 小时 Cloudflare CDN 缓存冻结问题（`poe_oauth.py`）**：改用礼貌的时间分桶请求（手动同步按 `1 分钟`分桶、后台同步按 `5 分钟`分桶，并保留 `/0` 安全回退）替代易触发 Cloudflare 24 小时缓存冻结的固定 `/0` 请求，使新建角色无需等待数天即可即时显示。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.66.1",
         date="2026-12-30",
         title={

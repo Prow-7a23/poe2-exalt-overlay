@@ -1994,6 +1994,8 @@ STRINGS: dict[str, str] = {
     "char.sync.interval_off": "ปิด (ซิงก์เอง)",
     "char.sync.interval_min": "ทุก {mins} นาที",
     "char.sync.done_status": "✓ ซิงก์ {name} (Lv {level}) แล้ว · {gear} ชิ้น · {passives} พาสซีฟ",
+    "char.sync.done_status_skills": "✓ ซิงก์ {name} (Lv {level}) แล้ว · {skills} สกิล (ใช้ PoB2 .xml หรือ Ctrl+C ในเกมสำหรับอุปกรณ์/พาสซีฟ)",
+    "char.sync.live_client_level": "✓ ตรวจพบ {name} (Lv {level}) แบบสดจาก Client.txt",
     "char.sync.local_dir_lbl": "โฟลเดอร์ PoB2 / บิลด์:",
     "char.sync.local_dir_ph": "อัตโนมัติ (Documents\\Path of Building (PoE2)\\Builds & BuildPlanner)",
     "char.sync.browse_dir_btn": "📂 เลือกโฟลเดอร์",

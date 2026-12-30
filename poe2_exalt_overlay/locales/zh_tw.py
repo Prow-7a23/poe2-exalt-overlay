@@ -1994,6 +1994,8 @@ STRINGS: dict[str, str] = {
     "char.sync.interval_off": "關閉（手動）",
     "char.sync.interval_min": "每 {mins} 分鐘",
     "char.sync.done_status": "✓ 已同步 {name} (Lv {level}) · {gear} 件裝備 · {passives} 點天賦",
+    "char.sync.done_status_skills": "✓ 已同步 {name} (Lv {level}) · {skills} 個技能（裝備/天賦請使用 PoB2 .xml 或遊戲內 Ctrl+C）",
+    "char.sync.live_client_level": "✓ 已透過 Client.txt 即時偵測到 {name} (Lv {level})",
     "char.sync.local_dir_lbl": "PoB2 / 構築資料夾：",
     "char.sync.local_dir_ph": "自動（Documents\\Path of Building (PoE2)\\Builds 與 BuildPlanner）",
     "char.sync.browse_dir_btn": "📂 選擇資料夾",
