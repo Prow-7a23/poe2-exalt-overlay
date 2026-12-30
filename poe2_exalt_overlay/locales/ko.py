@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "클립보드에 PoE 2 아이템 텍스트가 없습니다. 게임 내 장착 아이템 위에서 Ctrl+C를 누른 뒤 다시 시도하세요.",
     "app.upg.added_slot": "'{title}' → '{slot}' 슬롯에 추가됨.",
     "app.upg.sample_loaded": "샘플 검 불러옴 (Eagle Skewer · 170 DPS · Lv 33). 예산을 설정하고 '상위 매물 찾기'를 클릭하세요.",
+    "app.upg.char_empty_gear": "{name}에 저장된 장비가 아직 없습니다 — 게임 내 아이템 위에서 Ctrl+C → 클립보드 붙여넣기 또는 PoB2 .xml을 저장하세요 (다른 캐릭터의 장비는 보존됩니다).",
     "app.upg.search_err": "업그레이드 검색 오류: {err}",
     "app.craft.no_clip": "클립보드에 PoE 2 아이템 텍스트가 없습니다. 게임 내 아이템 위에서 Ctrl+C를 누른 뒤 다시 시도하세요.",
     "app.craft.parse_err": "아이템 텍스트 분석 실패: {err}",

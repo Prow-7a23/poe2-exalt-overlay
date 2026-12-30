@@ -1035,3 +1035,167 @@ def test_second_weapon_and_offhand_route_to_set_two_without_overwriting(tmp_path
     assert loaded3["İkinci El III"].display_title == shield3.display_title
     assert is_slot_compatible(sword_four, "Silah III (Ana El)") is True
     assert is_slot_compatible(shield3, "İkinci El III") is True
+
+
+def test_norm_gear_char_key_prefixes_and_turkish_folding() -> None:
+    from poe2_exalt_overlay.upgrade_finder import _norm_gear_char_key
+
+    assert _norm_gear_char_key("ninja:conquerorsofwraeclast:KIZILYARA") == "kizilyara"
+    assert _norm_gear_char_key("client:KizilYara") == "kizilyara"
+    assert _norm_gear_char_key("KızılYara") == "kizilyara"
+    assert _norm_gear_char_key("local:/home/user/builds/KızılYara.json") == "kizilyara"
+    assert _norm_gear_char_key(r"local:C:\Users\Exile\KIZILYARA.xml") == "kizilyara"
+    assert _norm_gear_char_key("İSTANBUL") == "istanbul"
+    assert _norm_gear_char_key("I\u0307stanbul") == "istanbul"
+    assert _norm_gear_char_key("  ") == ""
+    assert _norm_gear_char_key("") == ""
+    assert _norm_gear_char_key("client:") == ""
+    assert _norm_gear_char_key("local:") == ""
+
+
+def test_equipped_gear_store_per_character_isolation_and_replace_all(tmp_path: Path) -> None:
+    path = tmp_path / "equipped_gear.json"
+    store = EquippedGearStore(path=path)
+
+    sword = parse_item_text(SAMPLE_LEVELING_SWORD)
+    armour = parse_item_text(SAMPLE_RARE_BODY_ARMOUR)
+    spear = parse_item_text(
+        "Item Class: Spears\nRarity: Rare\nCrimson Point\nHunting Spear\n--------\n"
+        "Physical Damage: 30-55\nAttacks per Second: 1.55\n--------\n"
+        "Requires:\nLevel: 22\n--------\nItem Level: 24\n+18 to maximum Life\n"
+    )
+    alt_spear = parse_item_text(
+        "Item Class: Spears\nRarity: Rare\nViper Pike\nBarbed Spear\n--------\n"
+        "Physical Damage: 35-62\nAttacks per Second: 1.60\n--------\n"
+        "Requires:\nLevel: 24\n--------\nItem Level: 26\n+22 to maximum Life\n"
+    )
+
+    # Save items under ElektrikSoku
+    assert store.set_active_character("ElektrikSoku") == "elektriksoku"
+    assert store.active_character() == "elektriksoku"
+    assert store.save_item(sword) == "Silah (Ana El)"
+    assert store.save_item(armour) == "Zırh"
+    assert len(store.load_all()) == 2
+
+    # Switch to KizilYara -> empty gear, ElektrikSoku untouched
+    assert store.set_active_character("KizilYara") == "kizilyara"
+    assert store.load_all() == {}
+    assert store.character_item_counts() == {"elektriksoku": 2, "kizilyara": 0}
+
+    # Save spear under KizilYara -> isolated from ElektrikSoku
+    assert store.save_item(spear) == "Silah (Ana El)"
+    kz_loaded = store.load_all()
+    assert list(kz_loaded.keys()) == ["Silah (Ana El)"]
+    assert kz_loaded["Silah (Ana El)"].display_title == spear.display_title
+
+    # Peek ElektrikSoku without switching active character
+    es_peek = store.load_all("ElektrikSoku")
+    assert set(es_peek.keys()) == {"Silah (Ana El)", "Zırh"}
+    assert es_peek["Silah (Ana El)"].display_title == sword.display_title
+    assert store.active_character() == "kizilyara"
+
+    # replace_all on KizilYara must never wipe ElektrikSoku's gear
+    store.replace_all({"Silah (Ana El)": alt_spear})
+    assert store.load_all()["Silah (Ana El)"].display_title == alt_spear.display_title
+    assert len(store.load_all("ElektrikSoku")) == 2
+
+    # Even replace_all({}) on KizilYara keeps ElektrikSoku intact
+    store.replace_all({})
+    assert store.load_all() == {}
+    assert store.character_item_counts() == {"elektriksoku": 2, "kizilyara": 0}
+
+    # Re-save spear and test remove_slot isolation
+    store.save_item(spear)
+    store.remove_slot("Silah (Ana El)")
+    assert store.load_all() == {}
+
+    # Switching back to ElektrikSoku restores its exact items
+    assert store.set_active_character("ElektrikSoku") == "elektriksoku"
+    es_restored = store.load_all()
+    assert list(es_restored.keys()) == ["Silah (Ana El)", "Zırh"]
+    assert es_restored["Silah (Ana El)"].display_title == sword.display_title
+    assert es_restored["Zırh"].display_title == armour.display_title
+
+    # Prefix & Turkish variants all hit the same bucket "kizilyara"
+    assert store.set_active_character("client:KizilYara") == "kizilyara"
+    store.save_item(spear)
+    assert store.load_all("ninja:conquerorsofwraeclast:KIZILYARA")["Silah (Ana El)"].display_title == spear.display_title
+    assert store.load_all("KızılYara")["Silah (Ana El)"].display_title == spear.display_title
+    assert store.set_active_character("KızılYara") == "kizilyara"
+    assert store.load_all()["Silah (Ana El)"].display_title == spear.display_title
+
+    # Reopening fresh store reads active_character from v2 file cleanly
+    reopened = EquippedGearStore(path=path)
+    assert reopened.is_legacy_unmigrated() is False
+    assert reopened.legacy_max_req_level() == 0
+    assert reopened.load_all()["Silah (Ana El)"].display_title == spear.display_title
+    assert len(reopened.load_all("ElektrikSoku")) == 2
+
+
+def test_equipped_gear_store_smart_legacy_v1_migration(tmp_path: Path) -> None:
+    path = tmp_path / "equipped_gear.json"
+
+    lv81_wand = parse_item_text(
+        "Item Class: Wands\nRarity: Rare\nStorm Sceptre\nSiphoning Wand\n--------\n"
+        "Requires:\nLevel: 81\nInt: 150\n--------\nItem Level: 82\n"
+        "+4 to Level of all Lightning Spell Skills\n"
+    )
+    lv75_armour = parse_item_text(
+        "Item Class: Body Armours\nRarity: Rare\nAegis Coat\nExpert Hexer's Robe\n--------\n"
+        "Energy Shield: 520\n--------\nRequires:\nLevel: 75\nInt: 130\n--------\n"
+        "Item Level: 79\n+95 to maximum Life\n"
+    )
+    no_req_charm = parse_item_text(
+        "Item Class: Charms\nRarity: Magic\nThawing Charm\n"
+    )
+
+    # Create legacy v1 flat file using legacy API (no set_active_character)
+    legacy_store = EquippedGearStore(path=path)
+    legacy_store.save_item(lv81_wand)
+    legacy_store.save_item(lv75_armour)
+    legacy_store.save_item(no_req_charm)
+
+    raw_on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert "_schema" not in raw_on_disk
+    assert set(raw_on_disk.keys()) == {"Silah (Ana El)", "Zırh", "Tılsım 1"}
+
+    # Detect unmigrated v1 and max required level
+    store = EquippedGearStore(path=path)
+    assert store.is_legacy_unmigrated() is True
+    assert store.legacy_max_req_level() == 81
+    assert store.character_item_counts() == {"_default": 3}
+    assert len(store.load_all()) == 3
+
+    # Migrate legacy gear to ElektrikSoku while switching active character to KizilYara
+    assert store.set_active_character("KizilYara", legacy_owner="ElektrikSoku") == "kizilyara"
+    assert store.active_character() == "kizilyara"
+    assert store.is_legacy_unmigrated() is False
+    assert store.legacy_max_req_level() == 0
+    assert store.load_all() == {}
+    assert store.character_item_counts() == {"elektriksoku": 3, "kizilyara": 0}
+    assert not list(tmp_path.glob("*.tmp"))
+
+    # Verify v2 file structure on disk
+    migrated_doc = json.loads(path.read_text(encoding="utf-8"))
+    assert migrated_doc["_schema"] == 2
+    assert migrated_doc["active_character"] == "kizilyara"
+    assert set(migrated_doc["characters"].keys()) == {"elektriksoku", "kizilyara"}
+    assert migrated_doc["characters"]["kizilyara"] == {}
+    assert len(migrated_doc["characters"]["elektriksoku"]) == 3
+
+    # Switching to ElektrikSoku loads all migrated Lv 75-81 items
+    assert store.set_active_character("ElektrikSoku") == "elektriksoku"
+    es_items = store.load_all()
+    assert set(es_items.keys()) == {"Silah (Ana El)", "Zırh", "Tılsım 1"}
+    assert es_items["Silah (Ana El)"].req_level == 81
+    assert es_items["Zırh"].req_level == 75
+
+    # Default legacy migration without legacy_owner assigns legacy gear to the requested character
+    path2 = tmp_path / "equipped_gear_default_owner.json"
+    s2 = EquippedGearStore(path=path2)
+    s2.save_item(lv81_wand)
+    assert s2.is_legacy_unmigrated() is True
+    assert s2.set_active_character("ElektrikSoku") == "elektriksoku"
+    assert s2.is_legacy_unmigrated() is False
+    assert list(s2.load_all().keys()) == ["Silah (Ana El)"]
+

@@ -738,3 +738,220 @@ def test_controller_auto_switch_status_messages_and_live_level_up(
         app.processEvents()
         set_language("tr")
 
+
+def test_per_character_gear_isolation_and_legacy_migration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from PySide6.QtWidgets import QApplication, QTableWidgetItem
+
+    from poe2_exalt_overlay.config import AppConfig
+    from poe2_exalt_overlay.i18n import set_language, t
+    from poe2_exalt_overlay.item_parser import parse_item_text
+    from poe2_exalt_overlay.poe_oauth import PoECharacterSummary, SyncedCharacter
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+
+    app = QApplication.instance() or QApplication([])
+    set_language("en")
+
+    cfg_dir = tmp_path / "per_char_cfg"
+    cfg_dir.mkdir()
+    monkeypatch.setattr("poe2_exalt_overlay.config.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.ui.app.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.build_profile.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.upgrade_finder.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.default_poe2_build_dirs", lambda: [])
+    monkeypatch.setattr("poe2_exalt_overlay.ui.app.default_poe2_build_dirs", lambda: [])
+    monkeypatch.setattr("poe2_exalt_overlay.ui.dashboard_window.default_poe2_build_dirs", lambda: [])
+
+    sword_text = (
+        "Item Class: Two Hand Swords\n"
+        "Rarity: Rare\n"
+        "Rapture Fang\n"
+        "Holy Longsword\n"
+        "--------\n"
+        "Physical Damage: 210-355 (augmented)\n"
+        "Critical Hit Chance: 6.50%\n"
+        "Attacks per Second: 1.45\n"
+        "--------\n"
+        "Requirements:\n"
+        "Level: 75\n"
+        "Str: 95\n"
+        "Dex: 95\n"
+        "--------\n"
+        "Item Level: 79\n"
+        "--------\n"
+        "145% increased Physical Damage\n"
+        "+38% to Fire Resistance\n"
+    )
+    spear_text = (
+        "Item Class: Spears\n"
+        "Rarity: Rare\n"
+        "Storm Prong\n"
+        "Hardwood Spear\n"
+        "--------\n"
+        "Physical Damage: 28-52 (augmented)\n"
+        "Critical Hit Chance: 5.50%\n"
+        "Attacks per Second: 1.60\n"
+        "--------\n"
+        "Requirements:\n"
+        "Level: 18\n"
+        "Dex: 24\n"
+        "--------\n"
+        "Item Level: 20\n"
+        "--------\n"
+        "Adds 8 to 22 Lightning Damage\n"
+        "+14% to Cold Resistance\n"
+    )
+
+    # 1) Seed legacy v1 equipped_gear.json with Lv 75 Holy Longsword (Rapture Fang)
+    legacy_payload = {
+        "Silah (Ana El)": {
+            "title": "Rapture Fang (Holy Longsword)",
+            "item_class": "Two Hand Swords",
+            "raw_text": sword_text,
+            "icon_url": "",
+            "updated_at": "2026-12-30T10:00:00Z",
+        }
+    }
+    (cfg_dir / "equipped_gear.json").write_text(
+        json.dumps(legacy_payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    # Start with no pre-selected char so startup leaves legacy v1 unmigrated until we apply KizilYara
+    ctrl = PoE2OverlayController(
+        app,
+        config=AppConfig(
+            language="en",
+            account_name="akinba#0985",
+            league="Conquerors of Wraeclast",
+            selected_char_name="",
+            character_level=0,
+        ),
+    )
+
+    def _sync_spawn(fn: Any, on_done: Any, on_err: Any = None) -> None:
+        try:
+            res = fn()
+        except Exception as exc:
+            if on_err is not None:
+                on_err(str(exc))
+            return
+        on_done(res)
+
+    monkeypatch.setattr(ctrl, "_spawn", _sync_spawn)
+
+    try:
+        dash = ctrl.dashboard
+        assert ctrl.gear_store.is_legacy_unmigrated() is True
+        assert ctrl.gear_store.legacy_max_req_level() == 75
+        assert "Silah (Ana El)" in dash._equipped_gear
+
+        # Seed a stale upgrade search result row to verify it gets cleared on empty-gear char switch
+        dash.upg_results_table.setRowCount(1)
+        dash.upg_results_table.setItem(0, 2, QTableWidgetItem("Old Lv75 Sword Result"))
+        assert dash.upg_results_table.rowCount() == 1
+
+        # Cached character list has KizilYara (Lv 22) and ElektrikSoku (Lv 81)
+        ctrl._cached_char_list = [
+            PoECharacterSummary(
+                id="ninja:conquerors-of-wraeclast:KizilYara",
+                name="KizilYara",
+                char_class="Huntress",
+                league="Conquerors of Wraeclast",
+                level=22,
+                current=True,
+            ),
+            PoECharacterSummary(
+                id="ninja:conquerors-of-wraeclast:ElektrikSoku",
+                name="ElektrikSoku",
+                char_class="Stormweaver",
+                league="Conquerors of Wraeclast",
+                level=81,
+                current=False,
+            ),
+        ]
+
+        # 2) Applying KizilYara (Lv 22, equipped_by_slot={}) migrates Lv 75 sword to elektriksoku,
+        #    clears KizilYara's paperdoll, upgrade item, stale results table, and shows empty-gear hint
+        ctrl._apply_synced_character(
+            SyncedCharacter(
+                name="KizilYara",
+                char_class="Huntress",
+                base_class="Huntress",
+                league="Conquerors of Wraeclast",
+                level=22,
+                equipped_by_slot={},
+            ),
+            identifier="ninja:conquerors-of-wraeclast:KizilYara",
+        )
+        assert ctrl.gear_store.is_legacy_unmigrated() is False
+        assert ctrl.gear_store.active_character() == "kizilyara"
+        assert ctrl.gear_store.character_item_counts() == {"elektriksoku": 1, "kizilyara": 0}
+        assert dash._equipped_gear == {}
+        assert dash._upgrade_current_item is None
+        assert dash.upg_results_table.rowCount() == 0
+        assert dash.upg_status_lbl.text() == t("app.upg.char_empty_gear", name="KizilYara")
+
+        # 3) Saving a Lv 18 spear while KizilYara is active stores it under kizilyara only
+        spear = parse_item_text(spear_text)
+        assert spear.req_level == 18
+        slot = ctrl.gear_store.save_item(spear)
+        ctrl._load_equipped_gear_into_ui(selected_slot=slot)
+        assert ctrl.gear_store.character_item_counts() == {"elektriksoku": 1, "kizilyara": 1}
+        assert dash._upgrade_current_item is not None
+        assert dash._upgrade_current_item.name == "Storm Prong"
+
+        # 4) Switching back to ElektrikSoku (Lv 81) restores Rapture Fang (Lv 75) onto paperdoll & UI
+        #    and feeds local gear into BuildProfile when synced equipped_by_slot is empty
+        ctrl._apply_synced_character(
+            SyncedCharacter(
+                name="ElektrikSoku",
+                char_class="Stormweaver",
+                base_class="Sorceress",
+                ascendancy_class="Stormweaver",
+                league="Conquerors of Wraeclast",
+                level=81,
+                equipped_by_slot={},
+            ),
+            identifier="ninja:conquerors-of-wraeclast:ElektrikSoku",
+        )
+        assert ctrl.gear_store.active_character() == "elektriksoku"
+        assert "Silah (Ana El)" in dash._equipped_gear
+        assert dash._equipped_gear["Silah (Ana El)"].name == "Rapture Fang"
+        assert dash._upgrade_current_item is not None
+        assert dash._upgrade_current_item.name == "Rapture Fang"
+        assert dash._upgrade_current_item.req_level == 75
+        assert ctrl._build_profile.fire_res == ctrl._build_profile.map_ele_penalty + 38
+
+        # 5) Switching back to KizilYara (Lv 22) restores her Lv 18 spear
+        ctrl._apply_synced_character(
+            SyncedCharacter(
+                name="KizilYara",
+                char_class="Huntress",
+                base_class="Huntress",
+                league="Conquerors of Wraeclast",
+                level=22,
+                equipped_by_slot={},
+            ),
+            identifier="ninja:conquerors-of-wraeclast:KizilYara",
+        )
+        assert ctrl.gear_store.active_character() == "kizilyara"
+        assert "Silah (Ana El)" in dash._equipped_gear
+        assert dash._equipped_gear["Silah (Ana El)"].name == "Storm Prong"
+        assert dash._upgrade_current_item is not None
+        assert dash._upgrade_current_item.name == "Storm Prong"
+        assert dash._upgrade_current_item.req_level == 18
+        assert ctrl._build_profile.cold_res == ctrl._build_profile.map_ele_penalty + 14
+    finally:
+        ctrl._cleanup()
+        for attr in ("dashboard", "overlay", "dock", "live_search_win", "cheatsheet", "stash_highlight"):
+            win = getattr(ctrl, attr, None)
+            if win is not None:
+                win.close()
+                win.deleteLater()
+        app.processEvents()
+        set_language("tr")

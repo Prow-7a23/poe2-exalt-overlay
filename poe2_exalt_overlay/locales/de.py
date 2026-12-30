@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "Kein PoE-2-Itemtext in der Zwischenablage. Drücke im Spiel Ctrl+C über einem angelegten Item und versuche es erneut.",
     "app.upg.added_slot": "Hinzugefügt: '{title}' → Platz '{slot}'.",
     "app.upg.sample_loaded": "Beispielschwert geladen (Eagle Skewer · 170 DPS · St. 33). Budget setzen und 'Bessere finden' klicken.",
+    "app.upg.char_empty_gear": "Noch keine gespeicherte Ausrüstung für {name} — im Spiel Ctrl+C über Gegenständen drücken → Aus Zwischenablage, oder eine PoB2 .xml speichern (die Ausrüstung anderer Charaktere bleibt erhalten).",
     "app.upg.search_err": "Upgrade-Suchfehler: {err}",
     "app.craft.no_clip": "Kein PoE-2-Itemtext in der Zwischenablage. Drücke im Spiel Ctrl+C über einem Item und versuche es erneut.",
     "app.craft.parse_err": "Itemtext konnte nicht gelesen werden: {err}",

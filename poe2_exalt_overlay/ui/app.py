@@ -11,6 +11,7 @@ import uuid
 import weakref
 import webbrowser
 from collections import deque
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -98,7 +99,13 @@ from ..stat_matcher import (
 )
 from ..trade_client import PoeSessionCheckResult, Trade2Client, build_account_shop_query, localize_trade_api_error
 from ..tr_item_normalizer import is_poe2_item_text
-from ..upgrade_finder import SLOT_ORDER, EquippedGearStore, UpgradeFinder, infer_gear_slot
+from ..upgrade_finder import (
+    SLOT_ORDER,
+    EquippedGearStore,
+    UpgradeFinder,
+    _norm_gear_char_key,
+    infer_gear_slot,
+)
 from ..updater import AppUpdater, UpdateCheckResult, UpdateInfo
 from ..win_hook import (
     IS_WINDOWS,
@@ -525,6 +532,23 @@ class PoE2OverlayController(QObject):
 
         self._wire_signals()
         self._setup_tray()
+        init_name = ""
+        init_lvl = 0
+        if self._synced_character is not None and (self._synced_character.name or "").strip():
+            init_name = self._synced_character.name.strip()
+            init_lvl = int(self._synced_character.level or 0)
+        elif (self.config.selected_char_name or "").strip():
+            init_name = self.config.selected_char_name.strip()
+            init_lvl = self._resolve_cached_char_level(init_name) or int(self.config.character_level or 0)
+        if init_name:
+            defer_legacy = (
+                self.gear_store.is_legacy_unmigrated()
+                and not self._cached_char_list
+                and init_lvl > 0
+                and init_lvl < self.gear_store.legacy_max_req_level()
+            )
+            if not defer_legacy:
+                self._switch_active_gear_character(init_name, char_level=init_lvl, load_ui=False)
         self._load_equipped_gear_into_ui()
         self._restore_cached_oauth_into_ui()
 
@@ -1818,6 +1842,39 @@ class PoE2OverlayController(QObject):
             self.config.save()
             self._reconfigure_char_sync_timer()
             sel_name = (self.config.selected_char_name or "").strip()
+            if self.gear_store.is_legacy_unmigrated() and chars:
+                active_name = ""
+                active_lvl = 0
+                if sel_name:
+                    sel_key = _norm_gear_char_key(sel_name)
+                    matched_ch = next(
+                        (
+                            c
+                            for c in chars
+                            if _norm_gear_char_key(getattr(c, "name", "")) == sel_key
+                            or _norm_gear_char_key(getattr(c, "id", "")) == sel_key
+                        ),
+                        None,
+                    )
+                    if matched_ch is not None:
+                        active_name = matched_ch.name
+                        active_lvl = int(matched_ch.level or 0)
+                    else:
+                        active_name = sel_name
+                        active_lvl = int(self.config.character_level or 0)
+                elif self._synced_character is not None and self._synced_character.name:
+                    active_name = self._synced_character.name
+                    active_lvl = int(self._synced_character.level or 0)
+                elif cur_ch is not None:
+                    active_name = cur_ch.name
+                    active_lvl = int(cur_ch.level or 0)
+                if active_name:
+                    self._switch_active_gear_character(
+                        active_name,
+                        char_level=active_lvl,
+                        load_ui=True,
+                        show_empty_hint=not (auto_sync_selected and bool(sel_name)),
+                    )
             if auto_sync_selected and chars and sel_name:
                 self.sync_poe2_character(sel_name, background=background)
 
@@ -1833,6 +1890,79 @@ class PoE2OverlayController(QObject):
             self._reconfigure_char_sync_timer()
 
         self._spawn(_task, _done, _err)
+
+    def _resolve_cached_char_level(self, char_name: str) -> int:
+        key = _norm_gear_char_key(char_name)
+        if not key:
+            return 0
+        for ch in self._cached_char_list:
+            if (
+                _norm_gear_char_key(getattr(ch, "name", "")) == key
+                or _norm_gear_char_key(getattr(ch, "id", "")) == key
+            ):
+                return int(getattr(ch, "level", 0) or 0)
+        return 0
+
+    def _pick_legacy_gear_owner(self, active_char_name: str, active_char_level: int = 0) -> str:
+        if not self.gear_store.is_legacy_unmigrated():
+            return ""
+        max_req = self.gear_store.legacy_max_req_level()
+        eff_level = int(active_char_level or 0)
+        if eff_level <= 0:
+            eff_level = self._resolve_cached_char_level(active_char_name)
+        if max_req > 0 and eff_level > 0 and eff_level < max_req:
+            chars_by_lvl = sorted(
+                self._cached_char_list,
+                key=lambda c: int(getattr(c, "level", 0) or 0),
+                reverse=True,
+            )
+            for ch in chars_by_lvl:
+                ch_lvl = int(getattr(ch, "level", 0) or 0)
+                ch_name = str(getattr(ch, "name", "") or "").strip()
+                if ch_name and ch_lvl >= max_req:
+                    return ch_name
+            for ch in chars_by_lvl:
+                ch_lvl = int(getattr(ch, "level", 0) or 0)
+                ch_name = str(getattr(ch, "name", "") or "").strip()
+                if ch_name and ch_lvl > eff_level:
+                    return ch_name
+        return active_char_name
+
+    def _switch_active_gear_character(
+        self,
+        char_name: str,
+        *,
+        char_level: int = 0,
+        synced_gear: dict[str, ParsedItem] | None = None,
+        load_ui: bool = True,
+        show_empty_hint: bool = False,
+    ) -> dict[str, ParsedItem]:
+        clean_name = (char_name or "").strip()
+        if not clean_name:
+            return self.gear_store.load_all()
+        prev_active = self.gear_store.active_character()
+        legacy_owner = self._pick_legacy_gear_owner(clean_name, char_level)
+        new_active = self.gear_store.set_active_character(clean_name, legacy_owner=legacy_owner)
+        if synced_gear:
+            self.gear_store.replace_all(synced_gear)
+        current_gear = self.gear_store.load_all()
+        if load_ui:
+            switched_char = bool(prev_active and new_active != prev_active)
+            if switched_char and hasattr(self.dashboard, "clear_upgrade_results"):
+                self.dashboard.clear_upgrade_results()
+            self._load_equipped_gear_into_ui(selected_slot=self.dashboard._selected_gear_slot)
+            if not current_gear and show_empty_hint:
+                self.dashboard.set_upgrade_status(
+                    t("app.upg.char_empty_gear", name=clean_name),
+                    kind="info",
+                )
+            elif current_gear and switched_char:
+                self.dashboard.set_upgrade_status(
+                    t("dash.upg.status_default"),
+                    kind="warning",
+                    is_default=True,
+                )
+        return current_gear
 
     def sync_poe2_character(self, char_name: str = "", *, background: bool = False) -> None:
         if self._shutting_down or self._char_sync_in_flight:
@@ -1907,14 +2037,25 @@ class PoE2OverlayController(QObject):
             self.dashboard.shop_account_edit.setText(synced.account_name)
         self.config.save()
 
-        # 1) Atomically replace equipped gear (Weapon Sets 1..3, Armour, Flasks, Charms)
-        if synced.equipped_by_slot:
-            self.gear_store.replace_all(synced.equipped_by_slot)
-            self._load_equipped_gear_into_ui(selected_slot=self.dashboard._selected_gear_slot)
+        # 1) Switch per-character equipped gear bucket (Weapon Sets 1..3, Armour, Flasks, Charms)
+        active_gear = self._switch_active_gear_character(
+            synced.name,
+            char_level=synced.level,
+            synced_gear=synced.equipped_by_slot or None,
+            load_ui=True,
+            show_empty_hint=not bool(synced.equipped_by_slot),
+        )
 
         # 2) Apply exact PoB2/merged BuildProfile when available, else recompute from gear & skills
         if pob_profile is not None:
-            self._build_profile = pob_profile
+            if not synced.equipped_by_slot and active_gear:
+                self._build_profile = aggregate_equipped_profile(active_gear, base=pob_profile)
+            else:
+                self._build_profile = pob_profile
+        elif not synced.equipped_by_slot and active_gear:
+            self._build_profile = replace(synced, equipped_by_slot=active_gear).to_build_profile(
+                base=self._build_profile
+            )
         else:
             self._build_profile = synced.to_build_profile(base=self._build_profile)
         if self._build_profile.preset_key and self._build_profile.preset_key != self.config.active_build_preset:

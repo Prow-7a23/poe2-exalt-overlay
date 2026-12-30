@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "クリップボードにPoE 2のアイテムテキストがありません。ゲーム内で装備中のアイテムにCtrl+Cを押してから再試行してください。",
     "app.upg.added_slot": "'{title}' → '{slot}' スロットに追加しました。",
     "app.upg.sample_loaded": "サンプル両手剣を読み込みました（Eagle Skewer · 170 DPS · Lv 33）。予算を設定して「上位装備を検索」をクリックしてください。",
+    "app.upg.char_empty_gear": "{name} の保存済み装備はまだありません — ゲーム内でアイテムに Ctrl+C → クリップボードから貼付、または PoB2 .xml を保存してください（他のキャラクターの装備は保持されます）。",
     "app.upg.search_err": "装備更新検索エラー: {err}",
     "app.craft.no_clip": "クリップボードにPoE 2のアイテムテキストがありません。ゲーム内でアイテムにCtrl+Cを押してから再試行してください。",
     "app.craft.parse_err": "アイテムテキストを解析できませんでした: {err}",

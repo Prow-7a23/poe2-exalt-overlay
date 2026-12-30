@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "Nenhum texto de item do PoE 2 na área de transferência. Pressione Ctrl+C sobre um item equipado no jogo e tente novamente.",
     "app.upg.added_slot": "Adicionado '{title}' → espaço '{slot}'.",
     "app.upg.sample_loaded": "Espada de exemplo carregada (Eagle Skewer · 170 DPS · Nv 33). Defina um orçamento e clique em 'Buscar Melhor'.",
+    "app.upg.char_empty_gear": "Nenhum equipamento salvo para {name} ainda — pressione Ctrl+C nos itens no jogo → Colar da Área de Transf., ou salve um PoB2 .xml (os equipamentos de outros personagens são preservados).",
     "app.upg.search_err": "Erro na busca de melhorias: {err}",
     "app.craft.no_clip": "Nenhum texto de item do PoE 2 na área de transferência. Pressione Ctrl+C sobre um item no jogo e tente novamente.",
     "app.craft.parse_err": "Não foi possível interpretar o texto do item: {err}",

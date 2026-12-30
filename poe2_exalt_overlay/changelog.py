@@ -21,6 +21,40 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.66.3",
+        date="2026-12-30",
+        title={
+            "tr": "Karakter Bazlı İzole Ekipman Deposu (Schema v2), Seviye Duyarlı Akıllı Göç ve Karakter Geçişinde Tam Arayüz Yenilemesi",
+            "en": "Per-Character Isolated Equipped Gear Storage (Schema v2), Level-Aware Legacy Migration & Full Character-Switch UI Refresh",
+            "zh": "按角色隔离已装备存储（Schema v2）、等级感知旧数据迁移与切换角色全界面同步刷新",
+        },
+        features={
+            "tr": [
+                "**Karakter Bazlı İzole Ekipman Deposu (`EquippedGearStore` Schema v2, `upgrade_finder.py`)**: Her karakter (`ElektrikSoku`, `KizilYara` vb.) artık tamamen kendine ait ayrı kağıt bebek (paperdoll) ve yükseltme ekipman profiline sahip; yeni bir yan karaktere (alt) eşya yapıştırmak hiçbir zaman başka bir karakterin ekipmanını ezmez.",
+                "**Seviye Duyarlı Akıllı Eski Veri Göçü (`upgrade_finder.py`, `ui/app.py`)**: Mevcut düz yapıdaki `equipped_gear.json` eşyaları, eşya/gereksinim seviyeleri kontrol edilerek en yüksek seviyeli uyumlu karaktere otomatik olarak taşınır (ör. Sv. 75–81 ekipmanlar güvenle `ElektrikSoku` üzerinde korunurken Sv. 22 yeni bir yan karakter temiz boş yuvalarla açılır).",
+            ],
+            "en": [
+                "**Per-Character Isolated Equipped Gear Storage (`EquippedGearStore` Schema v2, `upgrade_finder.py`)**: Each character (`ElektrikSoku`, `KizilYara`, etc.) now maintains its own separate paperdoll and upgrade gear profile so pasting items on a new alt never overwrites another character's gear.",
+                "**Smart Level-Aware Legacy Migration (`upgrade_finder.py`, `ui/app.py`)**: Existing flat `equipped_gear.json` items automatically migrate to the highest-level compatible character (for example, Lv 75–81 gear stays safely on `ElektrikSoku` while a Lv 22 alt opens with clean empty slots).",
+            ],
+            "zh": [
+                "**按角色隔离已装备存储（`EquippedGearStore` Schema v2，`upgrade_finder.py`）**：每个角色（如 `ElektrikSoku`、`KizilYara` 等）现均拥有独立的纸娃娃与升级装备配置，在新建小号上粘贴装备绝不会覆盖其他角色的已穿戴装备。",
+                "**等级感知智能旧数据迁移（`upgrade_finder.py`、`ui/app.py`）**：旧版扁平结构的 `equipped_gear.json` 装备会根据装备等级自动迁移至最高等级的兼容角色（例如 75–81 级装备会安全保留在 `ElektrikSoku` 上，而 22 级小号则以干净的空槽位开启）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Karakter Değişiminde Tam Arayüz, Build DNA ve 12 Dilde Boş Ekipman İpucu Yenilemesi (`ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: Karakter değiştirildiğinde kağıt bebek yuvaları, zanaat (craft) açılır listesi ve sağ taraftaki Yükseltme Bulucu seçimi/filtreleri anında güncellenir, önceki karaktere ait bayat arama sonuçları temizlenir, aktif karakterin yerel olarak yapıştırılmış ekipmanı Build DNA analizine aktarılır ve ekipmanı olmayan karakterlerde 12 dilde anlaşılır boş ekipman ipucu (`app.upg.char_empty_gear`) gösterilir.",
+            ],
+            "en": [
+                "**Full UI Refresh, Local Gear Build DNA Feed & 12-Language Empty-Gear Hint on Character Switch (`ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: Switching characters now immediately refreshes the paperdoll, craft dropdown, and right-hand Upgrade Finder selection/filters, clears stale search results from the previous character, feeds the active character's locally pasted gear into Build DNA, and displays a clear 12-language empty-gear hint (`app.upg.char_empty_gear`) when a character has no pasted gear yet.",
+            ],
+            "zh": [
+                "**切换角色全界面同步刷新、本地装备 Build DNA 接入与 12 种语言空装备提示（`ui/app.py`、`ui/dashboard_window.py`、`locales/*.py`）**：切换角色时现会立即刷新纸娃娃槽位、工艺下拉列表以及右侧升级查找器的选中项与筛选条件，清除上一个角色的残留搜索结果，将该角色本地粘贴的装备输入 Build DNA 分析，并在尚未粘贴装备的角色上以全部 12 种语言显示清晰的空装备引导提示（`app.upg.char_empty_gear`）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.66.2",
         date="2026-12-30",
         title={

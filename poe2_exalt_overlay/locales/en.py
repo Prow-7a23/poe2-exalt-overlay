@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "No PoE 2 item text in clipboard. Press Ctrl+C over an equipped item in-game and try again.",
     "app.upg.added_slot": "Added '{title}' → '{slot}' slot.",
     "app.upg.sample_loaded": "Loaded sample sword (Eagle Skewer · 170 DPS · Lv 33). Set a budget and click 'Find Better'.",
+    "app.upg.char_empty_gear": "No saved gear for {name} yet — press Ctrl+C on items in-game → Paste from Clipboard, or save a PoB2 .xml (other characters' gear is preserved).",
     "app.upg.search_err": "Upgrade search error: {err}",
     "app.craft.no_clip": "No PoE 2 item text in clipboard. Press Ctrl+C over an item in-game and try again.",
     "app.craft.parse_err": "Could not parse item text: {err}",

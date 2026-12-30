@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "Aucun texte d'objet PoE 2 dans le presse-papiers. Appuyez sur Ctrl+C sur un objet équipé en jeu puis réessayez.",
     "app.upg.added_slot": "Ajouté : « {title} » → emplacement « {slot} ».",
     "app.upg.sample_loaded": "Épée d'exemple chargée (Eagle Skewer · 170 DPS · Niv. 33). Fixez un budget et cliquez sur « Trouver mieux ».",
+    "app.upg.char_empty_gear": "Aucun équipement enregistré pour {name} — appuyez sur Ctrl+C sur vos objets en jeu → Coller depuis le presse-papiers, ou enregistrez un PoB2 .xml (l'équipement des autres personnages est conservé).",
     "app.upg.search_err": "Erreur de recherche d'amélioration : {err}",
     "app.craft.no_clip": "Aucun texte d'objet PoE 2 dans le presse-papiers. Appuyez sur Ctrl+C sur un objet en jeu puis réessayez.",
     "app.craft.parse_err": "Impossible d'analyser l'objet : {err}",

@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "No hay texto de objeto de PoE 2 en el portapapeles. Pulsa Ctrl+C sobre un objeto equipado en el juego y reintenta.",
     "app.upg.added_slot": "Añadido '{title}' → ranura '{slot}'.",
     "app.upg.sample_loaded": "Espada de ejemplo cargada (Eagle Skewer · 170 DPS · Nv 33). Fija un presupuesto y pulsa 'Buscar mejor'.",
+    "app.upg.char_empty_gear": "Aún no hay equipo guardado para {name} — pulsa Ctrl+C sobre objetos en el juego → Pegar del portapapeles, o guarda un PoB2 .xml (se conserva el equipo de otros personajes).",
     "app.upg.search_err": "Error al buscar mejoras: {err}",
     "app.craft.no_clip": "No hay texto de objeto de PoE 2 en el portapapeles. Pulsa Ctrl+C sobre un objeto en el juego y reintenta.",
     "app.craft.parse_err": "No se pudo analizar el texto del objeto: {err}",

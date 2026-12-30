@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "Panoda PoE 2 eşya metni yok. Oyun içinde giydiğiniz eşyanın üzerinde Ctrl+C yapıp tekrar deneyin.",
     "app.upg.added_slot": "'{title}' → '{slot}' slotuna eklendi.",
     "app.upg.sample_loaded": "Örnek kılıç (Eagle Skewer · 170 DPS · Lv 33) yüklendi. Bütçe belirleyip 'Daha İyisini Ara'ya basın.",
+    "app.upg.char_empty_gear": "{name} için kayıtlı ekipman yok — oyunda eşyaların üstünde Ctrl+C → Panodan Ekle yapabilir veya PoB2 .xml kaydedebilirsin (diğer karakterlerin eşyaları korunur).",
     "app.upg.search_err": "Yükseltme arama hatası: {err}",
     "app.craft.no_clip": "Panoda PoE 2 eşya metni yok. Oyun içinde eşyanın üzerinde Ctrl+C yapıp tekrar deneyin.",
     "app.craft.parse_err": "Eşya metni okunamadı: {err}",

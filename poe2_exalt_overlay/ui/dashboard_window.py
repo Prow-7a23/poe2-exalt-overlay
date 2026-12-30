@@ -5976,10 +5976,22 @@ class DashboardWindow(QMainWindow):
         else:
             self._selected_gear_slot = "Silah (Ana El)" if not ordered else ordered[0]
             self._upgrade_current_item = None
+            self.upg_name_combo.blockSignals(True)
             self.upg_name_combo.clear()
             self.upg_name_combo.setCurrentIndex(-1)
             self.upg_name_combo.setEditText("")
+            self.upg_name_combo.blockSignals(False)
             self._clear_upgrade_filters()
+
+        if not gear_map:
+            self._upgrade_current_item = None
+            self.upg_name_combo.blockSignals(True)
+            self.upg_name_combo.clear()
+            self.upg_name_combo.setCurrentIndex(-1)
+            self.upg_name_combo.setEditText("")
+            self.upg_name_combo.blockSignals(False)
+            self._clear_upgrade_filters()
+            self.clear_upgrade_results()
 
         if hasattr(self, "paperdoll"):
             self.paperdoll.set_selected_slot(self._selected_gear_slot or "Silah (Ana El)")
@@ -6003,6 +6015,18 @@ class DashboardWindow(QMainWindow):
             if idx >= 0:
                 self.craft_gear_combo.setCurrentIndex(idx)
             self.craft_gear_combo.blockSignals(False)
+
+    def clear_upgrade_results(self) -> None:
+        self._last_upgrade_result = None
+        self._upgrade_candidates.clear()
+        self._upg_row_hideout_buttons.clear()
+        self._hide_upgrade_preview()
+        if hasattr(self, "upg_results_table"):
+            self.upg_results_table.setRowCount(0)
+        if hasattr(self, "upg_diff_lbl"):
+            self.upg_diff_lbl.setText(t("dash.upg.diff_none"))
+        if hasattr(self, "upg_hideout_btn"):
+            self.upg_hideout_btn.setText(t("dash.upg.hideout_btn"))
 
     def set_upgrade_item_context(
         self,

@@ -33,6 +33,7 @@ STRINGS: dict[str, str] = {
     "app.upg.no_clip": "剪贴板中未检测到 PoE 2 物品文本。请在游戏内对着已穿戴装备按 Ctrl+C 后重试。",
     "app.upg.added_slot": "已添加 '{title}' → '{slot}' 栏位。",
     "app.upg.sample_loaded": "已加载示例双手剑 (Eagle Skewer · 170 DPS · Lv 33)。请设置预算后点击「搜索更好装备」。",
+    "app.upg.char_empty_gear": "{name} 暂无已保存的装备 — 在游戏内对着装备按 Ctrl+C → 从剪贴板添加，或保存 PoB2 .xml（其他角色的装备会被保留）。",
     "app.upg.search_err": "装备提升搜索出错：{err}",
     "app.craft.no_clip": "剪贴板中未检测到 PoE 2 物品文本。请在游戏内对着物品按 Ctrl+C 后重试。",
     "app.craft.parse_err": "无法解析物品文本：{err}",

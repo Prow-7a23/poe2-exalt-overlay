@@ -254,13 +254,37 @@ def summarize_equipped_item(item: ParsedItem) -> str:
     return " · ".join(parts[:3]) or item.rarity or item.item_class
 
 
+_GEAR_SCHEMA_VERSION = 2
+_DEFAULT_GEAR_CHAR_KEY = "_default"
+
+
+def _norm_gear_char_key(name: str) -> str:
+    """Karakter adını/kimliğini tutarlı ekipman deposu anahtarına normalleştirir."""
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    low = raw.lower()
+    if low.startswith("ninja:"):
+        raw = raw.split(":", 2)[-1].strip()
+    elif low.startswith("client:"):
+        raw = raw.split(":", 1)[-1].strip()
+    elif low.startswith("local:"):
+        raw = raw.split(":", 1)[-1].strip()
+        if raw:
+            raw = Path(raw.replace("\\", "/")).stem.strip()
+    raw = raw.replace("\u0130", "i").replace("I", "i").replace("\u0131", "i")
+    raw = raw.lower().replace("\u0307", "").strip()
+    return raw
+
+
 class EquippedGearStore:
-    """Kullanıcının kendi giydiği ekipman metinlerini yerel diskte saklar."""
+    """Kullanıcının kendi giydiği ekipman metinlerini yerel diskte karakter bazlı saklar."""
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or (get_config_dir() / "equipped_gear.json")
+        self._active_character: str = ""
 
-    def _read_raw(self) -> dict[str, dict[str, Any]]:
+    def _read_file(self) -> dict[str, Any]:
         try:
             if not self.path.exists():
                 return {}
@@ -269,7 +293,7 @@ class EquippedGearStore:
         except Exception:
             return {}
 
-    def _write_raw(self, payload: dict[str, dict[str, Any]]) -> None:
+    def _write_file(self, payload: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path: str | None = None
         try:
@@ -292,8 +316,8 @@ class EquippedGearStore:
                 except OSError:
                     pass
 
-    def load_all(self) -> dict[str, ParsedItem]:
-        raw = self._read_raw()
+    @staticmethod
+    def _parse_slots_dict(raw: dict[str, Any]) -> dict[str, ParsedItem]:
         out: dict[str, ParsedItem] = {}
         ordered_keys = [s for s in SLOT_ORDER if s in raw] + [k for k in raw if k not in SLOT_ORDER]
         for slot in ordered_keys:
@@ -308,6 +332,137 @@ class EquippedGearStore:
             except Exception:
                 continue
         return out
+
+    def is_legacy_unmigrated(self) -> bool:
+        data = self._read_file()
+        return bool(data) and data.get("_schema") != _GEAR_SCHEMA_VERSION
+
+    def legacy_max_req_level(self) -> int:
+        data = self._read_file()
+        if not data or data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            return 0
+        items = self._parse_slots_dict(data)
+        return max(((it.req_level or 0) for it in items.values()), default=0)
+
+    def active_character(self) -> str:
+        return self._active_character
+
+    def set_active_character(self, char_name: str, *, legacy_owner: str = "") -> str:
+        key = _norm_gear_char_key(char_name) or _DEFAULT_GEAR_CHAR_KEY
+        data = self._read_file()
+        if data and data.get("_schema") != _GEAR_SCHEMA_VERSION:
+            owner = _norm_gear_char_key(legacy_owner) or key
+            legacy_slots = {k: v for k, v in data.items() if isinstance(v, dict)}
+            characters: dict[str, dict[str, Any]] = {owner: legacy_slots}
+            characters.setdefault(key, {})
+            payload: dict[str, Any] = {
+                "_schema": _GEAR_SCHEMA_VERSION,
+                "active_character": key,
+                "characters": characters,
+            }
+            self._active_character = key
+            self._write_file(payload)
+        elif data and data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            self._active_character = key
+            chars_raw = data.get("characters")
+            changed = not isinstance(chars_raw, dict)
+            chars: dict[str, dict[str, Any]] = (
+                {str(k): dict(v) for k, v in chars_raw.items() if isinstance(v, dict)}
+                if isinstance(chars_raw, dict)
+                else {}
+            )
+            if key not in chars:
+                chars[key] = {}
+                changed = True
+            if data.get("active_character") != key:
+                changed = True
+            if changed:
+                payload = {
+                    "_schema": _GEAR_SCHEMA_VERSION,
+                    "active_character": key,
+                    "characters": chars,
+                }
+                self._write_file(payload)
+        else:
+            self._active_character = key
+        return self._active_character
+
+    def character_item_counts(self) -> dict[str, int]:
+        data = self._read_file()
+        if not data:
+            return {}
+        if data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            chars = data.get("characters")
+            if not isinstance(chars, dict):
+                return {}
+            return {
+                str(char_key): len(slots) if isinstance(slots, dict) else 0
+                for char_key, slots in chars.items()
+            }
+        return {_DEFAULT_GEAR_CHAR_KEY: sum(1 for v in data.values() if isinstance(v, dict))}
+
+    def _resolve_target_key(self, data: dict[str, Any], character: str | None = None) -> str:
+        if character is not None:
+            return _norm_gear_char_key(character) or _DEFAULT_GEAR_CHAR_KEY
+        if self._active_character:
+            return self._active_character
+        if data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            return _norm_gear_char_key(str(data.get("active_character") or "")) or _DEFAULT_GEAR_CHAR_KEY
+        return ""
+
+    def _read_raw(self, character: str | None = None) -> dict[str, dict[str, Any]]:
+        data = self._read_file()
+        if not data:
+            return {}
+        if data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            chars = data.get("characters")
+            if not isinstance(chars, dict):
+                return {}
+            key = self._resolve_target_key(data, character=character)
+            bucket = chars.get(key)
+            return dict(bucket) if isinstance(bucket, dict) else {}
+        if character is not None:
+            key = _norm_gear_char_key(character) or _DEFAULT_GEAR_CHAR_KEY
+            if key != _DEFAULT_GEAR_CHAR_KEY:
+                return {}
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
+
+    def _write_raw(self, payload: dict[str, dict[str, Any]]) -> None:
+        existing = self._read_file()
+        is_existing_v2 = existing.get("_schema") == _GEAR_SCHEMA_VERSION
+        if self._active_character or is_existing_v2:
+            if is_existing_v2:
+                chars_raw = existing.get("characters")
+                chars: dict[str, dict[str, Any]] = (
+                    {str(k): dict(v) for k, v in chars_raw.items() if isinstance(v, dict)}
+                    if isinstance(chars_raw, dict)
+                    else {}
+                )
+                key = (
+                    self._active_character
+                    or _norm_gear_char_key(str(existing.get("active_character") or ""))
+                    or _DEFAULT_GEAR_CHAR_KEY
+                )
+            else:
+                chars = {}
+                if existing:
+                    legacy_slots = {k: v for k, v in existing.items() if isinstance(v, dict)}
+                    if legacy_slots:
+                        chars[_DEFAULT_GEAR_CHAR_KEY] = legacy_slots
+                key = self._active_character
+            chars[key] = dict(payload)
+            v2_doc: dict[str, Any] = {
+                "_schema": _GEAR_SCHEMA_VERSION,
+                "active_character": key,
+                "characters": chars,
+            }
+            self._write_file(v2_doc)
+        else:
+            self._write_file(payload)
+
+    def load_all(self, character: str | None = None) -> dict[str, ParsedItem]:
+        raw = self._read_raw(character=character)
+        return self._parse_slots_dict(raw)
 
     def save_item(
         self,
