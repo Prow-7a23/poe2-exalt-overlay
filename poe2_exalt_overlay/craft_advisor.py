@@ -1631,6 +1631,12 @@ class CraftAdvisor:
                 recommendations=recs,
                 ev_options=self.compute_craft_ev_options(item, resolved_rates, quotes=quotes, league=resolved_league, goal=eff_goal),
                 waystone_grade=waystone_grade,
+                direction_mode=req_dir,
+                active_direction_label=dir_label,
+                build_mismatch_hint=mismatch_hint,
+                effective_sockets=effective_sockets,
+                socketable_options=socketable_options,
+                is_shaman_bonded=is_shaman,
             )
 
         # --- ADIM D: Normal (Beyaz) Eşyalar ---

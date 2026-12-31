@@ -569,3 +569,53 @@ def test_ui_build_dna_craft_dual_mode_socketables_and_previews() -> None:
     dash.set_craft_plan(plan_item)
     assert dash.craft_mismatch_banner.isHidden()
     dash.close()
+
+
+def test_unique_item_craft_plan_includes_socketables_and_direction() -> None:
+    """Unique eşyalarda Soketler & Simülatör boş (0) kalmamalı; tüm uyumlu rün/soul core/idol listelenmeli."""
+    reset_socketables_cache()
+    uniq_sword_text = """Item Class: Two Hand Swords
+Rarity: Unique
+Agnar
+Vampiric Longsword
+--------
+Physical Damage: 16-24
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.25
+--------
+Requirements:
+Level: 9
+--------
+Item Level: 51
+--------
+Leeches 10.95% of Physical Damage as Life (implicit)
+--------
++6.41% to Critical Hit Chance
++17% to Critical Damage Bonus
+"""
+    item = parse_item_text(uniq_sword_text)
+    assert item.rarity == "Unique"
+    assert item.item_class == "Two Hand Swords"
+
+    advisor = CraftAdvisor()
+    bleed_prof = BuildProfile(
+        name="Bleed Test",
+        damage_types=["physical", "bleed"],
+        playstyle_tags=["attack", "melee"],
+        defence_layers=["life", "evasion"],
+    )
+    plan = advisor.build_craft_plan(
+        item,
+        league="Conquerors of Wraeclast",
+        quotes=_mock_quotes(),
+        rates=_mock_rates(),
+        build_profile=bleed_prof,
+        direction_mode="build",
+    )
+    assert plan.effective_sockets >= 2
+    assert len(plan.socketable_options) > 50
+    assert plan.direction_mode == "build"
+    assert plan.active_direction_label
+    assert any(o.item.family == "Rune" for o in plan.socketable_options)
+    assert any(o.item.family == "SoulCore" for o in plan.socketable_options)
+
