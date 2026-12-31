@@ -21,6 +21,40 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.67.0",
+        date="2026-12-31",
+        title={
+            "tr": "Windows .exe Başlatma Güçlendirmesi, Güvenli Mod (Safe Mode) ve Yenilenen GitHub README Vitrini",
+            "en": "Windows .exe Startup Hardening, Safe Mode Fallback & Overhauled GitHub README Showcase",
+            "zh": "Windows .exe 启动加固、安全模式回退与全新 GitHub README 展示",
+        },
+        features={
+            "tr": [
+                "**Sıfır Sessiz Çökme Başlatıcı, Adım Adım `startup.log` ve Otomatik Güvenli Mod (`launch.py`, `__main__.py`, `packaging/PoE2-Exalt-Overlay.manifest`, `packaging/installer.iss`)**: Ağır Qt/PySide6 içe aktarmalarından önce çalışan saf stdlib çökme yakalayıcısı, `faulthandler` izleme, kısıtlı/kurumsal bilgisayarlarda `%TEMP%` yedekli adım adım `startup.log` günlüğü, `startup_in_progress.flag` ile otomatik Güvenli Mod yazılım OpenGL (`--safe-mode` + Başlat Menüsü Güvenli Mod kısayolu + `--reset-layout`) geri dönüşü, tek örnek (single-instance) pencere uyandırma/odaklama ve resmi Windows 10/11 `asInvoker` + `PerMonitorV2` uygulama manifesti eklendi.",
+                "**Tamamen Yenilenen Üç Dilli GitHub Dokümantasyonu ve Görsel Vitrini (`README.md`, `README.tr.md`, `README.zh-CN.md`, `docs/images/showcase/*.png`)**: 6 özenle hazırlanmış vitrin görseli eşliğinde Sıfır Gecikmeli Canlı Arama ve Otomatik Hideout Yakalama (`⚡ Oto-Hideout`), Endgame Atlas Stüdyosu, Zero-Client-ID Karakter Senkronizasyonu ve Karakter Bazlı Ekipman Profilleri, Build DNA / Zanaat / Anoint, 12 Dilde Arayüz ve Windows Güvenli Mod / Kurumsal PC sorun giderme rehberleri öne çıkarıldı.",
+            ],
+            "en": [
+                "**Zero-Silent-Crash Windows Bootstrap, Step-by-Step `startup.log` & Automatic Safe Mode (`launch.py`, `__main__.py`, `packaging/PoE2-Exalt-Overlay.manifest`, `packaging/installer.iss`)**: Added a pure-stdlib crash handler before heavy Qt/PySide6 imports, `faulthandler` tracing, step-by-step `startup.log` with automatic `%TEMP%` fallback on locked-down/work PCs, automatic Safe Mode software OpenGL fallback (`startup_in_progress.flag` + `--safe-mode` + Start Menu Safe Mode shortcut + `--reset-layout`), single-instance window wake-up/focus, and an official Windows 10/11 `asInvoker` + `PerMonitorV2` application manifest.",
+                "**Complete GitHub Documentation & Visual Showcase Overhaul (`README.md`, `README.tr.md`, `README.zh-CN.md`, `docs/images/showcase/*.png`)**: Overhauled all three GitHub READMEs with 6 curated showcase visuals spotlighting Zero-Latency Live Search & Auto-Hideout Snipe (`⚡ Oto-Hideout`), Endgame Atlas Studio, Zero-Client-ID Character Sync & Per-Character Gear Profiles, Build DNA / Craft / Anoint, 12-Language UI, and Windows Safe Mode / Corporate PC troubleshooting.",
+            ],
+            "zh": [
+                "**零静默崩溃 Windows 启动引导、分步 `startup.log` 与自动安全模式（`launch.py`、`__main__.py`、`packaging/PoE2-Exalt-Overlay.manifest`、`packaging/installer.iss`）**：在加载重型 Qt/PySide6 模块前新增纯标准库崩溃捕获、`faulthandler` 追踪、受限/办公电脑自动回退 `%TEMP%` 的分步 `startup.log` 日志、基于 `startup_in_progress.flag` 的自动安全模式软件 OpenGL 回退（`--safe-mode` + 开始菜单安全模式快捷方式 + `--reset-layout`）、单实例窗口唤醒/聚焦，以及官方 Windows 10/11 `asInvoker` + `PerMonitorV2` 应用清单。",
+                "**全面翻新的三语 GitHub 文档与视觉展示（`README.md`、`README.tr.md`、`README.zh-CN.md`、`docs/images/showcase/*.png`）**：搭配 6 张精选展示图全面升级三语 README，重点呈现零延迟实时搜索与自动藏身处秒拍（`⚡ Oto-Hideout`）、终局异界图集工作室、零 Client-ID 角色同步与按角色隔离装备配置、Build DNA / 工艺 / 涂油、12 种语言界面以及 Windows 安全模式 / 企业电脑故障排查指南。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Kısıtlı/Kurumsal Windows Bilgisayarlarında Açılış ve Pencere Odaklanma Güvenilirliği (`launch.py`, `__main__.py`)**: Yazma izni kısıtlı `%APPDATA%` klasörleri, sürücü kaynaklı OpenGL çökmeleri ve ikinci kez başlatıldığında arka planda gizli kalan pencere senaryoları için otomatik kurtarma ve anlaşılır hata diyaloğu sağlandı.",
+            ],
+            "en": [
+                "**Startup & Window-Focus Reliability on Locked-Down/Work Windows PCs (`launch.py`, `__main__.py`)**: Added automatic recovery and user-readable diagnostics for restricted `%APPDATA%` write permissions, GPU/OpenGL driver crashes during startup, and hidden existing windows when launching a second instance.",
+            ],
+            "zh": [
+                "**修复受限/办公 Windows 电脑上的启动与窗口聚焦可靠性问题（`launch.py`、`__main__.py`）**：针对 `%APPDATA%` 写入受限、启动阶段显卡/OpenGL 驱动崩溃以及重复启动时已有窗口隐藏在后台等场景提供自动恢复与清晰诊断提示。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.66.4",
         date="2026-12-30",
         title={
