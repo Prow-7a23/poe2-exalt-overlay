@@ -579,10 +579,12 @@ def test_consolidated_6_tabs_header_oauth_bar_and_dock_customization(tmp_path: P
             if stack_attr:
                 assert getattr(dash, stack_attr).currentIndex() == sub_idx
 
-        dash.open_history_tab()
+        dash.open_font_tab()
         assert dash.tabs.currentIndex() == 4 and dash._tools_hist_stack.currentIndex() == 2
-        dash.open_test_tab()
+        dash.open_history_tab()
         assert dash.tabs.currentIndex() == 4 and dash._tools_hist_stack.currentIndex() == 3
+        dash.open_test_tab()
+        assert dash.tabs.currentIndex() == 4 and dash._tools_hist_stack.currentIndex() == 4
 
         # 2. Verify Header OAuth & Character Sync Selector (image_4.png red box)
         dash.set_rates_header(
