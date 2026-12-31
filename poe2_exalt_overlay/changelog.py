@@ -21,6 +21,29 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.68.0",
+        date="2026-12-31",
+        title={
+            "tr": "PoE 2 Oyun İçi Yazı Tipi Stüdyosu, Canlı Önizleme ve Güvenli .reg / UAC Rehberi",
+            "en": "PoE 2 In-Game Font Studio, Live Preview & Safe .reg / UAC Guide",
+            "zh": "PoE 2 游戏内字体工作室、实时预览与安全 .reg / UAC 指南",
+        },
+        features={
+            "tr": [
+                "**PoE 2 Oyun İçi Yazı Tipi Stüdyosu ve Canlı Önizleme (`Araçlar · Geçmiş → Oyun Yazı Tipi`, `font_guide.py`, `ui/tabs/font_tab.py`)**: Oyun dosyalarına sıfır müdahale ile GGG ToS uyumlu Windows `FontSubstitutes` (`Fontin` ve `Fontin SmallCaps`) yöntemini kullanan etkileşimli yeni sekme eklendi. Canlı Windows Kayıt Defteri durum algılama, 10 özenle seçilmiş okunabilir hazır yazı tipi (`Bahnschrift`, `Segoe UI`, `Helvetica`, `Arial`, `Calibri`, `Verdana`, `Tahoma`, `Consolas`, `Inter`, `Roboto`) + aranabilir sistem yazı tipi seçici, Türkçe karakter kontrolü ve varsayılan serif karşılaştırmasıyla gerçek zamanlı PoE 2 nadir eşya ipucu ve `DIVINE ORB` / `EXALTED ORB` ganimet etiketi önizlemesi sunar.",
+                "**Tek Tıkla UAC Uygulama/Geri Yükleme, Şeffaf UTF-16LE `.reg` Dışa Aktarma ve 12 Dilde 4 Adımlı Manuel Regedit Rehberi (`font_guide.py`, `ui/tabs/font_tab.py`, `locales/*.py`)**: Yönetici (UAC) onayıyla tek tıkla uygulama ve varsayılana geri yükleme, inceleyip çift tıklayarak uygulayabileceğiniz şeffaf UTF-16LE `.reg` dosyası oluşturma ve 12 dilin tamamında tek tıkla Kopyala düğmeleri içeren 4 adımlı manuel Regedit rehberi eklendi.",
+            ],
+            "en": [
+                "**PoE 2 In-Game Font Guide & Live Preview (`Tools · History → Game Font`, `font_guide.py`, `ui/tabs/font_tab.py`)**: Added an interactive tab built around the GGG ToS-safe Windows `FontSubstitutes` method (`Fontin` & `Fontin SmallCaps`, zero game file modifications) with live Windows Registry status detection, 10 curated readable presets (`Bahnschrift`, `Segoe UI`, `Helvetica`, `Arial`, `Calibri`, `Verdana`, `Tahoma`, `Consolas`, `Inter`, `Roboto`) + a searchable system font picker, and a real-time PoE 2 rare item tooltip & `DIVINE ORB` / `EXALTED ORB` loot label preview with Turkish glyph verification and default serif comparison.",
+                "**1-Click UAC Apply/Restore, Transparent UTF-16LE `.reg` Export & 4-Step Manual Regedit Guide in All 12 Languages (`font_guide.py`, `ui/tabs/font_tab.py`, `locales/*.py`)**: Apply or restore fonts with 1-click UAC elevation, export transparent UTF-16LE `.reg` files you can inspect before merging, or follow the 4-step manual Regedit guide with 1-click Copy buttons fully localized across all 12 supported languages.",
+            ],
+            "zh": [
+                "**PoE 2 游戏内字体指南与实时预览（`工具 · 历史 → 游戏字体`、`font_guide.py`、`ui/tabs/font_tab.py`）**：新增交互式标签页，采用符合 GGG 服务条款且零修改游戏文件的 Windows `FontSubstitutes` 方案（`Fontin` 与 `Fontin SmallCaps`），支持实时检测 Windows 注册表状态、10 款精选高可读性预设字体（`Bahnschrift`、`Segoe UI`、`Helvetica`、`Arial`、`Calibri`、`Verdana`、`Tahoma`、`Consolas`、`Inter`、`Roboto`）+ 可搜索系统字体选择器，以及带土耳其语字形检测与默认衬线对比的实时 PoE 2 稀有装备悬浮窗与 `DIVINE ORB` / `EXALTED ORB` 掉落标签预览。",
+                "**一键 UAC 应用/还原、透明 UTF-16LE `.reg` 导出与全 12 种语言 4 步手动 Regedit 指南（`font_guide.py`、`ui/tabs/font_tab.py`、`locales/*.py`）**：支持一键提权（UAC）应用与恢复默认、导出可先审阅再合并的透明 UTF-16LE `.reg` 注册表文件，并在全部 12 种语言界面中提供带一键复制按钮的 4 步手动 Regedit 操作指南。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.67.0",
         date="2026-12-31",
         title={

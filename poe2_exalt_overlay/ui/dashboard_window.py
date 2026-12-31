@@ -122,6 +122,7 @@ from .tabs.build_tab import BuildTabWidget
 from .tabs.endgame_tab import EndgameTabWidget
 from .tabs.exchange_tab import ExchangeTabWidget
 from .tabs.filter_tab import FilterTabWidget
+from .tabs.font_tab import FontGuideTabWidget
 from .tabs.ledger_tab import LedgerTabWidget
 from .tabs.regex_tab import RegexTabWidget
 from .tabs.session_tab import SessionTabWidget
@@ -2538,6 +2539,7 @@ class DashboardWindow(QMainWindow):
         rx_outer_lay.addWidget(self.regex_sub_stack, 1)
 
         self.session_tab = SessionTabWidget()
+        self.font_tab = FontGuideTabWidget()
 
         hist_tab = QWidget()
         self._hist_tab = hist_tab
@@ -2608,6 +2610,7 @@ class DashboardWindow(QMainWindow):
         ) = self._make_sub_nav_container([
             ("regex", "dash.tab.regex", regex_outer),
             ("session", "dash.tab.session", self.session_tab),
+            ("font", "dash.tab.font", self.font_tab),
             ("history", "dash.tab.history", hist_tab),
             ("test", "dash.tab.test", test_tab),
         ])
@@ -3378,6 +3381,7 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "_tools_hist_btns"):
             self._tools_hist_btns["regex"].setText(t("dash.tab.regex"))
             self._tools_hist_btns["session"].setText(t("dash.tab.session"))
+            self._tools_hist_btns["font"].setText(t("dash.tab.font"))
             self._tools_hist_btns["history"].setText(t("dash.tab.history"))
             self._tools_hist_btns["test"].setText(t("dash.tab.test"))
 
@@ -3787,6 +3791,8 @@ class DashboardWindow(QMainWindow):
             self.filter_tab.retranslate_ui()
         if hasattr(self, "session_tab"):
             self.session_tab.retranslate_ui()
+        if hasattr(self, "font_tab"):
+            self.font_tab.retranslate_ui()
         if hasattr(self, "build_tab"):
             self.build_tab.retranslate_ui()
         if hasattr(self, "ascendancy_tab"):
@@ -4012,11 +4018,14 @@ class DashboardWindow(QMainWindow):
     def open_session_tab(self) -> None:
         self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 1)
 
-    def open_history_tab(self) -> None:
+    def open_font_tab(self) -> None:
         self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 2)
 
-    def open_test_tab(self) -> None:
+    def open_history_tab(self) -> None:
         self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 3)
+
+    def open_test_tab(self) -> None:
+        self._activate_consolidated_tab(4, self._tools_hist_group, self._tools_hist_stack, 4)
 
     def open_settings_tab(self) -> None:
         self._activate_consolidated_tab(5)
