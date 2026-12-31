@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "game_version": "PoE 2 1.0.1 (Conquerors of Wraeclast)",
   "mechanics": {
     "core": {
@@ -420,6 +420,526 @@
             "en": "Landing +3 Levels on a meta skill (Spark, Tempest Flurry, Skeletal Arsonist/Sniper, Lightning Arrow, etc.) is an instant multi-Mirror/hundred-Divine jackpot!",
             "zh": "若在热门主力技能（电火花、风暴乱舞、骷髅狙击手、闪电箭等）上骰出 +3 等级，直接就是百神圣乃至镜子级的超级大奖！"
           }
+        }
+      ],
+      "lore_quote": {
+        "tr": "Yaradılışın ilk kıvılcımı, krallıkların kül olduğu yerde yeniden yanar.",
+        "en": "The first spark of creation relights where kingdoms turn to ash.",
+        "zh": "创世的初火，在王国化为灰烬的废墟中重燃。"
+      },
+      "lore_story": {
+        "tr": "Wraeclast'in kadim Precursor medeniyetinin kalıntıları üzerinde yükselen Precursor Fortress ve Atlas dünyası, oyuncunun T1'den T16'ya uzanan zorlu yolculuğunun merkezidir. Savaşçılar, zorlu Citadel'leri aşarak dünyayı yok oluşun eşiğinden döndüren kralların mirasıyla yüzleşir ve evrenin kaderini tayin eder.",
+        "en": "Rising upon the ruins of Wraeclast's ancient Precursor civilization, the Precursor Fortress and the Atlas form the epic backbone of the player's climb from T1 to T16. Warriors conquer trials across forgotten Citadels to confront the lingering echoes of ancient rulers who tempted divine wrath.",
+        "zh": "建立在瓦尔克拉斯古老先驱文明废墟之上的先驱堡垒与异界，是玩家从 T1 冲阶到 T16 的核心舞台。勇士们跨越被遗忘的城塞，直面妄图触及神明之力的远古君王回响。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "Waystone & Tablet Entegrasyonu",
+            "en": "Waystone & Tablet Integration",
+            "zh": "引路石与石板整合"
+          },
+          "body": {
+            "tr": "1.0 sürümünde Precursor Tablet'ler artık kulelere değil, doğrudan Map Device'a Waystone ile birlikte yerleştirilir. 6+ modlu Rare Waystone'lar 3 tablet slotu açar (City haritalarında 4 slot).",
+            "en": "In 1.0, Precursor Tablets slot directly into the Map Device alongside Waystones, rather than Towers. 6+ mod Rare Waystones unlock 3 Tablet slots (4 in City biomes).",
+            "zh": "1.0版本中，先驱碑直接与引路石一同放入地图仪，不再放入先驱塔。6+词缀稀有引路石解锁3个石板槽（城市地形4槽）。"
+          },
+          "tag": {
+            "tr": "Atlas Döngüsü",
+            "en": "Atlas Loop",
+            "zh": "异界循环"
+          }
+        },
+        {
+          "title": {
+            "tr": "1-Haklı Citadel Sınavları",
+            "en": "1-Attempt Citadel Trials",
+            "zh": "一命城塞试炼"
+          },
+          "body": {
+            "tr": "Iron, Copper ve Stone Citadel'ler tek haklı (1 deneme) alanlardır. Count Geonor, Jamanra ve Doryani'yi yenerek Crisis Fragment üçlüsünü topla.",
+            "en": "Iron, Copper, and Stone Citadels are 1-attempt zones. Defeat Count Geonor, Jamanra, and Doryani to harvest the three Crisis Fragments.",
+            "zh": "钢铁、黄铜与岩石城塞均为一命机制区域。击败吉奥诺伯爵、贾曼拉与多里亚尼以收集三块危机碎片。"
+          },
+          "tag": {
+            "tr": "Zirve Sınavı",
+            "en": "Pinnacle Trial",
+            "zh": "巅峰试炼"
+          }
+        },
+        {
+          "title": {
+            "tr": "75 Puanlık Ana Atlas Ağacı",
+            "en": "75-Point Core Atlas Tree",
+            "zh": "75点核心异界树"
+          },
+          "body": {
+            "tr": "47 çoktan seçmeli Keystone tamamen ücretsiz değiştirilebilir. Pack Size ve Item Rarity ile başla, güçlü ekipmanla Monster Effectiveness'e geç.",
+            "en": "All 47 multi-choice Keystones switch free anytime. Start with Pack Size / Item Rarity, then transition to Monster Effectiveness once geared.",
+            "zh": "全部47个多选基石可随时免费切换。开荒期选择怪群规模与物品稀有度，成型后切换为怪物效能。"
+          },
+          "tag": {
+            "tr": "Pasif Ağaç",
+            "en": "Passive Tree",
+            "zh": "天赋树"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#F3CA63",
+          "icon_id": "waystone_t15",
+          "map_symbol": "🗺️",
+          "label": {
+            "tr": "Ziggurat Refuge & Fortress",
+            "en": "Ziggurat Refuge & Fortress",
+            "zh": "齐格拉特避难所与堡垒"
+          },
+          "sublabel": {
+            "tr": "T1→T16 Waystone Tırmanışı",
+            "en": "T1→T16 Waystone Climb",
+            "zh": "T1→T16 引路石冲阶"
+          },
+          "visual_clue": {
+            "tr": "Harita merkezinde parlayan antik Zigurat duvarları ve açık Atlas yolları.",
+            "en": "Glowing ancient Ziggurat walls and open Atlas pathways at the center.",
+            "zh": "地图中心发光的古老齐格拉特城墙与开放的异界之路。"
+          },
+          "action": {
+            "tr": "Yüksek kademe Waystone'ları Map Device'a koy, Tablet ekle ve haritayı tamamla.",
+            "en": "Slot high-tier Waystones into Map Device, add Tablets, and clear the map.",
+            "zh": "将高阶引路石放入地图仪，添加石板并通关。"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#E85A5A",
+          "icon_id": "precursor_tablet",
+          "map_symbol": "🗼",
+          "label": {
+            "tr": "Precursor Tower'lar & Tablet'ler",
+            "en": "Precursor Towers & Tablets",
+            "zh": "先驱塔与石板"
+          },
+          "sublabel": {
+            "tr": "Ancient Modifier ve 4-Mod Rare",
+            "en": "Ancient Modifiers & 4-Mod Rare",
+            "zh": "远古词缀与4词缀稀有"
+          },
+          "visual_clue": {
+            "tr": "Duvarlar boyunca yükselen enerji kuleleri ve rünlerle kaplı tablet ikonları.",
+            "en": "Energy towers rising along fortress walls and rune-engraved tablet icons.",
+            "zh": "沿堡垒墙壁升起的能量塔与刻满符文的石板图标。"
+          },
+          "action": {
+            "tr": "Divine Power ile Rare Tablet bas, kuleleri temizle ve Beacon'a tıkla.",
+            "en": "Craft Rare Tablets with Divine Power, clear towers, and click the Beacon.",
+            "zh": "用 Divine Power 制作稀有石板，清剿塔防并点击信标。"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "beacon",
+          "color": "#F28D4B",
+          "icon_id": "ancient_crisis_fragment",
+          "map_symbol": "⛩️",
+          "label": {
+            "tr": "Üçlü Citadel Sınavı",
+            "en": "Triple Citadel Trials",
+            "zh": "三重城塞试炼"
+          },
+          "sublabel": {
+            "tr": "Iron, Copper & Stone Citadel'ler",
+            "en": "Iron, Copper & Stone Citadels",
+            "zh": "铁、铜、石三座城塞"
+          },
+          "visual_clue": {
+            "tr": "Atlas sisinde devasa altın sütunlarla beliren 3 Citadel kalesi ve tek hak sınırı.",
+            "en": "3 Citadel keeps marked by massive golden pillars in the Atlas fog with 1-try limits.",
+            "zh": "异界迷雾中以巨大金色光柱标示的3座城塞城堡，具有一命限制。"
+          },
+          "action": {
+            "tr": "Count Geonor, Jamanra ve Doryani'yi yenerek 3 Crisis Fragment topla.",
+            "en": "Defeat Geonor, Jamanra, and Doryani to harvest 3 Crisis Fragments.",
+            "zh": "击败吉奥诺伯爵、贾曼拉与多里亚尼，收集3块危机碎片。"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#B56BFF",
+          "icon_id": "sacred_flame",
+          "map_symbol": "🔥",
+          "label": {
+            "tr": "Burning Monolith & Arbiter",
+            "en": "Burning Monolith & Arbiter",
+            "zh": "燃烧巨石阵与仲裁者"
+          },
+          "sublabel": {
+            "tr": "The Arbiter of Ash Sınavı",
+            "en": "The Arbiter of Ash Encounter",
+            "zh": "灰烬仲裁者之战"
+          },
+          "visual_clue": {
+            "tr": "Lavlarla çevrili dev volkanik sunak ve havada uçuşan kutsal alevler.",
+            "en": "Massive volcanic altar surrounded by lava and hovering sacred flames.",
+            "zh": "被岩浆环绕的巨大火山祭坛与悬浮的神圣烈焰。"
+          },
+          "action": {
+            "tr": "3 Crisis Fragment'i sunakta birleştir, Arbiter of Ash ile savaş ve zafer kazan.",
+            "en": "Slot 3 Crisis Fragments at the altar, engage Arbiter of Ash, and claim victory.",
+            "zh": "在祭坛放入3块危机碎片，挑战灰烬仲裁者并夺取胜利。"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "arbiter_of_ash",
+          "image_id": "boss_arbiter_of_ash",
+          "name": {
+            "tr": "The Arbiter of Ash",
+            "en": "The Arbiter of Ash",
+            "zh": "灰烬仲裁者"
+          },
+          "epithet": {
+            "tr": "Yandığı Küllerden Doğan Hüküm",
+            "en": "Judgment Born of Cinder",
+            "zh": "涅槃之审判"
+          },
+          "arena": {
+            "tr": "Burning Monolith Zirvesi",
+            "en": "Peak of the Burning Monolith",
+            "zh": "燃烧巨石之巅"
+          },
+          "entry_key_icon_id": "ancient_crisis_fragment",
+          "entry_requirement": {
+            "tr": "Ancient, Faded ve Weathered Crisis Fragment (Iron, Copper, Stone Citadel'lerden düşer)",
+            "en": "Ancient, Faded & Weathered Crisis Fragments (dropped by Iron, Copper, Stone Citadels)",
+            "zh": "远古、褪色与风化危机碎片（掉落自铁、铜、石城塞）"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 83 Zirve Pinnacle Karşılaşması (1 Deneme)",
+            "en": "Level 83 Pinnacle Encounter (1 Attempt)",
+            "zh": "83级巅峰首领战（1次机会）"
+          },
+          "damage_types": [
+            "fire",
+            "physical"
+          ],
+          "defenses_tip": {
+            "tr": "Maksimum Ateş Direnci (%80+) ve Yüksek Fiziksel Hasar Azaltma (Armour/Endurance Charges) hayati önem taşır.",
+            "en": "Maximum Fire Resistance (80%+) and high Physical Damage Reduction (Armour/Endurance Charges) are critical.",
+            "zh": "最大火抗（80%+）与高物理减伤（护甲/耐力球）至关重要。"
+          },
+          "lore": {
+            "tr": "Precursor uygarlığının güneşe tapınan son imparatorunun hırslarının yakılıp kül olmasından doğan bu varlık, Wraeclast'in ezeli adaletini ateşle uygular.",
+            "en": "Born from the incinerated ambitions of the Precursor civilization's sun-worshipping emperor, this entity executes Wraeclast's primordial justice through fire.",
+            "zh": "由先驱文明崇拜太阳的末代皇帝被焚毁的野心所诞生，以烈焰执行瓦尔克拉斯的原始审判。"
+          },
+          "arena_layout_note": {
+            "tr": "Platform zamanla lav akıntılarıyla daralır; güvenli bölgeler sürekli yer değiştirir.",
+            "en": "The platform constricts over time with lava flows; safe zones constantly shift.",
+            "zh": "平台随时间流逝被熔岩流压缩，安全区不断轮换。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Cataclysmic Slam",
+                "en": "Cataclysmic Slam",
+                "zh": "灾变重击"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Arbiter devasa kılıcını kaldırır ve yere vurmadan önce zemin kızıl bir hatla işaretlenir.",
+                "en": "Arbiter raises his massive sword and the ground glows red before the strike.",
+                "zh": "仲裁者举起巨剑，地面在斩击前泛起红光。"
+              },
+              "counterplay": {
+                "tr": "Kılıç inmeden hemen önce hızlı dodge (takla) ile darbe alanından çık.",
+                "en": "Dodge out of the impact zone right before the sword descends.",
+                "zh": "在巨剑落下前瞬间闪避离开冲击范围。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Molten Nova",
+                "en": "Molten Nova",
+                "zh": "熔岩新星"
+              },
+              "phase": {
+                "tr": "Faz 2",
+                "en": "Phase 2",
+                "zh": "二阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Etrafında halkalar halinde yayılan yanıcı lav dalgaları oluşur.",
+                "en": "Concentric rings of volatile lava waves emanate outward.",
+                "zh": "周围扩散出同心圆状的爆发性熔岩波。"
+              },
+              "counterplay": {
+                "tr": "Dalgaların arasındaki boşluklara zıpla veya güvenli halkalara geç.",
+                "en": "Weave between the wave gaps or step into safe concentric rings.",
+                "zh": "穿梭于波浪间隙或站入安全环带。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Obsidian Chains",
+                "en": "Obsidian Chains",
+                "zh": "黑曜石之锁"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Zeminden fırlayan obsidyen zincirler oyuncuyu merkeze çeker.",
+                "en": "Obsidian chains erupt from the floor, pulling the player toward the center.",
+                "zh": "地面喷涌出黑曜石锁链，将玩家向中心拉扯。"
+              },
+              "counterplay": {
+                "tr": "Zincirler çıkmadan önceki zemin kabarmalarını fark et ve hareket et.",
+                "en": "Spot floor rumblings before chains emerge and keep moving.",
+                "zh": "在锁链涌出前注意地面隆起并保持移动。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Ash Storm",
+                "en": "Ash Storm",
+                "zh": "灰烬风暴"
+              },
+              "phase": {
+                "tr": "Geçiş Fazı",
+                "en": "Transition Phase",
+                "zh": "转场阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Arena, görüşü kısıtlayan ve sürekli ateş hasarı veren kül bulutlarıyla kaplanır.",
+                "en": "The arena fills with ash clouds that restrict vision and deal continuous fire damage.",
+                "zh": "竞技场被限制视野并造成持续火伤的灰烬云雾笼罩。"
+              },
+              "counterplay": {
+                "tr": "Rüzgarın yönünü takip ederek temiz hava koridoruna sığın.",
+                "en": "Follow wind currents to find safe air corridors.",
+                "zh": "顺着气流寻找安全的空气走廊。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "sacred_flame",
+              "name": {
+                "tr": "Sacred Flame",
+                "en": "Sacred Flame",
+                "zh": "神圣烈焰"
+              },
+              "market_query": "Sacred Flame"
+            },
+            {
+              "icon_id": "morior_invictus",
+              "name": {
+                "tr": "Morior Invictus",
+                "en": "Morior Invictus",
+                "zh": "不败亡者"
+              },
+              "market_query": "Morior Invictus"
+            },
+            {
+              "icon_id": "prism_of_belief",
+              "name": {
+                "tr": "Prism of Belief",
+                "en": "Prism of Belief",
+                "zh": "信仰棱镜"
+              },
+              "market_query": "Prism of Belief"
+            }
+          ]
+        },
+        {
+          "id": "citadel_guardians",
+          "image_id": "boss_citadel_guardians",
+          "name": {
+            "tr": "Citadel Muhafızları (Geonor, Jamanra, Doryani)",
+            "en": "Citadel Guardians (Geonor, Jamanra, Doryani)",
+            "zh": "城塞守卫（吉奥诺、贾曼拉、多里亚尼）"
+          },
+          "epithet": {
+            "tr": "Üçlü Sürgün Muhafızları",
+            "en": "The Triad of Spires",
+            "zh": "尖塔三巨头"
+          },
+          "arena": {
+            "tr": "Iron, Copper & Stone Citadel Arenaları",
+            "en": "Iron, Copper & Stone Citadel Arenas",
+            "zh": "铁、铜、石城塞竞技场"
+          },
+          "entry_key_icon_id": "waystone_t15",
+          "entry_requirement": {
+            "tr": "T15+ Citadel Haritası (Tek Hak)",
+            "en": "T15+ Citadel Map (1 Attempt)",
+            "zh": "T15+ 城塞地图（1次机会）"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 79–81 Tek Haklı Citadel Sınavları",
+            "en": "Level 79–81 1-Attempt Citadel Trials",
+            "zh": "79-81级一命城塞试炼"
+          },
+          "damage_types": [
+            "physical",
+            "lightning",
+            "fire"
+          ],
+          "defenses_tip": {
+            "tr": "Her muhafız farklı bir element odaklıdır; element dirençlerini dengeli tut ve alan kontrolü yap.",
+            "en": "Each guardian focuses on a different element; balance elemental resists and crowd control.",
+            "zh": "每位守卫侧重不同元素；平衡元素抗性并做好场控。"
+          },
+          "lore": {
+            "tr": "Precursor kalelerinin kapılarını koruyan bu üç efsanevi figür, krallıkların düşüşünden bu yana kıtayı dış dünyadan yalıtmak için savaşır.",
+            "en": "Guarding the gates of Precursor keeps, these three legendary figures fight to seal the continent since the fall of kingdoms.",
+            "zh": "守护先驱堡垒大门的这三位传奇人物，自王国陨落以来一直致力于将大陆与世隔绝。"
+          },
+          "arena_layout_note": {
+            "tr": "Dar ve tuzaklarla dolu odalar; kaçış alanı kısıtlıdır.",
+            "en": "Tight, trap-laden rooms with restricted mobility space.",
+            "zh": "狭窄且布满陷阱的房间，机动空间受限。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Count's Iron Bastion",
+                "en": "Count's Iron Bastion",
+                "zh": "伯爵钢铁壁垒"
+              },
+              "phase": {
+                "tr": "Iron Citadel",
+                "en": "Iron Citadel",
+                "zh": "钢铁城塞"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Geonor devasa demir kalkanını yere vurarak şok dalgası yayar.",
+                "en": "Geonor slams his iron shield, sending out shockwaves.",
+                "zh": "吉奥诺重击铁盾，释放出震波。"
+              },
+              "counterplay": {
+                "tr": "Zıplayarak veya kalkanın arkasındaki kör noktaya geçerek kaçın.",
+                "en": "Leap over or step into the blind spot behind his shield.",
+                "zh": "通过跳跃或走到其盾牌盲区躲避。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Jamanra's Brass Lightning",
+                "en": "Jamanra's Brass Lightning",
+                "zh": "贾曼拉黄铜雷霆"
+              },
+              "phase": {
+                "tr": "Copper Citadel",
+                "en": "Copper Citadel",
+                "zh": "黄铜城塞"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Havada biriken statik elektrik sarı çizgilerle zemini sarar.",
+                "en": "Static electricity gathers in the air, tracing yellow lines on the floor.",
+                "zh": "空气中聚集静电，在地面勾勒出黄色电弧轨迹。"
+              },
+              "counterplay": {
+                "tr": "Çizgilerin kesişim noktalarından derhal uzaklaş.",
+                "en": "Immediately step away from line intersection points.",
+                "zh": "立即远离电弧交汇点。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Doryani's Stone Ray",
+                "en": "Doryani's Stone Ray",
+                "zh": "多里亚尼石化射线"
+              },
+              "phase": {
+                "tr": "Stone Citadel",
+                "en": "Stone Citadel",
+                "zh": "岩石城塞"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Gözlerinden yayılan mavi-gri lazer ışını oyuncuyu takip eder.",
+                "en": "A blue-gray laser beam tracking the player from Doryani's eyes.",
+                "zh": "从多里亚尼眼中射出的蓝灰色激光束持续追击玩家。"
+              },
+              "counterplay": {
+                "tr": "Sütunların arkasına siper alarak ışının temasını kes.",
+                "en": "Break line of sight by hiding behind stone pillars.",
+                "zh": "躲在石柱后方切断视线。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Triad Overload",
+                "en": "Triad Overload",
+                "zh": "三巨头过载"
+              },
+              "phase": {
+                "tr": "Kritik Can",
+                "en": "Low HP",
+                "zh": "残血阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Muhafızlar aynı anda element enerjisi parlamasıyla güçlenir.",
+                "en": "Guardians simultaneously flare with elemental energy.",
+                "zh": "三位守卫同时爆发元素能量光芒。"
+              },
+              "counterplay": {
+                "tr": "DPS patlaması ile birini hızla düşürerek tehlikeyi azalt.",
+                "en": "Focus down one guardian quickly with burst DPS to ease pressure.",
+                "zh": "通过爆发输出快速击杀其中一人以减轻压力。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "ancient_crisis_fragment",
+              "name": {
+                "tr": "Ancient Crisis Fragment",
+                "en": "Ancient Crisis Fragment",
+                "zh": "远古危机碎片"
+              },
+              "market_query": "Ancient Crisis Fragment"
+            },
+            {
+              "icon_id": "faded_crisis_fragment",
+              "name": {
+                "tr": "Faded Crisis Fragment",
+                "en": "Faded Crisis Fragment",
+                "zh": "褪色危机碎片"
+              },
+              "market_query": "Faded Crisis Fragment"
+            },
+            {
+              "icon_id": "weathered_crisis_fragment",
+              "name": {
+                "tr": "Weathered Crisis Fragment",
+                "en": "Weathered Crisis Fragment",
+                "zh": "风化危机碎片"
+              },
+              "market_query": "Weathered Crisis Fragment"
+            }
+          ]
         }
       ]
     },
@@ -904,6 +1424,362 @@
             "zh": "敏捷闪避/偏斜系攻击流派神器——放胸甲可堆高偏斜减伤上限，放高闪避头盔可直接解决数千点命中需求！"
           }
         }
+      ],
+      "lore_quote": {
+        "tr": "Yerin derinliklerinde uyuyanlar, gün ışığından nefret eder.",
+        "en": "Those who slumber in the deep earth loathe the light of day.",
+        "zh": "长眠于地心深处的存在，痛恨白昼的光芒。"
+      },
+      "lore_story": {
+        "tr": "Wraeclast'in derin yeraltı çatlaklarından (Abyss) yükselen The Lightless ve Abyssal Lich'ler, yüzeye karanlık ve yozlaşma yayar. Oyuncu, yeşil Abyssal fissürlerini takip ederek yer altının dehşetiyle yüzleşir ve Well of Souls'ta Kulemak ile hesaplaşır.",
+        "en": "Rising from the deep subterranean fissures of Wraeclast, The Lightless and Abyssal Liches spread darkness and corruption to the surface. Players track green Abyssal cracks to confront subterranean horrors and settle scores with Kulemak at the Well of Souls.",
+        "zh": "从瓦尔克拉斯地下深渊裂隙中涌出的无光族与深渊巫妖，将黑暗与腐化带到地表。玩家追踪绿色深渊裂缝直面地下恐惧，并在灵魂之井与库莱马克清算旧账。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "Fissür Takibi ve Yeraltı İlerleyişi",
+            "en": "Fissure Tracking & Subterranean Advance",
+            "zh": "裂隙追踪与地底推进"
+          },
+          "body": {
+            "tr": "Haritadaki yeşil çatlakları takip ederek canavar dalgalarını tetikle ve Abyssal Pit veya Depths portalına ulaş.",
+            "en": "Follow green cracks across the map to trigger waves of monsters and reach the Abyssal Pit or Depths portal.",
+            "zh": "顺着地图上的绿色裂隙触发一波波怪物，最终抵达深渊坑或深渊地窟传送门。"
+          },
+          "tag": {
+            "tr": "Canavar Dalgası",
+            "en": "Monster Wave",
+            "zh": "怪物浪潮"
+          }
+        },
+        {
+          "title": {
+            "tr": "Amanamu, Kurgal & Ulaman Faction'ları",
+            "en": "Amanamu, Kurgal & Ulaman Factions",
+            "zh": "阿玛纳姆、库尔加与乌拉曼派系"
+          },
+          "body": {
+            "tr": "Atlas ağacında farklı Lich faction'larını seçerek Omen kârını, minion güçlerini veya Abyssal rare eşya düşüşlerini optimize et.",
+            "en": "Select different Lich factions on the Atlas tree to optimize Omen profits, minion buffs, or Abyssal rare drops.",
+            "zh": "在异界天赋树中选择不同的巫妖派系，以优化预兆收益、召唤物强度或深渊稀有掉落。"
+          },
+          "tag": {
+            "tr": "Faction Seçimi",
+            "en": "Faction Choice",
+            "zh": "派系选择"
+          }
+        },
+        {
+          "title": {
+            "tr": "Well of Souls ve Kulemak Çağrısı",
+            "en": "Well of Souls & Kulemak Invitation",
+            "zh": "灵魂之井与库莱马克之邀"
+          },
+          "body": {
+            "tr": "Lv79+ Abyssal Depths'ten düşen Kulemak's Invitation ile Well of Souls'a girerek Abyssal Sovereign ile yüzleş.",
+            "en": "Enter the Well of Souls using Kulemak's Invitation from Lv79+ Abyssal Depths to face the Abyssal Sovereign.",
+            "zh": "使用来自 Lv79+ 深渊地窟的库莱马克之邀进入灵魂之井，直面深渊君王。"
+          },
+          "tag": {
+            "tr": "Pinnacle Boss",
+            "en": "Pinnacle Boss",
+            "zh": "巅峰首领"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#F28D4B",
+          "icon_id": "abyss_precursor_tablet",
+          "map_symbol": "🟢",
+          "label": {
+            "tr": "Monastery of the Deep & Fissürler",
+            "en": "Monastery of the Deep & Fissures",
+            "zh": "深渊修道院与裂隙"
+          },
+          "sublabel": {
+            "tr": "Yeşil Abyssal Çatlak Takibi",
+            "en": "Green Abyssal Crack Tracking",
+            "zh": "绿色深渊裂隙追踪"
+          },
+          "visual_clue": {
+            "tr": "Zeminde parlayan yeşil çatlaklar ve tıkandığında açılan Abyssal yuvaları.",
+            "en": "Glowing green cracks on the ground opening into Abyssal nests when choked.",
+            "zh": "地面上发光的绿色裂隙，受阻时会开启深渊巢穴。"
+          },
+          "action": {
+            "tr": "Haritada çatlakları takip et, yaratık dalgalarını keserek ilerle.",
+            "en": "Follow cracks across the map, slaying monster waves to advance.",
+            "zh": "跟随地图裂隙，击杀怪物浪潮推进。"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#B56BFF",
+          "icon_id": "preserved_cranium",
+          "map_symbol": "💀",
+          "label": {
+            "tr": "Abyssal Depths & Lich Faction'lar",
+            "en": "Abyssal Depths & Lich Factions",
+            "zh": "深渊地窟与巫妖派系"
+          },
+          "sublabel": {
+            "tr": "Amanamu, Kurgal & Ulaman Kümeleri",
+            "en": "Amanamu, Kurgal & Ulaman Clusters",
+            "zh": "阿玛纳姆、库尔加与乌拉曼集群"
+          },
+          "visual_clue": {
+            "tr": "Yeraltına inen karanlık mağara ağzı ve kemik kaplı Abyssal tapınak yapısı.",
+            "en": "Dark cave entrance descending underground and bone-encrusted Abyssal temple structure.",
+            "zh": "通往地下的黑暗洞穴入口与骨骼镶嵌的深渊神殿结构。"
+          },
+          "action": {
+            "tr": "Abyssal Depths'e in, preserved kemik parçalarını topla ve faction seç.",
+            "en": "Descend into Abyssal Depths, harvest preserved bone pieces, and pick factions.",
+            "zh": "深入深渊地窟，收集保存完好的骨骼碎片并选择派系。"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "item",
+          "color": "#F3CA63",
+          "icon_id": "amanamus_gaze",
+          "map_symbol": "👁️",
+          "label": {
+            "tr": "Kulemak's Invitation Düşüşü",
+            "en": "Kulemak's Invitation Drop",
+            "zh": "库莱马克之邀掉落"
+          },
+          "sublabel": {
+            "tr": "Lv79+ Depths & Omen Kârı",
+            "en": "Lv79+ Depths & Omen Profits",
+            "zh": "79+级地窟与预兆收益"
+          },
+          "visual_clue": {
+            "tr": "Yeraltı sandıklarından ve nadir yaratıklardan yayılan yeşil-mavi psişik ışık.",
+            "en": "Green-blue psychic glow radiating from subterranean chests and rare creatures.",
+            "zh": "从地下宝箱与稀有生物散发出的绿蓝色灵能光芒。"
+          },
+          "action": {
+            "tr": "Kulemak's Invitation biletini düşür ve envanterinde hazırla.",
+            "en": "Secure Kulemak's Invitation ticket and ready it in your inventory.",
+            "zh": "获取库莱马克之邀门票并在背包中准备好。"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#E85A5A",
+          "icon_id": "ulamans_gaze",
+          "map_symbol": "🕳️",
+          "label": {
+            "tr": "Well of Souls ve Kulemak",
+            "en": "Well of Souls & Kulemak",
+            "zh": "灵魂之井与库莱马克"
+          },
+          "sublabel": {
+            "tr": "Abyssal Sovereign Karşılaşması",
+            "en": "Abyssal Sovereign Encounter",
+            "zh": "深渊君王之战"
+          },
+          "visual_clue": {
+            "tr": "Karanlık ruhların kaynadığı devasa yeraltı uçurumu ve ruh kuyusu.",
+            "en": "Massive subterranean abyss bubbling with dark souls and spirit well.",
+            "zh": "翻腾着黑暗灵魂与灵魂之井的巨大地下深渊。"
+          },
+          "action": {
+            "tr": "Davetiyeyi kullanarak Well of Souls'a gir ve Kulemak ile Lich'leri alt et.",
+            "en": "Use the invitation to enter Well of Souls and defeat Kulemak & Liches.",
+            "zh": "使用邀请函进入灵魂之井，击败库莱马克与诸位巫妖。"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "kulemak",
+          "image_id": "boss_abyss_lich",
+          "name": {
+            "tr": "Kulemak, Abyssal Sovereign",
+            "en": "Kulemak, Abyssal Sovereign",
+            "zh": "深渊君王 库莱马克"
+          },
+          "epithet": {
+            "tr": "Yeraltının Hükümdarı",
+            "en": "Sovereign of the Depths",
+            "zh": "地心之主"
+          },
+          "arena": {
+            "tr": "Well of Souls Uçurumu",
+            "en": "Abyss of the Well of Souls",
+            "zh": "灵魂之井深渊"
+          },
+          "entry_key_icon_id": "amanamus_gaze",
+          "entry_requirement": {
+            "tr": "Kulemak's Invitation (Lv79+ Abyssal Depths'ten düşer)",
+            "en": "Kulemak's Invitation (dropped in Lv79+ Abyssal Depths)",
+            "zh": "库莱马克之邀（掉落自 79+ 级深渊地窟）"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 83 Pinnacle Abyssal Karşılaşması",
+            "en": "Level 83 Pinnacle Abyssal Encounter",
+            "zh": "83级巅峰深渊首领战"
+          },
+          "damage_types": [
+            "chaos",
+            "physical"
+          ],
+          "defenses_tip": {
+            "tr": "Yüksek Kaos Direnci (%75+) ve Kaos DeGaze zırh koruması şarttır.",
+            "en": "High Chaos Resistance (75+) and Chaos mitigation are mandatory.",
+            "zh": "高混沌抗性（75%+）与混沌减伤为必备条件。"
+          },
+          "lore": {
+            "tr": "Yeryüzünün altındaki kadim krallıkların kemikleri üzerine kurulmuş olan Abyssal diyarın mutlak hakimi.",
+            "en": "The absolute ruler of the Abyssal realm, built upon the bones of ancient kingdoms beneath the earth.",
+            "zh": "建立在地下古国遗骨之上的深渊国度的绝对统治者。"
+          },
+          "arena_layout_note": {
+            "tr": "Etrafı yeşil lav çukurları ve minion doğuran portallarla çevrili dairesel platform.",
+            "en": "Circular platform surrounded by green lava pits and minion-spawning portals.",
+            "zh": "周围环绕着绿色熔岩坑与召唤小怪传送门的圆形平台。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Abyssal Gaze Ray",
+                "en": "Abyssal Gaze Ray",
+                "zh": "深渊凝视射线"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Kulemak'ın gözlerinden yayılan yeşil lazer ışını süpürerek ilerler.",
+                "en": "A sweeping green laser beam emanates from Kulemak's eyes.",
+                "zh": "从库莱马克眼中射出并扫过全场的绿色激光束。"
+              },
+              "counterplay": {
+                "tr": "Işının hareket yönünün tersine zıpla veya arkasına geç.",
+                "en": "Leap opposite to the laser's sweep or step behind him.",
+                "zh": "向激光扫射的反方向跳跃或绕到其身后。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Bone Spire Barrage",
+                "en": "Bone Spire Barrage",
+                "zh": "骨刺弹幕"
+              },
+              "phase": {
+                "tr": "Faz 2",
+                "en": "Phase 2",
+                "zh": "二阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Zeminden fırlayan kemik sütunları havada mermilere dönüşerek yağmur gibi yağar.",
+                "en": "Bone spires erupt from the floor and rain down as deadly projectiles.",
+                "zh": "地面喷涌出骨质石柱并在空中化为弹幕倾泻而下。"
+              },
+              "counterplay": {
+                "tr": "Zemindeki gölge uyarılarına dikkat ederek aralarda dur.",
+                "en": "Watch ground shadow telegraphs and stand in safe pockets.",
+                "zh": "注意地面的阴影提示，站在安全间隙中。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Sovereign Slam",
+                "en": "Sovereign Slam",
+                "zh": "君王重击"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Kulemak devasa uzuvlarını kaldırır ve zemini sarsan darbe indirir.",
+                "en": "Kulemak raises his massive limbs and slams the ground, causing tremors.",
+                "zh": "库莱马克举起巨型肢体，重击地面引发剧烈震动。"
+              },
+              "counterplay": {
+                "tr": "Darbe anında zamanlama ayarlayarak dodge at.",
+                "en": "Time your dodge roll precisely with the impact frame.",
+                "zh": "在冲击瞬间精准使用闪避翻滚。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Void Tendrils",
+                "en": "Void Tendrils",
+                "zh": "虚空触须"
+              },
+              "phase": {
+                "tr": "Kritik Faz",
+                "en": "Critical Phase",
+                "zh": "危机阶段"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Yerden çıkan mor-yeşil tentaküller oyuncuyu yavaşlatır ve kaos zehri uygular.",
+                "en": "Purple-green tentacles erupting from the ground slow the player and apply chaos poison.",
+                "zh": "地面伸出的紫绿色触须会减速玩家并施加混沌剧毒。"
+              },
+              "counterplay": {
+                "tr": "Ateş menzilinden çık veya hareket kabiliyetini artıran skiller kullan.",
+                "en": "Step out of range or use mobility skills to break free.",
+                "zh": "迅速撤出攻击范围或使用位移技能脱困。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "amanamus_gaze",
+              "name": {
+                "tr": "Amanamu's Gaze",
+                "en": "Amanamu's Gaze",
+                "zh": "阿玛纳姆之凝视"
+              },
+              "market_query": "Amanamu's Gaze"
+            },
+            {
+              "icon_id": "kurgals_gaze",
+              "name": {
+                "tr": "Kurgal's Gaze",
+                "en": "Kurgal's Gaze",
+                "zh": "库尔加之凝视"
+              },
+              "market_query": "Kurgal's Gaze"
+            },
+            {
+              "icon_id": "ulamans_gaze",
+              "name": {
+                "tr": "Ulaman's Gaze",
+                "en": "Ulaman's Gaze",
+                "zh": "乌拉曼之凝视"
+              },
+              "market_query": "Ulaman's Gaze"
+            },
+            {
+              "icon_id": "omen_of_the_liege",
+              "name": {
+                "tr": "Omen of the Liege",
+                "en": "Omen of the Liege",
+                "zh": "领主预兆"
+              },
+              "market_query": "Omen of the Liege"
+            }
+          ]
+        }
       ]
     },
     "breach": {
@@ -1293,6 +2169,363 @@
             "en": "Great Vaal Orb corruption target — hitting +Gem Levels, max resistance implicit, or extra rune socket multiplies its trade price.",
             "zh": "混合护盾/闪避流派的高性价比胸甲，也是极佳的瓦尔宝珠腐化胚子——瓦出技能等级或额外符文孔即可身价翻倍。"
           }
+        }
+      ],
+      "lore_quote": {
+        "tr": "Yırtılan gerçekliğin ötesinden ezeli bir açlık uluyor.",
+        "en": "Beyond the torn veil of reality, a primordial hunger howls.",
+        "zh": "在被撕裂的现实面纱背后，原始的饥饿在咆哮。"
+      },
+      "lore_story": {
+        "tr": "Wraeclast'in dokusunu yırtarak açılan Breach (Yırtık) kapıları, diğer boyutlardaki Keepers of the Flame ordularını serbest bırakır. Oyuncu, Unstable Breach ellerini açarak canavar dalgalarını hızla keser, Splinter toplar ve Genesis Tree'de Breachstone üretir.",
+        "en": "Breach portals tearing through the fabric of Wraeclast unleash the armies of the Keepers of the Flame from alternate dimensions. Players open Unstable Breach hands to slaughter monster waves, gather Splinters, and birth Breachstones at the Genesis Tree.",
+        "zh": "撕裂瓦尔克拉斯现实经纬的裂痕之门，释放出来自异维度的烈焰守望者大军。玩家通过开启不稳定裂痕之手屠杀怪潮、收集碎片，并在创生树培育裂痕石。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "El Etkileşimi ve Genişleme Döngüsü",
+            "en": "Hand Interaction & Expansion Loop",
+            "zh": "手部交互与扩张循环"
+          },
+          "body": {
+            "tr": "Haritalarda mor Breach ellerine tıklayarak çemberi genişlet ve seri alan temizliği (clear) ile saniyeler kazan.",
+            "en": "Click purple Breach hands in maps to expand the circle and gain time through fast screen-wide clear.",
+            "zh": "点击地图上的紫色裂痕之手扩大圆圈，通过极速清屏获取时间奖励。"
+          },
+          "tag": {
+            "tr": "Clear Hızı",
+            "en": "Clear Speed",
+            "zh": "清图速度"
+          }
+        },
+        {
+          "title": {
+            "tr": "Genesis Tree ve Ücretsiz Sıfırlama",
+            "en": "Genesis Tree & Free Respec",
+            "zh": "创生树与免费重置"
+          },
+          "body": {
+            "tr": "Genesis Tree pasif ağacı tamamen ücretsiz sıfırlanabilir. Wombgift ve Catalyst üretimini build'ine göre optimize et.",
+            "en": "The Genesis Tree passive tree has 100% free respecs. Optimize Wombgift and Catalyst crafting for your build.",
+            "zh": "创生树天赋可100%免费重置。根据流派自由优化育胎与催化剂产出。"
+          },
+          "tag": {
+            "tr": "Genesis Ağacı",
+            "en": "Genesis Tree",
+            "zh": "创生树"
+          }
+        },
+        {
+          "title": {
+            "tr": "300 Splinter ve Breach Stronghold",
+            "en": "300 Splinters & Breach Stronghold",
+            "zh": "300碎片与裂痕要塞"
+          },
+          "body": {
+            "tr": "300 Breach Splinter birleştirilerek Revelatory Wombgift ve Breachstone elde edilir; Tul ve Esh üzerinden Xesht'e ulaşılır.",
+            "en": "300 Breach Splinters combine into Revelatory Wombgift and Breachstones, leading through Tul and Esh to Xesht.",
+            "zh": "300个裂痕碎片可合成启示育胎与裂痕石，经由 Tul 与 Esh 最终挑战 Xesht。"
+          },
+          "tag": {
+            "tr": "Breachstone",
+            "en": "Breachstone",
+            "zh": "裂痕石"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#B56BFF",
+          "icon_id": "breach_precursor_tablet",
+          "map_symbol": "🟣",
+          "label": {
+            "tr": "Monastery of the Keepers & Eller",
+            "en": "Monastery of the Keepers & Hands",
+            "zh": "守望者修道院与裂痕之手"
+          },
+          "sublabel": {
+            "tr": "Mor Breach Kapıları ve Hızlı Temizlik",
+            "en": "Purple Breach Portals & Speed Clear",
+            "zh": "紫色裂痕之门与极速清图"
+          },
+          "visual_clue": {
+            "tr": "Zeminde atan mor kristal eller ve haritada beliren mor halka ikonları.",
+            "en": "Pulsing purple crystal hands on the ground and purple ring icons on the map.",
+            "zh": "地面上脉动的紫色水晶之手与地图上显示的紫色环形图标。"
+          },
+          "action": {
+            "tr": "El etkileşimi ile Breach'i başlat, yaratıkları seri şekilde kes.",
+            "en": "Trigger Breach via hand interaction, slaying monsters rapidly to extend the timer.",
+            "zh": "通过交互启动裂痕，极速击杀怪物延长计时。"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#F28D4B",
+          "icon_id": "breach_splinter",
+          "map_symbol": "💎",
+          "label": {
+            "tr": "Genesis Tree & Wombgift Üretimi",
+            "en": "Genesis Tree & Wombgift Crafting",
+            "zh": "创生树与育胎培育"
+          },
+          "sublabel": {
+            "tr": "Catalyst ve Splinter Optimizasyonu",
+            "en": "Catalyst & Splinter Optimization",
+            "zh": "催化剂与碎片优化"
+          },
+          "visual_clue": {
+            "tr": "Mor sarmaşıklarla sarılı kadim Genesis sunağı ve parlayan katalizörler.",
+            "en": "Ancient Genesis altar wrapped in purple vines and glowing catalysts.",
+            "zh": "被紫色藤蔓缠绕的古老创生祭坛与发光的催化剂。"
+          },
+          "action": {
+            "tr": "Splinter'ları topla, Genesis Tree'de Wombgift ve Catalyst üret.",
+            "en": "Collect Splinters and birth Wombgifts and Catalysts at the Genesis Tree.",
+            "zh": "收集碎片，在创生树培育育胎与催化剂。"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "item",
+          "color": "#F3CA63",
+          "icon_id": "breachstone",
+          "map_symbol": "🗝️",
+          "label": {
+            "tr": "Breachstone & Stronghold",
+            "en": "Breachstone & Stronghold",
+            "zh": "裂痕石与要塞"
+          },
+          "sublabel": {
+            "tr": "Tul, Esh & Xesht Geçitleri",
+            "en": "Tul, Esh & Xesht Portals",
+            "zh": "Tul、Esh 与 Xesht 之门"
+          },
+          "visual_clue": {
+            "tr": "300 Splinter'dan oluşan parlayan breachstone anahtarı ve Stronghold portalı.",
+            "en": "Glowing breachstone key forged from 300 splinters and stronghold portal.",
+            "zh": "由300个碎片锻造而成的发光裂痕石钥匙与要塞传送门。"
+          },
+          "action": {
+            "tr": "300 Splinter ile Breachstone oluştur ve Stronghold haritasına gir.",
+            "en": "Forge a Breachstone with 300 Splinters and enter the Stronghold map.",
+            "zh": "用300个碎片合成裂痕石并进入要塞地图。"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#E85A5A",
+          "icon_id": "hand_of_wisdom_and_action",
+          "map_symbol": "🌌",
+          "label": {
+            "tr": "Xesht Sığınağı",
+            "en": "Sanctuary of Xesht",
+            "zh": "Xesht 圣所"
+          },
+          "sublabel": {
+            "tr": "Xesht, We That Are One Karşılaşması",
+            "en": "Xesht, We That Are One Encounter",
+            "zh": "Xesht，万物归一之战"
+          },
+          "visual_clue": {
+            "tr": "Boyutsal yırtıkların merkezinde duran binlerce elin birleştiği devasa karanlık varlık.",
+            "en": "Massive dark entity formed of a thousand hands at the center of dimensional rifts.",
+            "zh": "位于维度裂隙中心、由无数手臂汇聚而成的巨型黑暗存在。"
+          },
+          "action": {
+            "tr": "Xesht'i alt et (+3 Core puanı), Skin of the Loyal ve Pandemonius düşür.",
+            "en": "Defeat Xesht (+3 Core pts), securing Skin of the Loyal and Pandemonius drops.",
+            "zh": "击败 Xesht（+3核心点），获取忠诚之皮肤与盘多尼乌斯掉落。"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "xesht",
+          "image_id": "boss_xesht",
+          "name": {
+            "tr": "Xesht, We That Are One",
+            "en": "Xesht, We That Are One",
+            "zh": "Xesht，万物归一"
+          },
+          "epithet": {
+            "tr": "Binlerce Elin Birleşimi",
+            "en": "The Unified Convergence",
+            "zh": "千手聚合体"
+          },
+          "arena": {
+            "tr": "Breach Stronghold Boyutsal Yırtığı",
+            "en": "Breach Stronghold Dimensional Rift",
+            "zh": "裂痕要塞维度裂隙"
+          },
+          "entry_key_icon_id": "breachstone",
+          "entry_requirement": {
+            "tr": "Breachstone (300 Breach Splinter -> Revelatory Wombgift)",
+            "en": "Breachstone (300 Breach Splinters -> Revelatory Wombgift)",
+            "zh": "裂痕石（300裂痕碎片 -> 启示育胎）"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 83 Pinnacle Breach Karşılaşması",
+            "en": "Level 83 Pinnacle Breach Encounter",
+            "zh": "83级巅峰裂痕首领战"
+          },
+          "damage_types": [
+            "cold",
+            "lightning",
+            "fire"
+          ],
+          "defenses_tip": {
+            "tr": "Tüm element dirençlerini üste eşitle (%80+) ve Xesht'in dalga saldırılarında hareket kabiliyetini koru.",
+            "en": "Cap all elemental resistances (80+) and maintain mobility during Xesht's wave attacks.",
+            "zh": "将全元素抗性拉满（80%+），并在 Xesht 的波状攻击中保持机动性。"
+          },
+          "lore": {
+            "tr": "Farklı gerçekliklerdeki Breach lordlarının tek bir bilinçte birleşmesiyle oluşan ilksel boyut ötesi tanrı.",
+            "en": "A primordial trans-dimensional god formed by the fusion of breach lords from disparate realities into a single consciousness.",
+            "zh": "由不同现实裂痕领主融合成单一意识的原始跨维度神明。"
+          },
+          "arena_layout_note": {
+            "tr": "Sürekli element dalgalarının yayıldığı ve platformun köşelerinde ellerin belirdiği dairesel boyut alanı.",
+            "en": "Circular dimensional arena where elemental waves pulse and hands emerge at corners.",
+            "zh": "不断涌出元素冲击波且角落伸出双手的圆形维度竞技场。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Convergence Beam",
+                "en": "Convergence Beam",
+                "zh": "聚合光束"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Xesht'in merkezindeki gözden yayılan element odaklı devasa enerji ışını.",
+                "en": "Massive element-focused energy beam emanating from Xesht's central eye.",
+                "zh": "从 Xesht 中央巨眼射出的巨型元素聚焦能量光束。"
+              },
+              "counterplay": {
+                "tr": "Işın dönerken arkasına geçerek sürekli hasardan kaç.",
+                "en": "Step behind the beam as it rotates to avoid continuous damage.",
+                "zh": "在光束旋转时绕到其身后避开持续伤害。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Elemental Pulse",
+                "en": "Elemental Pulse",
+                "zh": "元素脉冲"
+              },
+              "phase": {
+                "tr": "Faz 2",
+                "en": "Phase 2",
+                "zh": "二阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Ateş, soğuk ve yıldırım halkaları sırayla tüm arenayı kaplar.",
+                "en": "Rings of fire, cold, and lightning sweep across the arena in succession.",
+                "zh": "火焰、冰霜与闪电光环依次扫过整个竞技场。"
+              },
+              "counterplay": {
+                "tr": "Halkaların renklerine göre doğru dirençli bölgelere zıpla.",
+                "en": "Leap into matching resistance zones according to the pulse color.",
+                "zh": "根据脉冲颜色跳入对应的抗性安全区。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Thousand Hands Grasp",
+                "en": "Thousand Hands Grasp",
+                "zh": "千手抓握"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Zeminden çıkan binlerce hayalet el oyuncuyu merkeze doğru bastırır.",
+                "en": "Thousands of phantom hands erupt from the floor, suppressing the player toward the center.",
+                "zh": "地面伸出的成千上万只幽灵之手将玩家向中心压制。"
+              },
+              "counterplay": {
+                "tr": "Flame Dash veya Leap Slam gibi hareket yetenekleriyle ellerin arasından kaç.",
+                "en": "Use movement skills like Flame Dash or Leap Slam to break through.",
+                "zh": "使用烈焰冲刺或跃击等位移技能突围。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Rift Collapse",
+                "en": "Rift Collapse",
+                "zh": "裂隙崩塌"
+              },
+              "phase": {
+                "tr": "Kritik Can",
+                "en": "Low HP",
+                "zh": "残血阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Tüm arena köşelerinde patlamalar birikir ve devasa çöküş gerçekleşir.",
+                "en": "Explosions accumulate across arena corners culminating in a massive collapse.",
+                "zh": "竞技场四周角落积聚爆炸并引发巨型坍塌。"
+              },
+              "counterplay": {
+                "tr": "Patlama olmayan güvenli merkez kareye sığın.",
+                "en": "Take shelter in the safe central square free of detonations.",
+                "zh": "躲避至没有爆炸的中央安全方格中。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "hand_of_wisdom_and_action",
+              "name": {
+                "tr": "Hand of Wisdom and Action",
+                "en": "Hand of Wisdom and Action",
+                "zh": "智慧与动作之手"
+              },
+              "market_query": "Hand of Wisdom and Action"
+            },
+            {
+              "icon_id": "pandemonius",
+              "name": {
+                "tr": "The Pandemonius",
+                "en": "The Pandemonius",
+                "zh": "盘多尼乌斯"
+              },
+              "market_query": "The Pandemonius"
+            },
+            {
+              "icon_id": "skin_of_the_loyal",
+              "name": {
+                "tr": "Skin of the Loyal",
+                "en": "Skin of the Loyal",
+                "zh": "忠诚之皮肤"
+              },
+              "market_query": "Skin of the Loyal"
+            },
+            {
+              "icon_id": "flesh_catalyst",
+              "name": {
+                "tr": "Flesh Catalyst",
+                "en": "Flesh Catalyst",
+                "zh": "肉体催化剂"
+              },
+              "market_query": "Flesh Catalyst"
+            }
+          ]
         }
       ]
     },
@@ -1746,6 +2979,345 @@
             "zh": "流血弓与点燃弓追求单发巨额异常状态伤害时的热门攻坚头盔；瓦出双孔或精魂基底后更易高价出手。"
           }
         }
+      ],
+      "lore_quote": {
+        "tr": "Gerçekliğin kılıfı inceldiğinde zihin ötesi dehşetler uyanır; sisin ötesinde yalnızca yansımalar ve korkular vardır.",
+        "en": "When the fabric of reality thins, horrors beyond sanity awake; beyond the fog lie only reflections and dread.",
+        "zh": "当现实的表象变薄，超越理智的恐怖便会苏醒；迷雾背后唯有倒影与恐惧。"
+      },
+      "lore_story": {
+        "tr": "Wraeclast'ın kadim kabusları, Delirium sisiyle haritalara sızarak canavarları yozlaştırır ve oyuncunun zihnini test eder. Harita boyunca yayılan bu sis, ilerledikçe tehlikeyi ve ödülü katlayarak simyasal distilasyonlar ve Simulacrum parçalarına yol açar.",
+        "en": "Ancient nightmares of Wraeclast seep into maps through Delirium fog, corrupting monsters and testing the player's sanity. Spreading across the map, this mist scales danger and rewards progressively, leading to valuable distilled emotions and Simulacrum splinters.",
+        "zh": "瓦尔克拉斯的远古噩梦通过迷雾渗入地图，腐蚀怪物并考验玩家的心智。这种迷雾贯穿整张地图，随着推进逐步提升危险与奖励，最终产出珍贵的精馏情感与幻象裂片。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "Sis Sınırı ve Ödül Katlanması",
+            "en": "Fog Threshold & Reward Scaling",
+            "zh": "迷雾边界与奖励缩放"
+          },
+          "body": {
+            "tr": "Haritadaki Delirium aynasına dokunulduğunda sis yayılmaya başlar; oyuncu sisin içinde ne kadar derinlere ve hızlı ilerlerse, ödül katmanı (Reward Layers) ve canavar dirençleri o kadar artar.",
+            "en": "Interacting with the Delirium mirror starts the advancing fog; the deeper and faster the player pushes into the mist, the higher the reward layers and monster buffs stack.",
+            "zh": "触碰迷雾镜子后迷雾开始蔓延；玩家在雾中推进得越深越快，奖励层数与怪物强化就越高。"
+          },
+          "tag": {
+            "tr": "Mekanik",
+            "en": "Mechanic",
+            "zh": "机制"
+          }
+        },
+        {
+          "title": {
+            "tr": "Simulacrum Parçaları ve Dalgalar",
+            "en": "Simulacrum Splinters & Waves",
+            "zh": "幻象裂片与波次"
+          },
+          "body": {
+            "tr": "Harita sonundaki toplanan Simulacrum Splinter'lar 300 adet birleştirilerek Simulacrum haritasını açar; burada 15 dalgalık zorlu arenada Kosis ve Omniphobia ile yüzleşilir.",
+            "en": "Collecting 300 Simulacrum Splinters forms a Simulacrum map, pitting players against 15 punishing waves culminating in Kosis and Omniphobia.",
+            "zh": "收集300个幻象裂片可合成幻象地图，在15波残酷挑战中直面科西斯与全恐惧。"
+          },
+          "tag": {
+            "tr": "İlerleme",
+            "en": "Progression",
+            "zh": "进度"
+          }
+        },
+        {
+          "title": {
+            "tr": "Distilled Emotions (Damıtılmış Duygular)",
+            "en": "Distilled Emotions",
+            "zh": "精馏情感"
+          },
+          "body": {
+            "tr": "Delirium karşılaşmalarından düşen Distilled Greed, Fear, Ire vb. para birimleri, üst düzey zanaatkarlık ve end-game pasif ağaç yatırımlarında vazgeçilmezdir.",
+            "en": "Distilled Greed, Fear, Ire and other currency drops from Delirium encounters are essential for high-end crafting and end-game passive investments.",
+            "zh": "从迷雾遭遇中掉落的贪婪、恐惧、愤怒等精馏通货，是高端制造与终局天赋投资不可或缺的材料。"
+          },
+          "tag": {
+            "tr": "Ekonomi",
+            "en": "Economy",
+            "zh": "经济"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#6b21a8",
+          "icon_id": "delirium_precursor_tablet",
+          "map_symbol": "🌫️",
+          "label": {
+            "tr": "Delirium Düğümü",
+            "en": "Delirium Node",
+            "zh": "迷雾节点"
+          },
+          "sublabel": {
+            "tr": "Atlas Keşfi",
+            "en": "Atlas Discovery",
+            "zh": "异界探索"
+          },
+          "visual_clue": {
+            "tr": "Gümüşi sis ve ayna işareti",
+            "en": "Silvery mist and mirror icon",
+            "zh": "银色迷雾与镜子图标"
+          },
+          "action": {
+            "tr": "Atlas ağacından Delirium şansını artır",
+            "en": "Allocate Delirium chance on Atlas tree",
+            "zh": "在异界天赋树中点亮迷雾几率"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#7e22ce",
+          "icon_id": "delirium_precursor_tablet",
+          "map_symbol": "🔮",
+          "label": {
+            "tr": "Precursor Tablet Entegrasyonu",
+            "en": "Precursor Tablet Integration",
+            "zh": "先驱石板整合"
+          },
+          "sublabel": {
+            "tr": "Harita Cihazı",
+            "en": "Map Device Slot",
+            "zh": "地图仪插槽"
+          },
+          "visual_clue": {
+            "tr": "Delirium Tablet yuvası",
+            "en": "Delirium Tablet socket",
+            "zh": "迷雾石板插槽"
+          },
+          "action": {
+            "tr": "Waystone ile birlikte Delirium Tablet yerleştir",
+            "en": "Slot Delirium Tablet alongside Waystone",
+            "zh": "将迷雾石板与引路石一同放入"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "beacon",
+          "color": "#9333ea",
+          "icon_id": "simulacrum_splinter",
+          "map_symbol": "⚡",
+          "label": {
+            "tr": "Yoğun Sis Akışı",
+            "en": "Dense Fog Surge",
+            "zh": "浓雾涌动"
+          },
+          "sublabel": {
+            "tr": "Reward Layer Farm",
+            "en": "Reward Layer Farm",
+            "zh": "奖励层刷取"
+          },
+          "visual_clue": {
+            "tr": "Hızlı hareket ve katman birikimi",
+            "en": "Fast clear & layer stacking",
+            "zh": "快速清图与层数叠加上限"
+          },
+          "action": {
+            "tr": "Yüksek Pack Size ile sisi derinleştir",
+            "en": "Deepen fog with high Pack Size",
+            "zh": "利用高怪群规模深化迷雾"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#a855f7",
+          "icon_id": "simulacrum",
+          "map_symbol": "🌀",
+          "label": {
+            "tr": "Simulacrum Arenası",
+            "en": "Simulacrum Arena",
+            "zh": "幻象竞技场"
+          },
+          "sublabel": {
+            "tr": "Kosis & Omniphobia",
+            "en": "Kosis & Omniphobia",
+            "zh": "科西斯与全恐惧"
+          },
+          "visual_clue": {
+            "tr": "300 Parça ile açılan portal",
+            "en": "Portal opened with 300 splinters",
+            "zh": "300裂片开启的传送门"
+          },
+          "action": {
+            "tr": "15 dalgalık Simulacrum kapışmasını tamamla",
+            "en": "Clear the 15-wave Simulacrum",
+            "zh": "完成15波幻象挑战"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "kosis_omniphobia",
+          "image_id": "boss_kosis_omniphobia",
+          "name": {
+            "tr": "Kosis, The Revelation & Omniphobia, Fear Manifest",
+            "en": "Kosis, The Revelation & Omniphobia, Fear Manifest",
+            "zh": "启示者科西斯与恐惧化身全恐惧"
+          },
+          "epithet": {
+            "tr": "Kabus İkilisi",
+            "en": "The Nightmare Duet",
+            "zh": "噩梦双煞"
+          },
+          "arena": {
+            "tr": "The Simulacrum (Parçalanmış Sis Diyarı)",
+            "en": "The Simulacrum (Shattered Fog Realm)",
+            "zh": "幻象领域（破碎迷雾之境）"
+          },
+          "entry_key_icon_id": "simulacrum",
+          "entry_requirement": {
+            "tr": "Simulacrum (300x Simulacrum Splinter birleştirilerek açılır)",
+            "en": "Simulacrum (assembled from 300x Simulacrum Splinters)",
+            "zh": "幻象（由 300 个幻象裂片合成开启）"
+          },
+          "difficulty_tiers": {
+            "tr": "Dalga 10–15 · Simulacrum Zirve Karşılaşması",
+            "en": "Wave 10–15 · Simulacrum Pinnacle Encounter",
+            "zh": "第 10–15 波 · 幻象巅峰首领战"
+          },
+          "damage_types": [
+            "chaos",
+            "cold",
+            "physical"
+          ],
+          "defenses_tip": {
+            "tr": "Kaos direncinizi %75+ tutun ve Kosis'in alan patlamalarından kaçınmak için yüksek hareket kabiliyeti koruyun.",
+            "en": "Cap Chaos Resistance at 75%+ and stay highly mobile to evade Kosis's ground detonations.",
+            "zh": "将混沌抗性堆至 75%+，并保持高机动性以躲避科西斯的范围引爆。"
+          },
+          "lore": {
+            "tr": "Zihnin en karanlık köşelerinden yükselen bu iki kabus, Simulacrum'un gerçeklik ötesi doğasını temsil eder.",
+            "en": "Rising from the darkest recesses of the psyche, these twin nightmares embody the reality-bending horror of the Simulacrum.",
+            "zh": "从心智最黑暗深处苏醒的这两大噩梦，象征着幻象领域超越现实的疯狂本质。"
+          },
+          "arena_layout_note": {
+            "tr": "Sürekli daralan ve tehlikeli sis alanlarıyla çevrili parçalanmış bir şehir meydanı.",
+            "en": "A fractured city plaza ringed by encroaching delirium fog and deadly ground hazards.",
+            "zh": "被不断逼近的危险迷雾与地面陷阱环绕的破碎城市广场。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Void Orb Barrage",
+                "en": "Void Orb Barrage",
+                "zh": "虚空法球弹幕"
+              },
+              "phase": {
+                "tr": "Tüm Dalgalar",
+                "en": "All Waves",
+                "zh": "全波次"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Havada biriken mor kaos küreleri oyuncuya doğru patlayıcı dalgalar halinde fırlar.",
+                "en": "Clustering violet chaos orbs gather in midair before launching in explosive volleys.",
+                "zh": "空中聚集的紫色混沌法球随后以爆发弹幕向玩家倾泻。"
+              },
+              "counterplay": {
+                "tr": "Kürelerin arasından dairesel hareketle kaçın ve aynı noktada sabit durmayın.",
+                "en": "Strafe in wide arcs between orb clusters and never stand still.",
+                "zh": "绕弧线穿梭于法球间隙，切勿原地站桩。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Delirium Scream",
+                "en": "Delirium Scream",
+                "zh": "迷雾尖啸"
+              },
+              "phase": {
+                "tr": "Dalga 12+",
+                "en": "Wave 12+",
+                "zh": "第 12 波以上"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Kosis havaya yükselir ve genişleyen kızıl bir şok halkası yayar.",
+                "en": "Kosis levitates and radiates an expanding crimson shockwave ring.",
+                "zh": "科西斯腾空而起并扩散出不断扩大的猩红冲击波环。"
+              },
+              "counterplay": {
+                "tr": "Hızla Kosis'in arkasına geçin veya sersemletme (stagger) uygulayın.",
+                "en": "Dash behind Kosis immediately or interrupt with heavy stagger.",
+                "zh": "立刻闪身至科西斯身后或用重度眩晕打断。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Fear Tendrils",
+                "en": "Fear Tendrils",
+                "zh": "恐惧触须"
+              },
+              "phase": {
+                "tr": "Omniphobia Aktif",
+                "en": "Omniphobia Active",
+                "zh": "全恐惧阶段"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Zeminden uzanan siyah sis kolları alanı daraltır ve yavaşlatma uygular.",
+                "en": "Black mist tendrils erupt from the floor, constricting space and applying heavy slows.",
+                "zh": "地面涌出的黑色迷雾触须压缩走位空间并施加减速。"
+              },
+              "counterplay": {
+                "tr": "Kollardan uzak durun ve hareket skilleriyle yavaşlatma alanından çıkın.",
+                "en": "Stay clear of tendrils and dash out to cleanse slow pressure.",
+                "zh": "远离触须范围，使用位移技能脱离减速区。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Nightmare Surge",
+                "en": "Nightmare Surge",
+                "zh": "噩梦狂潮"
+              },
+              "phase": {
+                "tr": "Kritik Can",
+                "en": "Low HP",
+                "zh": "残血阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Arena karanlığa bürünür ve odaklanmış dev bir kaos darbesi iner.",
+                "en": "The arena dims as Kosis channels a concentrated, lethal chaos detonation.",
+                "zh": "竞技场瞬间昏暗，随后降下高度集中的致命混沌重击。"
+              },
+              "counterplay": {
+                "tr": "Savunma yeteneğinizi / Flask'ınızı kullanın ve merkez hattan kaçın.",
+                "en": "Pop defensive cooldowns or flasks and dodge off the central line.",
+                "zh": "开启防御技能或药剂并迅速撤离中心冲击线。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "megalomaniac",
+              "name": {
+                "tr": "Megalomaniac",
+                "en": "Megalomaniac",
+                "zh": "妄想症"
+              },
+              "market_query": "Megalomaniac"
+            },
+            {
+              "icon_id": "assailum",
+              "name": {
+                "tr": "Assailum",
+                "en": "Assailum",
+                "zh": "刺杀"
+              },
+              "market_query": "Assailum"
+            }
+          ]
+        }
       ]
     },
     "expedition": {
@@ -2104,6 +3676,345 @@
             "en": "'Vorana' rolls (unlocking Circular Teachings: Strength % applies to Energy Shield instead of Life!) command huge multi-Divine premiums over other leader rolls!",
             "zh": "带有“Vorana”词条（解锁 Circular Teachings：使力量百分比加成转为提高能量护盾！）的极品种子价格远超其他领袖版本，切勿低价错卖！"
           }
+        }
+      ],
+      "lore_quote": {
+        "tr": "Geçmişin kalıntıları toprağın altından çağırılır; Kalguuran bilgeliği patlayıcılarla un ufak edilir.",
+        "en": "Relics of the past are summoned from beneath the earth; Kalguuran wisdom is blasted open with explosives.",
+        "zh": "往昔的遗迹自地下唤醒；卡尔古恩的智慧在炸药下重见天日。"
+      },
+      "lore_story": {
+        "tr": "Kalguuran kaşifleri ve tüccarları, Wraeclast'ın derinliklerinde gömülü kalıntıları ortaya çıkarmak için patlayıcı zincirleri kullanır. Oyuncu, kazı alanındaki runik taşları stratejik olarak patlatarak tehlikeli kalıntıları ve antik savaşçıları uyandırır, karşılığında muazzam ticaret ve zanaatkarlık imkanları elde eder.",
+        "en": "Kalguuran explorers and traders use explosive chains to unearth relics buried deep within Wraeclast. Players strategically detonate runic markers across the excavation site to awaken dangerous remnants and ancient warriors, reaping massive trading and crafting rewards in return.",
+        "zh": "卡尔古恩探险家与商人利用连锁炸药发掘埋藏在瓦尔克拉斯深处的遗迹。玩家通过在发掘场战略性地引爆符文石来唤醒危险的残余与古代战士，以此换取丰厚的交易与制造回报。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "Stratejik Patlayıcı Zinciri",
+            "en": "Strategic Explosive Chain",
+            "zh": "战略炸药链"
+          },
+          "body": {
+            "tr": "Kazı alanında patlayıcıları yerleştirirken sarı ve mavi kalıntıları (Remnants) sıraya dikkat ederek zincirleyin; böylece hem zorluk hem de ödül çarpanları üst üste katlanır.",
+            "en": "Chain explosives across Remnants carefully to stack difficulty and reward multipliers synergistically.",
+            "zh": "在发掘场布置炸药时注意串联黄色与蓝色遗迹，使难度与奖励乘数层层叠加。"
+          },
+          "tag": {
+            "tr": "Mekanik",
+            "en": "Mechanic",
+            "zh": "机制"
+          }
+        },
+        {
+          "title": {
+            "tr": "Artifact ve Coin Para Birimleri",
+            "en": "Artifacts & Coin Currencies",
+            "zh": "古物与硬币通货"
+          },
+          "body": {
+            "tr": "Logbook ve kazılardan elde edilen Exotic Coinage, Astragali ve bazik Artifact'ler, Rog, Tujen, Dannig ve Gwennen gibi tüccarlarla takas için kullanılır.",
+            "en": "Exotic Coinage, Astragali, and Artifacts from logbooks and digs are used for powerful vendor bargaining and currency conversion.",
+            "zh": "从日志与发掘中获得的异域币、 astragali 与各类古物，用于与 Rog、Tujen 等商人进行强力博弈与兑换。"
+          },
+          "tag": {
+            "tr": "Ekonomi",
+            "en": "Economy",
+            "zh": "经济"
+          }
+        },
+        {
+          "title": {
+            "tr": "Expedition Logbook Haritaları",
+            "en": "Expedition Logbooks",
+            "zh": "探险日志地图"
+          },
+          "body": {
+            "tr": "Dannig'den alınan veya haritalarda düşen Logbook'lar, yeraltı Boss'larına (Olroth dahil) ve nadir Runebound kasalarına ev sahipliği yapan özel alanlar açar.",
+            "en": "Logbooks purchased from Dannig or dropped in maps open specialized subterranean areas featuring faction bosses like Olroth and rich rune vaults.",
+            "zh": "从Dannig购买或地图掉落的日志可开启专属地下区域，内含包括奥尔罗斯在内的派系首领与富饶符文金库。"
+          },
+          "tag": {
+            "tr": "İlerleme",
+            "en": "Progression",
+            "zh": "进度"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#c2410c",
+          "icon_id": "expedition_precursor_tablet",
+          "map_symbol": "🧨",
+          "label": {
+            "tr": "Expedition Keşfi",
+            "en": "Expedition Discovery",
+            "zh": "探险发现"
+          },
+          "sublabel": {
+            "tr": "Atlas Node",
+            "en": "Atlas Node",
+            "zh": "异界节点"
+          },
+          "visual_clue": {
+            "tr": "Kazı alanı ve patlayıcı işareti",
+            "en": "Dig site & explosive marker",
+            "zh": "发掘场与炸药标记"
+          },
+          "action": {
+            "tr": "Atlas pasiflerinde Expedition şansını aç",
+            "en": "Allocate Expedition chance on Atlas tree",
+            "zh": "在异界天赋树中点亮探险几率"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#ea580c",
+          "icon_id": "expedition_precursor_tablet",
+          "map_symbol": "🏛️",
+          "label": {
+            "tr": "Kalguuran Tablet Yolu",
+            "en": "Kalguuran Tablet Route",
+            "zh": "卡尔古恩石板之路"
+          },
+          "sublabel": {
+            "tr": "Map Device Slot",
+            "en": "Map Device Slot",
+            "zh": "地图仪插槽"
+          },
+          "visual_clue": {
+            "tr": "Expedition Precursor Tablet",
+            "en": "Expedition Precursor Tablet",
+            "zh": "探险先驱石板"
+          },
+          "action": {
+            "tr": "Tablet ile patlayıcı boyutunu ve drop'u artır",
+            "en": "Boost blast radius & drops with Tablet",
+            "zh": "用石板增加爆炸范围与掉落"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "beacon",
+          "color": "#f97316",
+          "icon_id": "expedition_logbook",
+          "map_symbol": "📜",
+          "label": {
+            "tr": "Logbook Farm",
+            "en": "Logbook Farm",
+            "zh": "日志刷取"
+          },
+          "sublabel": {
+            "tr": "Dannig & Tujen",
+            "en": "Dannig & Tujen",
+            "zh": "丹宁与图金"
+          },
+          "visual_clue": {
+            "tr": "Yeraltı harita işaretleri",
+            "en": "Subterranean map markers",
+            "zh": "地下地图标记"
+          },
+          "action": {
+            "tr": "Logbook haritalarını tamamla ve coin topla",
+            "en": "Complete Logbooks & gather coins",
+            "zh": "通关日志地图并收集硬币"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#fb923c",
+          "icon_id": "olroths_resolve",
+          "map_symbol": "⚔️",
+          "label": {
+            "tr": "Olroth'un Sığınağı",
+            "en": "Olroth's Sanctum",
+            "zh": "奥尔罗斯圣殿"
+          },
+          "sublabel": {
+            "tr": "Origin of the Fall",
+            "en": "Origin of the Fall",
+            "zh": "陨落起源"
+          },
+          "visual_clue": {
+            "tr": "Runik kapı ve mavi alevler",
+            "en": "Runic door & blue flames",
+            "zh": "符文之门与蓝色火焰"
+          },
+          "action": {
+            "tr": "Olroth ile yüzleş ve Svalinn düşür",
+            "en": "Face Olroth & farm Svalinn",
+            "zh": "直面奥尔罗斯并刷取斯瓦林盾"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "olroth",
+          "image_id": "boss_olroth",
+          "name": {
+            "tr": "Olroth, Origin of the Fall",
+            "en": "Olroth, Origin of the Fall",
+            "zh": "陨落之源 奥尔罗斯"
+          },
+          "epithet": {
+            "tr": "Düşmüş Kalguuran Kralı",
+            "en": "The Fallen Kalguuran King",
+            "zh": "陨落的卡尔古恩之王"
+          },
+          "arena": {
+            "tr": "Yeraltı Kalguuran Mahzeni (Logbook Boss Arenası)",
+            "en": "Underground Kalguuran Vault (Logbook Boss Arena)",
+            "zh": "地下卡尔古恩金库（日志首领竞技场）"
+          },
+          "entry_key_icon_id": "expedition_logbook",
+          "entry_requirement": {
+            "tr": "Expedition Logbook (Seviye 79+ Yeraltı Boss Odası)",
+            "en": "Expedition Logbook (Area Level 79+ Subterranean Boss Chamber)",
+            "zh": "探险日志（79+ 级地下首领密室）"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 79–83 · Pinnacle Expedition Karşılaşması",
+            "en": "Level 79–83 · Pinnacle Expedition Encounter",
+            "zh": "79–83 级 · 巅峰探险首领战"
+          },
+          "damage_types": [
+            "physical",
+            "cold",
+            "lightning"
+          ],
+          "defenses_tip": {
+            "tr": "Olroth'un devasa buz kılıcı darbelerine karşı yüksek Fiziksel Hasar Azaltma ve tam Element Direnci sağlayın.",
+            "en": "Bring strong Physical Mitigation and capped Cold/Lightning Resistances against Olroth's runic greatsword strikes.",
+            "zh": "堆高物理减伤与满额冰霜/闪电抗性，以抵御奥尔罗斯的巨型符文冰剑重击。"
+          },
+          "lore": {
+            "tr": "Kalguuran halkının görkemli krallığının çöküşüne liderlik eden, runik büyülerle lanetlenmiş efsanevi kral.",
+            "en": "The cursed warrior-king infused with runic power whose ambition brought down the ancient Kalguuran realm.",
+            "zh": "被符文之力诅咒的传奇王者，曾亲手引致辉煌卡尔古恩王国的崩塌。"
+          },
+          "arena_layout_note": {
+            "tr": "Etrafı buzlu kalıntılar ve patlayan runik sularla çevrili antik taş platform.",
+            "en": "An ancient stone platform surrounded by icy ruins and erupting runic waters.",
+            "zh": "四周环绕着寒冰遗迹与爆发符文水流的古老石质平台。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Runic Greatsword Slam",
+                "en": "Runic Greatsword Slam",
+                "zh": "符文巨剑重斩"
+              },
+              "phase": {
+                "tr": "Faz 1–2",
+                "en": "Phase 1–2",
+                "zh": "一至二阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Parlayan mavi runik kılıç havaya kalkar ve ön hatta ağır bir darbe indirir.",
+                "en": "Olroth hoists his glowing blue runic greatsword high before slamming the ground.",
+                "zh": "奥尔罗斯高举散发蓝光的符文巨剑，随后向正前方重重劈下。"
+              },
+              "counterplay": {
+                "tr": "Darbe inmeden hemen önce yan taraftaki güvenli bölgeye dodge atın.",
+                "en": "Dodge sideways into the safe flank right before impact.",
+                "zh": "在巨剑落下的瞬间向侧翼安全区翻滚闪避。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Frost Wave",
+                "en": "Frost Wave",
+                "zh": "寒霜冲击波"
+              },
+              "phase": {
+                "tr": "Faz 2",
+                "en": "Phase 2",
+                "zh": "二阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Zeminde ardışık buz dalgaları ve donma hatları dışa doğru yayılır.",
+                "en": "Cascading waves of jagged frost ripple outward across the arena floor.",
+                "zh": "地面向外扩散出连绵不断的寒冰冲击波与冻结轨迹。"
+              },
+              "counterplay": {
+                "tr": "Dalgaların arasından zıplayın veya güvenli boşluklara doğru pozisyon alın.",
+                "en": "Leap through gaps in the wave pattern or reposition to the outer edge.",
+                "zh": "跳跃穿过波浪缝隙或调整站位至安全空隙。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Lightning Conduits",
+                "en": "Lightning Conduits",
+                "zh": "雷霆导管"
+              },
+              "phase": {
+                "tr": "Çağrı Fazı",
+                "en": "Add Phase",
+                "zh": "召唤阶段"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Arenadaki runik kulelerden yayılan elektrik akımları zemini sarar.",
+                "en": "Runic pylons channel crackling arcs of lightning across the platform.",
+                "zh": "竞技场中的符文塔释放出交错的电流封锁地面。"
+              },
+              "counterplay": {
+                "tr": "Öncelikli olarak elektrik üreten kuleleri yok edin.",
+                "en": "Focus down the active runic pylons first to restore safe ground.",
+                "zh": "优先摧毁释放电流的符文塔以恢复安全空间。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Kalguuran Shield Charge",
+                "en": "Kalguuran Shield Charge",
+                "zh": "卡尔古恩盾冲"
+              },
+              "phase": {
+                "tr": "Kritik Can",
+                "en": "Low HP",
+                "zh": "残血阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Olroth kalkanını öne uzatıp hızlı bir hücum hattı çizer.",
+                "en": "Olroth braces his shield and marks a rapid linear charge path.",
+                "zh": "奥尔罗斯架起盾牌并锁定一条高速直线冲锋路径。"
+              },
+              "counterplay": {
+                "tr": "Hücum hattına dik şekilde boss'un yan tarafına hareket edin.",
+                "en": "Sidestep perpendicular to his charge trajectory.",
+                "zh": "垂直于冲锋轨迹向首领侧翼移动躲避。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "svalinn",
+              "name": {
+                "tr": "Svalinn",
+                "en": "Svalinn",
+                "zh": "斯瓦林"
+              },
+              "market_query": "Svalinn"
+            },
+            {
+              "icon_id": "olroths_resolve",
+              "name": {
+                "tr": "Olroth's Resolve",
+                "en": "Olroth's Resolve",
+                "zh": "奥尔罗斯的决心"
+              },
+              "market_query": "Olroth's Resolve"
+            }
+          ]
         }
       ]
     },
@@ -2495,6 +4406,345 @@
             "zh": "搭配强力传奇护符在高密度幻象（Simulacrum）或驱灵祭坛车轮战中表现极佳，彻底告别断充能暴毙。"
           }
         }
+      ],
+      "lore_quote": {
+        "tr": "Kan kurbanı sunulur, mihrap uyanır; eski tanrılar adaklarınızı kabul eder.",
+        "en": "Blood sacrifice is offered, the altar awakens; ancient gods accept your offerings.",
+        "zh": "献上鲜血，祭坛苏醒；远古诸神接受你的供奉。"
+      },
+      "lore_story": {
+        "tr": "Atlas haritalarında gizlenen kanlı mihraplar, etraftaki canavarların ruhlarını emer ve oyuncunun biriken saygınlıkla (Tribute) ödül havuzundan değerli eşyalar rezerve etmesine olanak tanır. Ritüellerin sonunda King in the Mists'e giden yollar açılır.",
+        "en": "Blood-soaked altars hidden within Atlas maps drain the souls of slain monsters, allowing players to spend accumulated Tribute to defer and claim high-value rewards. Completing rituals paves the way toward the King in the Mists.",
+        "zh": "隐藏在异界地图中的血腥祭坛会吸收被击杀怪物的灵魂，允许玩家使用积累的贡品（Tribute）在奖励池中预留并兑换珍贵物品。完成仪式将开启通往迷雾之王的道路。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "Mihrap Etkinleştirme ve Tribute",
+            "en": "Altar Activation & Tribute",
+            "zh": "祭坛激活与贡品"
+          },
+          "body": {
+            "tr": "Haritadaki 3 veya 4 mihrabı sırayla temizleyerek canavar dalgalarını alt et ve Tribute biriktir; bu puanlarla ödülleri hemen al veya sonraki haritalar için ertele (Defer).",
+            "en": "Clear sequential altars in the map to gather Tribute, spending or deferring rewards across encounters.",
+            "zh": "依次清空地图中的3到4个祭坛击退怪物波次并积累贡品，使用这些点数立即兑换或延期（Defer）奖励。"
+          },
+          "tag": {
+            "tr": "Mekanik",
+            "en": "Mechanic",
+            "zh": "机制"
+          }
+        },
+        {
+          "title": {
+            "tr": "Deferral (Erteleme) Sistemi",
+            "en": "Deferral System",
+            "zh": "延期系统"
+          },
+          "body": {
+            "tr": "Pahalı Unique eşyaları veya Omen'leri erteleyerek fiyatlarını zamanla düşür ve bütçene uygun hale geldiğinde satın al.",
+            "en": "Defer expensive Unique items or Omens to reduce their Tribute cost over multiple maps until affordable.",
+            "zh": "延期昂贵的暗金或预兆，使其贡品消耗在多次地图后逐渐降低，直至买得起为止。"
+          },
+          "tag": {
+            "tr": "Ekonomi",
+            "en": "Economy",
+            "zh": "经济"
+          }
+        },
+        {
+          "title": {
+            "tr": "Omen ve Ritual Ödülleri",
+            "en": "Omens & Ritual Rewards",
+            "zh": "预兆与仪式奖励"
+          },
+          "body": {
+            "tr": "Ölüm önleme, zanaat koruma (Omen of Amelioration vb.) ve nadir boss anahtarları (An Audience with the King) Ritual havuzunun en değerli kazançlarıdır.",
+            "en": "Life-saving Omens, crafting safeguards (Omen of Amelioration), and boss keys (An Audience with the King) are the pinnacle Ritual drops.",
+            "zh": "救命预兆、制造保护（如改善预兆）以及首领钥匙（谒见国王）是仪式机制最顶级的收获。"
+          },
+          "tag": {
+            "tr": "Loot",
+            "en": "Loot",
+            "zh": "掉落"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#15803d",
+          "icon_id": "ritual_precursor_tablet",
+          "map_symbol": "🩸",
+          "label": {
+            "tr": "Ritual Keşfi",
+            "en": "Ritual Discovery",
+            "zh": "仪式发现"
+          },
+          "sublabel": {
+            "tr": "Atlas Node",
+            "en": "Atlas Node",
+            "zh": "异界节点"
+          },
+          "visual_clue": {
+            "tr": "Kanlı mihrap işareti",
+            "en": "Blood altar marker",
+            "zh": "血腥祭坛标记"
+          },
+          "action": {
+            "tr": "Atlas ağacından Ritual şansını artır",
+            "en": "Allocate Ritual chance on Atlas tree",
+            "zh": "在异界天赋树中点亮仪式几率"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#16a34a",
+          "icon_id": "ritual_precursor_tablet",
+          "map_symbol": "🗿",
+          "label": {
+            "tr": "Ritual Tablet Desteği",
+            "en": "Ritual Tablet Support",
+            "zh": "仪式石板支持"
+          },
+          "sublabel": {
+            "tr": "Map Device Slot",
+            "en": "Map Device Slot",
+            "zh": "地图仪插槽"
+          },
+          "visual_clue": {
+            "tr": "Ritual Precursor Tablet",
+            "en": "Ritual Precursor Tablet",
+            "zh": "仪式先驱石板"
+          },
+          "action": {
+            "tr": "Tablet ile Tribute çarpanını ve defer oranını artır",
+            "en": "Boost Tribute multiplier & deferral discounts",
+            "zh": "用石板提高贡品倍数与折扣"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "beacon",
+          "color": "#22c55e",
+          "icon_id": "an_audience_with_the_king",
+          "map_symbol": "👑",
+          "label": {
+            "tr": "King's Audience Drop",
+            "en": "King's Audience Drop",
+            "zh": "国王谒见掉落"
+          },
+          "sublabel": {
+            "tr": "Boss Key Farm",
+            "en": "Boss Key Farm",
+            "zh": "首领钥匙刷取"
+          },
+          "visual_clue": {
+            "tr": "An Audience with the King anahtarı",
+            "en": "An Audience with the King key",
+            "zh": "谒见国王钥匙"
+          },
+          "action": {
+            "tr": "Ritual ödüllerinden Boss anahtarı düşür",
+            "en": "Farm boss key from Ritual rewards",
+            "zh": "从仪式奖励中刷取首领钥匙"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#4ade80",
+          "icon_id": "omen_of_amelioration",
+          "map_symbol": "🌲",
+          "label": {
+            "tr": "The King in the Mists",
+            "en": "The King in the Mists",
+            "zh": "迷雾之王"
+          },
+          "sublabel": {
+            "tr": "Ritual Pinnacle Arena",
+            "en": "Ritual Pinnacle Arena",
+            "zh": "仪式巅峰竞技场"
+          },
+          "visual_clue": {
+            "tr": "Karanlık orman sığınağı",
+            "en": "Dark forest sanctum",
+            "zh": "黑暗森林圣所"
+          },
+          "action": {
+            "tr": "King in the Mists'i yen ve zirve Unique'leri al",
+            "en": "Defeat King in the Mists & claim uniques",
+            "zh": "击败迷雾之王并获取巅峰暗金"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "king_in_the_mists",
+          "image_id": "boss_king_in_the_mists",
+          "name": {
+            "tr": "The King in the Mists",
+            "en": "The King in the Mists",
+            "zh": "迷雾之王"
+          },
+          "epithet": {
+            "tr": "Lanetli Yabanın Hükümdarı",
+            "en": "Sovereign of the Cursed Wilds",
+            "zh": "诅咒荒野的君主"
+          },
+          "arena": {
+            "tr": "Crux of Nothingness / İlksel Ritüel Korusu",
+            "en": "Crux of Nothingness / Primordial Ritual Grove",
+            "zh": "虚无核心 / 原始仪式密林"
+          },
+          "entry_key_icon_id": "an_audience_with_the_king",
+          "entry_requirement": {
+            "tr": "An Audience with the King (Ritual Ödül Havuzundan düşer)",
+            "en": "An Audience with the King (obtained from Ritual Favor rewards)",
+            "zh": "谒见国王（从仪式贡品奖励池中获取）"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 83–85 · Ritual Zirve Karşılaşması",
+            "en": "Level 83–85 · Ritual Pinnacle Encounter",
+            "zh": "83–85 级 · 仪式巅峰首领战"
+          },
+          "damage_types": [
+            "chaos",
+            "cold",
+            "physical"
+          ],
+          "defenses_tip": {
+            "tr": "Ormandaki ritüel lanetlerine ve kaos patlamalarına karşı yüksek Kaos Direnci ile hareket yeteneklerini hazır tutun.",
+            "en": "Stack Chaos Resistance and keep instant movement skills ready for forest curses and chaos bursts.",
+            "zh": "堆高混沌抗性，并随时准备位移技能以应对森林诅咒与混沌爆发。"
+          },
+          "lore": {
+            "tr": "Lanetli ormanların kadim, geyik boynuzlu hükümdarı; ritüel sunaklarına adanan ruhlarla beslenen mistik bir varlık.",
+            "en": "The ancient, antlered sovereign of the cursed wilds — a mythic entity sustained by souls offered upon blood altars.",
+            "zh": "诅咒密林中头戴鹿角的远古君主，以血腥祭坛献祭的灵魂为食的神秘存在。"
+          },
+          "arena_layout_note": {
+            "tr": "Asılı kan totemleri ve hayaletimsi sis perdeleriyle dolu karanlık orman korusu.",
+            "en": "A dark woodland grove dotted with suspended blood totems and shifting mist veils.",
+            "zh": "布满悬挂血图腾与诡异迷雾帷幕的阴暗森林密地。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Antler Charge",
+                "en": "Antler Charge",
+                "zh": "鹿角冲锋"
+              },
+              "phase": {
+                "tr": "Faz 1",
+                "en": "Phase 1",
+                "zh": "一阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Kralın boynuzları yeşil-mor parlayarak doğrudan oyuncuya doğru hızla hücum eder.",
+                "en": "The King's antlers flare with eerie energy before he lunges straight at the player.",
+                "zh": "国王的鹿角泛起幽光，随后向玩家发起高速直线冲撞。"
+              },
+              "counterplay": {
+                "tr": "Yana doğru zamanlı dodge atarak darbeden kaçının.",
+                "en": "Dodge roll laterally just as the charge begins.",
+                "zh": "在冲锋启动瞬间向侧方翻滚躲避。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Cursed Forest Vines",
+                "en": "Cursed Forest Vines",
+                "zh": "诅咒林蔓"
+              },
+              "phase": {
+                "tr": "Faz 2",
+                "en": "Phase 2",
+                "zh": "二阶段"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Zeminden fışkıran dikenli sarmaşıklar oyuncuyu kökler ve sürekli kaos hasarı verir.",
+                "en": "Thorny vines erupt from the earth to snare the player and deal sustained chaos damage.",
+                "zh": "地面钻出带刺藤蔓缠绕玩家并造成持续混沌伤害。"
+              },
+              "counterplay": {
+                "tr": "Sarmaşık halkaları belirir belirmez hareket yeteneğiyle alandan çıkın.",
+                "en": "Break free immediately with movement skills as soon as vine rings appear.",
+                "zh": "藤蔓预警出现时立刻用位移技能脱身。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Mist Sovereign Blast",
+                "en": "Mist Sovereign Blast",
+                "zh": "迷雾君主爆裂"
+              },
+              "phase": {
+                "tr": "Zirve Fazı",
+                "en": "Pinnacle Phase",
+                "zh": "巅峰阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Kral havada devasa bir ritüel sis küresi toplayarak tüm arenayı tehdit eder.",
+                "en": "The King channels an enormous sphere of ritual mist overhead before detonating it.",
+                "zh": "国王在空中凝聚巨大仪式迷雾球并准备引爆全场。"
+              },
+              "counterplay": {
+                "tr": "Güvenli siper arkasına geçin veya yoğun hasarla boss'u sersemletin.",
+                "en": "Take cover behind safe terrain or stagger the boss before detonation.",
+                "zh": "躲避到安全掩体后方，或在引爆前将其打入眩晕状态。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Blood Totem Ritual",
+                "en": "Blood Totem Ritual",
+                "zh": "血图腾仪式"
+              },
+              "phase": {
+                "tr": "Kritik Can",
+                "en": "Low HP",
+                "zh": "残血阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Arenadaki kan totemleri etkinleşerek Kral'a güç ve can akışı sağlar.",
+                "en": "Blood totems across the grove ignite, channeling vitality and buffs into the King.",
+                "zh": "场地周围的血图腾被点燃，持续为国王输送生命与增益。"
+              },
+              "counterplay": {
+                "tr": "Öncelikle aktif kan totemlerini hızlıca imha edin.",
+                "en": "Prioritize destroying active blood totems immediately.",
+                "zh": "优先迅速摧毁激活中的血图腾。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "pragmatism",
+              "name": {
+                "tr": "Pragmatism",
+                "en": "Pragmatism",
+                "zh": "务实"
+              },
+              "market_query": "Pragmatism"
+            },
+            {
+              "icon_id": "ingenuity",
+              "name": {
+                "tr": "Ingenuity",
+                "en": "Ingenuity",
+                "zh": "独创"
+              },
+              "market_query": "Ingenuity"
+            }
+          ]
+        }
       ]
     },
     "temple": {
@@ -2885,6 +5135,364 @@
             "zh": "赛季第2周后随着成型玩家将全身装备逐件腐化定型，该腰带的配装需求与市集价格会显著攀升！"
           }
         }
+      ],
+      "lore_quote": {
+        "tr": "Vaal medeniyetinin kanla mühürlenmiş ihtişamı, hala yeraltında yankılanıyor.",
+        "en": "The blood-sealed splendor of the Vaal civilization still echoes beneath the earth.",
+        "zh": "被鲜血封印的瓦尔文明辉煌，仍在地下深处回响。"
+      },
+      "lore_story": {
+        "tr": "Lira Vaal bölgesinde uzanan Vaal Harabeleri ve Atziri Tapınağı, antik Vaal ırkının kurban ve kan büyüsü sırlarını barındırır. Oyuncu, Energised Crystal toplayarak 9x9 ızgarada tapınak odalarını (Currency Vault, Lineage Gems Vault) tasarlar, mimar Xipocado'yu yenerek Atziri'ye giden yolu açar.",
+        "en": "Stretching across the Lira Vaal region, the Vaal Ruins and Atziri's Temple hold the dark secrets of ancient Vaal sacrifice and blood magic. Players collect Energised Crystals to layout rooms (Currency Vault, Lineage Gems Vault) on a 9x9 grid, defeat architect Xipocado, and unlock the path to Atziri.",
+        "zh": "延伸至里拉瓦尔地区的瓦尔遗迹与阿兹里神庙，隐藏着古老瓦尔种族的血祭与血魔法秘密。玩家收集充能水晶在 9x9 网格中规划神庙房间（通货金库、血脉宝石金库），击败建筑师 Xipocado 并开启通往阿兹里的大门。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "9x9 Izgara ve Düz Koridor Mimarisi",
+            "en": "9x9 Grid & Straight Spine Layout",
+            "zh": "9x9网格与直干道布局"
+          },
+          "body": {
+            "tr": "Architect Xipocado'ya doğru DÜZ ('sosis') bir koridor çek; köşe döşemeler yan odalara otomatik bağlanmaz. Yan odaları 1 kare uzakta tut.",
+            "en": "Build a STRAIGHT spine path to Architect Xipocado; corner tiles no longer auto-connect. Keep side rooms 1 tile off.",
+            "zh": "用直线主干道直通建筑师 Xipocado；转角格不再自动连接。支线房间与主干保持1格间距。"
+          },
+          "tag": {
+            "tr": "Tapınak Tasarımı",
+            "en": "Temple Layout",
+            "zh": "神庙布局"
+          }
+        },
+        {
+          "title": {
+            "tr": "Restricted Oda Seçimi (Currency Vault)",
+            "en": "Restricted Room Draft (Currency Vault)",
+            "zh": "受限房选择（通货金库）"
+          },
+          "body": {
+            "tr": "Xipocado'yu yenince Currency Vault veya Lineage Gems Vault gibi değerli restricted odaları seçerek kârını maksimize et.",
+            "en": "Draft high-value restricted rooms like Currency Vault or Lineage Gems Vault after defeating Xipocado to maximize profit.",
+            "zh": "击败 Xipocado 后选择通货金库或血脉宝石金库等受限房间以最大化收益。"
+          },
+          "tag": {
+            "tr": "Restricted Odalar",
+            "en": "Restricted Rooms",
+            "zh": "受限房"
+          }
+        },
+        {
+          "title": {
+            "tr": "iLvl 75+ Royal Access ve Atziri",
+            "en": "iLvl 75+ Royal Access & Atziri",
+            "zh": "75+级皇家通道与阿兹里"
+          },
+          "body": {
+            "tr": "Alan Seviyesi 75+ iken Xipocado'yu keserek Royal Access Chamber aç ve Atziri ile 2 aşamalı zirve savaşını tamamla.",
+            "en": "Kill Xipocado at Area Level 75+ to unlock Royal Access Chamber and complete Atziri's 2-phase pinnacle boss fight.",
+            "zh": "在区域等级75+击杀 Xipocado 解锁皇家通道，并完成阿兹里双阶段巅峰首领战。"
+          },
+          "tag": {
+            "tr": "Atziri Sınavı",
+            "en": "Atziri Encounter",
+            "zh": "阿兹里之战"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#F3CA63",
+          "icon_id": "vaal_orb",
+          "map_symbol": "🏛️",
+          "label": {
+            "tr": "Lira Vaal & 6 Vaal Beacon",
+            "en": "Lira Vaal & 6 Vaal Beacons",
+            "zh": "里拉瓦尔与 6 座瓦尔信标"
+          },
+          "sublabel": {
+            "tr": "Energised Crystal ve Temple Tablet",
+            "en": "Energised Crystals & Temple Tablets",
+            "zh": "充能水晶与神庙碑"
+          },
+          "visual_clue": {
+            "tr": "Kuzeydoğu Lira Vaal haritalarında parlayan altın Vaal beacon sütunları.",
+            "en": "Glowing golden Vaal beacon pillars across northeast Lira Vaal maps.",
+            "zh": "东北部里拉瓦尔地图上发光的金色瓦尔信标柱。"
+          },
+          "action": {
+            "tr": "Temple Tablet'lerle 6 Energised Crystal topla ve Temple Console'u aç.",
+            "en": "Collect 6 Energised Crystals using Temple Tablets and open the Temple Console.",
+            "zh": "使用神庙碑收集 6 颗充能水晶并打开神庙控制台。"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#B99BFF",
+          "icon_id": "soul_core_of_azcapa",
+          "map_symbol": "🗺️",
+          "label": {
+            "tr": "9x9 Izgara & Architect Xipocado",
+            "en": "9x9 Grid & Architect Xipocado",
+            "zh": "9x9网格与建筑师 Xipocado"
+          },
+          "sublabel": {
+            "tr": "Currency Vault & Medallion Seçimi",
+            "en": "Currency Vault & Medallion Draft",
+            "zh": "通货金库与奖章选择"
+          },
+          "visual_clue": {
+            "tr": "Kanlı sunaklar ve Vaal mimarisiyle örülü 9x9 tapınak kontrol paneli.",
+            "en": "9x9 temple control panel woven with bloody altars and Vaal architecture.",
+            "zh": "交织着血腥祭坛与瓦尔建筑风格的 9x9 神庙控制面板。"
+          },
+          "action": {
+            "tr": "Düz koridorla Xipocado'ya ulaş, yen ve Restricted oda seç.",
+            "en": "Reach Xipocado via straight spine, defeat him, and draft restricted rooms.",
+            "zh": "通过直干道抵达 Xipocado，击败并选择受限房间。"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "item",
+          "color": "#6CE5FF",
+          "icon_id": "greater_jewellers_orb",
+          "map_symbol": "💎",
+          "label": {
+            "tr": "iLvl 75+ Royal Access Chamber",
+            "en": "iLvl 75+ Royal Access Chamber",
+            "zh": "75+级皇家通道"
+          },
+          "sublabel": {
+            "tr": "Atziri's Chamber ve Tapınak Mühürlenmesi",
+            "en": "Atziri's Chamber & Temple Decay",
+            "zh": "阿兹里密室与神庙衰变"
+          },
+          "visual_clue": {
+            "tr": "Tapınak derinliklerinde parlayan altın kapılı kraliyet koridoru ve mihrap.",
+            "en": "Golden-gated royal hallway and altar glowing deep within the temple.",
+            "zh": "神庙深处闪耀着金色大门的皇家走廊与祭坛。"
+          },
+          "action": {
+            "tr": "Royal Access ve Atziri odalarını girişe bağla, ritüeli tamamla.",
+            "en": "Link Royal Access and Atziri rooms to the entrance and complete the ritual.",
+            "zh": "将皇家通道与阿兹里房间连回入口并完成仪式。"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#E85A5A",
+          "icon_id": "atziris_acuity",
+          "map_symbol": "👑",
+          "label": {
+            "tr": "Queen Atziri Arenası",
+            "en": "Queen Atziri's Arena",
+            "zh": "女王阿兹里竞技场"
+          },
+          "sublabel": {
+            "tr": "Atziri, Queen of the Vaal Sınavı",
+            "en": "Atziri, Queen of the Vaal Encounter",
+            "zh": "瓦尔女王阿兹里之战"
+          },
+          "visual_clue": {
+            "tr": "Ateş ve kanla aydınlatılmış ihtişamlı Vaal taht salonu ve aynalı koridorlar.",
+            "en": "Magnificent Vaal throne room illuminated by fire and blood, with mirrored halls.",
+            "zh": "被烈焰与鲜血照耀的宏伟瓦尔王座厅与镜厅。"
+          },
+          "action": {
+            "tr": "Atziri'nin 2 aşamasını (Red Queen ve Fell Serpent) yen, Atziri's Vault ve 6 Royal Trove yağmala.",
+            "en": "Defeat Atziri's 2 phases, looting Atziri's Vault and 6 Royal Troves.",
+            "zh": "击败阿兹里的双阶段，搜刮阿兹里金库与 6 个皇家宝库。"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "atziri",
+          "image_id": "boss_atziri",
+          "name": {
+            "tr": "Atziri, Queen of the Vaal",
+            "en": "Atziri, Queen of the Vaal",
+            "zh": "瓦尔女王 阿兹里"
+          },
+          "epithet": {
+            "tr": "Kan ve Ebedi Gençliğin Kraliçesi",
+            "en": "Queen of Blood and Eternal Youth",
+            "zh": "鲜血与永恒青春女王"
+          },
+          "arena": {
+            "tr": "Atziri's Vault Throne Room",
+            "en": "Atziri's Vault Throne Room",
+            "zh": "阿兹里金库王座厅"
+          },
+          "entry_key_icon_id": "vaal_orb",
+          "entry_requirement": {
+            "tr": "Royal Access Chamber (iLvl 75+ Temple'da Xipocado yenilerek açılır)",
+            "en": "Royal Access Chamber (unlocked by defeating Xipocado in iLvl 75+ Temple)",
+            "zh": "皇家通道（在 75+ 级神庙中击败 Xipocado 解锁）"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 83 Pinnacle Vaal Karşılaşması",
+            "en": "Level 83 Pinnacle Vaal Encounter",
+            "zh": "83级巅峰首领战"
+          },
+          "damage_types": [
+            "fire",
+            "lightning",
+            "chaos",
+            "physical"
+          ],
+          "defenses_tip": {
+            "tr": "Yansıma (Reflect) mekaniklerine dikkat et; element dirençlerini yüksek tut ve sihirli aynalardan kaçın.",
+            "en": "Watch out for reflect mechanics; cap elemental resists and avoid mirrored reflection clones.",
+            "zh": "注意反伤机制；保持高元素抗性并避开镜像分身。"
+          },
+          "lore": {
+            "tr": "Ebedi gençlik uğruna tüm halkının ruhunu feda eden, Vaal imparatorluğunun trajik ve görkemli kraliçesi.",
+            "en": "The tragic and magnificent queen of the Vaal empire who sacrificed her entire civilization's souls for eternal youth.",
+            "zh": "为了永恒青春而牺牲整个文明灵魂的瓦尔帝国悲壮而宏伟的女王。"
+          },
+          "arena_layout_note": {
+            "tr": "Ayna kopyaların ve ölümcül fırtınaların çıktığı dairesel mermer taht salonu.",
+            "en": "Circular marble throne room where mirror clones and lethal storm phases occur.",
+            "zh": "会涌现镜像分身与致命风暴阶段的圆形大理石王座厅。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Flameblast Conflagration",
+                "en": "Flameblast Conflagration",
+                "zh": "烈焰风暴大火灾"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Zeminde genişleyen ateş halkaları hızla büyüyerek devasa patlama üretir.",
+                "en": "Expanding fire circles on the ground rapidly grow into massive detonations.",
+                "zh": "地面上不断扩大的火焰圆环迅速膨胀并引发巨型爆炸。"
+              },
+              "counterplay": {
+                "tr": "Ateş halkasının henüz büyümekte olduğu güvenli kenar boşluğa kaç.",
+                "en": "Step into the safe outer edges while the blast circle is still expanding.",
+                "zh": "在爆炸圆环尚未完全膨胀时逃到边缘安全区。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Storm Call Tempest",
+                "en": "Storm Call Tempest",
+                "zh": "风暴呼唤暴雨"
+              },
+              "phase": {
+                "tr": "Faz 2",
+                "en": "Phase 2",
+                "zh": "二阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Yıldırım rünleri zemini kaplar ve kısa süre sonra peş peşe yıldırımlar düşer.",
+                "en": "Lightning runes blanket the floor followed by rapid successive strikes.",
+                "zh": "闪电符文布满地面，随后引发密集的连续落雷。"
+              },
+              "counterplay": {
+                "tr": "Sürekli hareket halinde olarak rünlerin yoğun olduğu bölgelerden uzak dur.",
+                "en": "Keep moving continuously to avoid high-rune density zones.",
+                "zh": "保持持续移动，避开符文密集的危险区域。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Mirror Clone Split",
+                "en": "Mirror Clone Split",
+                "zh": "镜像分身分裂"
+              },
+              "phase": {
+                "tr": "Kritik Can",
+                "en": "Low HP",
+                "zh": "残血阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Atziri dört özdeş kopya halinde bölünür; ellerinde farklı silahlar tutar.",
+                "en": "Atziri splits into four identical clones holding different weapons.",
+                "zh": "阿兹里分裂为四个手持不同武器的相同分身。"
+              },
+              "counterplay": {
+                "tr": "Aynalı kopyaya (aynalı el) ASLA vurma, aksi takdirde yansıyan hasarla anında ölürsün.",
+                "en": "NEVER hit the mirror clone (holding the mirror), or reflect damage will instantly kill you.",
+                "zh": "切勿攻击带有镜子的分身，否则会被高额反伤秒杀。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Spear of Atziri",
+                "en": "Spear of Atziri",
+                "zh": "阿兹里之矛"
+              },
+              "phase": {
+                "tr": "Genel Savaş",
+                "en": "General Combat",
+                "zh": "常规战斗"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Hızlı bir şekilde fırlatılan kan mızrağı düz bir hatta ağır fiziksel hasar verir.",
+                "en": "A fast-projected blood spear deals heavy physical damage in a straight line.",
+                "zh": "快速投掷出的血矛在直线轨迹上造成重度物理伤害。"
+              },
+              "counterplay": {
+                "tr": "Mızrak atılmadan önceki doğrultudan yana doğru adımla.",
+                "en": "Sidestep out of the spear's projected linear trajectory.",
+                "zh": "在血矛投掷前向侧方走位闪避。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "atziris_acuity",
+              "name": {
+                "tr": "Atziri's Acuity",
+                "en": "Atziri's Acuity",
+                "zh": "阿兹里的敏锐"
+              },
+              "market_query": "Atziri's Acuity"
+            },
+            {
+              "icon_id": "queens_hunger",
+              "name": {
+                "tr": "The Queen's Hunger",
+                "en": "The Queen's Hunger",
+                "zh": "女王的饥饿"
+              },
+              "market_query": "The Queen's Hunger"
+            },
+            {
+              "icon_id": "zerphis_genesis",
+              "name": {
+                "tr": "Zerphi's Genesis",
+                "en": "Zerphi's Genesis",
+                "zh": "泽菲的创生"
+              },
+              "market_query": "Zerphi's Genesis"
+            },
+            {
+              "icon_id": "soul_core_of_azcapa",
+              "name": {
+                "tr": "Soul Core of Azcapa",
+                "en": "Soul Core of Azcapa",
+                "zh": "阿斯卡帕灵魂核心"
+              },
+              "market_query": "Soul Core of Azcapa"
+            }
+          ]
+        }
       ]
     },
     "conquerors": {
@@ -3213,6 +5821,346 @@
             "zh": "流放之路2全游戏最稀有、身价最高的梦幻暗金神装——接近 -4 秒固定冷却缩减的极品roll值常年稳居魔镜级天价！"
           }
         }
+      ],
+      "lore_quote": {
+        "tr": "Atlas'ın derinliklerindeki tahtlarda oturan fatihler, dünyanın kaderini kendi ellerinde tutar.",
+        "en": "Conquerors sitting upon thrones deep within the Atlas hold the fate of the world in their hands.",
+        "zh": "端坐于异界深处王座之上的征服者，将世界的命运握在手中。"
+      },
+      "lore_story": {
+        "tr": "Wraeclast'ın ötesinden gelen ve Atlas haritalarının kontrolünü ele geçiren Conqueror warlord'ları, kendi kalelerinde (Citadels) güçlerini toplarlar. Oyuncu, haritalarda izlerini takip ederek bu kalelere sızar, warlord'ları yenerek end-game'in en tepe ganimetlerine ve Arbiter yollarına ulaşır.",
+        "en": "Conqueror warlords hailing from beyond Wraeclast seize control of Atlas maps, gathering power within their fortified Citadels. Players track their influence across maps, infiltrate their castles, and defeat these warlords to reach the pinnacle of end-game progression.",
+        "zh": "来自瓦尔克拉斯之外的征服者 warlord 们掌控了异界地图，并在其坚固的城塞中积聚力量。玩家通过在地图中追踪其足迹并渗入其城堡击败这些领主，从而攀登至终局进度的巅峰。"
+      },
+      "mechanic_deep_dive": [
+        {
+          "title": {
+            "tr": "Conqueror Etkisi ve Citadel Sızması",
+            "en": "Conqueror Influence & Citadel Infiltration",
+            "zh": "征服者影响与城塞潜入"
+          },
+          "body": {
+            "tr": "Atlas haritalarında Conqueror etkisini takip ederek harita sonu karşılaşmalarını tetikle ve Citadel anahtarlarını topla.",
+            "en": "Track Conqueror influence across Atlas maps to trigger endgame encounters and harvest Citadel keys.",
+            "zh": "在异界地图中追踪征服者影响，触发终局遭遇并收集城塞钥匙。"
+          },
+          "tag": {
+            "tr": "Mekanik",
+            "en": "Mechanic",
+            "zh": "机制"
+          }
+        },
+        {
+          "title": {
+            "tr": "Tek Haklı (1-Attempt) Citadel Savaşları",
+            "en": "1-Attempt Citadel Boss Fights",
+            "zh": "一命城塞首领战"
+          },
+          "body": {
+            "tr": "Iron, Copper ve Stone Citadel'lerde yalnızca 1 dirilme hakkın vardır; bu yüzden boss mekaniklerini kusursuz oynamak şarttır.",
+            "en": "Citadel encounters grant only 1 attempt, making flawless execution of boss mechanics mandatory.",
+            "zh": "城塞遭遇战仅有1次机会，因此完美处理首领机制至关重要。"
+          },
+          "tag": {
+            "tr": "Zorluk",
+            "en": "Difficulty",
+            "zh": "难度"
+          }
+        },
+        {
+          "title": {
+            "tr": "Zirve Ganimetler ve Crisis Fragment",
+            "en": "Pinnacle Loot & Crisis Fragments",
+            "zh": "巅峰掉落与危机碎片"
+          },
+          "body": {
+            "tr": "Conqueror ve Citadel boss'larından düşen Ancient, Faded, Weathered Crisis Fragment'lar ve Tier-0 Unique'ler ekonominin omurgasını oluşturur.",
+            "en": "Crisis fragments and Tier-0 uniques dropped by conquerors form the backbone of the endgame economy.",
+            "zh": "由征服者与城塞首领掉落的危机碎片与T0暗金构成了终局经济的脊梁。"
+          },
+          "tag": {
+            "tr": "Ekonomi",
+            "en": "Economy",
+            "zh": "经济"
+          }
+        }
+      ],
+      "atlas_access_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#b91c1c",
+          "icon_id": "divine_orb",
+          "map_symbol": "🏰",
+          "label": {
+            "tr": "Conqueror Etkisi",
+            "en": "Conqueror Influence",
+            "zh": "征服者影响"
+          },
+          "sublabel": {
+            "tr": "Atlas Map Trace",
+            "en": "Atlas Map Trace",
+            "zh": "异界地图追踪"
+          },
+          "visual_clue": {
+            "tr": "Haritalarda warlord bayrakları",
+            "en": "Warlord banners on maps",
+            "zh": "地图上的 warlord 旗帜"
+          },
+          "action": {
+            "tr": "Etkilenen haritaları tamamlayarak ipucu topla",
+            "en": "Complete influenced maps to gather clues",
+            "zh": "通关受影响的地图以收集线索"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "beacon",
+          "color": "#dc2626",
+          "icon_id": "ancient_crisis_fragment",
+          "map_symbol": "⛩️",
+          "label": {
+            "tr": "Citadel Konumu",
+            "en": "Citadel Location",
+            "zh": "城塞定位"
+          },
+          "sublabel": {
+            "tr": "T15+ Citadel Fog",
+            "en": "T15+ Citadel Fog",
+            "zh": "T15+城塞迷雾"
+          },
+          "visual_clue": {
+            "tr": "Atlas sisindeki parlak ışık sütunları",
+            "en": "Bright beacon pillars in Atlas fog",
+            "zh": "异界迷雾中的明亮光柱"
+          },
+          "action": {
+            "tr": "Iron, Copper veya Stone Citadel'i aç",
+            "en": "Reveal Iron, Copper, or Stone Citadel",
+            "zh": "开启钢铁、黄铜或岩石城塞"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "tower",
+          "color": "#ef4444",
+          "icon_id": "faded_crisis_fragment",
+          "map_symbol": "⚡",
+          "label": {
+            "tr": "1-Attempt Sınavı",
+            "en": "1-Attempt Trial",
+            "zh": "一命考验"
+          },
+          "sublabel": {
+            "tr": "Warlord Mücadelesi",
+            "en": "Warlord Combat",
+            "zh": "领主战斗"
+          },
+          "visual_clue": {
+            "tr": "Tek haklı boss odası kapısı",
+            "en": "1-attempt boss chamber gate",
+            "zh": "单次机会首领房大门"
+          },
+          "action": {
+            "tr": "Count Geonor veya Jamanra'yı yen",
+            "en": "Defeat Count Geonor or Jamanra",
+            "zh": "击败吉奥诺伯爵或贾曼拉"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#f87171",
+          "icon_id": "headhunter",
+          "map_symbol": "👑",
+          "label": {
+            "tr": "Burning Monolith & Arbiter",
+            "en": "Burning Monolith & Arbiter",
+            "zh": "燃烧巨石阵与仲裁者"
+          },
+          "sublabel": {
+            "tr": "Pinnacle Endgame",
+            "en": "Pinnacle Endgame",
+            "zh": "巅峰终局"
+          },
+          "visual_clue": {
+            "tr": "3 Crisis Fragment birleşimi",
+            "en": "3 Crisis Fragment fusion",
+            "zh": "3块危机碎片融合"
+          },
+          "action": {
+            "tr": "Arbiter of Ash ile savaş ve Headhunter şansını dene",
+            "en": "Fight Arbiter of Ash & farm Headhunter",
+            "zh": "与灰烬仲裁者战斗并尝试获取猎头"
+          }
+        }
+      ],
+      "bosses": [
+        {
+          "id": "conquerors_castle",
+          "image_id": "boss_conquerors_castle",
+          "name": {
+            "tr": "Conquerors of Wraeclast (Kale Warlord'ları)",
+            "en": "Conquerors of Wraeclast (Endgame Castle Warlords)",
+            "zh": "瓦尔克拉斯征服者（终局城堡领主）"
+          },
+          "epithet": {
+            "tr": "Hisarların ve Kalelerin Lordları",
+            "en": "Lords of the Fortified Citadels",
+            "zh": "要塞与城堡之主"
+          },
+          "arena": {
+            "tr": "Müstahkem Endgame Kaleleri (Iron / Copper / Stone Citadel)",
+            "en": "Fortified Endgame Castles (Iron / Copper / Stone Citadels)",
+            "zh": "坚固终局城堡（钢铁 / 黄铜 / 岩石城塞）"
+          },
+          "entry_key_icon_id": "ancient_crisis_fragment",
+          "entry_requirement": {
+            "tr": "T15+ Conqueror / Citadel Kalesi (Tek Deneme Hakkı)",
+            "en": "T15+ Conqueror / Citadel Fortress (1-Attempt Trial)",
+            "zh": "T15+ 征服者 / 城塞堡垒（一命试炼）"
+          },
+          "difficulty_tiers": {
+            "tr": "Citadel T15+ · Pinnacle Warlord Karşılaşması",
+            "en": "Citadel Tier 15+ · Pinnacle Warlord Encounter",
+            "zh": "T15+ 城塞 · 巅峰领主战"
+          },
+          "damage_types": [
+            "physical",
+            "fire",
+            "lightning",
+            "cold"
+          ],
+          "defenses_tip": {
+            "tr": "Tek haklı savaşta tüm element dirençlerinizin (%75+) ve Armour/ES savunma katmanlarınızın eksiksiz olduğundan emin olun.",
+            "en": "In a 1-attempt fight, ensure all elemental resistances (75%+) and Armour/ES layers are fully capped before entering.",
+            "zh": "在一命机制战斗中，入场前务必确保全元素抗性（75%+）与护甲/能量护盾防御层拉满。"
+          },
+          "lore": {
+            "tr": "Wraeclast'ın haritalarını kendi kalelerine hapseden, yıkılan krallıkların gücünden beslenen kudretli fatihler.",
+            "en": "Mighty warlords who bind Atlas regions to their fortified castles, feeding upon the spoils of fallen kingdoms.",
+            "zh": "将异界版图禁锢在各自堡垒之中的强大征服者，汲取陨落王国的力量统治终局。"
+          },
+          "arena_layout_note": {
+            "tr": "Görkemli ve tehlikeli tuzaklarla dolu gotik kale avluları ve taht odaları.",
+            "en": "Grand gothic castle courtyards and throne rooms rigged with lethal siege hazards.",
+            "zh": "宏伟且布满致命攻城陷阱的哥特式城堡庭院与王座厅。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Citadel Siege Slam",
+                "en": "Citadel Siege Slam",
+                "zh": "城塞攻城重击"
+              },
+              "phase": {
+                "tr": "Faz 1",
+                "en": "Phase 1",
+                "zh": "一阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Warlord devasa kuşatma silahını havaya kaldırıp zemini sarsan darbe indirir.",
+                "en": "The Warlord raises a massive siege weapon overhead for a ground-shattering slam.",
+                "zh": "领主高举巨型攻城武器，蓄力砸出震裂地面的重击。"
+              },
+              "counterplay": {
+                "tr": "Darbe alanı kızardığında zamanında güvenli mesafeye dodge atın.",
+                "en": "Dodge well clear of the telegraphed impact zone before it lands.",
+                "zh": "冲击范围亮起时及时翻滚撤离危险区域。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Elemental Bastion",
+                "en": "Elemental Bastion",
+                "zh": "元素壁垒"
+              },
+              "phase": {
+                "tr": "Faz 2",
+                "en": "Phase 2",
+                "zh": "二阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Arenada beliren element pilonları Warlord'a koruyucu kalkan ve dalga hasarı sağlar.",
+                "en": "Elemental pylons rise around the arena, shielding the Warlord and pulsing waves.",
+                "zh": "竞技场四周升起元素方尖碑，为领主提供护盾并释放元素波。"
+              },
+              "counterplay": {
+                "tr": "Kalkan üreten element pilonlarını öncelikli olarak yok edin.",
+                "en": "Destroy the shield-generating pylons immediately.",
+                "zh": "第一时间击毁提供护盾的元素方尖碑。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Warlord's Decree",
+                "en": "Warlord's Decree",
+                "zh": "领主敕令"
+              },
+              "phase": {
+                "tr": "Kritik Can",
+                "en": "Low HP",
+                "zh": "残血阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Tüm avluyu tarayan dönen kızıl enerji ışınları etkinleşir.",
+                "en": "Rotating crimson energy beams sweep across the entire courtyard.",
+                "zh": "覆盖整个庭院的旋转猩红能量光束启动扫射。"
+              },
+              "counterplay": {
+                "tr": "Işınların dönüş hızına uyarak aralarındaki güvenli boşlukta kalın.",
+                "en": "Rotate smoothly in the safe wedges between sweeping beams.",
+                "zh": "顺着光束旋转节奏保持在安全扇形空隙内。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Reinforcement Call",
+                "en": "Reinforcement Call",
+                "zh": "援军集结"
+              },
+              "phase": {
+                "tr": "Çağrı Fazı",
+                "en": "Add Phase",
+                "zh": "召唤阶段"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Kale kapılarından seçkin muhafız dalgaları arenaya akın eder.",
+                "en": "Waves of elite garrison guards pour through the castle gates.",
+                "zh": "精锐守军浪潮从城堡大门源源不断涌入竞技场。"
+              },
+              "counterplay": {
+                "tr": "Alan etkili (AoE) yeteneklerle muhafızları hızlıca temizleyip flask şarjı toplayın.",
+                "en": "Clear the adds swiftly with AoE skills to refill flask charges.",
+                "zh": "用范围技能快速清掉援军并借机补充药剂充能。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "headhunter",
+              "name": {
+                "tr": "Headhunter",
+                "en": "Headhunter",
+                "zh": "猎首"
+              },
+              "market_query": "Headhunter"
+            },
+            {
+              "icon_id": "astramentis",
+              "name": {
+                "tr": "Astramentis",
+                "en": "Astramentis",
+                "zh": "群星"
+              },
+              "market_query": "Astramentis"
+            }
+          ]
+        }
       ]
     }
   },
@@ -3320,6 +6268,200 @@
             "zh": "净化枢纽搭配“易爆链路”（15%生成已净化/腐化区）是刷取高价破裂石（Fracturing Orb）的核心来源；1.0增强的“陈年腐化”还提供13%精华双重腐化。"
           }
         }
+      ],
+      "lore_quote": {
+        "tr": "Vaal medeniyetinin en büyük ve en tehlikeli dehası; bilginin sınırlarını zorlayan karanlık alim.",
+        "en": "The greatest and most dangerous genius of the Vaal civilization; a dark scholar pushing the limits of knowledge.",
+        "zh": "瓦尔文明最伟大也最危险的天才；将知识推向极限的黑暗学者。"
+      },
+      "lore_story": {
+        "tr": "Doryani, Vaal medeniyetinin çöküşüne yol açan deneylerin arkasındaki baş alimdir. PoE 2 1.0 endgame'inde, oyunculara Stone Citadel erişimi, eşsiz zanaat glifleri ve harita hayatta kalma bonusları sunarak en stratejik Ustalardan biri olarak geri döner.",
+        "en": "Doryani is the lead scholar behind the experiments that triggered the collapse of the Vaal civilization. In PoE 2 1.0 endgame, he returns as a pivotal Master offering Stone Citadel access, unique crafting glyphs, and crucial map survival bonuses.",
+        "zh": "多里亚尼是导致瓦尔文明崩溃的实验背后的首席学者。在 PoE 2 1.0 终局中，他作为核心大师回归，为玩家提供岩石城塞入口、独特的制造符文与关键的地图生存加成。"
+      },
+      "atlas_location_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#78716c",
+          "icon_id": "weathered_crisis_fragment",
+          "map_symbol": "🏛️",
+          "label": {
+            "tr": "Stone Citadel Keşfi",
+            "en": "Stone Citadel Discovery",
+            "zh": "岩石城塞发现"
+          },
+          "sublabel": {
+            "tr": "Doryani's Domain",
+            "en": "Doryani's Domain",
+            "zh": "多里亚尼领地"
+          },
+          "visual_clue": {
+            "tr": "Gri taş tapınak simgesi",
+            "en": "Grey stone temple icon",
+            "zh": "灰色石头神庙图标"
+          },
+          "action": {
+            "tr": "Stone Citadel haritasını aç ve Doryani ile tanış",
+            "en": "Unlock Stone Citadel map & meet Doryani",
+            "zh": "解锁岩石城塞地图并结识多里亚尼"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#a8a29e",
+          "icon_id": "waystone_t15",
+          "map_symbol": "📜",
+          "label": {
+            "tr": "Glyph & Shop Sistemi",
+            "en": "Glyph & Shop System",
+            "zh": "符文与商店系统"
+          },
+          "sublabel": {
+            "tr": "Usta Dükkanı",
+            "en": "Master Shop",
+            "zh": "大师商店"
+          },
+          "visual_clue": {
+            "tr": "Özel ticaret tezgahı",
+            "en": "Special trading stall",
+            "zh": "特殊交易摊位"
+          },
+          "action": {
+            "tr": "Doryani'nin gliflerini ve Waystone'larını satın al",
+            "en": "Purchase Doryani's glyphs & Waystones",
+            "zh": "购买多里亚尼的符文与引路石"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "beacon",
+          "color": "#d6d3d1",
+          "icon_id": "weathered_crisis_fragment",
+          "map_symbol": "⚙️",
+          "label": {
+            "tr": "Stitch the Flesh Glifi",
+            "en": "Stitch the Flesh Glyph",
+            "zh": "缝合血肉符文"
+          },
+          "sublabel": {
+            "tr": "Revive Koruması",
+            "en": "Revive Protection",
+            "zh": "复活保护"
+          },
+          "visual_clue": {
+            "tr": "Can damarı simgesi",
+            "en": "Lifeline symbol",
+            "zh": "生命线符号"
+          },
+          "action": {
+            "tr": "+1 Dirilme hakkı sağlayan glifi etkinleştir",
+            "en": "Equip glyph granting +1 Revive",
+            "zh": "装备提供+1复活的符文"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#f5f5f4",
+          "icon_id": "sacred_flame",
+          "map_symbol": "⚔️",
+          "label": {
+            "tr": "Weathered Crisis Fragment",
+            "en": "Weathered Crisis Fragment",
+            "zh": "风化危机碎片"
+          },
+          "sublabel": {
+            "tr": "Arbiter Yolu",
+            "en": "Path to Arbiter",
+            "zh": "仲裁者之路"
+          },
+          "visual_clue": {
+            "tr": "Stone Citadel boss odası",
+            "en": "Stone Citadel boss chamber",
+            "zh": "岩石城塞首领房"
+          },
+          "action": {
+            "tr": "Doryani'yi yenerek Weathered Fragment'ı al",
+            "en": "Defeat Doryani & harvest Weathered Fragment",
+            "zh": "击败多里亚尼并获取风化碎片"
+          }
+        }
+      ],
+      "player_benefits": [
+        {
+          "category": "progression",
+          "badge": {
+            "tr": "Revive Koruması",
+            "en": "Revive Protection",
+            "zh": "复活保护"
+          },
+          "title": {
+            "tr": "Stitch the Flesh (+1 Revive)",
+            "en": "Stitch the Flesh (+1 Revive)",
+            "zh": "缝合血肉（+1复活）"
+          },
+          "desc": {
+            "tr": "6-modlu zorlu T15/T16 haritalarda 0 olan taban dirilme hakkınızı +1'e çıkararak haritaların yanmasını önler.",
+            "en": "Boosts base revives from 0 on 6-mod juiced T15/T16 maps to +1, preventing costly map bricks.",
+            "zh": "将6词缀满难度T15/T16地图中归零的基础复活次数提升至+1，防止地图直接报废。"
+          }
+        },
+        {
+          "category": "loot",
+          "badge": {
+            "tr": "Citadel Anahtarı",
+            "en": "Citadel Key",
+            "zh": "城塞钥匙"
+          },
+          "title": {
+            "tr": "Weathered Crisis Fragment",
+            "en": "Weathered Crisis Fragment",
+            "zh": "风化危机碎片"
+          },
+          "desc": {
+            "tr": "Burning Monolith'te Arbiter savaşını açmak ve borsada yüksek Divine karşılığı satmak için zorunlu anahtardır.",
+            "en": "Essential key required to unlock the Arbiter fight at the Burning Monolith or trade for massive Divines.",
+            "zh": "在燃烧巨石阵开启仲裁者之战或在市集兑换巨额神圣石不可或缺的钥匙。"
+          }
+        },
+        {
+          "category": "economy",
+          "badge": {
+            "tr": "Waystone Tedariği",
+            "en": "Waystone Sustain",
+            "zh": "引路石续航"
+          },
+          "title": {
+            "tr": "Doryani's Vault Shop",
+            "en": "Doryani's Vault Shop",
+            "zh": "多里亚尼金库商店"
+          },
+          "desc": {
+            "tr": "Yüksek kademe T14-T16 Waystone'ları ve nadir Precursor Tablet'leri doğrudan Usta dükkanından temin etmenizi sağlar.",
+            "en": "Grants direct access to high-tier T14-T16 Waystones and rare Precursor Tablets directly from the Master shop.",
+            "zh": "直接从大师商店获取高阶T14-T16引路石与稀有先驱石板。"
+          }
+        },
+        {
+          "category": "crafting",
+          "badge": {
+            "tr": "Vaal Zanaatı",
+            "en": "Vaal Crafting",
+            "zh": "瓦尔制造"
+          },
+          "title": {
+            "tr": "Evolutionary Pressure",
+            "en": "Evolutionary Pressure",
+            "zh": "进化压力"
+          },
+          "desc": {
+            "tr": "Eşyaların ve Waystone'ların yozlaşma (corruption) ve modifikasyon şanslarını optimize eder.",
+            "en": "Optimizes corruption and modification outcomes on endgame gear and Waystones.",
+            "zh": "优化终局装备与引路石的腐化与词缀改造效果。"
+          }
+        }
       ]
     },
     "hilda": {
@@ -3425,6 +6567,200 @@
             "zh": "不同于多里亚尼禁用复活，此天赋在保留复活容错的同时可从巅峰首领（5%）与多首领传奇怪（1%）身上搜刮额外暗金，并让逃往邻图的流放者全身装备升阶。"
           }
         }
+      ],
+      "lore_quote": {
+        "tr": "Demirin ve örsün acımasız kraliçesi; en sert metalleri bile iradesine boyun eğdiren ustabaşı.",
+        "en": "The ruthless queen of iron and anvil; a master smith who bends even the hardest metals to her will.",
+        "zh": "铁与铁砧的冷酷女王；令最坚硬的金属也屈服于其意志的大师工匠。"
+      },
+      "lore_story": {
+        "tr": "Hilda, Kalguuran mühendisliğinin ve demircilik sanatının zirvesini temsil eder. Endgame haritalarında oyunculara ekipman dayanıklılığı, socket optimizasyonu ve zanaat maliyetlerinde devrim niteliğinde avantajlar sağlar.",
+        "en": "Hilda represents the pinnacle of Kalguuran engineering and smithing artistry. In endgame maps, she grants players revolutionary advantages in gear durability, socket optimization, and crafting costs.",
+        "zh": "希尔达代表了卡尔古恩工程学与锻造艺术的巅峰。在终局地图中，她为玩家提供装备耐久、孔洞优化与制造消耗方面的革命性优势。"
+      },
+      "atlas_location_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#b45309",
+          "icon_id": "scrap_metal",
+          "map_symbol": "⚒️",
+          "label": {
+            "tr": "Kalguuran Forge Keşfi",
+            "en": "Kalguuran Forge Discovery",
+            "zh": "卡尔古恩锻炉发现"
+          },
+          "sublabel": {
+            "tr": "Hilda's Workshop",
+            "en": "Hilda's Workshop",
+            "zh": "希尔达工坊"
+          },
+          "visual_clue": {
+            "tr": "Alevli örs ve demir simgesi",
+            "en": "Flaming anvil & iron icon",
+            "zh": "烈焰铁砧与铁锤图标"
+          },
+          "action": {
+            "tr": "Harita demirci karşılaşmalarını tamamla",
+            "en": "Complete map blacksmith encounters",
+            "zh": "通关地图铁匠遭遇战"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#d97706",
+          "icon_id": "greater_jewellers_orb",
+          "map_symbol": "💎",
+          "label": {
+            "tr": "Socket & Link Optimizasyonu",
+            "en": "Socket & Link Optimization",
+            "zh": "孔洞与连线优化"
+          },
+          "sublabel": {
+            "tr": "Socket Master",
+            "en": "Socket Master",
+            "zh": "插槽大师"
+          },
+          "visual_clue": {
+            "tr": "Mücevher ve küre simgeleri",
+            "en": "Jewel & orb symbols",
+            "zh": "珠宝与宝珠符号"
+          },
+          "action": {
+            "tr": "Hilda'nın zanaat tezgahından socket yükselt",
+            "en": "Upgrade sockets at Hilda's bench",
+            "zh": "在希尔达工作台升级插槽"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "beacon",
+          "color": "#f59e0b",
+          "icon_id": "svalinn",
+          "map_symbol": "🛡️",
+          "label": {
+            "tr": "Zırh ve Silah Güçlendirme",
+            "en": "Armor & Weapon Buff",
+            "zh": "护甲与武器强化"
+          },
+          "sublabel": {
+            "tr": "Master Smithing",
+            "en": "Master Smithing",
+            "zh": "大师锻造"
+          },
+          "visual_clue": {
+            "tr": "Zırh dayanıklılık pilonu",
+            "en": "Armor durability pylon",
+            "zh": "护甲耐久柱"
+          },
+          "action": {
+            "tr": "Kalguuran ekipman bonuslarını aktif et",
+            "en": "Activate Kalguuran gear bonuses",
+            "zh": "激活卡尔古恩装备加成"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#fbbf24",
+          "icon_id": "olroths_resolve",
+          "map_symbol": "🌟",
+          "label": {
+            "tr": "Hilda's Masterwork",
+            "en": "Hilda's Masterwork",
+            "zh": "希尔达杰作"
+          },
+          "sublabel": {
+            "tr": "Pinnacle Crafting",
+            "en": "Pinnacle Crafting",
+            "zh": "巅峰制造"
+          },
+          "visual_clue": {
+            "tr": "Altın sarısı forge kapısı",
+            "en": "Golden forge gate",
+            "zh": "金黄色锻炉大门"
+          },
+          "action": {
+            "tr": "Zirve zanaat tariflerini ve Unique güçleri aç",
+            "en": "Unlock pinnacle crafting & unique powers",
+            "zh": "解锁巅峰制造配方与暗金力量"
+          }
+        }
+      ],
+      "player_benefits": [
+        {
+          "category": "crafting",
+          "badge": {
+            "tr": "Socket Tasarrufu",
+            "en": "Socket Savings",
+            "zh": "插槽省流"
+          },
+          "title": {
+            "tr": "Master Socketing",
+            "en": "Master Socketing",
+            "zh": "大师插槽强化"
+          },
+          "desc": {
+            "tr": "Eşyalara ek socket ve link açma maliyetlerini büyük ölçüde düşürerek jeweler orb tasarrufu sağlar.",
+            "en": "Massively reduces jeweler orb costs for opening extra sockets and links on high-end gear.",
+            "zh": "大幅降低在高端装备上开启额外插槽与连线的宝珠消耗。"
+          }
+        },
+        {
+          "category": "loot",
+          "badge": {
+            "tr": "Kalguuran Ekipman",
+            "en": "Kalguuran Gear",
+            "zh": "卡尔古恩装备"
+          },
+          "title": {
+            "tr": "Forged Perfection",
+            "en": "Forged Perfection",
+            "zh": "锻造完美"
+          },
+          "desc": {
+            "tr": "Düşen silah ve zırhların temel kalitelerini (Quality) %30'un üzerine çıkararak yüksek zırh/hasar verir.",
+            "en": "Boosts base weapon and armor quality past 30%, granting superior physical defenses and base DPS.",
+            "zh": "将掉落武器与护甲的基础品质提升至30%以上，提供卓越的物理防御与基础秒伤。"
+          }
+        },
+        {
+          "category": "progression",
+          "badge": {
+            "tr": "Dayanıklılık",
+            "en": "Durability",
+            "zh": "耐久加成"
+          },
+          "title": {
+            "tr": "Unbreakable Iron",
+            "en": "Unbreakable Iron",
+            "zh": "不屈之铁"
+          },
+          "desc": {
+            "tr": "Karakterin zırh değerlerine ve blok şansına kalıcı yüzde bonusları ekleyerek hayatta kalmayı artırır.",
+            "en": "Adds permanent percentage bonuses to character armor values and block chance, boosting survivability.",
+            "zh": "为角色的护甲值与格挡率提供永久百分比加成，显著提升生存能力。"
+          }
+        },
+        {
+          "category": "economy",
+          "badge": {
+            "tr": "Zanaat Maliyeti",
+            "en": "Crafting Cost",
+            "zh": "制造消耗"
+          },
+          "title": {
+            "tr": "Efficient Smelting",
+            "en": "Efficient Smelting",
+            "zh": "高效熔炼"
+          },
+          "desc": {
+            "tr": "Exotic Coinage ve hurda metal dönüşümlerinde ekstra verimlilik sağlayarak üretim ekonomisini rahatlatır.",
+            "en": "Provides extra efficiency in Exotic Coinage and scrap metal conversions, streamlining crafting economy.",
+            "zh": "在异域币与废金属转化中提供额外效率，优化制造经济。"
+          }
+        }
       ]
     },
     "jado": {
@@ -3528,6 +6864,200 @@
             "tr": "+%100 Nadir Sandık (Abyssal Depths içindekileri de ikiye katlar!) ve +%100 Unique Strongbox verir; Cryptic Key ile bol Divine atan Researcher's kasalarını ikinci kez açar ve Ornate 'Legacy of the Order'dan folyo Reliquary Key düşürür!",
             "en": "Doubles Rare Chests (including inside Abyssal Depths!) & Unique Strongboxes, drops Cryptic Keys to reopen currency-packed Researcher's Strongboxes twice, and unlocks Ornate 'Legacy of the Order' Twilight Reliquary Keys!",
             "zh": "翻倍全图及深渊地穴内的稀有宝箱与传奇保险箱，掉落神秘钥匙可将满地通货的研究员保险箱（Researcher's）原地重开第二次，并刷新华丽底材“教团之遗”产出闪卡暮光圣物厅钥匙！"
+          }
+        }
+      ],
+      "lore_quote": {
+        "tr": "Yasak hazinelerin ve gölgelerdeki ticaretin efendisi; her şeyin bir bedeli olduğunu bilen gizemli tacir.",
+        "en": "Master of forbidden treasures and shadow trade; a mysterious merchant who knows everything has a price.",
+        "zh": "禁忌宝藏与暗影交易的主宰；深知万物皆有其价的神秘商人。"
+      },
+      "lore_story": {
+        "tr": "Jado, gölgeler ardındaki en büyük tüccar ve koleksiyonerdir. Endgame haritalarında oyunculara garantili Unique düşüşleri, karaborsa ticaret imkanları ve olağanüstü nadir eşya bulma oranları (Item Rarity/Quantity) sunar.",
+        "en": "Jado is the preeminent shadow merchant and collector. In endgame maps, he grants players guaranteed Unique drops, black-market trading access, and exceptional item rarity and quantity bonuses.",
+        "zh": "贾多是幕后最显赫的暗影商人与收藏家。在终局地图中，她为玩家提供必掉暗金、黑市交易渠道以及卓越的物品稀有度与数量加成。"
+      },
+      "atlas_location_nodes": [
+        {
+          "step": 1,
+          "node_type": "biome",
+          "color": "#581c87",
+          "icon_id": "overseer_precursor_tablet",
+          "map_symbol": "💰",
+          "label": {
+            "tr": "Shadow Market Keşfi",
+            "en": "Shadow Market Discovery",
+            "zh": "暗影市场发现"
+          },
+          "sublabel": {
+            "tr": "Jado's Bazaar",
+            "en": "Jado's Bazaar",
+            "zh": "贾多集市"
+          },
+          "visual_clue": {
+            "tr": "Mor pelerinli tüccar simgesi",
+            "en": "Purple-cloaked merchant icon",
+            "zh": "紫色斗篷商人图标"
+          },
+          "action": {
+            "tr": "Atlas haritalarında Jado karşılaşmalarını bul",
+            "en": "Locate Jado encounters across Atlas maps",
+            "zh": "在异界地图中寻找贾多遭遇战"
+          }
+        },
+        {
+          "step": 2,
+          "node_type": "tower",
+          "color": "#6b21a8",
+          "icon_id": "headhunter",
+          "map_symbol": "🔮",
+          "label": {
+            "tr": "In The Wrong Hands Glifi",
+            "en": "In The Wrong Hands Glyph",
+            "zh": "落入错手符文"
+          },
+          "sublabel": {
+            "tr": "Garantili Unique",
+            "en": "Guaranteed Unique",
+            "zh": "必掉暗金"
+          },
+          "visual_clue": {
+            "tr": "Parlak eşya sandığı",
+            "en": "Glowing item chest",
+            "zh": "发光物品宝箱"
+          },
+          "action": {
+            "tr": "Boss öldürmelerinde +1 garantili Unique aç",
+            "en": "Unlock guaranteed +1 Unique on boss kills",
+            "zh": "解锁击杀首领必掉+1暗金"
+          }
+        },
+        {
+          "step": 3,
+          "node_type": "beacon",
+          "color": "#7e22ce",
+          "icon_id": "divine_orb",
+          "map_symbol": "📈",
+          "label": {
+            "tr": "Black Market Ekonomi",
+            "en": "Black Market Economy",
+            "zh": "黑市经济"
+          },
+          "sublabel": {
+            "tr": "Currency Exchange",
+            "en": "Currency Exchange",
+            "zh": "通货交易所"
+          },
+          "visual_clue": {
+            "tr": "Altın ve mücevher yığını",
+            "en": "Gold & jewel pile",
+            "zh": "金币与珠宝堆"
+          },
+          "action": {
+            "tr": "Jado'nun karaborsa ticaret tariflerini kullan",
+            "en": "Utilize Jado's black-market trade recipes",
+            "zh": "利用贾多的黑市交易配方"
+          }
+        },
+        {
+          "step": 4,
+          "node_type": "boss_gate",
+          "color": "#9333ea",
+          "icon_id": "mirror_of_kalandra",
+          "map_symbol": "✨",
+          "label": {
+            "tr": "Jado's Vault Jackpot",
+            "en": "Jado's Vault Jackpot",
+            "zh": "贾多金库大奖"
+          },
+          "sublabel": {
+            "tr": "Tier-0 Drop Boost",
+            "en": "Tier-0 Drop Boost",
+            "zh": "T0掉落提升"
+          },
+          "visual_clue": {
+            "tr": "Mor kristalli hazine odası",
+            "en": "Purple crystal treasure room",
+            "zh": "紫色水晶宝藏室"
+          },
+          "action": {
+            "tr": "Zirve Rarity bonusları ile Tier-0 eşyaları topla",
+            "en": "Gather Tier-0 items with peak Rarity bonuses",
+            "zh": "凭借巅峰稀有度加成收集T0神装"
+          }
+        }
+      ],
+      "player_benefits": [
+        {
+          "category": "loot",
+          "badge": {
+            "tr": "Garantili Unique",
+            "en": "Guaranteed Unique",
+            "zh": "必掉暗金"
+          },
+          "title": {
+            "tr": "In The Wrong Hands",
+            "en": "In The Wrong Hands",
+            "zh": "落入错手"
+          },
+          "desc": {
+            "tr": "Powerful Map Boss kesimlerinde ekstra garantili Unique eşya düşürerek boss farm verimliliğini tavan yaptırır.",
+            "en": "Grants extra guaranteed Unique items on Powerful Map Boss kills, skyrocketing boss farming efficiency.",
+            "zh": "在击杀强力地图首领时额外掉落必定暗金，使首领速刷效率达到顶峰。"
+          }
+        },
+        {
+          "category": "economy",
+          "badge": {
+            "tr": "Karaborsa",
+            "en": "Black Market",
+            "zh": "黑市"
+          },
+          "title": {
+            "tr": "Shadow Bidding",
+            "en": "Shadow Bidding",
+            "zh": "暗影竞标"
+          },
+          "desc": {
+            "tr": "Nadir para birimleri ve boss anahtarları arasında karlı takas oranları ve indirimler sunar.",
+            "en": "Offers lucrative exchange rates and discounts between rare currencies and boss keys.",
+            "zh": "在稀有通货与首领钥匙之间提供丰厚的汇率与折扣。"
+          }
+        },
+        {
+          "category": "progression",
+          "badge": {
+            "tr": "Item Rarity",
+            "en": "Item Rarity",
+            "zh": "物品稀有度"
+          },
+          "title": {
+            "tr": "Gilded Fortune",
+            "en": "Gilded Fortune",
+            "zh": "镀金财富"
+          },
+          "desc": {
+            "tr": "Karaktere ve haritalara kalıcı Item Rarity / Quantity bonusları ekleyerek genel drop kalitesini artırır.",
+            "en": "Adds permanent Item Rarity and Quantity bonuses to characters and maps, elevating overall drop quality.",
+            "zh": "为角色与地图增加永久物品稀有度与数量加成，全面提升掉落品质。"
+          }
+        },
+        {
+          "category": "crafting",
+          "badge": {
+            "tr": "Özel Materyal",
+            "en": "Special Material",
+            "zh": "特殊素材"
+          },
+          "title": {
+            "tr": "Forbidden Cache",
+            "en": "Forbidden Cache",
+            "zh": "禁忌藏品"
+          },
+          "desc": {
+            "tr": "Zanaat ve yükseltme için gereken nadir katalizör ve özleri doğrudan temin etmenizi sağlar.",
+            "en": "Provides direct procurement of rare catalysts and essences needed for advanced crafting.",
+            "zh": "提供高级制造所需稀有催化剂与精髓的直接获取渠道。"
           }
         }
       ]

@@ -2,7 +2,7 @@
 ; Per-user install (%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay): no UAC prompt, preserves %APPDATA% user settings.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.68.0"
+  #define MyAppVersion "1.69.0"
 #endif
 
 #define MyAppName "PoE2 Exalt Overlay"

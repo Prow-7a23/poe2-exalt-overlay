@@ -84,6 +84,14 @@ from ...endgame_pedia import (
 from ...i18n import t
 from ..atlas_tree_canvas import AtlasTreeCanvas, clear_atlas_art_cache, make_atlas_tree_icon
 from ..castle_map_canvas import CastleWarMapCanvas
+from ..endgame_visual_widgets import (
+    ActivityLoreHeroCard,
+    BossBattleShowcaseWidget,
+    InteractiveAtlasAccessWidget,
+    MasterDossierVisualPanel,
+    MechanicDeepDiveSection,
+    clear_visual_widget_pixmap_caches,
+)
 from ..master_stone_tablet import (
     MASTER_VISUAL_THEMES,
     MasterStoneTabletWidget,
@@ -589,6 +597,12 @@ class EndgameTabWidget(QWidget):
         self._checkbox_refs: dict[str, QCheckBox] = {}
         self._conq_fac_chips: dict[str, QPushButton] = {}
         self._conq_status_chips: dict[str, QPushButton] = {}
+        self._atlas_guide_visual_widgets: list[QWidget] = []
+        self._conq_guide_visual_widgets: list[QWidget] = []
+        self._atlas_boss_showcase: BossBattleShowcaseWidget | None = None
+        self._conq_boss_showcase: BossBattleShowcaseWidget | None = None
+        self._master_dossier_panel: MasterDossierVisualPanel | None = None
+        self._responsive_dirty: set[str] = set()
         self._saved_horiz_ratio: float = 0.35
 
         from ..theme import ensure_fusion_style
@@ -766,7 +780,7 @@ class EndgameTabWidget(QWidget):
             self.atlas_inner_strip,
             self.atlas_inner_group,
             self.atlas_inner_btns,
-        ) = self._make_subnav_strip(3, self._on_atlas_inner_tab_clicked)
+        ) = self._make_subnav_strip(4, self._on_atlas_inner_tab_clicked)
         ws_lay.addWidget(self.atlas_inner_strip)
 
         self.atlas_inner_stack = QStackedWidget()
@@ -999,8 +1013,17 @@ class EndgameTabWidget(QWidget):
         self.atlas_loot_scroll = _make_scroll_area(self.atlas_loot_inner, min_w=0, min_h=110)
         self.atlas_inner_stack.addWidget(self.atlas_loot_scroll)
 
+        # --- Inner Sub-Tab 3: Bosslar & Savaş (Interactive Boss Battle Showcase) ---
+        self.atlas_bosses_inner = QWidget()
+        self.atlas_bosses_inner.setMinimumWidth(0)
+        self.atlas_bosses_lay = QVBoxLayout(self.atlas_bosses_inner)
+        self.atlas_bosses_lay.setContentsMargins(2, 2, 2, 8)
+        self.atlas_bosses_lay.setSpacing(8)
+        self.atlas_bosses_scroll = _make_scroll_area(self.atlas_bosses_inner, min_w=0, min_h=110)
+        self.atlas_inner_stack.addWidget(self.atlas_bosses_scroll)
+
     # ------------------------------------------------------------------
-    # Top Tab [7]: Conquerors (3 Nested Sub-Tabs)
+    # Top Tab [7]: Conquerors (4 Nested Sub-Tabs)
     # ------------------------------------------------------------------
 
     def _build_conquerors_page(self) -> None:
@@ -1014,7 +1037,7 @@ class EndgameTabWidget(QWidget):
             self.conq_inner_strip,
             self.conq_inner_group,
             self.conq_inner_btns,
-        ) = self._make_subnav_strip(3, self._on_conq_inner_tab_clicked)
+        ) = self._make_subnav_strip(4, self._on_conq_inner_tab_clicked)
         cp_lay.addWidget(self.conq_inner_strip)
 
         self.conq_inner_stack = QStackedWidget()
@@ -1209,6 +1232,15 @@ class EndgameTabWidget(QWidget):
         self.conq_loot_lay.setSpacing(8)
         self.conq_loot_scroll = _make_scroll_area(self.conq_loot_inner, min_w=0, min_h=110)
         self.conq_inner_stack.addWidget(self.conq_loot_scroll)
+
+        # --- Conquerors Sub-Tab 3: Bosslar & Savaş ---
+        self.conq_bosses_inner = QWidget()
+        self.conq_bosses_inner.setMinimumWidth(0)
+        self.conq_bosses_lay = QVBoxLayout(self.conq_bosses_inner)
+        self.conq_bosses_lay.setContentsMargins(2, 2, 2, 8)
+        self.conq_bosses_lay.setSpacing(8)
+        self.conq_bosses_scroll = _make_scroll_area(self.conq_bosses_inner, min_w=0, min_h=110)
+        self.conq_inner_stack.addWidget(self.conq_bosses_scroll)
 
         self.sub_stack.addWidget(self.conq_page)
 
@@ -1485,6 +1517,43 @@ class EndgameTabWidget(QWidget):
                 self._sync_master_scroll_geometry()
             elif index == 9:
                 self.apply_responsive_width(self._effective_responsive_width())
+        self._flush_active_responsive_dirty()
+
+    def _flush_active_responsive_dirty(self) -> None:
+        if not self._responsive_dirty:
+            return
+        top_idx = self.sub_stack.currentIndex()
+        if top_idx < len(ATLAS_TOP_TAB_IDS):
+            inner_idx = self.atlas_inner_stack.currentIndex()
+            if inner_idx == 1 and "atlas_guide" in self._responsive_dirty:
+                self._responsive_dirty.discard("atlas_guide")
+                self._render_atlas_guide_subtab()
+            elif inner_idx == 2 and "atlas_loot" in self._responsive_dirty:
+                self._responsive_dirty.discard("atlas_loot")
+                self._render_atlas_loot_subtab()
+        elif top_idx == 7:
+            inner_idx = self.conq_inner_stack.currentIndex()
+            if inner_idx == 1 and "conq_guide" in self._responsive_dirty:
+                self._responsive_dirty.discard("conq_guide")
+                self._render_conquerors_guide()
+            elif inner_idx == 2 and "conq_loot" in self._responsive_dirty:
+                self._responsive_dirty.discard("conq_loot")
+                self._render_conquerors_loot()
+        elif top_idx == 8:
+            inner_idx = self.master_inner_stack.currentIndex()
+            if inner_idx == 1 and "master_enc" in self._responsive_dirty:
+                self._responsive_dirty.discard("master_enc")
+                cur_m = self._current_master()
+                if cur_m is not None:
+                    self._render_master_encounter_subtab(cur_m)
+        elif top_idx == 9:
+            inner_idx = self.ref_inner_stack.currentIndex()
+            if inner_idx == 0 and "rules" in self._responsive_dirty:
+                self._responsive_dirty.discard("rules")
+                self._render_rules_subtab()
+            elif inner_idx == 2 and "checklist" in self._responsive_dirty:
+                self._responsive_dirty.discard("checklist")
+                self._render_checklist_subtab()
 
     def _on_sub_tab_clicked(self, index: int) -> None:
         self._activate_top_tab(index, fit_atlas=True)
@@ -1498,11 +1567,13 @@ class EndgameTabWidget(QWidget):
             self.atlas_inner_btns[index].setChecked(True)
             self.atlas_inner_group.blockSignals(False)
             self.atlas_inner_stack.setCurrentIndex(index)
+            self._flush_active_responsive_dirty()
             if index == 0:
                 self._sync_atlas_scroll_geometry()
 
     def _on_atlas_inner_tab_clicked(self, index: int) -> None:
         self.atlas_inner_stack.setCurrentIndex(index)
+        self._flush_active_responsive_dirty()
         if index == 0:
             self._sync_atlas_scroll_geometry()
 
@@ -1512,9 +1583,11 @@ class EndgameTabWidget(QWidget):
             self.conq_inner_btns[index].setChecked(True)
             self.conq_inner_group.blockSignals(False)
             self.conq_inner_stack.setCurrentIndex(index)
+            self._flush_active_responsive_dirty()
 
     def _on_conq_inner_tab_clicked(self, index: int) -> None:
         self.conq_inner_stack.setCurrentIndex(index)
+        self._flush_active_responsive_dirty()
 
     def set_master_inner_tab(self, index: int) -> None:
         if 0 <= index < len(self.master_inner_btns):
@@ -1522,11 +1595,13 @@ class EndgameTabWidget(QWidget):
             self.master_inner_btns[index].setChecked(True)
             self.master_inner_group.blockSignals(False)
             self.master_inner_stack.setCurrentIndex(index)
+            self._flush_active_responsive_dirty()
             if index == 0:
                 self._sync_master_scroll_geometry()
 
     def _on_master_inner_tab_clicked(self, index: int) -> None:
         self.master_inner_stack.setCurrentIndex(index)
+        self._flush_active_responsive_dirty()
         if index == 0:
             self._sync_master_scroll_geometry()
 
@@ -1536,9 +1611,11 @@ class EndgameTabWidget(QWidget):
             self.ref_inner_btns[index].setChecked(True)
             self.ref_inner_group.blockSignals(False)
             self.ref_inner_stack.setCurrentIndex(index)
+            self._flush_active_responsive_dirty()
 
     def _on_ref_inner_tab_clicked(self, index: int) -> None:
         self.ref_inner_stack.setCurrentIndex(index)
+        self._flush_active_responsive_dirty()
 
     def set_build_profile(self, profile: BuildProfile | None) -> None:
         self._profile = profile
@@ -1591,6 +1668,7 @@ class EndgameTabWidget(QWidget):
         clear_atlas_art_cache()
         clear_glyph_pixmap_cache()
         clear_endgame_item_pixmap_cache()
+        clear_visual_widget_pixmap_caches()
 
         self._atlas_map = load_atlas_tree_map()
         self.atlas_canvas.set_tree_map(self._atlas_map)
@@ -1669,6 +1747,12 @@ class EndgameTabWidget(QWidget):
         self.conq_inner_btns[0].setText(t("dash.endgame.conq.tab_map").replace("&", "&&"))
         self.conq_inner_btns[1].setText(t("dash.endgame.conq.tab_guide").replace("&", "&&"))
         self.conq_inner_btns[2].setText(t("dash.endgame.conq.tab_loot").replace("&", "&&"))
+        if len(self.conq_inner_btns) > 3:
+            self.conq_inner_btns[3].setText(t("endgame.subtab.bosses").replace("&", "&&"))
+            conq_entry = self._pedia.mechanics.get("conquerors")
+            conq_b_icon = getattr(conq_entry, "boss_icon_id", "") if conq_entry is not None else ""
+            if conq_b_icon:
+                self.conq_inner_btns[3].setIcon(QIcon(get_endgame_item_pixmap(conq_b_icon, 16)))
 
         self.ref_inner_btns[0].setText(t("dash.endgame.ref.tab_rules").replace("&", "&&"))
         self.ref_inner_btns[1].setText(t("dash.endgame.ref.tab_npcs").replace("&", "&&"))
@@ -1777,9 +1861,25 @@ class EndgameTabWidget(QWidget):
             loc_text(entry.how_it_spawns),
             loc_text(entry.boss_unlock),
             loc_text(entry.dna_synergy),
+            loc_text(getattr(entry, "lore_quote", {})),
+            loc_text(getattr(entry, "lore_story", {})),
         ]
         for st in entry.steps:
             parts.append(f"{loc_text(st.title)} {loc_text(st.desc)}")
+        for dd in getattr(entry, "mechanic_deep_dive", ()):
+            parts.append(f"{loc_text(dd.tag)} {loc_text(dd.title)} {loc_text(dd.body)}")
+        for nd in getattr(entry, "atlas_access_nodes", ()):
+            parts.append(
+                f"{loc_text(nd.label)} {loc_text(nd.sublabel)} "
+                f"{loc_text(nd.visual_clue)} {loc_text(nd.action)}"
+            )
+        for bs in getattr(entry, "bosses", ()):
+            parts.append(
+                f"{bs.id} {loc_text(bs.name)} {loc_text(bs.epithet)} "
+                f"{loc_text(bs.arena)} {loc_text(bs.lore)}"
+            )
+            for ab in bs.abilities:
+                parts.append(f"{loc_text(ab.name)} {loc_text(ab.telegraph)} {loc_text(ab.counterplay)}")
         for it in entry.items:
             parts.append(
                 f"{it.market_query} {loc_text(it.name)} {loc_text(it.badge)} "
@@ -1868,6 +1968,16 @@ class EndgameTabWidget(QWidget):
                         loc_text(pm.where_found),
                         loc_text(pm.map_activation),
                         loc_text(pm.exclusive_mechanic),
+                        loc_text(getattr(pm, "lore_quote", {})),
+                        loc_text(getattr(pm, "lore_story", {})),
+                        " ".join(
+                            f"{loc_text(nd.label)} {loc_text(nd.visual_clue)} {loc_text(nd.action)}"
+                            for nd in getattr(pm, "atlas_location_nodes", ())
+                        ),
+                        " ".join(
+                            f"{loc_text(bf.badge)} {loc_text(bf.title)} {loc_text(bf.desc)}"
+                            for bf in getattr(pm, "player_benefits", ())
+                        ),
                         " ".join(f"{r.market_query} {loc_text(r.name)} {loc_text(r.desc)}" for r in pm.rewards),
                     ]
                 )
@@ -1944,6 +2054,12 @@ class EndgameTabWidget(QWidget):
         self.atlas_inner_btns[0].setIcon(make_atlas_tree_icon(tid, 15, active=True))
         self.atlas_inner_btns[1].setText(t("dash.endgame.inner.guide").replace("&", "&&"))
         self.atlas_inner_btns[2].setText(t("dash.endgame.inner.loot").replace("&", "&&"))
+        if len(self.atlas_inner_btns) > 3:
+            self.atlas_inner_btns[3].setText(t("endgame.subtab.bosses").replace("&", "&&"))
+            entry = self._pedia.mechanics.get(tid)
+            b_icon = getattr(entry, "boss_icon_id", "") if entry is not None else ""
+            if b_icon:
+                self.atlas_inner_btns[3].setIcon(QIcon(get_endgame_item_pixmap(b_icon, 16)))
 
     def _master_short_label(self, master_id: str) -> str:
         entry = _MASTER_SHORT_NAMES.get(master_id)
@@ -1982,8 +2098,10 @@ class EndgameTabWidget(QWidget):
         self._render_conquerors_live()
         self._render_conquerors_guide()
         self._render_conquerors_loot()
+        self._render_conquerors_bosses()
         self._render_masters_page()
         self._render_guide_ref_page()
+        self._responsive_dirty.clear()
 
     # ------------------------------------------------------------------
     # Atlas Trees (Top Tabs 0..6): Tree Canvas, Guide & Loot Sub-Tabs
@@ -2148,6 +2266,7 @@ class EndgameTabWidget(QWidget):
         self._render_atlas_tree_subtab(fit_canvas=fit_canvas)
         self._render_atlas_guide_subtab()
         self._render_atlas_loot_subtab()
+        self._render_atlas_bosses_subtab()
 
     def _current_atlas_tree_guide(self) -> AtlasTreeGuide | None:
         if not self._data.atlas_trees:
@@ -3082,10 +3201,50 @@ class EndgameTabWidget(QWidget):
         rec_reason: str = "",
         on_open_tree: Callable[[], None] | None = None,
         on_open_loot: Callable[[], None] | None = None,
+        on_open_bosses: Callable[[], None] | None = None,
+        visual_store: list[QWidget] | None = None,
     ) -> None:
         entry = self._pedia.mechanics.get(mech_id)
         banner_icon = getattr(entry, "banner_icon_id", "") or "waystone_t15"
         boss_icon = getattr(entry, "boss_icon_id", "") or banner_icon
+        eff_w = self._effective_responsive_width()
+
+        # 1. Visual Lore Hero Card (top of every activity's Guide & Mechanics sub-tab)
+        if entry is not None and (getattr(entry, "lore_quote", None) or getattr(entry, "lore_story", None)):
+            lore_hero = ActivityLoreHeroCard(
+                entry,
+                accent=accent,
+                show_boss_cta=(on_open_bosses is not None and bool(getattr(entry, "bosses", ()))),
+            )
+            if on_open_bosses is not None:
+                lore_hero.jump_to_bosses.connect(on_open_bosses)
+            lore_hero.apply_responsive_width(eff_w)
+            target_lay.addWidget(lore_hero)
+            if visual_store is not None:
+                visual_store.append(lore_hero)
+
+        # 2. Interactive Atlas Access Map Widget ("Haritada Nereden & Nasıl Erişilir?")
+        access_nodes = getattr(entry, "atlas_access_nodes", ()) if entry is not None else ()
+        if access_nodes:
+            access_widget = InteractiveAtlasAccessWidget(
+                access_nodes,
+                title_key="endgame.access.title",
+                subtitle_key="endgame.access.subtitle",
+                accent=accent,
+            )
+            access_widget.apply_responsive_width(eff_w)
+            target_lay.addWidget(access_widget)
+            if visual_store is not None:
+                visual_store.append(access_widget)
+
+        # 3. Mechanic Deep-Dive Section ("Mekanik Nasıl Çalışır?")
+        deep_dives = getattr(entry, "mechanic_deep_dive", ()) if entry is not None else ()
+        if deep_dives:
+            deep_section = MechanicDeepDiveSection(deep_dives, accent=accent)
+            deep_section.apply_responsive_width(eff_w)
+            target_lay.addWidget(deep_section)
+            if visual_store is not None:
+                visual_store.append(deep_section)
 
         hero = _card_frame(
             "GoldCard",
@@ -3303,6 +3462,7 @@ class EndgameTabWidget(QWidget):
             target_lay.addWidget(steps_wrap)
 
     def _render_atlas_guide_subtab(self) -> None:
+        self._atlas_guide_visual_widgets.clear()
         _clear_layout_safe(self.atlas_guide_lay)
         selected_tree = self._current_atlas_tree_guide()
         if selected_tree is None:
@@ -3332,6 +3492,8 @@ class EndgameTabWidget(QWidget):
             rec_reason=rec_reason,
             on_open_tree=lambda: self.set_atlas_inner_tab(0),
             on_open_loot=lambda: self.set_atlas_inner_tab(2),
+            on_open_bosses=lambda: self.set_atlas_inner_tab(3),
+            visual_store=self._atlas_guide_visual_widgets,
         )
 
         # Mechanic-Specific Deep-Dive Sections
@@ -3820,6 +3982,45 @@ class EndgameTabWidget(QWidget):
             accent="#F3CA63",
         )
 
+    def _render_atlas_bosses_subtab(self) -> None:
+        self._atlas_boss_showcase = None
+        _clear_layout_safe(self.atlas_bosses_lay)
+        selected_tree = self._current_atlas_tree_guide()
+        tid = selected_tree.id if selected_tree is not None else self._selected_tree_id
+        accent = selected_tree.accent if selected_tree is not None else "#F3CA63"
+        entry = self._pedia.mechanics.get(tid)
+        bosses = getattr(entry, "bosses", ()) if entry is not None else ()
+        if not bosses:
+            empty_lbl = _MastersWrapLabel(t("dash.endgame.no_matches"))
+            empty_lbl.setStyleSheet("color:#8B95AC;padding:12px;font-size:12px;")
+            self.atlas_bosses_lay.addWidget(empty_lbl)
+            self.atlas_bosses_lay.addStretch(1)
+            return
+        showcase = BossBattleShowcaseWidget(bosses, accent=accent)
+        showcase.market_search_requested.connect(self.open_market_search_requested.emit)
+        showcase.apply_responsive_width(self._effective_responsive_width())
+        self.atlas_bosses_lay.addWidget(showcase)
+        self.atlas_bosses_lay.addStretch(1)
+        self._atlas_boss_showcase = showcase
+
+    def _render_conquerors_bosses(self) -> None:
+        self._conq_boss_showcase = None
+        _clear_layout_safe(self.conq_bosses_lay)
+        entry = self._pedia.mechanics.get("conquerors")
+        bosses = getattr(entry, "bosses", ()) if entry is not None else ()
+        if not bosses:
+            empty_lbl = _MastersWrapLabel(t("dash.endgame.no_matches"))
+            empty_lbl.setStyleSheet("color:#8B95AC;padding:12px;font-size:12px;")
+            self.conq_bosses_lay.addWidget(empty_lbl)
+            self.conq_bosses_lay.addStretch(1)
+            return
+        showcase = BossBattleShowcaseWidget(bosses, accent="#F3CA63")
+        showcase.market_search_requested.connect(self.open_market_search_requested.emit)
+        showcase.apply_responsive_width(self._effective_responsive_width())
+        self.conq_bosses_lay.addWidget(showcase)
+        self.conq_bosses_lay.addStretch(1)
+        self._conq_boss_showcase = showcase
+
     def _populate_pedia_loot_layout(
         self,
         target_lay: QVBoxLayout,
@@ -4177,6 +4378,7 @@ class EndgameTabWidget(QWidget):
         self.conq_hotspots_lay.addStretch(1)
 
     def _render_conquerors_guide(self) -> None:
+        self._conq_guide_visual_widgets.clear()
         _clear_layout_safe(self.conq_guide_lay)
         cg = self._data.conquerors_guide
 
@@ -4187,6 +4389,8 @@ class EndgameTabWidget(QWidget):
             accent="#F3CA63",
             fallback_summary=loc_text(cg.subtitle),
             on_open_loot=lambda: self.set_conquerors_inner_tab(2),
+            on_open_bosses=lambda: self.set_conquerors_inner_tab(3),
+            visual_store=self._conq_guide_visual_widgets,
         )
 
         if cg.factions:
@@ -4513,6 +4717,7 @@ class EndgameTabWidget(QWidget):
         self.master_info_lay.addStretch(1)
 
     def _render_master_encounter_subtab(self, master: AtlasMasterGuide) -> None:
+        self._master_dossier_panel = None
         _clear_layout_safe(self.master_enc_lay)
         self._master_reward_market_btns.clear()
 
@@ -4585,6 +4790,22 @@ class EndgameTabWidget(QWidget):
         h_col.addLayout(btn_r)
         hl.addLayout(h_col, 1)
         self.master_enc_lay.addWidget(hero)
+
+        # 1B. Master Lore + Interactive Atlas Location Map + 2x2 Player Benefits Grid
+        if pedia_m is not None and (
+            getattr(pedia_m, "lore_story", None)
+            or getattr(pedia_m, "atlas_location_nodes", ())
+            or getattr(pedia_m, "player_benefits", ())
+        ):
+            dossier = MasterDossierVisualPanel(
+                pedia_m,
+                master_id=master.id,
+                accent=master.accent,
+                crest_pixmap=crest_pm,
+            )
+            dossier.apply_responsive_width(self._effective_responsive_width())
+            self.master_enc_lay.addWidget(dossier)
+            self._master_dossier_panel = dossier
 
         # 2. 2x2 Visual Encounter Info Grid
         enc_wrap = QWidget()
@@ -5316,16 +5537,22 @@ class EndgameTabWidget(QWidget):
                 self._on_atlas_node_selected(cur_sel[0], cur_sel[1])
 
         # Re-flow dynamic 2-col/1-col grids cleanly when crossing responsive breakpoints
+        # (defer off-screen tabs until visited so live resize stays snappy)
         if prev_two_col != self._is_two_col_wide or prev_step_cols != self._is_step_wide:
-            self._render_atlas_guide_subtab()
-            self._render_atlas_loot_subtab()
-            self._render_conquerors_guide()
-            self._render_conquerors_loot()
-            cur_m = self._current_master()
-            if cur_m is not None:
-                self._render_master_encounter_subtab(cur_m)
-            self._render_rules_subtab()
-            self._render_checklist_subtab()
+            self._responsive_dirty.update(
+                ("atlas_guide", "atlas_loot", "conq_guide", "conq_loot", "master_enc", "rules", "checklist")
+            )
+            self._flush_active_responsive_dirty()
+
+        for vw in (
+            *self._atlas_guide_visual_widgets,
+            *self._conq_guide_visual_widgets,
+            self._atlas_boss_showcase,
+            self._conq_boss_showcase,
+            self._master_dossier_panel,
+        ):
+            if vw is not None and hasattr(vw, "apply_responsive_width"):
+                vw.apply_responsive_width(width)
 
         self._sync_atlas_scroll_geometry()
         if orient_changed:

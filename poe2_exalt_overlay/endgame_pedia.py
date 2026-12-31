@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -128,7 +128,51 @@ SHARED_PEDIA_ICON_IDS: frozenset[str] = frozenset({
     "temporalis",
 })
 
+SHARED_BOSS_IMAGE_IDS: frozenset[str] = frozenset({
+    "boss_arbiter_of_ash",
+    "boss_citadel_guardians",
+    "boss_abyss_lich",
+    "boss_xesht",
+    "boss_kosis_omniphobia",
+    "boss_olroth",
+    "boss_king_in_the_mists",
+    "boss_atziri",
+    "boss_conquerors_castle",
+})
+
+_BOSS_IMAGE_ID_ALIASES: dict[str, str] = {
+    "boss_kulemak": "boss_abyss_lich",
+}
+
 _BUNDLED_PEDIA_PATH = Path(__file__).resolve().parent / "data" / "endgame_mechanics_pedia.json"
+
+
+def resolve_boss_image_path(image_id: str) -> Path | None:
+    """``assets/endgame_bosses/<image_id>.png`` yolunu PyInstaller ``_MEIPASS`` ve paket kaynağından çözer."""
+    slug = str(image_id or "").strip()
+    if not slug:
+        return None
+    if slug.endswith(".png"):
+        slug = slug[:-4]
+    if not slug or "/" in slug or "\\" in slug or ".." in slug:
+        return None
+    slug = _BOSS_IMAGE_ID_ALIASES.get(slug, slug)
+
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "poe2_exalt_overlay" / "assets" / "endgame_bosses" / f"{slug}.png")
+        candidates.append(Path(meipass) / "assets" / "endgame_bosses" / f"{slug}.png")
+    pkg_root = Path(__file__).resolve().parent
+    candidates.append(pkg_root / "assets" / "endgame_bosses" / f"{slug}.png")
+
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return cand
+        except OSError:
+            continue
+    return None
 
 
 def loc_text(value: Any, lang: str | None = None) -> str:
@@ -149,6 +193,11 @@ def loc_text(value: Any, lang: str | None = None) -> str:
 def _clean_i18n_dict(raw: Any) -> dict[str, str]:
     if isinstance(raw, dict):
         return {str(k): str(v) for k, v in raw.items() if isinstance(k, str) and v is not None}
+    if isinstance(raw, list):
+        joined = " · ".join(str(x).strip() for x in raw if x is not None and str(x).strip())
+        if joined:
+            return {"tr": joined, "en": joined, "zh": joined}
+        return {}
     if isinstance(raw, str) and raw.strip():
         return {"tr": raw, "en": raw, "zh": raw}
     return {}
@@ -176,6 +225,68 @@ class PediaMechanicStep:
 
 
 @dataclass(frozen=True)
+class PediaMechanicDeepDive:
+    title: dict[str, str]
+    body: dict[str, str]
+    tag: dict[str, str]
+
+
+@dataclass(frozen=True)
+class PediaAtlasAccessNode:
+    step: int
+    node_type: str
+    color: str
+    icon_id: str
+    map_symbol: str
+    label: dict[str, str]
+    sublabel: dict[str, str]
+    visual_clue: dict[str, str]
+    action: dict[str, str]
+
+
+@dataclass(frozen=True)
+class PediaBossAbility:
+    name: dict[str, str]
+    phase: dict[str, str]
+    danger: str  # "oneshot" | "high" | "hazard"
+    telegraph: dict[str, str]
+    counterplay: dict[str, str]
+
+
+@dataclass(frozen=True)
+class PediaBossDrop:
+    icon_id: str
+    name: dict[str, str]
+    market_query: str
+
+
+@dataclass(frozen=True)
+class PediaBossEntry:
+    id: str
+    image_id: str
+    name: dict[str, str]
+    epithet: dict[str, str]
+    arena: dict[str, str]
+    entry_key_icon_id: str
+    entry_requirement: dict[str, str]
+    difficulty_tiers: dict[str, str]
+    damage_types: tuple[str, ...]
+    defenses_tip: dict[str, str]
+    lore: dict[str, str]
+    arena_layout_note: dict[str, str]
+    abilities: tuple[PediaBossAbility, ...]
+    signature_drops: tuple[PediaBossDrop, ...]
+
+
+@dataclass(frozen=True)
+class PediaMasterBenefit:
+    category: str
+    badge: dict[str, str]
+    title: dict[str, str]
+    desc: dict[str, str]
+
+
+@dataclass(frozen=True)
 class PediaMechanicEntry:
     id: str
     banner_icon_id: str
@@ -185,6 +296,11 @@ class PediaMechanicEntry:
     dna_synergy: dict[str, str]
     steps: tuple[PediaMechanicStep, ...]
     items: tuple[PediaLootItem, ...]
+    lore_quote: dict[str, str] = field(default_factory=dict)
+    lore_story: dict[str, str] = field(default_factory=dict)
+    mechanic_deep_dive: tuple[PediaMechanicDeepDive, ...] = ()
+    atlas_access_nodes: tuple[PediaAtlasAccessNode, ...] = ()
+    bosses: tuple[PediaBossEntry, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -205,6 +321,10 @@ class PediaMasterEncounter:
     map_activation: dict[str, str]
     exclusive_mechanic: dict[str, str]
     rewards: tuple[PediaMasterReward, ...]
+    lore_quote: dict[str, str] = field(default_factory=dict)
+    lore_story: dict[str, str] = field(default_factory=dict)
+    atlas_location_nodes: tuple[PediaAtlasAccessNode, ...] = ()
+    player_benefits: tuple[PediaMasterBenefit, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -256,6 +376,89 @@ def _iter_keyed_entries(raw_section: Any) -> list[tuple[str, dict[str, Any]]]:
     return entries
 
 
+def _parse_atlas_nodes(raw_nodes: Any) -> tuple[PediaAtlasAccessNode, ...]:
+    nodes: list[PediaAtlasAccessNode] = []
+    for idx, nd in enumerate(raw_nodes or (), start=1):
+        if not isinstance(nd, dict):
+            continue
+        raw_step = nd.get("step", idx)
+        try:
+            step_num = int(raw_step)
+        except (TypeError, ValueError):
+            step_num = idx
+        nodes.append(
+            PediaAtlasAccessNode(
+                step=step_num,
+                node_type=str(nd.get("node_type") or "biome").strip().lower(),
+                color=str(nd.get("color") or "#F3CA63").strip(),
+                icon_id=str(nd.get("icon_id") or "").strip(),
+                map_symbol=str(nd.get("map_symbol") or "").strip(),
+                label=_clean_i18n_dict(nd.get("label")),
+                sublabel=_clean_i18n_dict(nd.get("sublabel")),
+                visual_clue=_clean_i18n_dict(nd.get("visual_clue")),
+                action=_clean_i18n_dict(nd.get("action")),
+            )
+        )
+    return tuple(nodes)
+
+
+def _parse_boss_entry(raw_boss: dict[str, Any]) -> PediaBossEntry:
+    raw_img = str(raw_boss.get("image_id") or "").strip()
+    norm_img = _BOSS_IMAGE_ID_ALIASES.get(raw_img, raw_img)
+
+    damage_types: list[str] = []
+    for dt in raw_boss.get("damage_types") or ():
+        dt_str = str(dt or "").strip().lower()
+        if dt_str:
+            damage_types.append(dt_str)
+
+    abilities: list[PediaBossAbility] = []
+    for ab in raw_boss.get("abilities") or ():
+        if not isinstance(ab, dict):
+            continue
+        danger = str(ab.get("danger") or "high").strip().lower()
+        if danger not in ("oneshot", "high", "hazard"):
+            danger = "high"
+        abilities.append(
+            PediaBossAbility(
+                name=_clean_i18n_dict(ab.get("name")),
+                phase=_clean_i18n_dict(ab.get("phase")),
+                danger=danger,
+                telegraph=_clean_i18n_dict(ab.get("telegraph")),
+                counterplay=_clean_i18n_dict(ab.get("counterplay")),
+            )
+        )
+
+    signature_drops: list[PediaBossDrop] = []
+    for sd in raw_boss.get("signature_drops") or ():
+        if not isinstance(sd, dict):
+            continue
+        signature_drops.append(
+            PediaBossDrop(
+                icon_id=str(sd.get("icon_id") or "").strip(),
+                name=_clean_i18n_dict(sd.get("name")),
+                market_query=str(sd.get("market_query") or "").strip(),
+            )
+        )
+
+    return PediaBossEntry(
+        id=str(raw_boss.get("id") or "").strip(),
+        image_id=norm_img,
+        name=_clean_i18n_dict(raw_boss.get("name")),
+        epithet=_clean_i18n_dict(raw_boss.get("epithet")),
+        arena=_clean_i18n_dict(raw_boss.get("arena")),
+        entry_key_icon_id=str(raw_boss.get("entry_key_icon_id") or "").strip(),
+        entry_requirement=_clean_i18n_dict(raw_boss.get("entry_requirement")),
+        difficulty_tiers=_clean_i18n_dict(raw_boss.get("difficulty_tiers")),
+        damage_types=tuple(damage_types),
+        defenses_tip=_clean_i18n_dict(raw_boss.get("defenses_tip")),
+        lore=_clean_i18n_dict(raw_boss.get("lore")),
+        arena_layout_note=_clean_i18n_dict(raw_boss.get("arena_layout_note")),
+        abilities=tuple(abilities),
+        signature_drops=tuple(signature_drops),
+    )
+
+
 def _parse_mechanic_entry(entry_id: str, doc: dict[str, Any]) -> PediaMechanicEntry:
     steps: list[PediaMechanicStep] = []
     for idx, st in enumerate(doc.get("steps") or (), start=1):
@@ -291,6 +494,24 @@ def _parse_mechanic_entry(entry_id: str, doc: dict[str, Any]) -> PediaMechanicEn
             )
         )
 
+    deep_dives: list[PediaMechanicDeepDive] = []
+    for dd in doc.get("mechanic_deep_dive") or ():
+        if not isinstance(dd, dict):
+            continue
+        deep_dives.append(
+            PediaMechanicDeepDive(
+                title=_clean_i18n_dict(dd.get("title")),
+                body=_clean_i18n_dict(dd.get("body")),
+                tag=_clean_i18n_dict(dd.get("tag")),
+            )
+        )
+
+    bosses: list[PediaBossEntry] = []
+    for b in doc.get("bosses") or ():
+        if not isinstance(b, dict):
+            continue
+        bosses.append(_parse_boss_entry(b))
+
     return PediaMechanicEntry(
         id=entry_id,
         banner_icon_id=str(doc.get("banner_icon_id") or "").strip(),
@@ -300,6 +521,11 @@ def _parse_mechanic_entry(entry_id: str, doc: dict[str, Any]) -> PediaMechanicEn
         dna_synergy=_clean_i18n_dict(doc.get("dna_synergy")),
         steps=tuple(steps),
         items=tuple(items),
+        lore_quote=_clean_i18n_dict(doc.get("lore_quote")),
+        lore_story=_clean_i18n_dict(doc.get("lore_story")),
+        mechanic_deep_dive=tuple(deep_dives),
+        atlas_access_nodes=_parse_atlas_nodes(doc.get("atlas_access_nodes")),
+        bosses=tuple(bosses),
     )
 
 
@@ -319,6 +545,19 @@ def _parse_master_entry(master_id: str, doc: dict[str, Any]) -> PediaMasterEncou
             )
         )
 
+    benefits: list[PediaMasterBenefit] = []
+    for bf in doc.get("player_benefits") or ():
+        if not isinstance(bf, dict):
+            continue
+        benefits.append(
+            PediaMasterBenefit(
+                category=str(bf.get("category") or "progression").strip().lower(),
+                badge=_clean_i18n_dict(bf.get("badge")),
+                title=_clean_i18n_dict(bf.get("title")),
+                desc=_clean_i18n_dict(bf.get("desc")),
+            )
+        )
+
     return PediaMasterEncounter(
         id=master_id,
         first_meeting=_clean_i18n_dict(doc.get("first_meeting")),
@@ -326,6 +565,10 @@ def _parse_master_entry(master_id: str, doc: dict[str, Any]) -> PediaMasterEncou
         map_activation=_clean_i18n_dict(doc.get("map_activation")),
         exclusive_mechanic=_clean_i18n_dict(doc.get("exclusive_mechanic")),
         rewards=tuple(rewards),
+        lore_quote=_clean_i18n_dict(doc.get("lore_quote")),
+        lore_story=_clean_i18n_dict(doc.get("lore_story")),
+        atlas_location_nodes=_parse_atlas_nodes(doc.get("atlas_location_nodes")),
+        player_benefits=tuple(benefits),
     )
 
 

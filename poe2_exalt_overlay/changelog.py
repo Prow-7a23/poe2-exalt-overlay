@@ -21,6 +21,32 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.69.0",
+        date="2026-12-31",
+        title={
+            "tr": "Endgame Boss Vitrini, Lore & Nasıl Çalışır Derin Rehberi, Görsel Atlas Erişim Haritası ve Usta Dosyaları",
+            "en": "Endgame Boss Showcase, Activity Lore & Mechanics Deep Dives, Visual Atlas Access Map & Master Dossiers",
+            "zh": "终局首领展示、玩法背景与机制深度指南、可视化异界路线图与大师档案",
+        },
+        features={
+            "tr": [
+                "**Endgame Etkinlik Lore & Nasıl Çalışır Derin Rehberi ve Etkileşimli Görsel Atlas Erişim Haritası (`data/endgame_mechanics_pedia.json`, `endgame_pedia.py`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Tüm Endgame mekanikleri için derinlemesine Lore hikâyeleri ve adım adım çalışma mantığı rehberleri eklendi. Harita aşamalarından Pinnacle karşılaşmalarına kadar uzanan ilerleyişi düğüm düğüm görselleştiren etkileşimli Görsel Atlas Erişim Haritası ile her etkinliğe nasıl erişileceği tek bakışta izlenebilir.",
+                "**Özel Bosslar & Savaş Vitrini — 9 Özel Dark-Fantasy Boss Görseli, Telgraf/Kaçış Taktikleri ve Tek Tıkla Piyasa Ganimetleri (`assets/endgame_bosses/*.png`, `ui/tabs/endgame_tab.py`)**: 9 özgün dark-fantasy boss çizimiyle zenginleştirilmiş yeni Bosslar & Savaş Vitrini eklendi; her boss için ölümcül yetenek telgrafları, kaçış/konumlanma taktikleri ve imza ganimetlerini tek tıkla canlı piyasada aratma düğmeleri sunar.",
+                "**Gelişmiş Atlas Ustaları Dosyası — Lore, Harita Konumu ve Oyuncu Kazanımları (`endgame_pedia.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Atlas Ustaları bölümü her ustanın arka plan hikâyesi, Atlas haritasında nasıl/nerede bulunacağı ve oyuncuya sağladığı kalıcı faydaları kapsayan ayrıntılı dosyalarla genişletildi ve 12 dilin tamamında yerelleştirildi.",
+            ],
+            "en": [
+                "**Endgame Activity Lore & How-It-Works Deep Dives + Interactive Visual Atlas Access Map (`data/endgame_mechanics_pedia.json`, `endgame_pedia.py`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Added rich lore backgrounds and step-by-step mechanics deep dives for every Endgame activity, paired with an interactive Visual Atlas Access Map that traces the progression path from map entry to Pinnacle encounters at a glance.",
+                "**Dedicated Bosses & Combat Showcase — 9 Custom Dark-Fantasy Boss Artworks, Telegraph/Dodge Tactics & 1-Click Market Drops (`assets/endgame_bosses/*.png`, `ui/tabs/endgame_tab.py`)**: Introduced a dedicated Bosses & Combat Showcase featuring 9 custom dark-fantasy boss illustrations, deadly ability telegraph & dodge tactics, and 1-click live market lookup buttons for signature boss drops.",
+                "**Enhanced Atlas Masters Dossiers — Lore, Map Location & Player Benefits (`endgame_pedia.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Expanded the Atlas Masters section with full lore dossiers, clear map-location encounter guides, and concise player benefit breakdowns, localized across all 12 supported languages.",
+            ],
+            "zh": [
+                "**终局玩法背景与机制深度指南及交互式可视化异界路线图（`data/endgame_mechanics_pedia.json`、`endgame_pedia.py`、`ui/endgame_visual_widgets.py`、`ui/tabs/endgame_tab.py`）**：为各项终局机制新增详尽的背景故事与分步运作解析，并配以交互式可视化异界路线图，一目了然地呈现从地图入口到巅峰首领的完整解锁路径。",
+                "**专属首领与战斗展示——9 幅定制暗黑奇幻首领立绘、技能预警/闪避战术与一键查价掉落（`assets/endgame_bosses/*.png`、`ui/tabs/endgame_tab.py`）**：新增首领与战斗展示模块，内置 9 幅定制暗黑奇幻首领插画、关键技能前摇预警与走位闪避战术，并支持一键查询首领标志性掉落的实时市集价格。",
+                "**增强版异界大师档案——背景故事、地图位置与玩家收益（`endgame_pedia.py`、`ui/tabs/endgame_tab.py`、`locales/*.py`）**：全面扩充异界大师模块，补充每位大师的背景档案、异界地图遭遇位置指南与核心玩家收益汇总，并在全部 12 种支持语言中完成本地化。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.68.0",
         date="2026-12-31",
         title={

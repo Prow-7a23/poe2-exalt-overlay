@@ -673,7 +673,7 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
         # 2. Nested 3 sub-tabs inside ALL 7 Atlas Tree top tabs ([0..6]):
         #    [0] <Adı> Atlas Ağacı | [1] Rehber & Öneriler | [2] Elde Edilen Eşyalar
         shared_canvas = tab.atlas_canvas
-        assert len(tab.atlas_inner_btns) == 3
+        assert len(tab.atlas_inner_btns) == 4
         for idx, tid in enumerate(ATLAS_TOP_TAB_IDS):
             tab.set_sub_tab(idx)
             app.processEvents()
@@ -686,6 +686,7 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
             assert tab.atlas_inner_btns[0].text().replace("&&", "&") == expected_tree_lbl
             assert tab.atlas_inner_btns[1].text().replace("&&", "&") == "Rehber & Öneriler"
             assert tab.atlas_inner_btns[2].text().replace("&&", "&") == "Elde Edilen Eşyalar"
+            assert tab.atlas_inner_btns[3].text().replace("&&", "&") == "Bosslar & Savaş"
 
             # Sub-tab 0: <Adı> Atlas Ağacı
             tab.set_atlas_inner_tab(0)
@@ -764,10 +765,11 @@ def test_endgame_tab_ui_smoke_signals_and_previews(tmp_path: Path) -> None:
         tab.set_sub_tab(7)
         app.processEvents()
         assert conq_hits == [False]  # Auto-refresh emitted on first visit
-        assert len(tab.conq_inner_btns) == 3
+        assert len(tab.conq_inner_btns) == 4
         assert "Canlı Kale Haritası" in tab.conq_inner_btns[0].text().replace("&&", "&")
         assert "Sezon Rehberi" in tab.conq_inner_btns[1].text().replace("&&", "&")
         assert tab.conq_inner_btns[2].text().replace("&&", "&") == "Elde Edilen Eşyalar"
+        assert tab.conq_inner_btns[3].text().replace("&&", "&") == "Bosslar & Savaş"
 
         snap = parse_castles_payload(_sample_castles_payload(100), league="Conquerors of Wraeclast")
         tab.set_conquerors_snapshot(snap)
