@@ -766,7 +766,8 @@
               },
               "market_query": "Prism of Belief"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=qsvSP8B4284"
         },
         {
           "id": "citadel_guardians",
@@ -939,9 +940,11 @@
               },
               "market_query": "Weathered Crisis Fragment"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=t-ftLNnV3SM"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_core"
     },
     "abyss": {
       "id": "abyss",
@@ -1603,9 +1606,9 @@
           "id": "kulemak",
           "image_id": "boss_abyss_lich",
           "name": {
-            "tr": "Kulemak, Abyssal Sovereign",
-            "en": "Kulemak, Abyssal Sovereign",
-            "zh": "深渊君王 库莱马克"
+            "tr": "Vessel of Kulemak (Abyssal Hükümdar)",
+            "en": "Vessel of Kulemak",
+            "zh": "库莱马克之器"
           },
           "epithet": {
             "tr": "Yeraltının Hükümdarı",
@@ -1778,9 +1781,358 @@
               },
               "market_query": "Omen of the Liege"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=_eachIn6yYc"
+        },
+        {
+          "id": "tasgul",
+          "image_id": "boss_tasgul",
+          "name": {
+            "tr": "Tasgul, Işığı Yutan",
+            "en": "Tasgul, Swallower of Light",
+            "zh": "吞光者 塔斯古尔"
+          },
+          "epithet": {
+            "tr": "Işığı Yutan",
+            "en": "Swallower of Light",
+            "zh": "吞光者"
+          },
+          "arena": {
+            "tr": "Işıksız Boşluk (Abyssal Depths)",
+            "en": "Lightless Void (Abyssal Depths)",
+            "zh": "无光虚空 (深渊底层)"
+          },
+          "entry_key_icon_id": "abyss_precursor_tablet",
+          "entry_requirement": {
+            "tr": "Abyssal Depths Fissure sonundaki Void Bulutu",
+            "en": "Void Cloud at the end of Abyssal Depths Fissure",
+            "zh": "深渊裂隙末端的虚空之云"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 83+ Haritalar (Pinnacle Mid-Boss)",
+            "en": "Tier 83+ Maps (Pinnacle Mid-Boss)",
+            "zh": "83级以上地图 (巅峰中阶首领)"
+          },
+          "damage_types": [
+            "physical",
+            "fire"
+          ],
+          "defenses_tip": {
+            "tr": "Yüksek Ateş Direnci ve Fiziksel Hasar Azaltma (%20+ Zırh) kuşanıp Tasgul'ün kavurucu ışık ışınlarından kaçının.",
+            "en": "Stack high Fire Resistance and Physical mitigation (20%+ Armour) and sidestep Tasgul's searing light beams.",
+            "zh": "堆叠高火焰抗性和物理减伤，并躲避塔斯古尔的灼热光束。"
+          },
+          "lore": {
+            "tr": "Amanamu'nun kadim hizmetkârı olan Tasgul, Boşluk'un derinliklerinden sızan saf ışığı yutarak karanlığı besler.",
+            "en": "An ancient servant of Amanamu, Tasgul feeds on the pure light seeping from the depths of the Void.",
+            "zh": "作为阿马纳姆的远古仆从，塔斯古尔吞噬从虚空深处渗出的纯净之光以滋养黑暗。"
+          },
+          "arena_layout_note": {
+            "tr": "Arena etrafında yavaş hareket eden Void dalgalarına dikkat edin; dar alanlar kaçışı zorlaştırır.",
+            "en": "Beware of slow-moving Void shockwaves filling the arena; tight corners make dodging difficult.",
+            "zh": "小心充斥整个场地的缓慢虚空冲击波；狭窄死角会使躲避变得困难。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Işık Kesmesi",
+                "en": "Light Cleave",
+                "zh": "光之劈砍"
+              },
+              "phase": {
+                "tr": "1. Faz",
+                "en": "Phase 1",
+                "zh": "第一阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Yerde beliren altın renkli konik ışın çizgisi",
+                "en": "Golden conical beam telegraph on ground",
+                "zh": "地面上显示的金色锥形光束预警"
+              },
+              "counterplay": {
+                "tr": "Çizginin dışına doğru anlık kaçış (Dash) yapın.",
+                "en": "Instant dash out of the projection cone.",
+                "zh": "立即使用位移技能闪出投射锥形范围。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Kör Edici Parıltı",
+                "en": "Blinding Flare",
+                "zh": "致盲闪光"
+              },
+              "phase": {
+                "tr": "1. Faz",
+                "en": "Phase 1",
+                "zh": "第一阶段"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Boss etrafında hızla büyüyen parlak çember",
+                "en": "Fast expanding bright aura around boss",
+                "zh": "首领周围快速扩大的明亮光环"
+              },
+              "counterplay": {
+                "tr": "Boss'tan uzaklaşın veya arkasına geçin.",
+                "en": "Step back or move behind the boss.",
+                "zh": "后撤或移动到首领身后。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Prizma Işını",
+                "en": "Prismic Beams",
+                "zh": "棱镜光束"
+              },
+              "phase": {
+                "tr": "2. Faz",
+                "en": "Phase 2",
+                "zh": "第二阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Dönen 4 adet odaklanmış lazer çizgisi",
+                "en": "Four rotating focused laser paths",
+                "zh": "四条旋转的聚焦激光路径"
+              },
+              "counterplay": {
+                "tr": "Lazerlerin dönüş yönüne doğru koşarak aralarından kaçın.",
+                "en": "Run alongside rotation and weave between beams.",
+                "zh": "顺着旋转方向奔跑并在光束之间穿梭。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Güneş Girdapları",
+                "en": "Solar Vortices",
+                "zh": "太阳漩涡"
+              },
+              "phase": {
+                "tr": "2. Faz",
+                "en": "Phase 2",
+                "zh": "high",
+                "en_danger": "high"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Zeminde yavaşça büyüyen güneş girdapları",
+                "en": "Slowly expanding sun pools on floor",
+                "zh": "地面上缓慢扩大的太阳池"
+              },
+              "counterplay": {
+                "tr": "Girdapların oluşturduğu güvenli koridorlarda kalın.",
+                "en": "Stay in safe corridors between vortices.",
+                "zh": "停留在漩涡之间的安全走廊中。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "omen_of_light",
+              "name": {
+                "tr": "Omen of Light (Işık Kehaneti)",
+                "en": "Omen of Light",
+                "zh": "光之预兆"
+              },
+              "market_query": "Omen of Light"
+            },
+            {
+              "icon_id": "amanamus_gaze",
+              "name": {
+                "tr": "Amanamu's Gaze (Amanamu'nun Bakışı)",
+                "en": "Amanamu's Gaze",
+                "zh": "阿马纳姆之凝视"
+              },
+              "market_query": "Amanamu's Gaze"
+            },
+            {
+              "icon_id": "omen_of_abyssal_echoes",
+              "name": {
+                "tr": "Kulemak's Invitation (Kulemak'ın Davetiyesi)",
+                "en": "Kulemak's Invitation",
+                "zh": "库莱马克之邀"
+              },
+              "market_query": "Kulemak's Invitation"
+            }
+          ],
+          "video_url": "https://www.youtube.com/watch?v=bGp_iO6z2XQ"
+        },
+        {
+          "id": "vandroth",
+          "image_id": "boss_vandroth",
+          "name": {
+            "tr": "Vandroth, Karakanlı Tutsak Eden",
+            "en": "Vandroth, Blackblooded Enslaver",
+            "zh": "黑血奴役者 凡德罗斯"
+          },
+          "epithet": {
+            "tr": "Karakanlı Tutsak Eden",
+            "en": "Blackblooded Enslaver",
+            "zh": "黑血奴役者"
+          },
+          "arena": {
+            "tr": "Karanlık Alan (Abyssal Depths)",
+            "en": "Dark Domain (Abyssal Depths)",
+            "zh": "黑暗领地 (深渊底层)"
+          },
+          "entry_key_icon_id": "abyss_precursor_tablet",
+          "entry_requirement": {
+            "tr": "Abyssal Depths Fissure sonundaki Kan Havuzu",
+            "en": "Blood Pool at the end of Abyssal Depths Fissure",
+            "zh": "深渊裂隙末端的血池"
+          },
+          "difficulty_tiers": {
+            "tr": "Seviye 83+ Haritalar (Pinnacle Mid-Boss)",
+            "en": "Tier 83+ Maps (Pinnacle Mid-Boss)",
+            "zh": "83级以上地图 (巅峰中阶首领)"
+          },
+          "damage_types": [
+            "chaos",
+            "physical"
+          ],
+          "defenses_tip": {
+            "tr": "Kaos Direncinizi pozitif (%30+) tutun ve Vandroth'un yuvarlanan taş kürelerinden uzak durun.",
+            "en": "Maintain positive Chaos Resistance (30%+) and stay clear of Vandroth's rolling stone spheres.",
+            "zh": "保持正混沌抗性 (30%以上)，并远离凡德罗斯的滚动巨石球。"
+          },
+          "lore": {
+            "tr": "Ulaman'ın gazabıyla şekillenen Vandroth, kurbanlarının kara kanını emerek devasa zırhlı formlar kazanır.",
+            "en": "Shaped by Ulaman's wrath, Vandroth drinks the black blood of his victims to assume colossal armored forms.",
+            "zh": "在乌拉曼的怒火中塑造，凡德罗斯饮用受害者的黑血来获得庞大的装甲形态。"
+          },
+          "arena_layout_note": {
+            "tr": "Ortamda sürekli yavaşlatan kan birikintileri bulunur; hareket kabiliyeti sağlayan yetenekler hayati önem taşır.",
+            "en": "The arena features slowing blood pools; mobility skills are essential to avoid rolling hazards.",
+            "zh": "场地布满减速血池；机动性技能对于躲避滚动危险至关重要。"
+          },
+          "abilities": [
+            {
+              "name": {
+                "tr": "Kara Kan Çemberi",
+                "en": "Blackblood Nova",
+                "zh": "黑血新星"
+              },
+              "phase": {
+                "tr": "Tüm Fazlar",
+                "en": "All Phases",
+                "zh": "所有阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Vandroth'un yere vurarak dalgalar yayması",
+                "en": "Vandroth slams ground generating expanding rings",
+                "zh": "凡德罗斯砸地产生扩散环状波"
+              },
+              "counterplay": {
+                "tr": "Halkaların arasından boşluklara doğru adım atın.",
+                "en": "Step through the gaps between expanding rings.",
+                "zh": "从扩散圆环之间的空隙闪避穿过。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Ezici Kaya Güllesi",
+                "en": "Crushing Boulder Sphere",
+                "zh": "粉碎巨石球"
+              },
+              "phase": {
+                "tr": "1. Faz",
+                "en": "Phase 1",
+                "zh": "第一阶段"
+              },
+              "danger": "high",
+              "telegraph": {
+                "tr": "Yerden yuvarlanarak gelen dev taş küreler",
+                "en": "Giant rolling stone spheres from arena edge",
+                "zh": "从场地边缘滚来的巨石球"
+              },
+              "counterplay": {
+                "tr": "Küreciklerin yuvarlanma hattından dik açıyla kaçın.",
+                "en": "Dash perpendicular to rolling trajectory.",
+                "zh": "垂直于滚动轨迹进行位移闪避。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Zehirli Damarlar",
+                "en": "Venomous Veins",
+                "zh": "毒液血脉"
+              },
+              "phase": {
+                "tr": "2. Faz",
+                "en": "Phase 2",
+                "zh": "第二阶段"
+              },
+              "danger": "hazard",
+              "telegraph": {
+                "tr": "Zeminde yeşilimsi kan damarları belirip patlaması",
+                "en": "Greenish blood veins pulsing on floor before bursting",
+                "zh": "地面上脉动的 greenish 血脉爆发前兆"
+              },
+              "counterplay": {
+                "tr": "Damarsız temiz zeminlere adım atın.",
+                "en": "Step onto clear unpulsed floor tiles.",
+                "zh": "踩在没有脉动的干净地板上。"
+              }
+            },
+            {
+              "name": {
+                "tr": "Kardinal Gazap",
+                "en": "Cardinal Wrath",
+                "zh": "红衣之怒"
+              },
+              "phase": {
+                "tr": "2. Faz",
+                "en": "Phase 2",
+                "zh": "第二阶段"
+              },
+              "danger": "oneshot",
+              "telegraph": {
+                "tr": "Vandroth'un kollarını kaldırıp ön alana kırmızı enerji saldırması",
+                "en": "Vandroth raises arms unleashing frontal crimson blast",
+                "zh": "凡德罗斯举起双臂释放正面血色冲击波"
+              },
+              "counterplay": {
+                "tr": "Derhal Vandroth'un arkasına geçin.",
+                "en": "Immediately dash behind Vandroth.",
+                "zh": "立刻闪避到凡德罗斯身后。"
+              }
+            }
+          ],
+          "signature_drops": [
+            {
+              "icon_id": "omen_of_the_blackblooded",
+              "name": {
+                "tr": "Omen of the Blackblooded (Karakanlı Kehaneti)",
+                "en": "Omen of the Blackblooded",
+                "zh": "黑血预兆"
+              },
+              "market_query": "Omen of the Blackblooded"
+            },
+            {
+              "icon_id": "ulamans_gaze",
+              "name": {
+                "tr": "Ulaman's Gaze (Ulaman'ın Bakışı)",
+                "en": "Ulaman's Gaze",
+                "zh": "乌拉曼之凝视"
+              },
+              "market_query": "Ulaman's Gaze"
+            },
+            {
+              "icon_id": "omen_of_abyssal_echoes",
+              "name": {
+                "tr": "Kulemak's Invitation (Kulemak'ın Davetiyesi)",
+                "en": "Kulemak's Invitation",
+                "zh": "库莱马克之邀"
+              },
+              "market_query": "Kulemak's Invitation"
+            }
+          ],
+          "video_url": "https://www.youtube.com/watch?v=JWcgHR7ImIQ"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_abyss"
     },
     "breach": {
       "id": "breach",
@@ -2525,9 +2877,11 @@
               },
               "market_query": "Flesh Catalyst"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=BYD3GhAPSpE"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_breach"
     },
     "delirium": {
       "id": "delirium",
@@ -3316,9 +3670,11 @@
               },
               "market_query": "Assailum"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=CX_c935qfCg"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_delirium"
     },
     "expedition": {
       "id": "expedition",
@@ -4014,9 +4370,11 @@
               },
               "market_query": "Olroth's Resolve"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=90T1F1Ol-I8"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_expedition"
     },
     "ritual": {
       "id": "ritual",
@@ -4743,9 +5101,11 @@
               },
               "market_query": "Ingenuity"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=zwAaT9ND8jI"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_ritual"
     },
     "temple": {
       "id": "temple",
@@ -5491,9 +5851,11 @@
               },
               "market_query": "Soul Core of Azcapa"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=vYUQWm1WKOg"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_temple"
     },
     "conquerors": {
       "id": "conquerors",
@@ -6159,9 +6521,11 @@
               },
               "market_query": "Astramentis"
             }
-          ]
+          ],
+          "video_url": "https://www.youtube.com/watch?v=VGorJt3YulM"
         }
-      ]
+      ],
+      "atlas_map_image_id": "atlas_map_conquerors"
     }
   },
   "masters": {

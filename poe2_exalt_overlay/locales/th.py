@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "หาได้ที่ไหนบนแผนที่แอตลาส",
     "endgame.master.location_subtitle": "คลิกแต่ละโหนดแอตลาสเพื่อดูวิธีสังเกตและปลดล็อกมาสเตอร์ตัวนี้ในแอตลาสช่วงท้ายเกม",
     "endgame.master.benefits_title": "ประโยชน์ต่อผู้เล่นและความคุ้มค่า",
+    "char.oauth.beta_badge": "BETA · รอการอนุมัติจาก GGG",
+    "char.oauth.pending_hint": "การลงทะเบียน GGG OAuth อย่างเป็นทางการกำลังรอการอนุมัติ คุณสามารถใช้การซิง크 poe.ninja หรือ PoB2 แบบไม่ต้องตั้งค่าในระหว่างนี้ได้",
+    "char.oauth.pending_dialog_title": "GGG OAuth — รอการอนุมัติ (Beta)",
+    "char.oauth.pending_dialog_body": "การอนุมัติอย่างเป็นทางการจาก Grinding Gear Games สำหรับไคลเอนต์เริ่มต้น 'poe2exaltoverlay' ยังอยู่ระหว่างรอการอนุมัติ\n\nเพื่อหลีกเลี่ยงข้อผิดพลาด 'invalid_client' ในเบราว์เซอร์ของคุณ คุณสามารถซิง크ตัวละครผ่าน poe.ninja / PoB2 แบบไม่ต้องตั้งค่าได้ทันที\n\n(หากคุณมี GGG Client ID ที่ได้รับการอนุมัติของคุณเอง สามารถป้อนลงในตั้งค่าเพื่อใช้ OAuth ได้)",
+    "char.oauth.pending_use_ninja": "ซิง크ผ่าน poe.ninja / PoB2",
+    "endgame.access.ingame_map_label": "ตัวอย่างแผนที่ Atlas ในเกม (คลิกเพื่อขยาย)",
+    "endgame.boss.watch_video": "▶ ดูวิดีโอสู้บอส (YouTube)",
 }

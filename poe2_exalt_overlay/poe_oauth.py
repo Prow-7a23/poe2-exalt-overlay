@@ -70,6 +70,7 @@ OAUTH_TOKEN_URL = "https://www.pathofexile.com/oauth/token"
 POE_API_BASE_URL = "https://api.pathofexile.com"
 POE_NINJA_PROFILE_API_URL = "https://poe.ninja/poe2/api/profile/characters"
 DEFAULT_OAUTH_CLIENT_ID = "poe2exaltoverlay"
+OAUTH_DEFAULT_CLIENT_APPROVED: bool = False
 DEFAULT_OAUTH_REDIRECT_URI = "http://127.0.0.1:45678/callback"
 LOCAL_BUILD_LEAGUE_LABEL = "PoB2 / Yerel"
 _MAX_LOCAL_BUILD_BYTES = 5 * 1024 * 1024  # 5 MB per build file
@@ -79,6 +80,13 @@ OAUTH_SCOPES: tuple[str, ...] = (
     "account:leagues",
     "account:characters",
 )
+
+
+def is_oauth_client_pending_approval(client_id: str) -> bool:
+    """Return True when client_id is the default built-in ID still awaiting GGG OAuth approval."""
+    if OAUTH_DEFAULT_CLIENT_APPROVED:
+        return False
+    return (client_id or "").strip().lower() == DEFAULT_OAUTH_CLIENT_ID.lower()
 
 # GGG PoE 2 equipment inventoryId -> internal SLOT_ORDER key
 _EQUIP_SLOT_MAP: dict[str, str] = {

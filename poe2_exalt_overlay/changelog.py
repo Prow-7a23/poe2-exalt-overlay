@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.69.1",
+        date="2026-12-31",
+        title={
+            "tr": "OAuth Beta Koruması, Gerçek Oyun İçi Boss/Atlas Medyası, Benzersiz Eşya Soketlenebilir Düzeltmesi ve Tam Sürüm Web Sitesi",
+            "en": "OAuth Beta Guard, Real In-Game Boss & Atlas Media, Unique Socketables Fix & Full Release Website",
+            "zh": "OAuth Beta 保护、真实游戏内首领与异界实景、暗金镶嵌修复与正式版风格交互官网",
+        },
+        features={
+            "tr": [
+                "**Gömülü `poe2exaltoverlay` OAuth İstemcisi, `BETA · GGG Onayı Bekleniyor` Rozeti ve `poe.ninja` / `PoB2` Yönlendirme Koruması (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Varsayılan `poe2exaltoverlay` OAuth `client_id` değeri uygulamaya gömüldü; GGG resmi onayı tamamlanana kadar görünür `BETA · Pending GGG Approval` rozeti ile kullanıcıları sıfır yapılandırmalı `poe.ninja` / `Path of Building 2 (PoB2)` içe aktarma akışına yönlendiren koruyucu uyarı eklendi.",
+                "**19 Gerçek PoE 2 1.0 Oyun İçi Atlas Harita ve Boss Savaşı Ekran Görüntüsü, Abyss Ara Bossları (`Tasgul` & `Vandroth`) ve YouTube Boss Savaşı Videoları (`assets/endgame_bosses/*.png`, `assets/endgame_atlas_maps/*.png`, `data/endgame_mechanics_pedia.json`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Endgame Boss Vitrini ve Atlas Erişim Haritası 19 gerçek PoE 2 1.0 oyun içi ekran görüntüsüyle yenilendi; yeni Abyss ara bossları **Tasgul** ve **Vandroth** ile her boss kartı için doğrudan YouTube Boss Fight video bağlantıları eklendi.",
+                "**PoE 2 Tam Sürüm Tarzı Etkileşimli Web Sitesi (`docs/index.html`, `docs/demos/*.webp`, `docs/images/bosses/*.png`, `docs/images/endgame/*.png`)**: GitHub Pages tanıtım sitesi; hareketli özellik demoları, oyun içi boss/endgame vitrini ve PoE 2 Tam Sürüm estetiğinde etkileşimli bir deneyimle baştan yenilendi.",
+            ],
+            "en": [
+                "**Embedded `poe2exaltoverlay` OAuth Client, `BETA · Pending GGG Approval` Badge & `poe.ninja` / `PoB2` Redirect Guard (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Embedded the default `poe2exaltoverlay` OAuth `client_id` and added a visible `BETA · Pending GGG Approval` badge with a protective redirect guard guiding players to the zero-setup `poe.ninja` / `Path of Building 2 (PoB2)` import flow while GGG approval is pending.",
+                "**19 Real PoE 2 1.0 In-Game Atlas Map & Boss Fight Screenshots, Abyss Mid-Bosses (`Tasgul` & `Vandroth`) & YouTube Boss Fight Links (`assets/endgame_bosses/*.png`, `assets/endgame_atlas_maps/*.png`, `data/endgame_mechanics_pedia.json`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Upgraded the Endgame Boss Showcase and Visual Atlas Access Map with 19 authentic PoE 2 1.0 in-game screenshots, added the Abyss mid-bosses **Tasgul** and **Vandroth**, and wired direct YouTube Boss Fight video links into boss cards.",
+                "**PoE 2 Full Release-Style Interactive Website (`docs/index.html`, `docs/demos/*.webp`, `docs/images/bosses/*.png`, `docs/images/endgame/*.png`)**: Redesigned the GitHub Pages showcase with a PoE 2 Full Release aesthetic featuring animated feature demos and real in-game Boss & Endgame galleries.",
+            ],
+            "zh": [
+                "**内置 `poe2exaltoverlay` OAuth 客户端、`BETA · 等待 GGG 审批` 徽章与 `poe.ninja` / `PoB2` 引导保护（`poe_oauth.py`、`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：内置默认 `poe2exaltoverlay` OAuth `client_id`，并在等待 GGG 官方审批期间新增醒目的 `BETA · Pending GGG Approval` 徽章及保护性引导提示，帮助玩家直接改用零配置的 `poe.ninja` / `Path of Building 2 (PoB2)` 角色导入流程。",
+                "**19 张真实 PoE 2 1.0 游戏内异界地图与首领战截图、深渊中阶首领（`Tasgul` 与 `Vandroth`）及 YouTube 首领战视频链接（`assets/endgame_bosses/*.png`、`assets/endgame_atlas_maps/*.png`、`data/endgame_mechanics_pedia.json`、`ui/endgame_visual_widgets.py`、`ui/tabs/endgame_tab.py`）**：使用 19 张真实 PoE 2 1.0 游戏内实景截图全面升级终局首领展示与异界路线图，新增深渊中阶首领 **Tasgul** 与 **Vandroth**，并为首领卡片接入 YouTube 实战视频直链。",
+                "**PoE 2 正式版风格交互式官网（`docs/index.html`、`docs/demos/*.webp`、`docs/images/bosses/*.png`、`docs/images/endgame/*.png`）**：以 PoE 2 正式版视觉美学重构 GitHub Pages 展示站点，集成动态功能演示与真实游戏内首领/终局画廊。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Benzersiz Eşyalar (Unique) için Soketlenebilir (Socketables) ve Zanaat Simülatörü Düzeltmesi (`craft_advisor.py`)**: Benzersiz eşyalarda Rune / Soul Core / Talisman soketlenebilir önerilerinin ve Build yönlendirmesinin eksiksiz hesaplanıp simülatörde gösterilmesi sağlandı.",
+            ],
+            "en": [
+                "**Unique Items Socketables & Craft Simulator Fix (`craft_advisor.py`)**: Fixed Unique items so Rune / Soul Core / Talisman socketable options and build-direction recommendations are properly populated and selectable in the simulator.",
+            ],
+            "zh": [
+                "**修复暗金（Unique）装备镶嵌物（Socketables）与工艺模拟器显示（`craft_advisor.py`）**：修复暗金装备未能完整生成符文 / 灵魂核心 / 护身符镶嵌选项与流派方向建议的问题，确保可在模拟器中正常查看与选择。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.69.0",
         date="2026-12-31",
         title={

@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThread, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon, QWidget
 
 from .. import __version__
 from ..alerts import classify_value_tier, play_value_chime, stop_live_drop_alert
@@ -84,6 +84,7 @@ from ..poe_oauth import (
     SyncedCharacter,
     _norm_char_key,
     default_poe2_build_dirs,
+    is_oauth_client_pending_approval,
     normalize_poe_ninja_account_key,
 )
 from ..pricer import PriceChecker
@@ -1501,6 +1502,22 @@ class PoE2OverlayController(QObject):
         if self._char_sync_in_flight:
             return
         cid = (self.config.oauth_client_id or "").strip()
+        if is_oauth_client_pending_approval(cid):
+            self.dashboard.set_oauth_status(t("char.oauth.beta_badge"), color="#F3CA63")
+            box = QMessageBox(self.dashboard)
+            box.setIcon(QMessageBox.Icon.Information)
+            box.setWindowTitle(t("char.oauth.pending_dialog_title"))
+            box.setText(t("char.oauth.pending_dialog_body"))
+            use_ninja_btn = box.addButton(
+                t("char.oauth.pending_use_ninja"),
+                QMessageBox.ButtonRole.AcceptRole,
+            )
+            box.addButton(QMessageBox.StandardButton.Close)
+            box.setDefaultButton(use_ninja_btn)
+            box.exec()
+            if box.clickedButton() == use_ninja_btn:
+                self.refresh_poe2_character_list(auto_sync_selected=True, background=False)
+            return
         redir = (self.config.oauth_redirect_uri or "http://127.0.0.1:45678/callback").strip()
         self.poe_oauth.configure(client_id=cid, redirect_uri=redir)
         self.config.save()

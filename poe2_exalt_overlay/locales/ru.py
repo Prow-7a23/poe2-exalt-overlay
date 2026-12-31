@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "Где найти на карте Атласа",
     "endgame.master.location_subtitle": "Нажимайте на узлы Атласа, чтобы узнать, как обнаружить и разблокировать этого мастера в эндгейм-Атласе.",
     "endgame.master.benefits_title": "Польза для игрока и ценность вложений",
+    "char.oauth.beta_badge": "BETA · Ожидание одобрения GGG",
+    "char.oauth.pending_hint": "Официальная регистрация GGG OAuth ожидает одобрения. Тем временем вы можете использовать простую синхронизацию через poe.ninja или PoB2.",
+    "char.oauth.pending_dialog_title": "GGG OAuth — Ожидание одобрения (Бета)",
+    "char.oauth.pending_dialog_body": "Официальное одобрение Grinding Gear Games для клиента по умолчанию 'poe2exaltoverlay' все еще находится на рассмотрении.\n\nЧтобы избежать ошибки 'invalid_client' в браузере, вы можете выполнить синхронизацию прямо сейчас с помощью poe.ninja / PoB2 без какой-либо настройки.\n\n(Если у вас есть собственный одобренный GGG Client ID, введите его в Настройках, чтобы использовать OAuth напрямую.)",
+    "char.oauth.pending_use_ninja": "Синхронизировать через poe.ninja / PoB2",
+    "endgame.access.ingame_map_label": "Пример карты Атласа в игре (Нажмите для увеличения)",
+    "endgame.boss.watch_video": "▶ Смотреть видео с боссом (YouTube)",
 }

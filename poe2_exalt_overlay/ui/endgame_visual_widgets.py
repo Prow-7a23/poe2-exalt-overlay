@@ -17,12 +17,14 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal, QUrl
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QDesktopServices,
     QFont,
     QFontMetrics,
+    QIcon,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -34,6 +36,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QBoxLayout,
     QButtonGroup,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -55,6 +58,7 @@ from ..endgame_pedia import (
     PediaMechanicDeepDive,
     PediaMechanicEntry,
     loc_text,
+    resolve_atlas_map_image_path,
     resolve_boss_image_path,
 )
 from ..i18n import t
@@ -1041,6 +1045,43 @@ class _AtlasAccessMapCanvas(QWidget):
         p.end()
 
 
+class _AtlasMapZoomDialog(QDialog):
+    """In-game Atlas Haritası tam ekran önizleme ve yakınlaştırma dialogu."""
+
+    def __init__(self, image_path: Path, title: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.resize(780, 520)
+        self.setStyleSheet("QDialog { background:#0A0E17; color:#F3F7FF; border:1px solid #2B364F; }")
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 14, 14, 14)
+        lay.setSpacing(10)
+
+        title_lbl = QLabel(title)
+        title_lbl.setStyleSheet("color:#F3CA63; font-size:13px; font-weight:800;")
+        lay.addWidget(title_lbl)
+
+        img_lbl = QLabel()
+        img_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        img_lbl.setStyleSheet("background:#05070B; border:1px solid #1F293D; border-radius:6px;")
+        pm = QPixmap(str(image_path))
+        if not pm.isNull():
+            img_lbl.setPixmap(pm.scaled(740, 430, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        lay.addWidget(img_lbl, 1)
+
+        close_btn = _ShrinkButton(min_hint_cap=50)
+        close_btn.setText("Kapat / Close")
+        close_btn.setFixedHeight(30)
+        close_btn.clicked.connect(self.accept)
+        close_btn.setStyleSheet(
+            "QPushButton { background:#1E293B; color:#F8FAFC; border:1.5px solid #475569;"
+            " border-radius:6px; padding:4px 16px; font-weight:700; }"
+            "QPushButton:hover { background:#334155; border-color:#64748B; }"
+        )
+        lay.addWidget(close_btn, 0, Qt.AlignmentFlag.AlignCenter)
+
+
 class InteractiveAtlasAccessWidget(QFrame):
     """Etkileşimli Atlas Haritası erişim yolu (`_AtlasAccessMapCanvas` + adım butonları + detay inceleyici)."""
 
@@ -1053,6 +1094,7 @@ class InteractiveAtlasAccessWidget(QFrame):
         title_key: str = "endgame.access.title",
         subtitle_key: str = "endgame.access.subtitle",
         accent: str = "#F3CA63",
+        atlas_map_image_id: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -1063,6 +1105,7 @@ class InteractiveAtlasAccessWidget(QFrame):
         self._title_key: str = title_key
         self._subtitle_key: str = subtitle_key
         self._accent: str = accent or "#F3CA63"
+        self._atlas_map_image_id: str = str(atlas_map_image_id or "").strip()
         self._selected_idx: int = 0
         self._step_cols: int = 0
         self._step_btns: list[QPushButton] = []
@@ -1080,19 +1123,79 @@ class InteractiveAtlasAccessWidget(QFrame):
         root.setContentsMargins(12, 10, 12, 11)
         root.setSpacing(8)
 
+        top_hdr = QHBoxLayout()
+        top_hdr.setContentsMargins(0, 0, 0, 0)
+        top_hdr.setSpacing(8)
+
+        title_col = QVBoxLayout()
+        title_col.setContentsMargins(0, 0, 0, 0)
+        title_col.setSpacing(2)
         self.title_lbl = _WrapLabel()
         self.title_lbl.setObjectName("AtlasAccessTitle")
-        root.addWidget(self.title_lbl)
-
+        title_col.addWidget(self.title_lbl)
         self.subtitle_lbl = _WrapLabel()
         self.subtitle_lbl.setObjectName("AtlasAccessSubtitle")
         self.subtitle_lbl.setStyleSheet("color:#9DA9C2;font-size:10px;background:transparent;")
-        root.addWidget(self.subtitle_lbl)
+        title_col.addWidget(self.subtitle_lbl)
+        top_hdr.addLayout(title_col, 1)
+
+        self.map_preview_btn = _ShrinkButton(min_hint_cap=44)
+        self.map_preview_btn.setObjectName("AtlasMapPreviewBtn")
+        self.map_preview_btn.setFixedHeight(26)
+        self.map_preview_btn.clicked.connect(self._open_map_preview_dialog)
+        self.map_preview_btn.setStyleSheet(
+            "QPushButton#AtlasMapPreviewBtn {"
+            " background:#162036; color:#D9E6FF; border:1.5px solid #3B82F6;"
+            " border-radius:5px; padding:2px 9px; font-size:10px; font-weight:700;"
+            "}"
+            "QPushButton#AtlasMapPreviewBtn:hover {"
+            " background:#213052; color:#FFFFFF; border-color:#60A5FA;"
+            "}"
+        )
+        top_hdr.addWidget(self.map_preview_btn, 0, Qt.AlignmentFlag.AlignTop)
+        root.addLayout(top_hdr)
 
         # Custom QPainter PoE 2 Atlas Map Canvas
         self.map_canvas = _AtlasAccessMapCanvas(self._nodes, accent=self._accent)
         self.map_canvas.step_selected.connect(self.select_step)
         root.addWidget(self.map_canvas)
+
+        # Inline clickable In-Game PoE 2 Atlas Map Preview (click to zoom)
+        self.map_preview_card = QFrame()
+        self.map_preview_card.setObjectName("AtlasInGameMapCard")
+        self.map_preview_card.setMinimumWidth(0)
+        self.map_preview_card.setStyleSheet(
+            "QFrame#AtlasInGameMapCard {"
+            " background:#0A0F1A; border:1px solid #263554; border-radius:7px;"
+            "}"
+        )
+        mp_lay = QHBoxLayout(self.map_preview_card)
+        mp_lay.setContentsMargins(8, 6, 8, 6)
+        mp_lay.setSpacing(10)
+
+        self.map_preview_thumb = QPushButton()
+        self.map_preview_thumb.setObjectName("AtlasInGameMapThumb")
+        self.map_preview_thumb.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.map_preview_thumb.setFixedSize(160, 90)
+        self.map_preview_thumb.setIconSize(QSize(156, 86))
+        self.map_preview_thumb.setStyleSheet(
+            "QPushButton#AtlasInGameMapThumb {"
+            " background:#05070C; border:1.5px solid #3B82F6; border-radius:5px; padding:1px;"
+            "}"
+            "QPushButton#AtlasInGameMapThumb:hover {"
+            " border-color:#93C5FD; background:#0F172A;"
+            "}"
+        )
+        self.map_preview_thumb.clicked.connect(self._open_map_preview_dialog)
+        mp_lay.addWidget(self.map_preview_thumb, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self.map_preview_caption = _WrapLabel()
+        self.map_preview_caption.setObjectName("AtlasInGameMapCaption")
+        self.map_preview_caption.setStyleSheet(
+            "color:#C8D8F2;font-size:11px;font-weight:700;background:transparent;"
+        )
+        mp_lay.addWidget(self.map_preview_caption, 1, Qt.AlignmentFlag.AlignVCenter)
+        root.addWidget(self.map_preview_card)
 
         # Compact clickable step selector buttons (1, 2, 3, 4)
         self._step_bar_wrap = QWidget()
@@ -1307,18 +1410,45 @@ class InteractiveAtlasAccessWidget(QFrame):
         nodes: Sequence[PediaAtlasAccessNode],
         *,
         accent: str = "#F3CA63",
+        atlas_map_image_id: str = "",
     ) -> None:
         self._nodes = list(nodes)
         self._accent = accent or "#F3CA63"
+        if atlas_map_image_id:
+            self._atlas_map_image_id = str(atlas_map_image_id).strip()
         self._selected_idx = 0
         self.map_canvas.set_nodes(self._nodes, accent=self._accent)
         self._apply_outer_theme()
         self._rebuild_step_buttons()
         self.retranslate_ui()
 
+    def _open_map_preview_dialog(self) -> None:
+        path = resolve_atlas_map_image_path(self._atlas_map_image_id)
+        if path is not None and path.is_file():
+            dlg = _AtlasMapZoomDialog(path, loc_text(self.title_lbl.text()).replace("✦", "").strip(), self)
+            dlg.exec()
+
     def retranslate_ui(self) -> None:
         self.title_lbl.setText(f"✦ {t(self._title_key)}")
         self.subtitle_lbl.setText(t(self._subtitle_key))
+        map_label = t("endgame.access.ingame_map_label")
+        self.map_preview_btn.setText(f"🗺 {map_label}".replace("&", "&&"))
+        map_path = resolve_atlas_map_image_path(self._atlas_map_image_id)
+        has_map = bool(map_path and map_path.is_file())
+        self.map_preview_btn.setVisible(has_map)
+        self.map_preview_card.setVisible(has_map)
+        if has_map and map_path is not None:
+            pm = QPixmap(str(map_path))
+            if not pm.isNull():
+                scaled = pm.scaled(
+                    156,
+                    86,
+                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                self.map_preview_thumb.setIcon(QIcon(scaled))
+            self.map_preview_caption.setText(f"🗺 {map_label}")
+            self.map_preview_thumb.setToolTip(map_label)
         for idx, btn in enumerate(self._step_btns):
             if idx < len(self._nodes):
                 nd = self._nodes[idx]
@@ -1592,6 +1722,21 @@ class BossBattleShowcaseWidget(QFrame):
         ef_lay.addWidget(self.entry_lbl, 1)
         dossier_col.addWidget(entry_frame)
 
+        self.watch_video_btn = _ShrinkButton(min_hint_cap=44)
+        self.watch_video_btn.setObjectName("BossWatchVideoBtn")
+        self.watch_video_btn.setFixedHeight(26)
+        self.watch_video_btn.clicked.connect(self._open_boss_video)
+        self.watch_video_btn.setStyleSheet(
+            "QPushButton#BossWatchVideoBtn {"
+            " background:#2D1515; color:#FCA5A5; border:1.5px solid #EF4444;"
+            " border-radius:5px; padding:2px 10px; font-size:11px; font-weight:800;"
+            "}"
+            "QPushButton#BossWatchVideoBtn:hover {"
+            " background:#3F1D1D; color:#FEE2E2; border-color:#F87171;"
+            "}"
+        )
+        dossier_col.addWidget(self.watch_video_btn)
+
         # Arena + Difficulty rows
         self.arena_lbl = _WrapLabel()
         self.arena_lbl.setStyleSheet("color:#CBD5E8;font-size:11px;background:transparent;")
@@ -1824,6 +1969,23 @@ class BossBattleShowcaseWidget(QFrame):
             btn.blockSignals(True)
             btn.setChecked(i == idx)
             btn.blockSignals(False)
+
+        video_url = getattr(boss, "video_url", "").strip()
+        if video_url:
+            vid_lbl = t("endgame.boss.watch_video")
+            if not vid_lbl.startswith("▶"):
+                vid_lbl = f"▶ {vid_lbl}"
+            self.watch_video_btn.setText(vid_lbl.replace("&", "&&"))
+            self.watch_video_btn.show()
+        else:
+            self.watch_video_btn.hide()
+
+    def _open_boss_video(self) -> None:
+        idx = max(0, min(self._selected_idx, len(self._bosses) - 1))
+        if idx < len(self._bosses):
+            url = self._bosses[idx].video_url.strip()
+            if url:
+                QDesktopServices.openUrl(QUrl(url))
 
     def _make_ability_card(self, ab: PediaBossAbility) -> QFrame:
         bd_hex, fg_hex, bg_hex, d_key = _DANGER_PALETTE.get(

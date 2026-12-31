@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "Atlas Haritasında Nerede Bulunur?",
     "endgame.master.location_subtitle": "Harita adımlarına tıklayarak bu ustayı oyun sonu haritasında nasıl tanıyacağını ve açacağını gör.",
     "endgame.master.benefits_title": "Oyuncuya Faydası Nedir?",
+    "char.oauth.beta_badge": "BETA · GGG Onayı Bekliyor",
+    "char.oauth.pending_hint": "Resmi GGG OAuth başvurusu onay bekliyor. Bu sürede kurulumsuz poe.ninja veya PoB2 senkronizasyonunu kullanabilirsin.",
+    "char.oauth.pending_dialog_title": "GGG OAuth — Onay Bekliyor (Beta)",
+    "char.oauth.pending_dialog_body": "Varsayılan 'poe2exaltoverlay' istemcisi için Grinding Gear Games onayı bekleniyor.\n\nOnay gelene kadar tarayıcıda 'invalid_client' hatası almamak için hemen kurulumsuz poe.ninja / PoB2 karakter senkronizasyonuyla devam edebilirsin.\n\n(Kendi onaylı GGG Client ID'n varsa Ayarlar'dan yazarak OAuth kullanabilirsin.)",
+    "char.oauth.pending_use_ninja": "poe.ninja / PoB2 ile Eşitle",
+    "endgame.access.ingame_map_label": "Oyun İçi Atlas Haritası Örneği (Büyütmek için tıkla)",
+    "endgame.boss.watch_video": "▶ Savaş Videosunu İzle (YouTube)",
 }

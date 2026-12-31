@@ -57,7 +57,13 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..config import AppConfig, DEFAULT_DOCK_VISIBLE_TABS, DOCK_TAB_KEYS, VALID_CHAR_SYNC_INTERVALS
 from ..news_client import NewsFeedSnapshot, ServerNotice
-from ..poe_oauth import PoEOAuthError, _norm_char_key, default_poe2_build_dirs, normalize_poe_ninja_account_key
+from ..poe_oauth import (
+    PoEOAuthError,
+    _norm_char_key,
+    default_poe2_build_dirs,
+    is_oauth_client_pending_approval,
+    normalize_poe_ninja_account_key,
+)
 from .news_ticker import NewsTickerBar
 from ..economy_client import (
     ALL_EXCHANGE_CATEGORIES,
@@ -2768,6 +2774,7 @@ class DashboardWindow(QMainWindow):
         self.oauth_client_id_edit = QLineEdit()
         self.oauth_client_id_edit.setMinimumWidth(90)
         self.oauth_client_id_edit.setPlaceholderText(t("char.oauth.client_id_ph"))
+        self.oauth_client_id_edit.textChanged.connect(lambda _txt: self._refresh_oauth_pending_ui())
         _add_form_row(oauth_form, "char.oauth.client_id_lbl", self.oauth_client_id_edit)
 
         redirect_sync_row = QHBoxLayout()
@@ -2825,6 +2832,25 @@ class DashboardWindow(QMainWindow):
         self._oauth_btn_box.addLayout(oauth_b1)
         self._oauth_btn_box.addLayout(oauth_b2, 1)
         oc_lay.addLayout(self._oauth_btn_box)
+
+        oauth_beta_row = QHBoxLayout()
+        oauth_beta_row.setContentsMargins(0, 2, 0, 0)
+        oauth_beta_row.setSpacing(6)
+        self.oauth_beta_badge = QLabel(t("char.oauth.beta_badge"))
+        self.oauth_beta_badge.setStyleSheet(
+            "background:rgba(243,202,99,0.16);color:#F3CA63;"
+            "border:1px solid rgba(243,202,99,0.45);border-radius:4px;"
+            "padding:2px 7px;font-size:10px;font-weight:700;"
+        )
+        self.oauth_beta_badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        oauth_beta_row.addWidget(self.oauth_beta_badge)
+        oauth_beta_row.addStretch(1)
+        oc_lay.addLayout(oauth_beta_row)
+
+        self.oauth_pending_hint = QLabel(t("char.oauth.pending_hint"))
+        self.oauth_pending_hint.setWordWrap(True)
+        self.oauth_pending_hint.setStyleSheet("color:#D8C48B;font-size:10px;background:transparent;")
+        oc_lay.addWidget(self.oauth_pending_hint)
 
         self.oauth_status_lbl = QLabel("")
         self.oauth_status_lbl.setWordWrap(True)
@@ -3827,6 +3853,10 @@ class DashboardWindow(QMainWindow):
             self.oauth_setup_hint_lbl.setText(t("char.oauth.setup_hint"))
             self.oauth_docs_btn.setText(t("char.oauth.docs_btn"))
             self.oauth_client_id_edit.setPlaceholderText(t("char.oauth.client_id_ph"))
+            if hasattr(self, "oauth_beta_badge"):
+                self.oauth_beta_badge.setText(t("char.oauth.beta_badge"))
+            if hasattr(self, "oauth_pending_hint"):
+                self.oauth_pending_hint.setText(t("char.oauth.pending_hint"))
             self.settings_oauth_login_btn.setText(
                 t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
             )
@@ -4389,7 +4419,29 @@ class DashboardWindow(QMainWindow):
                 self.settings_char_sync_btn.setToolTip("")
                 self.settings_char_sync_btn.setEnabled(not self._oauth_busy)
                 self.settings_oauth_logout_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
+        self._refresh_oauth_pending_ui()
         self._apply_responsive_layout(self.width())
+
+    def _refresh_oauth_pending_ui(self) -> None:
+        if hasattr(self, "oauth_client_id_edit"):
+            cid = self.oauth_client_id_edit.text().strip()
+        else:
+            cid = str(getattr(self.config, "oauth_client_id", "") or "").strip()
+        pending = is_oauth_client_pending_approval(cid)
+        if hasattr(self, "oauth_beta_badge"):
+            self.oauth_beta_badge.setText(t("char.oauth.beta_badge"))
+            self.oauth_beta_badge.setVisible(pending)
+        if hasattr(self, "oauth_pending_hint"):
+            self.oauth_pending_hint.setText(t("char.oauth.pending_hint"))
+            self.oauth_pending_hint.setVisible(pending)
+        if hasattr(self, "hdr_oauth_connect_btn") and not self._oauth_waiting_browser:
+            base_tip = t("char.hdr.connect_tip")
+            if pending:
+                self.hdr_oauth_connect_btn.setToolTip(
+                    f"{base_tip}\n\n{t('char.oauth.beta_badge')} — {t('char.oauth.pending_hint')}"
+                )
+            else:
+                self.hdr_oauth_connect_btn.setToolTip(base_tip)
 
     def set_endgame_build_profile(self, profile: Any | None) -> None:
         if hasattr(self, "endgame_tab"):
@@ -6950,6 +7002,7 @@ class DashboardWindow(QMainWindow):
             self.local_builds_dir_edit.setText(str(getattr(cfg, "local_builds_dir", "") or ""))
         if hasattr(self, "oauth_client_id_edit"):
             self.oauth_client_id_edit.setText(str(getattr(cfg, "oauth_client_id", "") or ""))
+            self._refresh_oauth_pending_ui()
             self.oauth_redirect_edit.setText(
                 str(getattr(cfg, "oauth_redirect_uri", "") or "http://127.0.0.1:45678/callback")
             )

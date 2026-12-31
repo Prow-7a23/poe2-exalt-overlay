@@ -11,10 +11,12 @@ from PySide6.QtWidgets import QApplication, QBoxLayout, QFrame
 from poe2_exalt_overlay.endgame_pedia import (
     PEDIA_MASTER_IDS,
     PEDIA_MECHANIC_IDS,
+    SHARED_ATLAS_MAP_IMAGE_IDS,
     SHARED_BOSS_IMAGE_IDS,
     clear_endgame_pedia_cache,
     load_endgame_pedia,
     loc_text,
+    resolve_atlas_map_image_path,
     resolve_boss_image_path,
 )
 from poe2_exalt_overlay.i18n import set_language
@@ -479,3 +481,47 @@ def test_responsive_narrow_and_wide_resize_without_exceptions(tmp_path: Path) ->
         tab.close()
         tab.deleteLater()
         _flush_qt_deletes(app)
+
+
+def test_atlas_maps_and_boss_videos() -> None:
+    """Validate real atlas map & boss PNGs (>30 KB), distinct YouTube URLs, and Abyss 3-boss roster."""
+    pedia = load_endgame_pedia()
+    items_dir = Path(__file__).resolve().parents[1] / "poe2_exalt_overlay" / "assets" / "endgame_items"
+
+    for mech_id, entry in pedia.mechanics.items():
+        assert entry.atlas_map_image_id, f"{mech_id} missing atlas_map_image_id"
+        assert entry.atlas_map_image_id in SHARED_ATLAS_MAP_IMAGE_IDS
+        map_path = resolve_atlas_map_image_path(entry.atlas_map_image_id)
+        assert map_path is not None and map_path.is_file() and map_path.stat().st_size > 30_000, (
+            f"{mech_id}: missing or too-small map image for atlas_map_image_id={entry.atlas_map_image_id}"
+        )
+
+    video_urls: list[str] = []
+    for mech_id, entry in pedia.mechanics.items():
+        for boss in entry.bosses:
+            boss_path = resolve_boss_image_path(boss.image_id)
+            assert boss_path is not None and boss_path.is_file() and boss_path.stat().st_size > 30_000, (
+                f"{mech_id}/{boss.id}: missing or too-small boss image {boss.image_id}"
+            )
+            assert boss.video_url, f"{mech_id}/{boss.id}: missing video_url"
+            assert boss.video_url.startswith("https://www.youtube.com/watch?v=")
+            video_urls.append(boss.video_url)
+            if boss.entry_key_icon_id:
+                assert (items_dir / f"{boss.entry_key_icon_id}.png").is_file(), (
+                    f"{mech_id}/{boss.id}: invalid entry_key_icon_id={boss.entry_key_icon_id}"
+                )
+            for dr in boss.signature_drops:
+                if dr.icon_id:
+                    assert (items_dir / f"{dr.icon_id}.png").is_file(), (
+                        f"{mech_id}/{boss.id}: invalid drop icon_id={dr.icon_id}"
+                    )
+
+    assert len(video_urls) == 11
+    assert len(set(video_urls)) == 11, "Every boss should have its own distinct YouTube boss fight video URL"
+
+    abyss_boss_ids = {b.id for b in pedia.mechanics["abyss"].bosses}
+    assert "tasgul" in abyss_boss_ids
+    assert "vandroth" in abyss_boss_ids
+    assert any("kulemak" in b.id.lower() or "lich" in b.id.lower() for b in pedia.mechanics["abyss"].bosses)
+
+

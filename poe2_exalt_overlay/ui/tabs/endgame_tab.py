@@ -3231,6 +3231,7 @@ class EndgameTabWidget(QWidget):
                 title_key="endgame.access.title",
                 subtitle_key="endgame.access.subtitle",
                 accent=accent,
+                atlas_map_image_id=getattr(entry, "atlas_map_image_id", ""),
             )
             access_widget.apply_responsive_width(eff_w)
             target_lay.addWidget(access_widget)

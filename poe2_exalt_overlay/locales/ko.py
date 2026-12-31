@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "아틀라스 지도에서 찾는 법",
     "endgame.master.location_subtitle": "각 아틀라스 노드를 클릭하여 엔드게임 아틀라스에서 이 거장을 발견하고 해제하는 방법을 확인하세요.",
     "endgame.master.benefits_title": "플레이어 혜택 및 투자 가치",
+    "char.oauth.beta_badge": "BETA · GGG 승인 대기 중",
+    "char.oauth.pending_hint": "공식 GGG OAuth 등록이 승인 대기 중입니다. 그동안 설정이 필요 없는 poe.ninja 또는 PoB2 동기화를 사용할 수 있습니다.",
+    "char.oauth.pending_dialog_title": "GGG OAuth — 승인 대기 중 (베타)",
+    "char.oauth.pending_dialog_body": "기본 'poe2exaltoverlay' 클라이언트에 대한 Grinding Gear Games 승인이 아직 대기 중입니다.\n\n브라우저에서 'invalid_client' 오류를 피하려면 지금 바로 설정이 필요 없는 poe.ninja / PoB2 캐릭터 동기화로 진행할 수 있습니다.\n\n(자체 승인된 GGG Client ID가 있는 경우 설정에서 입력하여 OAuth를 사용할 수 있습니다.)",
+    "char.oauth.pending_use_ninja": "poe.ninja / PoB2로 동기화",
+    "endgame.access.ingame_map_label": "인게임 아틀라스 지도 미리보기 (클릭하여 확대)",
+    "endgame.boss.watch_video": "▶ 보스 전투 영상 시청 (YouTube)",
 }

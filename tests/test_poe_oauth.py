@@ -23,7 +23,9 @@ from poe2_exalt_overlay.config import AppConfig
 from poe2_exalt_overlay.i18n import set_language, t
 from poe2_exalt_overlay.passive_tree_map import load_passive_tree_map
 from poe2_exalt_overlay.poe_oauth import (
+    DEFAULT_OAUTH_CLIENT_ID,
     LOCAL_BUILD_LEAGUE_LABEL,
+    OAUTH_DEFAULT_CLIENT_APPROVED,
     OAUTH_SCOPES,
     OAUTH_TOKEN_URL,
     POE_API_BASE_URL,
@@ -35,6 +37,7 @@ from poe2_exalt_overlay.poe_oauth import (
     discover_local_poe2_characters,
     fetch_poe_ninja_characters,
     generate_pkce_pair,
+    is_oauth_client_pending_approval,
     load_local_poe2_character,
     normalize_poe_ninja_account_key,
     normalize_redirect_uri,
@@ -1095,3 +1098,128 @@ def test_pkce_oauth_flow_and_unapproved_client_id_guidance_preserved(
                 win.deleteLater()
         app.processEvents()
         set_language("tr")
+
+
+def test_is_oauth_client_pending_approval_helper(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert DEFAULT_OAUTH_CLIENT_ID == "poe2exaltoverlay"
+    assert OAUTH_DEFAULT_CLIENT_APPROVED is False
+
+    assert is_oauth_client_pending_approval("poe2exaltoverlay") is True
+    assert is_oauth_client_pending_approval("  PoE2ExaltOverlay ") is True
+    assert is_oauth_client_pending_approval("custom_id") is False
+    assert is_oauth_client_pending_approval("poe2exalt") is False
+    assert is_oauth_client_pending_approval("") is False
+
+    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.OAUTH_DEFAULT_CLIENT_APPROVED", True)
+    assert is_oauth_client_pending_approval("poe2exaltoverlay") is False
+
+
+def test_dashboard_oauth_beta_badge_visibility_and_retranslate(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _get_app()
+    set_language("en")
+    win = DashboardWindow(AppConfig(language="en", oauth_client_id="poe2exaltoverlay"))
+    try:
+        assert not win.oauth_beta_badge.isHidden()
+        assert not win.oauth_pending_hint.isHidden()
+        assert win.oauth_beta_badge.text() == t("char.oauth.beta_badge")
+        assert win.oauth_pending_hint.text() == t("char.oauth.pending_hint")
+        assert t("char.oauth.beta_badge") in win.hdr_oauth_connect_btn.toolTip()
+
+        # Retranslate updates both badge and hint labels
+        set_language("tr")
+        win.retranslate_ui()
+        assert win.oauth_beta_badge.text() == t("char.oauth.beta_badge")
+        assert win.oauth_pending_hint.text() == t("char.oauth.pending_hint")
+
+        # Switching to a custom client_id hides both badge and hint immediately
+        win.oauth_client_id_edit.setText("custom_id")
+        app.processEvents()
+        assert win.oauth_beta_badge.isHidden()
+        assert win.oauth_pending_hint.isHidden()
+        assert t("char.oauth.beta_badge") not in win.hdr_oauth_connect_btn.toolTip()
+
+        # Switching back to default shows them again
+        win.oauth_client_id_edit.setText("poe2exaltoverlay")
+        app.processEvents()
+        assert not win.oauth_beta_badge.isHidden()
+        assert not win.oauth_pending_hint.isHidden()
+
+        # Flipping OAUTH_DEFAULT_CLIENT_APPROVED to True hides them
+        monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.OAUTH_DEFAULT_CLIENT_APPROVED", True)
+        win._refresh_oauth_pending_ui()
+        assert win.oauth_beta_badge.isHidden()
+        assert win.oauth_pending_hint.isHidden()
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+        set_language("tr")
+
+
+def test_controller_start_oauth_login_guards_pending_default_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = _get_app()
+    set_language("en")
+    cfg_dir = tmp_path / "pending_guard_cfg"
+    cfg_dir.mkdir()
+    monkeypatch.setattr("poe2_exalt_overlay.config.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.ui.app.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.build_profile.get_config_dir", lambda: cfg_dir)
+    monkeypatch.setattr("poe2_exalt_overlay.upgrade_finder.get_config_dir", lambda: cfg_dir)
+
+    ctrl = PoE2OverlayController(
+        app,
+        config=AppConfig(language="en", oauth_client_id="poe2exaltoverlay"),
+    )
+    try:
+        pkce_called: list[bool] = []
+        ninja_refreshed: list[tuple[bool, bool]] = []
+        monkeypatch.setattr(
+            ctrl.poe_oauth,
+            "run_interactive_pkce_login",
+            lambda *_a, **_kw: pkce_called.append(True),
+        )
+        monkeypatch.setattr(
+            ctrl,
+            "refresh_poe2_character_list",
+            lambda *, auto_sync_selected=True, background=False: ninja_refreshed.append(
+                (auto_sync_selected, background)
+            ),
+        )
+
+        # Simulate clicking the primary "Sync via poe.ninja / PoB2" button in QMessageBox
+        from PySide6.QtWidgets import QMessageBox
+
+        dialog_seen: dict[str, str] = {}
+
+        def _fake_exec_use_ninja(box: QMessageBox) -> int:
+            dialog_seen["title"] = box.windowTitle()
+            dialog_seen["text"] = box.text()
+            for btn in box.buttons():
+                if btn.text() == t("char.oauth.pending_use_ninja"):
+                    btn.click()
+                    break
+            return 0
+
+        monkeypatch.setattr(QMessageBox, "exec", _fake_exec_use_ninja)
+        ctrl._start_oauth_login()
+
+        assert pkce_called == []
+        assert ctrl._char_sync_in_flight is False
+        assert ctrl.dashboard.oauth_status_lbl.text() == t("char.oauth.beta_badge")
+        assert dialog_seen["title"] == t("char.oauth.pending_dialog_title")
+        assert dialog_seen["text"] == t("char.oauth.pending_dialog_body")
+        assert ninja_refreshed == [(True, False)]
+    finally:
+        ctrl._cleanup()
+        for attr in ("dashboard", "overlay", "dock", "live_search_win", "cheatsheet", "stash_highlight"):
+            win = getattr(ctrl, attr, None)
+            if win is not None:
+                win.close()
+                win.deleteLater()
+        app.processEvents()
+        set_language("tr")
+

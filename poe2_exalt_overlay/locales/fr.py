@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "Où trouver sur la carte de l'Atlas",
     "endgame.master.location_subtitle": "Cliquez sur chaque nœud de l'Atlas pour voir comment repérer et débloquer ce maître dans l'Atlas de fin de jeu.",
     "endgame.master.benefits_title": "Avantages pour le joueur & pourquoi investir",
+    "char.oauth.beta_badge": "BETA · En attente d'approbation GGG",
+    "char.oauth.pending_hint": "L'enregistrement officiel GGG OAuth est en attente d'approbation. Vous pouvez utiliser la synchronisation sans configuration poe.ninja ou PoB2 en attendant.",
+    "char.oauth.pending_dialog_title": "GGG OAuth — En attente d'approbation (Bêta)",
+    "char.oauth.pending_dialog_body": "L'approbation officielle de Grinding Gear Games pour le client par défaut 'poe2exaltoverlay' est toujours en attente.\n\nPour éviter une erreur 'invalid_client' dans votre navigateur, vous pouvez synchroniser dès maintenant en utilisant poe.ninja / PoB2 sans configuration.\n\n(Si vous possédez votre propre Client ID GGG approuvé, saisissez-le dans les Paramètres pour utiliser OAuth.)",
+    "char.oauth.pending_use_ninja": "Synchroniser via poe.ninja / PoB2",
+    "endgame.access.ingame_map_label": "Aperçu de la carte d'Atlas en jeu (Cliquer pour agrandir)",
+    "endgame.boss.watch_video": "▶ Voir le combat de boss (YouTube)",
 }

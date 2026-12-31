@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "Dónde encontrar en el mapa del Atlas",
     "endgame.master.location_subtitle": "Haz clic en cada nodo del Atlas para ver cómo identificar y desbloquear a este maestro en el Atlas de endgame.",
     "endgame.master.benefits_title": "Beneficios para el jugador e inversión",
+    "char.oauth.beta_badge": "BETA · Pendiente de aprobación de GGG",
+    "char.oauth.pending_hint": "El registro oficial de GGG OAuth está pendiente de aprobación. Puedes usar la sincronización sin configuración de poe.ninja o PoB2 mientras tanto.",
+    "char.oauth.pending_dialog_title": "GGG OAuth — Pendiente de aprobación (Beta)",
+    "char.oauth.pending_dialog_body": "La aprobación oficial de Grinding Gear Games para el cliente predeterminado 'poe2exaltoverlay' está pendiente.\n\nPara evitar un error 'invalid_client' en tu navegador, puedes sincronizar ahora mismo usando poe.ninja o PoB2 sin configuración.\n\n(Si tienes tu propio Client ID de GGG aprobado, ingrésalo en Configuración para usar OAuth.)",
+    "char.oauth.pending_use_ninja": "Sincronizar vía poe.ninja / PoB2",
+    "endgame.access.ingame_map_label": "Vista previa del mapa de Atlas en el juego (Clic para ampliar)",
+    "endgame.boss.watch_video": "▶ Ver combate contra jefe (YouTube)",
 }

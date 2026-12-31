@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "アトラスマップでの出現場所",
     "endgame.master.location_subtitle": "各アトラスノードをクリックして、エンドゲームアトラスでこのマスターを見つけてアンロックする方法を確認しましょう。",
     "endgame.master.benefits_title": "プレイヤーへのメリットと育成価値",
+    "char.oauth.beta_badge": "BETA · GGGの承認待ち",
+    "char.oauth.pending_hint": "公式GGG OAuth登録は承認待ちです。その間はセットアップ不要のpoe.ninjaまたはPoB2同期をご利用いただけます。",
+    "char.oauth.pending_dialog_title": "GGG OAuth — 承認待ち（ベータ）",
+    "char.oauth.pending_dialog_body": "デフォルトの「poe2exaltoverlay」クライアントに対するGrinding Gear Gamesの承認はまだ保留中です。\n\nブラウザで「invalid_client」エラーを回避するため、セットアップ不要の poe.ninja / PoB2 キャラクター同期を今すぐご利用いただけます。\n\n（独自の承認済み GGG Client IDをお持ちの場合は、設定に入力することで OAuthをご利用いただけます。）",
+    "char.oauth.pending_use_ninja": "poe.ninja / PoB2 で同期",
+    "endgame.access.ingame_map_label": "ゲーム内アトラスマップ例（クリックして拡大）",
+    "endgame.boss.watch_video": "▶ ボス戦動画を見る (YouTube)",
 }

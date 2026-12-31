@@ -132,12 +132,25 @@ SHARED_BOSS_IMAGE_IDS: frozenset[str] = frozenset({
     "boss_arbiter_of_ash",
     "boss_citadel_guardians",
     "boss_abyss_lich",
+    "boss_tasgul",
+    "boss_vandroth",
     "boss_xesht",
     "boss_kosis_omniphobia",
     "boss_olroth",
     "boss_king_in_the_mists",
     "boss_atziri",
     "boss_conquerors_castle",
+})
+
+SHARED_ATLAS_MAP_IMAGE_IDS: frozenset[str] = frozenset({
+    "atlas_map_core",
+    "atlas_map_abyss",
+    "atlas_map_breach",
+    "atlas_map_delirium",
+    "atlas_map_expedition",
+    "atlas_map_ritual",
+    "atlas_map_temple",
+    "atlas_map_conquerors",
 })
 
 _BOSS_IMAGE_ID_ALIASES: dict[str, str] = {
@@ -165,6 +178,33 @@ def resolve_boss_image_path(image_id: str) -> Path | None:
         candidates.append(Path(meipass) / "assets" / "endgame_bosses" / f"{slug}.png")
     pkg_root = Path(__file__).resolve().parent
     candidates.append(pkg_root / "assets" / "endgame_bosses" / f"{slug}.png")
+
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return cand
+        except OSError:
+            continue
+    return None
+
+
+def resolve_atlas_map_image_path(image_id: str) -> Path | None:
+    """``assets/endgame_atlas_maps/<image_id>.png`` yolunu PyInstaller ``_MEIPASS`` ve paket kaynağından çözer."""
+    slug = str(image_id or "").strip()
+    if not slug:
+        return None
+    if slug.endswith(".png"):
+        slug = slug[:-4]
+    if not slug or "/" in slug or "\\" in slug or ".." in slug:
+        return None
+
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "poe2_exalt_overlay" / "assets" / "endgame_atlas_maps" / f"{slug}.png")
+        candidates.append(Path(meipass) / "assets" / "endgame_atlas_maps" / f"{slug}.png")
+    pkg_root = Path(__file__).resolve().parent
+    candidates.append(pkg_root / "assets" / "endgame_atlas_maps" / f"{slug}.png")
 
     for cand in candidates:
         try:
@@ -276,6 +316,7 @@ class PediaBossEntry:
     arena_layout_note: dict[str, str]
     abilities: tuple[PediaBossAbility, ...]
     signature_drops: tuple[PediaBossDrop, ...]
+    video_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -301,6 +342,7 @@ class PediaMechanicEntry:
     mechanic_deep_dive: tuple[PediaMechanicDeepDive, ...] = ()
     atlas_access_nodes: tuple[PediaAtlasAccessNode, ...] = ()
     bosses: tuple[PediaBossEntry, ...] = ()
+    atlas_map_image_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -456,6 +498,7 @@ def _parse_boss_entry(raw_boss: dict[str, Any]) -> PediaBossEntry:
         arena_layout_note=_clean_i18n_dict(raw_boss.get("arena_layout_note")),
         abilities=tuple(abilities),
         signature_drops=tuple(signature_drops),
+        video_url=str(raw_boss.get("video_url") or "").strip(),
     )
 
 
@@ -526,6 +569,7 @@ def _parse_mechanic_entry(entry_id: str, doc: dict[str, Any]) -> PediaMechanicEn
         mechanic_deep_dive=tuple(deep_dives),
         atlas_access_nodes=_parse_atlas_nodes(doc.get("atlas_access_nodes")),
         bosses=tuple(bosses),
+        atlas_map_image_id=str(doc.get("atlas_map_image_id") or "").strip(),
     )
 
 

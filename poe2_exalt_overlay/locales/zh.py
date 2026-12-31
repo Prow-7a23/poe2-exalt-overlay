@@ -2239,4 +2239,11 @@ STRINGS: dict[str, str] = {
     "endgame.master.location_title": "在 Atlas 地图的哪里能找到？",
     "endgame.master.location_subtitle": "点击每个 Atlas 节点，了解如何在终局 Atlas 中识别并解锁这位大师。",
     "endgame.master.benefits_title": "对玩家的收益与投资价值",
+    "char.oauth.beta_badge": "测试版 · 等待 GGG 审批",
+    "char.oauth.pending_hint": "官方 GGG OAuth 申请正在审批中，期间可直接使用免配置的 poe.ninja 或 PoB2 同步。",
+    "char.oauth.pending_dialog_title": "GGG OAuth — 等待审批（测试版）",
+    "char.oauth.pending_dialog_body": "默认客户端 'poe2exaltoverlay' 正在等待 GGG 官方审批。\n\n为避免浏览器出现 invalid_client 错误，你现在可以直接使用免配置的 poe.ninja / PoB2 同步角色。\n\n（如果你拥有自己已获批的 GGG Client ID，可在设置中填写后直接使用 OAuth。）",
+    "char.oauth.pending_use_ninja": "改用 poe.ninja / PoB2 同步",
+    "endgame.access.ingame_map_label": "游戏内异界地图实景（点击放大）",
+    "endgame.boss.watch_video": "▶ 观看 Boss 战斗视频 (YouTube)",
 }
