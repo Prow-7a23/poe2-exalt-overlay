@@ -6,6 +6,7 @@
 
 **Path of Exile 2 (PoE 2) için Canlı Eşya Takibi & Otomatik Hideout (`⚡ Oto-Hideout`), PoE 2 1.0.1 Etkileşimli Atlas Ağaçları, Oyun İçi Exalted Fiyat Sorgulama, Yükseltme Bulucu, Craft & Rune/Soul Core/Idol Rehberi ve Dükkan Takip Aracı**
 
+[![Web Sitesi](https://img.shields.io/badge/Web%20Sitesi-akinba.github.io-D4A84B?logo=githubpages&logoColor=white)](https://akinba.github.io/poe2-exalt-overlay/)
 [![Release](https://img.shields.io/github/v/release/akinba/poe2-exalt-overlay?color=E6B84C&label=Release)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/akinba/poe2-exalt-overlay/total?color=3DDC84&label=Downloads)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
@@ -14,7 +15,7 @@
 [![Lisans: MIT](https://img.shields.io/github/license/akinba/poe2-exalt-overlay?color=blue)](LICENSE)
 [![Discussions](https://img.shields.io/github/discussions/akinba/poe2-exalt-overlay?color=purple&label=Discussions)](https://github.com/akinba/poe2-exalt-overlay/discussions)
 
-### ⬇️ [Windows Kurulum Sihirbazı İndir (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Taşınabilir ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [Sürümler](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
+### 🌐 [Tanıtım Web Sitesi](https://akinba.github.io/poe2-exalt-overlay/) · ⬇️ [Windows Kurulum Sihirbazı İndir (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Taşınabilir ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [Sürümler](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
 </div>
 

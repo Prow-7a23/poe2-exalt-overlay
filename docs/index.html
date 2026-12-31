@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoE2 Exalt Overlay — Path of Exile 2 Price Checker, Live Trade Snipe &amp; Endgame Atlas Tool</title>
+  <meta name="description" content="Free, open-source Path of Exile 2 Windows overlay. Instant Exalted &amp; Divine price checks, Live Trade2 Auto-Hideout snipe, interactive PoE 2 1.0 Endgame Atlas trees &amp; boss guides, budget upgrade finder, and craft planner." />
+  <meta name="keywords" content="Path of Exile 2, PoE 2, PoE2 overlay, PoE2 price checker, Exalted Orb, PoE2 trade tool, PoE2 live search, PoE2 atlas tree, PoE2 boss guide, Windows" />
+  <meta name="theme-color" content="#0a0c10" />
+  <link rel="canonical" href="https://akinba.github.io/poe2-exalt-overlay/" />
+
+  <!-- Open Graph (Reddit, Discord, LinkedIn, Facebook) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PoE2 Exalt Overlay" />
+  <meta property="og:url" content="https://akinba.github.io/poe2-exalt-overlay/" />
+  <meta property="og:title" content="PoE2 Exalt Overlay — Path of Exile 2 Price Checker &amp; Live Trade Overlay" />
+  <meta property="og:description" content="Open-source Windows companion for Path of Exile 2: instant Exalted price checks, Live Trade2 Auto-Hideout snipe, Endgame Atlas &amp; Boss Studio, Upgrade Finder, and Craft Planner." />
+  <meta property="og:image" content="https://akinba.github.io/poe2-exalt-overlay/images/en/overlay_rare.png" />
+  <meta property="og:image:alt" content="PoE2 Exalt Overlay in-game rare item price check popup" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="PoE2 Exalt Overlay — Path of Exile 2 Price Checker &amp; Live Trade Overlay" />
+  <meta name="twitter:description" content="Free open-source Path of Exile 2 Windows overlay with instant Exalted price checks, Live Trade2 Auto-Hideout snipe, Endgame Atlas &amp; Boss guides, and Craft Planner." />
+  <meta name="twitter:image" content="https://akinba.github.io/poe2-exalt-overlay/images/en/overlay_rare.png" />
+
+  <!-- Structured Data (Google Rich Results) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "PoE2 Exalt Overlay",
+    "operatingSystem": "Windows 10, Windows 11",
+    "applicationCategory": "GameApplication",
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "url": "https://akinba.github.io/poe2-exalt-overlay/",
+    "downloadUrl": "https://github.com/akinba/poe2-exalt-overlay/releases/latest",
+    "softwareVersion": "1.69.0",
+    "description": "Open-source Path of Exile 2 Windows overlay for Exalted Orb price checking, live Trade2 item sniping, Endgame Atlas & Boss guides, budget upgrade finding, and crafting."
+  }
+  </script>
+
+  <!--
+  ==========================================================================
+  ANALYTICS SLOT (Cookie-Free, Privacy-First Country & Visit Tracking)
+  ==========================================================================
+  Option A — Cloudflare Web Analytics (Recommended, 100% Free):
+  Uncomment the line below and replace YOUR_CLOUDFLARE_BEACON_TOKEN once ready:
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "YOUR_CLOUDFLARE_BEACON_TOKEN"}'></script>
+
+  Option B — GoatCounter (Alternative, 100% Free & Open Source):
+  <script data-goatcounter="https://YOUR_SUBDOMAIN.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+  ==========================================================================
+  -->
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-base: #090b10;
+      --bg-surface: #11151e;
+      --bg-elevated: #171c28;
+      --bg-hover: #1e2535;
+      --border-subtle: rgba(212, 168, 75, 0.16);
+      --border-strong: rgba(212, 168, 75, 0.42);
+      --gold-400: #e8c468;
+      --gold-500: #d4a84b;
+      --gold-600: #b28732;
+      --text-primary: #f2ede2;
+      --text-secondary: #a7b0c2;
+      --text-muted: #768096;
+      --emerald-400: #34d399;
+      --emerald-bg: rgba(16, 185, 129, 0.12);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --font-display: 'Cinzel', Georgia, serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(212, 168, 75, 0.11), transparent 65%),
+        radial-gradient(ellipse 60% 40% at 85% 25%, rgba(178, 135, 50, 0.06), transparent 70%),
+        var(--bg-base);
+      color: var(--text-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      max-width: 100%;
+      display: block;
+    }
+
+    .container {
+      width: min(1140px, 100% - 2rem);
+      margin-inline: auto;
+    }
+
+    /* Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(9, 11, 16, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: 0.04em;
+      color: var(--gold-400);
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: linear-gradient(145deg, #2a2112, #14110b);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--gold-400);
+      font-size: 0.85rem;
+      box-shadow: inset 0 1px 0 rgba(255, 232, 170, 0.2);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    .nav-links a {
+      transition: color 0.18s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--gold-400);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
+      padding: 2px;
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.3rem 0.55rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .lang-btn.active {
+      background: rgba(212, 168, 75, 0.2);
+      color: var(--gold-400);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      padding: 0.72rem 1.25rem;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      font-size: 0.92rem;
+      line-height: 1.2;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #e2b857 0%, #c19234 100%);
+      color: #110d05;
+      border-color: rgba(255, 229, 158, 0.45);
+      box-shadow: 0 6px 20px rgba(212, 168, 75, 0.22);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #ecc569 0%, #cf9e3d 100%);
+      box-shadow: 0 8px 26px rgba(212, 168, 75, 0.32);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn-sm {
+      padding: 0.45rem 0.85rem;
+      font-size: 0.83rem;
+    }
+
+    .btn-meta {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      opacity: 0.82;
+      font-weight: 500;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 4.25rem 0 3.5rem;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 2.75rem;
+      align-items: center;
+    }
+
+    .hero-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold-500);
+      margin: 0 0 0.75rem;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 3.8vw, 3rem);
+      line-height: 1.16;
+      letter-spacing: 0.02em;
+      margin: 0 0 1.1rem;
+      color: var(--text-primary);
+    }
+
+    .hero-lead {
+      font-size: 1.04rem;
+      color: var(--text-secondary);
+      margin: 0 0 1.75rem;
+      max-width: 56ch;
+    }
+
+    .download-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .release-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem 1.15rem;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+    }
+
+    .release-meta strong {
+      color: var(--gold-400);
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .release-meta a {
+      color: var(--text-secondary);
+      border-bottom: 1px dashed rgba(212, 168, 75, 0.35);
+    }
+
+    .release-meta a:hover {
+      color: var(--gold-400);
+    }
+
+    .community-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+
+    .hero-visual {
+      background: linear-gradient(160deg, var(--bg-elevated) 0%, var(--bg-surface) 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 0.85rem;
+      box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 240, 200, 0.06);
+    }
+
+    .hero-visual-frame {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: #07090d;
+      cursor: zoom-in;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .hero-visual-frame img {
+      width: 100%;
+      height: auto;
+      transition: transform 0.25s ease;
+    }
+
+    .hero-visual-frame:hover img {
+      transform: scale(1.015);
+    }
+
+    .hero-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 0.35rem 0.15rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Sections */
+    section {
+      padding: 3.5rem 0;
+      border-top: 1px solid rgba(212, 168, 75, 0.1);
+    }
+
+    .section-head {
+      margin-bottom: 2rem;
+      max-width: 66ch;
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gold-500);
+      margin: 0 0 0.45rem;
+    }
+
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.45rem, 2.5vw, 2rem);
+      letter-spacing: 0.02em;
+      margin: 0 0 0.55rem;
+      color: var(--text-primary);
+    }
+
+    .section-desc {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 0.96rem;
+    }
+
+    /* Features Grid */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.15rem;
+    }
+
+    .feature-card {
+      background: linear-gradient(180deg, rgba(23, 28, 40, 0.88) 0%, rgba(17, 21, 30, 0.96) 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1.35rem;
+      box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.05);
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .feature-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .feature-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--gold-400);
+      margin-bottom: 0.55rem;
+    }
+
+    .feature-card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.03rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 0.89rem;
+      color: var(--text-secondary);
+    }
+
+    /* Screenshot Gallery */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .shot-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .shot-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .shot-card.wide {
+      grid-column: span 2;
+    }
+
+    .shot-thumb {
+      background: #07090d;
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+      cursor: zoom-in;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .shot-card.wide .shot-thumb {
+      aspect-ratio: 21 / 10;
+    }
+
+    .shot-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 0.5rem;
+      transition: transform 0.25s ease;
+    }
+
+    .shot-thumb:hover img {
+      transform: scale(1.02);
+    }
+
+    .shot-body {
+      padding: 1rem 1.2rem 1.15rem;
+    }
+
+    .shot-body h3 {
+      margin: 0 0 0.3rem;
+      font-size: 0.98rem;
+      color: var(--gold-400);
+    }
+
+    .shot-body p {
+      margin: 0;
+      font-size: 0.87rem;
+      color: var(--text-secondary);
+    }
+
+    /* Security Section */
+    .security-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.15rem;
+    }
+
+    .security-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1.3rem;
+      display: flex;
+      gap: 0.9rem;
+      align-items: flex-start;
+    }
+
+    .check-badge {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--emerald-bg);
+      color: var(--emerald-400);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin-top: 2px;
+    }
+
+    .security-card h3 {
+      margin: 0 0 0.3rem;
+      font-size: 0.98rem;
+      color: var(--text-primary);
+    }
+
+    .security-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .verify-box {
+      margin-top: 1.35rem;
+      background: #0c1018;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.2rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+    }
+
+    .verify-code {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--gold-400);
+      overflow-x: auto;
+      margin: 0;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 2.25rem 0 2.75rem;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.2rem;
+    }
+
+    .footer-links a:hover {
+      color: var(--gold-400);
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(5, 7, 11, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      cursor: zoom-out;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox-inner {
+      max-width: 1120px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.75rem;
+      cursor: default;
+    }
+
+    .lightbox-inner img {
+      max-height: 80vh;
+      width: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+    }
+
+    .lightbox-caption {
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      text-align: center;
+    }
+
+    .lightbox-close {
+      position: fixed;
+      top: 1.1rem;
+      right: 1.25rem;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+
+    .lightbox-close:hover {
+      border-color: var(--border-strong);
+      color: var(--gold-400);
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 2rem;
+      }
+      .features-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .nav-links {
+        display: none;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .hero {
+        padding: 2.75rem 0 2.5rem;
+      }
+      .features-grid,
+      .gallery-grid,
+      .security-grid {
+        grid-template-columns: 1fr;
+      }
+      .shot-card.wide {
+        grid-column: span 1;
+      }
+      .shot-card.wide .shot-thumb {
+        aspect-ratio: 16 / 10;
+      }
+      .download-group .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="brand" aria-label="PoE2 Exalt Overlay Home">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span>PoE2 Exalt Overlay</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#features" data-i18n="nav_features">Features</a>
+        <a href="#screenshots" data-i18n="nav_screenshots">Screenshots</a>
+        <a href="#security" data-i18n="nav_security">Security &amp; Verification</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" id="btn-lang-en" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" id="btn-lang-tr" data-lang="tr">TR</button>
+        </div>
+        <a
+          id="nav-github-star"
+          class="btn btn-secondary btn-sm"
+          href="https://github.com/akinba/poe2-exalt-overlay"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>★</span>
+          <span data-i18n="btn_star">Star on GitHub</span>
+          <span class="btn-meta" id="star-count"></span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero" style="border-top: 0;">
+      <div class="container hero-grid">
+        <div>
+          <p class="hero-eyebrow" data-i18n="hero_eyebrow">Open-Source Windows Companion · Path of Exile 2</p>
+          <h1 data-i18n="hero_title">Price Check, Live Snipe &amp; Master PoE 2 Without Alt-Tabbing</h1>
+          <p class="hero-lead" data-i18n="hero_lead">
+            Instant Exalted &amp; Divine price checks, zero-latency Live Trade2 Auto-Hideout sniping, interactive PoE 2 1.0 Endgame Atlas &amp; Boss guides, budget upgrade finder, and craft simulator — built for speed and 100% open source.
+          </p>
+
+          <div class="download-group">
+            <a
+              id="btn-download-setup"
+              class="btn btn-primary"
+              href="https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe"
+            >
+              <span data-i18n="btn_setup">Download Setup.exe</span>
+              <span class="btn-meta" id="setup-meta">Windows 10/11</span>
+            </a>
+
+            <a
+              id="btn-download-portable"
+              class="btn btn-secondary"
+              href="https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip"
+            >
+              <span data-i18n="btn_portable">Portable ZIP</span>
+              <span class="btn-meta" id="portable-meta">No Install</span>
+            </a>
+          </div>
+
+          <div class="release-meta">
+            <span><span data-i18n="meta_latest">Latest:</span> <strong id="release-version">latest</strong></span>
+            <span id="release-date-wrap" style="display:none;"><span data-i18n="meta_released">Updated:</span> <strong id="release-date"></strong></span>
+            <a id="release-notes-link" href="https://github.com/akinba/poe2-exalt-overlay/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="meta_notes">Release Notes</a>
+            <a id="sha256-link" href="https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
+          </div>
+
+          <div class="community-row">
+            <a
+              class="btn btn-secondary btn-sm"
+              href="https://github.com/akinba/poe2-exalt-overlay"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              ★ <span data-i18n="btn_star_repo">Star Repository</span>
+            </a>
+            <a
+              class="btn btn-secondary btn-sm"
+              href="https://github.com/akinba/poe2-exalt-overlay/discussions"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              💬 <span data-i18n="btn_discussions">GitHub Discussions</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-visual-frame" data-lightbox-src="images/en/overlay_rare.png" data-lightbox-alt="In-game rare item Exalted price check overlay">
+            <img src="images/en/overlay_rare.png" alt="PoE2 Exalt Overlay in-game rare item price check" loading="eager" />
+          </div>
+          <div class="hero-caption">
+            <span data-i18n="hero_caption">In-game Ctrl+D price check with live Exalted / Divine ranges &amp; mod filters</span>
+            <span data-i18n="click_zoom">Click to zoom</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker" data-i18n="feat_kicker">Core Capabilities</p>
+          <h2 data-i18n="feat_title">Everything You Need in One Lightweight Overlay</h2>
+          <p class="section-desc" data-i18n="feat_desc">Designed around real Path of Exile 2 trading, mapping, crafting, and endgame progression loops.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <span class="feature-tag" data-i18n="f1_tag">Trade Speed</span>
+            <h3 data-i18n="f1_title">Live Search &amp; Auto-Hideout Snipe</h3>
+            <p data-i18n="f1_desc">Monitor multiple Trade2 live searches simultaneously with a compact vertical mini-bar, audio/visual drop alerts, and instant Auto-Hideout teleport.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-tag" data-i18n="f2_tag">Pricing</span>
+            <h3 data-i18n="f2_title">Instant Exalted &amp; Divine Price Check</h3>
+            <p data-i18n="f2_desc">Press Ctrl+D over any rare, unique, rune, gem, or Waystone for instant market estimates, 7-day price sparklines, and live seller listings.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-tag" data-i18n="f3_tag">Endgame 1.0</span>
+            <h3 data-i18n="f3_title">Atlas Trees, Boss Guides &amp; Masters</h3>
+            <p data-i18n="f3_desc">Explore all 7 interactive PoE 2 1.0 Atlas trees, visual Atlas access maps, Boss attack telegraphs &amp; dodge tactics, and Doryani / Hilda / Jado dossiers.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-tag" data-i18n="f4_tag">Gear &amp; Builds</span>
+            <h3 data-i18n="f4_title">Budget Upgrade Finder &amp; Char Sync</h3>
+            <p data-i18n="f4_desc">Sync characters from poe.ninja, PoB2, or Client.txt to inspect per-character gear profiles and find real DPS / EHP upgrades within your Exalted budget.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-tag" data-i18n="f5_tag">Crafting</span>
+            <h3 data-i18n="f5_title">Craft, Socketables &amp; Anoint Studio</h3>
+            <p data-i18n="f5_desc">Simulate Rune, Soul Core, and Idol combinations with live costs, plan build-aware crafts, and pick amulet anoints directly from a visual passive tree.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-tag" data-i18n="f6_tag">Quality of Life</span>
+            <h3 data-i18n="f6_title">12 Languages, Shop Tracker &amp; Font Studio</h3>
+            <p data-i18n="f6_desc">Full 12-language UI, Merchant Shop price comparison, Waystone Regex builder, PoE 2 news/maintenance ticker, and ToS-safe in-game Font Studio.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screenshots -->
+    <section id="screenshots">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker" data-i18n="gal_kicker">Screenshots</p>
+          <h2 data-i18n="gal_title">See It in Action</h2>
+          <p class="section-desc" data-i18n="gal_desc">Click any screenshot to inspect the full-resolution interface.</p>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="shot-card wide">
+            <div class="shot-thumb" data-lightbox-src="images/en/dashboard_upgrade.png" data-lightbox-alt="Budget Upgrade Finder & Character Equipment Paperdoll">
+              <img src="images/en/dashboard_upgrade.png" alt="PoE2 Exalt Overlay Upgrade Finder Dashboard" loading="lazy" />
+            </div>
+            <figcaption class="shot-body">
+              <h3 data-i18n="s1_title">Budget Upgrade Finder &amp; Equipment Paperdoll</h3>
+              <p data-i18n="s1_desc">Compare your equipped slots against live Trade2 listings to spot the biggest stat upgrades per Exalted Orb spent.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-thumb" data-lightbox-src="images/en/overlay_rare.png" data-lightbox-alt="In-Game Rare Item Price Check Overlay">
+              <img src="images/en/overlay_rare.png" alt="Rare Item Price Check Overlay" loading="lazy" />
+            </div>
+            <figcaption class="shot-body">
+              <h3 data-i18n="s2_title">In-Game Rare &amp; Unique Price Check</h3>
+              <p data-i18n="s2_desc">Toggle individual affixes, inspect value distribution, and jump straight to live listings without leaving PoE 2.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-thumb" data-lightbox-src="images/en/overlay_waystone.png" data-lightbox-alt="Waystone Danger & Mod Analyzer Overlay">
+              <img src="images/en/overlay_waystone.png" alt="Waystone Danger & Mod Analyzer Overlay" loading="lazy" />
+            </div>
+            <figcaption class="shot-body">
+              <h3 data-i18n="s3_title">Waystone Mod &amp; Danger Analyzer</h3>
+              <p data-i18n="s3_desc">Instantly flag lethal map modifiers, quantity/rarity bonuses, and Waystone market value before opening a portal.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-thumb" data-lightbox-src="images/en/dashboard_craft.png" data-lightbox-alt="Craft Assistant & Socketables Studio">
+              <img src="images/en/dashboard_craft.png" alt="Craft Assistant Dashboard" loading="lazy" />
+            </div>
+            <figcaption class="shot-body">
+              <h3 data-i18n="s4_title">Craft Assistant &amp; Socketables Planner</h3>
+              <p data-i18n="s4_desc">Step-by-step crafting guidance, Omen / Desecration rules, and cost-aware Rune, Soul Core, and Idol comparisons.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-thumb" data-lightbox-src="images/en/dashboard_shop.png" data-lightbox-alt="Merchant Shop Tracker & Stash Pricing">
+              <img src="images/en/dashboard_shop.png" alt="Merchant Shop Tracker Dashboard" loading="lazy" />
+            </div>
+            <figcaption class="shot-body">
+              <h3 data-i18n="s5_title">Merchant Shop &amp; Stash Pricing</h3>
+              <p data-i18n="s5_desc">Track your listed items, spot underpriced or stale listings, and keep your shop competitive as the league economy shifts.</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security & Verification -->
+    <section id="security">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker" data-i18n="sec_kicker">Trust &amp; Transparency</p>
+          <h2 data-i18n="sec_title">Security &amp; Verification</h2>
+          <p class="section-desc" data-i18n="sec_desc">Built in the open with strict adherence to Path of Exile 2 Terms of Service and reproducible CI builds.</p>
+        </div>
+
+        <div class="security-grid">
+          <div class="security-card">
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <div>
+              <h3 data-i18n="sec1_title">Never Touches Game Memory or Files</h3>
+              <p data-i18n="sec1_desc">Operates strictly via standard Windows clipboard text, read-only Client.txt log parsing, and official public Trade2 / poe.ninja endpoints. Zero DLL injection or memory reading.</p>
+            </div>
+          </div>
+
+          <div class="security-card">
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <div>
+              <h3 data-i18n="sec2_title">100% Open Source (MIT License)</h3>
+              <p data-i18n="sec2_desc">Every line of Python, PySide6 UI, and packaging script is publicly auditable on GitHub. No telemetry, no ads, and no hidden background services.</p>
+            </div>
+          </div>
+
+          <div class="security-card">
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <div>
+              <h3 data-i18n="sec3_title">Public GitHub Actions &amp; SHA256SUMS</h3>
+              <p data-i18n="sec3_desc">Every Windows installer and Portable ZIP is compiled directly on GitHub's clean CI runners and published alongside cryptographic SHA-256 checksums.</p>
+            </div>
+          </div>
+
+          <div class="security-card">
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <div>
+              <h3 data-i18n="sec4_title">Safe Mode &amp; Local-Only Credentials</h3>
+              <p data-i18n="sec4_desc">Your optional POESESSID stays strictly in your local Windows user profile. Built-in Safe Mode (--safe-mode) ensures reliable launch on any system.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="verify-box">
+          <pre class="verify-code" id="sha-command">certutil -hashfile PoE2-Exalt-Overlay-Setup.exe SHA256</pre>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-sha" data-i18n="btn_copy">Copy Command</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong>PoE2 Exalt Overlay</strong> · <span data-i18n="footer_disclaimer">MIT Licensed fan project. Not affiliated with or endorsed by Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/akinba/poe2-exalt-overlay" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/akinba/poe2-exalt-overlay/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer_releases">Releases</a>
+        <a href="https://github.com/akinba/poe2-exalt-overlay/discussions" target="_blank" rel="noopener noreferrer" data-i18n="footer_discussions">Discussions</a>
+        <a href="https://github.com/akinba/poe2-exalt-overlay/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot Preview">
+    <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">×</button>
+    <div class="lightbox-inner">
+      <img id="lightbox-img" src="" alt="" />
+      <p class="lightbox-caption" id="lightbox-caption"></p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const REPO = 'akinba/poe2-exalt-overlay';
+      const RELEASE_API = 'https://api.github.com/repos/' + REPO + '/releases/latest';
+      const REPO_API = 'https://api.github.com/repos/' + REPO;
+
+      const I18N = {
+        en: {
+          nav_features: 'Features',
+          nav_screenshots: 'Screenshots',
+          nav_security: 'Security & Verification',
+          btn_star: 'Star on GitHub',
+          hero_eyebrow: 'Open-Source Windows Companion · Path of Exile 2',
+          hero_title: 'Price Check, Live Snipe & Master PoE 2 Without Alt-Tabbing',
+          hero_lead: 'Instant Exalted & Divine price checks, zero-latency Live Trade2 Auto-Hideout sniping, interactive PoE 2 1.0 Endgame Atlas & Boss guides, budget upgrade finder, and craft simulator — built for speed and 100% open source.',
+          btn_setup: 'Download Setup.exe',
+          btn_portable: 'Portable ZIP',
+          meta_latest: 'Latest:',
+          meta_released: 'Updated:',
+          meta_notes: 'Release Notes',
+          btn_star_repo: 'Star Repository',
+          btn_discussions: 'GitHub Discussions',
+          hero_caption: 'In-game Ctrl+D price check with live Exalted / Divine ranges & mod filters',
+          click_zoom: 'Click to zoom',
+          feat_kicker: 'Core Capabilities',
+          feat_title: 'Everything You Need in One Lightweight Overlay',
+          feat_desc: 'Designed around real Path of Exile 2 trading, mapping, crafting, and endgame progression loops.',
+          f1_tag: 'Trade Speed',
+          f1_title: 'Live Search & Auto-Hideout Snipe',
+          f1_desc: 'Monitor multiple Trade2 live searches simultaneously with a compact vertical mini-bar, audio/visual drop alerts, and instant Auto-Hideout teleport.',
+          f2_tag: 'Pricing',
+          f2_title: 'Instant Exalted & Divine Price Check',
+          f2_desc: 'Press Ctrl+D over any rare, unique, rune, gem, or Waystone for instant market estimates, 7-day price sparklines, and live seller listings.',
+          f3_tag: 'Endgame 1.0',
+          f3_title: 'Atlas Trees, Boss Guides & Masters',
+          f3_desc: 'Explore all 7 interactive PoE 2 1.0 Atlas trees, visual Atlas access maps, Boss attack telegraphs & dodge tactics, and Doryani / Hilda / Jado dossiers.',
+          f4_tag: 'Gear & Builds',
+          f4_title: 'Budget Upgrade Finder & Char Sync',
+          f4_desc: 'Sync characters from poe.ninja, PoB2, or Client.txt to inspect per-character gear profiles and find real DPS / EHP upgrades within your Exalted budget.',
+          f5_tag: 'Crafting',
+          f5_title: 'Craft, Socketables & Anoint Studio',
+          f5_desc: 'Simulate Rune, Soul Core, and Idol combinations with live costs, plan build-aware crafts, and pick amulet anoints directly from a visual passive tree.',
+          f6_tag: 'Quality of Life',
+          f6_title: '12 Languages, Shop Tracker & Font Studio',
+          f6_desc: 'Full 12-language UI, Merchant Shop price comparison, Waystone Regex builder, PoE 2 news/maintenance ticker, and ToS-safe in-game Font Studio.',
+          gal_kicker: 'Screenshots',
+          gal_title: 'See It in Action',
+          gal_desc: 'Click any screenshot to inspect the full-resolution interface.',
+          s1_title: 'Budget Upgrade Finder & Equipment Paperdoll',
+          s1_desc: 'Compare your equipped slots against live Trade2 listings to spot the biggest stat upgrades per Exalted Orb spent.',
+          s2_title: 'In-Game Rare & Unique Price Check',
+          s2_desc: 'Toggle individual affixes, inspect value distribution, and jump straight to live listings without leaving PoE 2.',
+          s3_title: 'Waystone Mod & Danger Analyzer',
+          s3_desc: 'Instantly flag lethal map modifiers, quantity/rarity bonuses, and Waystone market value before opening a portal.',
+          s4_title: 'Craft Assistant & Socketables Planner',
+          s4_desc: 'Step-by-step crafting guidance, Omen / Desecration rules, and cost-aware Rune, Soul Core, and Idol comparisons.',
+          s5_title: 'Merchant Shop & Stash Pricing',
+          s5_desc: 'Track your listed items, spot underpriced or stale listings, and keep your shop competitive as the league economy shifts.',
+          sec_kicker: 'Trust & Transparency',
+          sec_title: 'Security & Verification',
+          sec_desc: 'Built in the open with strict adherence to Path of Exile 2 Terms of Service and reproducible CI builds.',
+          sec1_title: 'Never Touches Game Memory or Files',
+          sec1_desc: 'Operates strictly via standard Windows clipboard text, read-only Client.txt log parsing, and official public Trade2 / poe.ninja endpoints. Zero DLL injection or memory reading.',
+          sec2_title: '100% Open Source (MIT License)',
+          sec2_desc: 'Every line of Python, PySide6 UI, and packaging script is publicly auditable on GitHub. No telemetry, no ads, and no hidden background services.',
+          sec3_title: 'Public GitHub Actions & SHA256SUMS',
+          sec3_desc: 'Every Windows installer and Portable ZIP is compiled directly on GitHub\'s clean CI runners and published alongside cryptographic SHA-256 checksums.',
+          sec4_title: 'Safe Mode & Local-Only Credentials',
+          sec4_desc: 'Your optional POESESSID stays strictly in your local Windows user profile. Built-in Safe Mode (--safe-mode) ensures reliable launch on any system.',
+          btn_copy: 'Copy Command',
+          btn_copied: 'Copied!',
+          footer_disclaimer: 'MIT Licensed fan project. Not affiliated with or endorsed by Grinding Gear Games.',
+          footer_releases: 'Releases',
+          footer_discussions: 'Discussions'
+        },
+        tr: {
+          nav_features: 'Özellikler',
+          nav_screenshots: 'Ekran Görüntüleri',
+          nav_security: 'Güvenlik & Doğrulama',
+          btn_star: 'GitHub\'da Yıldızla',
+          hero_eyebrow: 'Açık Kaynaklı Windows Yardımcı Aracı · Path of Exile 2',
+          hero_title: 'Alt-Tab Yapmadan Fiyat Sorgula, Canlı Yakala ve PoE 2\'ye Hakim Ol',
+          hero_lead: 'Anlık Exalted & Divine fiyat sorgulama, sıfır gecikmeli Canlı Trade2 Oto-Hideout yakalama, etkileşimli PoE 2 1.0 Oyun Sonu Atlas & Boss rehberleri, bütçe dostu yükseltme bulucu ve craft planlayıcı — tamamen ücretsiz ve açık kaynak.',
+          btn_setup: 'Setup.exe İndir',
+          btn_portable: 'Taşınabilir ZIP',
+          meta_latest: 'Son Sürüm:',
+          meta_released: 'Güncelleme:',
+          meta_notes: 'Sürüm Notları',
+          btn_star_repo: 'Repoyu Yıldızla',
+          btn_discussions: 'GitHub Tartışmaları',
+          hero_caption: 'Oyun içi Ctrl+D ile canlı Exalted / Divine fiyat aralığı ve mod filtreleme',
+          click_zoom: 'Büyütmek için tıkla',
+          feat_kicker: 'Öne Çıkan Özellikler',
+          feat_title: 'İhtiyacın Olan Her Şey Tek Hafif Arayüzde',
+          feat_desc: 'Gerçek Path of Exile 2 ticaret, harita dönme, craft ve oyun sonu ilerleyişine göre tasarlandı.',
+          f1_tag: 'Ticaret Hızı',
+          f1_title: 'Canlı Arama & Oto-Hideout Yakalama',
+          f1_desc: 'Birden fazla Trade2 canlı aramasını dikey mini çubuktan aynı anda takip et; eşya düştüğü anda sesli/görsel uyarı ve otomatik hideout ışınlanması al.',
+          f2_tag: 'Fiyatlandırma',
+          f2_title: 'Anlık Exalted & Divine Fiyat Sorgulama',
+          f2_desc: 'Herhangi bir nadir, eşsiz, rün, cevher veya Waystone üzerinde Ctrl+D\'ye bas; 7 günlük fiyat grafiği ve canlı satıcı listelerini anında gör.',
+          f3_tag: 'Oyun Sonu 1.0',
+          f3_title: 'Atlas Ağaçları, Boss & Usta Rehberleri',
+          f3_desc: '7 etkileşimli PoE 2 1.0 Atlas ağacını, görsel Atlas erişim haritalarını, boss saldırı/kaçış taktiklerini ve Doryani / Hilda / Jado dosyalarını incele.',
+          f4_tag: 'Ekipman & Build',
+          f4_title: 'Yükseltme Bulucu & Karakter Senkronu',
+          f4_desc: 'poe.ninja, PoB2 veya Client.txt ile karakterlerini eşitle; her karaktere özel ekipman profili ve Exalted bütçene en uygun DPS / EHP yükseltmelerini bul.',
+          f5_tag: 'Craft & Soket',
+          f5_title: 'Craft, Soket & Kolye Anoint Stüdyosu',
+          f5_desc: 'Rune, Soul Core ve Idol kombinasyonlarını canlı fiyatlarla karşılaştır, build\'ine uygun craft planla ve kolye anoint\'ini görsel pasif ağaçtan seç.',
+          f6_tag: 'Kullanım Kolaylığı',
+          f6_title: '12 Dil, Dükkan Takibi & Yazı Tipi Stüdyosu',
+          f6_desc: '12 dil desteği, Dükkan fiyat karşılaştırma, Waystone Regex oluşturucu, canlı PoE 2 haber/bakım şeridi ve GGG uyumlu Oyun Yazı Tipi Stüdyosu.',
+          gal_kicker: 'Ekran Görüntüleri',
+          gal_title: 'Uygulamayı Yakından Gör',
+          gal_desc: 'Tam çözünürlükte incelemek için herhangi bir ekran görüntüsüne tıkla.',
+          s1_title: 'Bütçe Odaklı Yükseltme Bulucu & Ekipman Paneli',
+          s1_desc: 'Üzerindeki eşyaları canlı Trade2 ilanlarıyla kıyasla; harcadığın her Exalted Orb için en yüksek stat artışını yakala.',
+          s2_title: 'Oyun İçi Nadir & Eşsiz Eşya Fiyat Sorgulama',
+          s2_desc: 'İstediğin statları açıp kapat, piyasa dağılımını incele ve PoE 2\'den çıkmadan doğrudan canlı ilanlara git.',
+          s3_title: 'Waystone Mod & Tehlike Analizi',
+          s3_desc: 'Portal açmadan önce ölümcül harita modlarını, düşme/nadirlik bonuslarını ve Waystone piyasa değerini tek bakışta gör.',
+          s4_title: 'Craft Asistanı & Soket Planlayıcı',
+          s4_desc: 'Adım adım craft yönlendirmesi, Omen / Desecration kuralları ve maliyet odaklı Rune, Soul Core, Idol karşılaştırması.',
+          s5_title: 'Dükkan & Kasa Fiyat Takibi',
+          s5_desc: 'Satışa koyduğun eşyaları takip et, düşük fiyatlı veya süresi geçmiş ilanları fark et ve lig ekonomisine ayak uydur.',
+          sec_kicker: 'Güven & Şeffaflık',
+          sec_title: 'Güvenlik & Doğrulama',
+          sec_desc: 'Path of Exile 2 kullanım koşullarına tam uyumlu, şeffaf açık kaynak kodu ve doğrulanabilir CI derlemeleri.',
+          sec1_title: 'Oyun Belleğine ve Dosyalarına Dokunmaz',
+          sec1_desc: 'Yalnızca standart Windows pano metni, salt okunur Client.txt log dosyası ve resmi Trade2 / poe.ninja uç noktalarıyla çalışır. DLL enjeksiyonu veya bellek okuma yoktur.',
+          sec2_title: '%100 Açık Kaynak (MIT Lisansı)',
+          sec2_desc: 'Tüm Python, PySide6 arayüz ve paketleme kodları GitHub\'da herkesin incelemesine açıktır. Reklam, gizli izleme veya arka plan servisi barındırmaz.',
+          sec3_title: 'Açık GitHub Actions & SHA256SUMS',
+          sec3_desc: 'Her Windows kurulum dosyası ve taşınabilir ZIP, doğrudan GitHub\'ın temiz CI sunucularında derlenir ve SHA-256 doğrulama özetleriyle yayınlanır.',
+          sec4_title: 'Güvenli Mod & Yalnızca Yerel Oturum Bilgisi',
+          sec4_desc: 'İsteğe bağlı POESESSID yalnızca kendi Windows kullanıcı profilinde saklanır. Yerleşik Güvenli Mod (--safe-mode) her sistemde sorunsuz açılış sağlar.',
+          btn_copy: 'Komutu Kopyala',
+          btn_copied: 'Kopyalandı!',
+          footer_disclaimer: 'MIT lisanslı topluluk projesidir. Grinding Gear Games ile resmi bir bağı yoktur.',
+          footer_releases: 'Sürümler',
+          footer_discussions: 'Tartışmalar'
+        }
+      };
+
+      let currentLang = 'en';
+
+      function applyLang(lang) {
+        currentLang = I18N[lang] ? lang : 'en';
+        document.documentElement.lang = currentLang;
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          const key = el.getAttribute('data-i18n');
+          if (I18N[currentLang][key]) {
+            el.textContent = I18N[currentLang][key];
+          }
+        });
+        document.getElementById('btn-lang-en').classList.toggle('active', currentLang === 'en');
+        document.getElementById('btn-lang-tr').classList.toggle('active', currentLang === 'tr');
+      }
+
+      document.getElementById('btn-lang-en').addEventListener('click', function () { applyLang('en'); });
+      document.getElementById('btn-lang-tr').addEventListener('click', function () { applyLang('tr'); });
+
+      function formatMB(bytes) {
+        if (!bytes || typeof bytes !== 'number') return '';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      // Fetch latest GitHub Release dynamically
+      fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (rel) {
+          if (!rel || !rel.tag_name) return;
+
+          const verEl = document.getElementById('release-version');
+          if (verEl) verEl.textContent = rel.tag_name;
+
+          if (rel.published_at) {
+            const d = new Date(rel.published_at);
+            if (!isNaN(d.getTime())) {
+              const dateEl = document.getElementById('release-date');
+              const wrapEl = document.getElementById('release-date-wrap');
+              if (dateEl && wrapEl) {
+                dateEl.textContent = d.toISOString().slice(0, 10);
+                wrapEl.style.display = 'inline';
+              }
+            }
+          }
+
+          if (rel.html_url) {
+            const notesLink = document.getElementById('release-notes-link');
+            if (notesLink) notesLink.href = rel.html_url;
+          }
+
+          const assets = Array.isArray(rel.assets) ? rel.assets : [];
+          const setupAsset = assets.find(function (a) { return /Setup\.exe$/i.test(a.name); });
+          const portableAsset = assets.find(function (a) { return /Portable.*\.zip$/i.test(a.name); });
+          const shaAsset = assets.find(function (a) { return /SHA256SUMS\.txt$/i.test(a.name); });
+
+          if (setupAsset && setupAsset.browser_download_url) {
+            const btn = document.getElementById('btn-download-setup');
+            const meta = document.getElementById('setup-meta');
+            btn.href = setupAsset.browser_download_url;
+            meta.textContent = rel.tag_name + ' · ' + formatMB(setupAsset.size);
+          }
+
+          if (portableAsset && portableAsset.browser_download_url) {
+            const btn = document.getElementById('btn-download-portable');
+            const meta = document.getElementById('portable-meta');
+            btn.href = portableAsset.browser_download_url;
+            meta.textContent = formatMB(portableAsset.size);
+          }
+
+          if (shaAsset && shaAsset.browser_download_url) {
+            document.getElementById('sha256-link').href = shaAsset.browser_download_url;
+          }
+        })
+        .catch(function () {
+          // Graceful fallback: static /releases/latest/download/... URLs remain active
+        });
+
+      // Fetch live GitHub Star count
+      fetch(REPO_API, { headers: { Accept: 'application/vnd.github+json' } })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (repo) {
+          if (repo && typeof repo.stargazers_count === 'number') {
+            const starEl = document.getElementById('star-count');
+            if (starEl) starEl.textContent = repo.stargazers_count.toLocaleString();
+          }
+        })
+        .catch(function () {});
+
+      // Copy SHA256 verification command
+      const copyBtn = document.getElementById('btn-copy-sha');
+      copyBtn.addEventListener('click', function () {
+        const text = document.getElementById('sha-command').textContent.trim();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            copyBtn.textContent = I18N[currentLang].btn_copied;
+            setTimeout(function () {
+              copyBtn.textContent = I18N[currentLang].btn_copy;
+            }, 1800);
+          });
+        }
+      });
+
+      // Lightbox preview
+      const lightbox = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lightbox-img');
+      const lbCap = document.getElementById('lightbox-caption');
+      const lbClose = document.getElementById('lightbox-close');
+
+      function openLightbox(src, alt) {
+        lbImg.src = src;
+        lbImg.alt = alt || '';
+        lbCap.textContent = alt || '';
+        lightbox.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove('open');
+        document.body.style.overflow = '';
+      }
+
+      document.querySelectorAll('[data-lightbox-src]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          openLightbox(el.getAttribute('data-lightbox-src'), el.getAttribute('data-lightbox-alt'));
+        });
+      });
+
+      lbClose.addEventListener('click', closeLightbox);
+      lightbox.addEventListener('click', function (e) {
+        if (e.target === lightbox) closeLightbox();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox();
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -6,6 +6,7 @@
 
 **Path of Exile 2 (PoE 2) Live Item Search & Zero-Latency Auto-Hideout Snipe (`⚡ Auto-Hideout`), PoE 2 1.0.1 Interactive Atlas Studio, Exalted Orb Price Checker, Upgrade Finder, Craft & Socketables Studio, and Merchant Shop Tracker for Windows**
 
+[![Website](https://img.shields.io/badge/Website-akinba.github.io-D4A84B?logo=githubpages&logoColor=white)](https://akinba.github.io/poe2-exalt-overlay/)
 [![Release](https://img.shields.io/github/v/release/akinba/poe2-exalt-overlay?color=E6B84C&label=Release)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/akinba/poe2-exalt-overlay/total?color=3DDC84&label=Downloads)](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6)
@@ -14,7 +15,7 @@
 [![License: MIT](https://img.shields.io/github/license/akinba/poe2-exalt-overlay?color=blue)](LICENSE)
 [![Discussions](https://img.shields.io/github/discussions/akinba/poe2-exalt-overlay?color=purple&label=Discussions)](https://github.com/akinba/poe2-exalt-overlay/discussions)
 
-### ⬇️ [Download Windows Installer (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Portable ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [All Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
+### 🌐 [Official Website](https://akinba.github.io/poe2-exalt-overlay/) · ⬇️ [Download Windows Installer (`PoE2-Exalt-Overlay-Setup.exe`)](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe) · [Portable ZIP](https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip) · [All Releases](https://github.com/akinba/poe2-exalt-overlay/releases/latest)
 
 </div>
 
