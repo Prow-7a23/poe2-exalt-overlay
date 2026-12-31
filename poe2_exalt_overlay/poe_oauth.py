@@ -69,6 +69,7 @@ OAUTH_AUTHORIZE_URL = "https://www.pathofexile.com/oauth/authorize"
 OAUTH_TOKEN_URL = "https://www.pathofexile.com/oauth/token"
 POE_API_BASE_URL = "https://api.pathofexile.com"
 POE_NINJA_PROFILE_API_URL = "https://poe.ninja/poe2/api/profile/characters"
+DEFAULT_OAUTH_CLIENT_ID = "poe2exaltoverlay"
 DEFAULT_OAUTH_REDIRECT_URI = "http://127.0.0.1:45678/callback"
 LOCAL_BUILD_LEAGUE_LABEL = "PoB2 / Yerel"
 _MAX_LOCAL_BUILD_BYTES = 5 * 1024 * 1024  # 5 MB per build file
@@ -2811,7 +2812,7 @@ class PoEOAuthClient:
     def __init__(
         self,
         *,
-        client_id: str = "",
+        client_id: str = DEFAULT_OAUTH_CLIENT_ID,
         redirect_uri: str = DEFAULT_OAUTH_REDIRECT_URI,
         store: PoEOAuthStore | None = None,
         http_client: httpx.Client | None = None,

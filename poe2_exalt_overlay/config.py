@@ -166,7 +166,7 @@ class AppConfig:
     min_roll_ratio: float = 0.85
     poesessid: str = ""
     account_name: str = ""
-    oauth_client_id: str = ""
+    oauth_client_id: str = "poe2exaltoverlay"
     oauth_redirect_uri: str = "http://127.0.0.1:45678/callback"
     local_builds_dir: str = ""
     char_sync_interval_min: int = 30
