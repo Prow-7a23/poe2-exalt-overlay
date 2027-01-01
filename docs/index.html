@@ -79,6 +79,7 @@
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --shadow-deep: 0 24px 64px rgba(0, 0, 0, 0.72);
       --shadow-gold: 0 10px 30px rgba(199, 157, 66, 0.2);
+      color-scheme: dark;
     }
 
     *, *::before, *::after {
@@ -88,6 +89,26 @@
     html {
       scroll-behavior: smooth;
       background-color: var(--bg-obsidian);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      .crossfade-img,
+      .boss-art-img,
+      .hero-stage-media img,
+      .thumb-media img,
+      .boss-portrait-img-wrap img,
+      .btn {
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Defer rendering for below-the-fold heavy sections (paired with contain-intrinsic-size to prevent CLS) */
+    .deferred-section {
+      content-visibility: auto;
+      contain-intrinsic-size: auto none auto 780px;
     }
 
     body {
@@ -1307,21 +1328,73 @@
       color: var(--gold-300);
     }
 
-    /* Lightbox & Cinema Video Modal */
-    .modal-backdrop {
+    /* Lightbox & Cinema Video Modal (Native <dialog> Top Layer) */
+    dialog.modal-dialog {
       position: fixed;
       inset: 0;
-      z-index: 100;
-      background: rgba(4, 5, 8, 0.94);
-      backdrop-filter: blur(8px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 1.5rem;
+      margin: auto;
+      max-width: min(1220px, calc(100vw - 2.5rem));
+      max-height: calc(100vh - 2.5rem);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      overflow: visible;
+      opacity: 0;
+      transition-property: opacity, transform, display, overlay;
+      transition-duration: 0.24s;
+      transition-timing-function: ease-out;
+      transition-behavior: allow-discrete;
     }
 
-    .modal-backdrop.open {
-      display: flex;
+    @media (prefers-reduced-motion: no-preference) {
+      dialog.modal-dialog {
+        transform: scale(0.95);
+      }
+    }
+
+    dialog.modal-dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog.modal-dialog::backdrop {
+      background-color: rgba(4, 5, 8, 0);
+      backdrop-filter: blur(0px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+      transition-property: background-color, backdrop-filter, display, overlay;
+      transition-duration: 0.24s;
+      transition-timing-function: ease-out;
+      transition-behavior: allow-discrete;
+    }
+
+    dialog.modal-dialog[open]:where(:not([data-closing])) {
+      opacity: 1;
+      @starting-style {
+        opacity: 0;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        transform: scale(1);
+        @starting-style {
+          transform: scale(0.95);
+        }
+      }
+    }
+
+    dialog.modal-dialog[open]:where(:not([data-closing]))::backdrop {
+      background-color: rgba(4, 5, 8, 0.92);
+      backdrop-filter: blur(8px);
+      @starting-style {
+        background-color: rgba(4, 5, 8, 0);
+        backdrop-filter: blur(0px);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      dialog.modal-dialog,
+      dialog.modal-dialog::backdrop {
+        transition-duration: 0.08s;
+      }
     }
 
     .modal-close {
@@ -1596,7 +1669,7 @@
 
             <div class="hero-stage">
               <div class="hero-stage-media" id="hero-zoom-trigger" data-lightbox-src="demos/demo_live_trade.webp" data-lightbox-alt="PoE2 Exalt Overlay live trade & in-game price check walkthrough">
-                <img src="demos/demo_live_trade.webp" alt="PoE2 Exalt Overlay live trade snipe and instant price check demo" loading="eager" />
+                <img src="demos/demo_live_trade.webp" alt="PoE2 Exalt Overlay live trade snipe and instant price check demo" width="960" height="540" fetchpriority="high" decoding="async" />
               </div>
               <div class="hero-stage-bar">
                 <span data-i18n="hero_caption">Animated Preview · Live Trade2 Auto-Hideout, Vertical Mini-Bar &amp; Ctrl+D Price Check</span>
@@ -1624,7 +1697,7 @@
           <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
 
           <div class="stage-ambient" aria-hidden="true">
-            <img class="stage-ambient-img" id="ambient-live_trade" src="demos/demo_live_trade.webp" alt="" />
+            <img class="stage-ambient-img" id="ambient-live_trade" src="demos/demo_live_trade.webp" alt="" loading="lazy" decoding="async" />
           </div>
 
           <div class="stage-left">
@@ -1653,8 +1726,8 @@
 
           <div class="stage-right">
             <div class="stage-viewport" id="viewport-live_trade" data-stage-zoom="live_trade" title="Click to inspect full resolution">
-              <img class="crossfade-img is-active" id="img-a-live_trade" src="demos/demo_live_trade.webp" alt="Live Trade2 Showcase" />
-              <img class="crossfade-img" id="img-b-live_trade" src="demos/demo_live_trade.webp" alt="" aria-hidden="true" />
+              <img class="crossfade-img is-active" id="img-a-live_trade" src="demos/demo_live_trade.webp" alt="Live Trade2 Showcase" loading="lazy" decoding="async" />
+              <img class="crossfade-img" id="img-b-live_trade" src="demos/demo_live_trade.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
               <div class="stage-caption-bar">
                 <span id="cap-live_trade"></span>
                 <span class="stage-caption-tag" data-i18n="click_zoom">Inspect ↗</span>
@@ -1666,7 +1739,7 @@
     </section>
 
     <!-- Showcase 2: PoE 2 1.0 Endgame Studio & 9-Boss Stage -->
-    <section class="showcase-section" id="showcase-endgame">
+    <section class="deferred-section showcase-section" id="showcase-endgame">
       <div class="container">
         <div class="act-divider" aria-hidden="true">
           <span class="act-divider-line"></span>
@@ -1681,7 +1754,7 @@
           <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
 
           <div class="stage-ambient" aria-hidden="true">
-            <img class="stage-ambient-img" id="ambient-endgame" src="demos/demo_endgame.webp" alt="" />
+            <img class="stage-ambient-img" id="ambient-endgame" src="demos/demo_endgame.webp" alt="" loading="lazy" decoding="async" />
           </div>
 
           <div class="stage-left">
@@ -1710,8 +1783,8 @@
 
           <div class="stage-right">
             <div class="stage-viewport" id="viewport-endgame" data-stage-zoom="endgame" title="Click to inspect full resolution">
-              <img class="crossfade-img is-active" id="img-a-endgame" src="demos/demo_endgame.webp" alt="Endgame Studio Showcase" />
-              <img class="crossfade-img" id="img-b-endgame" src="demos/demo_endgame.webp" alt="" aria-hidden="true" />
+              <img class="crossfade-img is-active" id="img-a-endgame" src="demos/demo_endgame.webp" alt="Endgame Studio Showcase" loading="lazy" decoding="async" />
+              <img class="crossfade-img" id="img-b-endgame" src="demos/demo_endgame.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
               <div class="stage-caption-bar">
                 <span id="cap-endgame"></span>
                 <span class="stage-caption-tag" data-i18n="click_zoom">Inspect ↗</span>
@@ -1756,8 +1829,8 @@
             </div>
 
             <div class="boss-art-stage" id="boss-art-zoom" title="Click to inspect boss artwork">
-              <img class="boss-art-img is-active" id="boss-art-a" src="images/bosses/boss_arbiter_of_ash.png" alt="The Arbiter of Ash" />
-              <img class="boss-art-img" id="boss-art-b" src="images/bosses/boss_arbiter_of_ash.png" alt="" aria-hidden="true" />
+              <img class="boss-art-img is-active" id="boss-art-a" src="images/bosses/boss_arbiter_of_ash.png" alt="The Arbiter of Ash" loading="lazy" decoding="async" />
+              <img class="boss-art-img" id="boss-art-b" src="images/bosses/boss_arbiter_of_ash.png" alt="" aria-hidden="true" loading="lazy" decoding="async" />
             </div>
           </div>
 
@@ -1767,7 +1840,7 @@
     </section>
 
     <!-- Showcase 3: Price Check, Craft & Upgrade Studio -->
-    <section class="showcase-section" id="showcase-craft">
+    <section class="deferred-section showcase-section" id="showcase-craft">
       <div class="container">
         <div class="act-divider" aria-hidden="true">
           <span class="act-divider-line"></span>
@@ -1782,7 +1855,7 @@
           <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
 
           <div class="stage-ambient" aria-hidden="true">
-            <img class="stage-ambient-img" id="ambient-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="" />
+            <img class="stage-ambient-img" id="ambient-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="" loading="lazy" decoding="async" />
           </div>
 
           <div class="stage-left">
@@ -1811,8 +1884,8 @@
 
           <div class="stage-right">
             <div class="stage-viewport" id="viewport-craft_upgrade" data-stage-zoom="craft_upgrade" title="Click to inspect full resolution">
-              <img class="crossfade-img is-active" id="img-a-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="Craft & Upgrade Showcase" />
-              <img class="crossfade-img" id="img-b-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="" aria-hidden="true" />
+              <img class="crossfade-img is-active" id="img-a-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="Craft & Upgrade Showcase" loading="lazy" decoding="async" />
+              <img class="crossfade-img" id="img-b-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
               <div class="stage-caption-bar">
                 <span id="cap-craft_upgrade"></span>
                 <span class="stage-caption-tag" data-i18n="click_zoom">Inspect ↗</span>
@@ -1824,7 +1897,7 @@
     </section>
 
     <!-- Security & Verification -->
-    <section class="security-section" id="security">
+    <section class="deferred-section security-section" id="security">
       <div class="container">
         <div class="act-divider" aria-hidden="true">
           <span class="act-divider-line"></span>
@@ -1903,17 +1976,17 @@
     </div>
   </footer>
 
-  <!-- Lightbox Modal -->
-  <div class="modal-backdrop" id="lightbox" role="dialog" aria-modal="true" aria-label="Full Resolution Preview">
+  <!-- Lightbox Modal (Native Top-Layer Dialog with Declarative Light-Dismiss) -->
+  <dialog class="modal-dialog" id="lightbox" closedby="any" aria-label="Full Resolution Preview">
     <button type="button" class="modal-close" id="lightbox-close" aria-label="Close">×</button>
     <div class="lightbox-inner">
-      <img id="lightbox-img" src="" alt="" />
+      <img id="lightbox-img" src="" alt="" decoding="async" />
       <p class="lightbox-caption" id="lightbox-caption"></p>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Gameplay Video Cinema Modal -->
-  <div class="modal-backdrop" id="video-modal" role="dialog" aria-modal="true" aria-label="In-Game Gameplay Video">
+  <!-- Gameplay Video Cinema Modal (Native Top-Layer Dialog with Declarative Light-Dismiss) -->
+  <dialog class="modal-dialog" id="video-modal" closedby="any" aria-labelledby="video-modal-title">
     <button type="button" class="modal-close" id="video-close" aria-label="Close Video">×</button>
     <div class="poe-frame video-modal-frame">
       <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
@@ -1925,7 +1998,7 @@
       </div>
       <div class="video-embed-wrap" id="video-embed-wrap"></div>
     </div>
-  </div>
+  </dialog>
 
   <script>
     /**
@@ -2888,7 +2961,7 @@
         const strip = document.getElementById('thumbs-' + key);
         const items = SHOWCASES[key];
         const activeIdx = showcaseState[key].index;
-        strip.innerHTML = '';
+        strip.replaceChildren();
         items.forEach(function (item, idx) {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -2902,6 +2975,7 @@
           im.src = item.thumb;
           im.alt = item.label[currentLang] || item.label.en;
           im.loading = 'lazy';
+          im.decoding = 'async';
           media.appendChild(im);
 
           if (item.badge) {
@@ -2942,7 +3016,7 @@
         const updateCopy = function () {
           subEl.textContent = item.sub[currentLang] || item.sub.en;
           descEl.textContent = item.desc[currentLang] || item.desc.en;
-          bulletsEl.innerHTML = '';
+          bulletsEl.replaceChildren();
           (item.bullets[currentLang] || item.bullets.en).forEach(function (line) {
             const li = document.createElement('li');
             li.textContent = line;
@@ -2973,7 +3047,7 @@
       /* ======================== 9-BOSS STAGE ENGINE ======================== */
       function renderBossRail() {
         const rail = document.getElementById('boss-portrait-rail');
-        rail.innerHTML = '';
+        rail.replaceChildren();
         BOSSES.forEach(function (boss, idx) {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -2987,6 +3061,7 @@
           im.src = boss.art;
           im.alt = boss.name[currentLang] || boss.name.en;
           im.loading = 'lazy';
+          im.decoding = 'async';
           wrap.appendChild(im);
 
           const nm = document.createElement('span');
@@ -3015,7 +3090,7 @@
         document.getElementById('boss-tactic-text').textContent = boss.tactic[currentLang] || boss.tactic.en;
 
         const dmgRow = document.getElementById('boss-dmg-row');
-        dmgRow.innerHTML = '';
+        dmgRow.replaceChildren();
         boss.dmg.forEach(function (dType) {
           const pill = document.createElement('span');
           pill.className = 'dmg-pill dmg-' + dType;
@@ -3082,11 +3157,75 @@
       document.getElementById('btn-lang-tr').addEventListener('click', function () { applyLang('tr'); });
       document.getElementById('btn-lang-zh').addEventListener('click', function () { applyLang('zh'); });
 
+      /* ======================== NATIVE TOP-LAYER DIALOG HELPERS ======================== */
+      let _supportsDisplayTransition;
+      function canTransitionDisplay() {
+        if (_supportsDisplayTransition !== undefined) return _supportsDisplayTransition;
+        if (!window.CSS || !CSS.supports || !CSS.supports('transition-behavior', 'allow-discrete') || !document.body) {
+          return false;
+        }
+        const probe = document.createElement('div');
+        probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+        document.body.appendChild(probe);
+        getComputedStyle(probe).display;
+        probe.style.display = 'none';
+        _supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+        probe.remove();
+        return _supportsDisplayTransition;
+      }
+
+      function supportsTopLayerExit() {
+        return Boolean(window.CSS && CSS.supports && CSS.supports('overlay', 'auto') && canTransitionDisplay());
+      }
+
+      async function closeTopLayer(dialog) {
+        if (!dialog || !dialog.open) return;
+        if (!supportsTopLayerExit()) {
+          dialog.setAttribute('data-closing', '');
+          const animations = dialog.getAnimations ? dialog.getAnimations({ subtree: true }) : [];
+          if (animations.length > 0) {
+            await Promise.race([
+              Promise.allSettled(animations.map(function (a) { return a.finished; })),
+              new Promise(function (r) { setTimeout(r, 600); })
+            ]);
+          }
+          if (!dialog.hasAttribute('data-closing')) return;
+          dialog.removeAttribute('data-closing');
+        }
+        dialog.close();
+      }
+
+      function wireNativeDialog(dialog) {
+        // Route native close requests (Esc, closedby light-dismiss) through exit animation fallback
+        dialog.addEventListener('cancel', function (event) {
+          if (!supportsTopLayerExit()) {
+            event.preventDefault();
+            closeTopLayer(dialog);
+          }
+        });
+
+        // Mandatory light-dismiss fallback for browsers without HTMLDialogElement.prototype.closedBy (e.g. Safari)
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          dialog.addEventListener('click', function (event) {
+            if (event.target !== dialog) return;
+            const rect = dialog.getBoundingClientRect();
+            const isInside = (
+              rect.top <= event.clientY &&
+              event.clientY <= rect.top + rect.height &&
+              rect.left <= event.clientX &&
+              event.clientX <= rect.left + rect.width
+            );
+            if (!isInside) closeTopLayer(dialog);
+          });
+        }
+      }
+
       /* ======================== READY-TO-DROP VIDEO SLOTS ======================== */
       const videoModal = document.getElementById('video-modal');
       const videoWrap = document.getElementById('video-embed-wrap');
       const videoTitle = document.getElementById('video-modal-title');
       const videoClose = document.getElementById('video-close');
+      wireNativeDialog(videoModal);
 
       function toEmbedUrl(rawUrl) {
         const trimmed = (rawUrl || '').trim();
@@ -3108,7 +3247,7 @@
 
         const titleKeys = { live_trade: 'sc1_title', endgame: 'sc2_title', craft_upgrade: 'sc3_title' };
         videoTitle.textContent = I18N[currentLang][titleKeys[slotKey]] || 'In-Game Video';
-        videoWrap.innerHTML = '';
+        videoWrap.replaceChildren();
 
         if (parsed.type === 'video') {
           const vid = document.createElement('video');
@@ -3125,15 +3264,13 @@
           videoWrap.appendChild(ifr);
         }
 
-        videoModal.classList.add('open');
-        document.body.style.overflow = 'hidden';
+        videoModal.removeAttribute('data-closing');
+        videoModal.showModal();
       }
 
-      function closeVideoModal() {
-        videoModal.classList.remove('open');
-        videoWrap.innerHTML = '';
-        document.body.style.overflow = '';
-      }
+      videoModal.addEventListener('close', function () {
+        videoWrap.replaceChildren();
+      });
 
       ['live_trade', 'endgame', 'craft_upgrade'].forEach(function (slotKey) {
         const btn = document.getElementById('video-btn-' + slotKey);
@@ -3146,9 +3283,8 @@
         });
       });
 
-      videoClose.addEventListener('click', closeVideoModal);
-      videoModal.addEventListener('click', function (e) {
-        if (e.target === videoModal) closeVideoModal();
+      videoClose.addEventListener('click', function () {
+        closeTopLayer(videoModal);
       });
 
       /* ======================== LIGHTBOX MODAL ======================== */
@@ -3156,18 +3292,14 @@
       const lbImg = document.getElementById('lightbox-img');
       const lbCap = document.getElementById('lightbox-caption');
       const lbClose = document.getElementById('lightbox-close');
+      wireNativeDialog(lightbox);
 
       function openLightbox(src, alt) {
         lbImg.src = src;
         lbImg.alt = alt || '';
         lbCap.textContent = alt || '';
-        lightbox.classList.add('open');
-        document.body.style.overflow = 'hidden';
-      }
-
-      function closeLightbox() {
-        lightbox.classList.remove('open');
-        document.body.style.overflow = '';
+        lightbox.removeAttribute('data-closing');
+        lightbox.showModal();
       }
 
       document.getElementById('hero-zoom-trigger').addEventListener('click', function () {
@@ -3197,16 +3329,8 @@
         }
       });
 
-      lbClose.addEventListener('click', closeLightbox);
-      lightbox.addEventListener('click', function (e) {
-        if (e.target === lightbox) closeLightbox();
-      });
-
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-          if (lightbox.classList.contains('open')) closeLightbox();
-          if (videoModal.classList.contains('open')) closeVideoModal();
-        }
+      lbClose.addEventListener('click', function () {
+        closeTopLayer(lightbox);
       });
 
       /* ======================== SHA-256 COPY BUTTON ======================== */
