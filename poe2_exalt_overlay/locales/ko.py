@@ -1083,7 +1083,7 @@ STRINGS: dict[str, str] = {
     "dash.set.reset_tip": "모든 표 열 너비, 패널 분할기, 창 크기 초기화",
     "dash.set.saved_ok": "설정 저장됨 ✓",
     "dash.set.lbl.updates": "업데이트:",
-    "dash.set.chk.auto_update": "앱 실행 시 자동으로 업데이트 확인",
+    "dash.set.chk.auto_update": "실행 시 원본 업데이트 자동 확인",
     "dash.set.chk.whats_new": "새 버전 업데이트 후 새로운 기능 창 표시",
     "dash.set.ver_badge": "버전: v{ver}",
     "dash.set.check_upd_btn": "업데이트 확인",
@@ -2261,4 +2261,5 @@ STRINGS: dict[str, str] = {
     "dash.set.check_fork_upd_btn": "포크 업데이트 확인",
     "dash.set.check_fork_upd_tip": "Prow-7a23/poe2-exalt-overlay (한국어/카카오 포크)의 최신 릴리즈를 확인합니다.",
     "app.tray.check_fork_updates": "포크 업데이트 확인",
+    "dash.set.chk.auto_fork_update": "실행 시 포크 업데이트 자동 알림",
 }

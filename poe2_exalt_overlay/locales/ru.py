@@ -2261,4 +2261,5 @@ STRINGS: dict[str, str] = {
     "dash.set.check_fork_upd_btn": "Проверить обновления форка",
     "dash.set.check_fork_upd_tip": "Проверить новые релизы Prow-7a23/poe2-exalt-overlay (корейский/Kakao форк).",
     "app.tray.check_fork_updates": "Проверить обновления форка",
+    "dash.set.chk.auto_fork_update": "Уведомлять об обновлениях форка при запуске",
 }

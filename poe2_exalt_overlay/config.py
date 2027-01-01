@@ -30,6 +30,7 @@ _BOOL_FIELDS = (
     "show_ingame_dock",
     "show_live_vertical_dock",
     "auto_check_updates",
+    "auto_check_fork_updates",
     "show_whats_new",
     "instant_buyout_only",
     "hideout_f5_open_world_map",
@@ -57,7 +58,7 @@ _VALID_BUILD_PRESETS = (
     "custom",
 )
 
-DEFAULT_TRADE_HOST = "pathofexile2.com"
+DEFAULT_TRADE_HOST = "poe2.kakaogames.com"
 SUPPORTED_TRADE_HOSTS: tuple[tuple[str, str], ...] = (
     ("pathofexile2.com", "Global (pathofexile2.com)"),
     ("poe2.kakaogames.com", "Korea Kakao (poe2.kakaogames.com)"),
@@ -179,7 +180,7 @@ def get_cache_dir() -> Path:
 @dataclass
 class AppConfig:
     league: str = "auto"
-    language: str = "tr"
+    language: str = "ko"
     hotkey_price_check: str = "Ctrl+D"
     hotkey_open_trade: str = "Ctrl+Alt+D"
     hotkey_quick_search: str = "Ctrl+Shift+D"
@@ -210,7 +211,8 @@ class AppConfig:
     upgrade_budget: float = 20.0
     upgrade_budget_currency: str = "exalted_eq"
     show_dashboard_on_start: bool = True
-    auto_check_updates: bool = True
+    auto_check_updates: bool = False
+    auto_check_fork_updates: bool = True
     show_whats_new: bool = True
     last_seen_version: str = ""
     skipped_version: str = ""
@@ -270,7 +272,7 @@ class AppConfig:
             if k == "language":
                 from .i18n import normalize_language
 
-                val = normalize_language(val) if isinstance(val, str) else "tr"
+                val = normalize_language(val) if isinstance(val, str) and val.strip() else default_val
             elif k == "overlay_opacity":
                 val = _parse_float(val, default_val, 0.45, 1.0)
             elif k == "dashboard_opacity":

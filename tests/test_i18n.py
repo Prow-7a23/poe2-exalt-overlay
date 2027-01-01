@@ -70,7 +70,7 @@ def test_locale_catalogs_have_exact_parity_and_placeholders() -> None:
 
 
 def test_config_language_default_normalization_and_roundtrip(tmp_path: Path) -> None:
-    assert AppConfig().language == "tr"
+    assert AppConfig().language == "ko"
     assert normalize_language("TR-tr") == "tr"
     assert normalize_language("en_US") == "en"
     assert normalize_language("us") == "en"

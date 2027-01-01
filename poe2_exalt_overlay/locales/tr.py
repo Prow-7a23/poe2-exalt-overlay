@@ -2261,4 +2261,5 @@ STRINGS: dict[str, str] = {
     "dash.set.check_fork_upd_btn": "Çatal Güncellemelerini Kontrol Et",
     "dash.set.check_fork_upd_tip": "Prow-7a23/poe2-exalt-overlay (Korece / Kakao çatalı) için yeni sürüm kontrol et.",
     "app.tray.check_fork_updates": "Çatal Güncellemelerini Kontrol Et",
+    "dash.set.chk.auto_fork_update": "Başlangıçta çatal güncelleme bildirimi",
 }

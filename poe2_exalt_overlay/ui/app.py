@@ -488,6 +488,7 @@ class PoE2OverlayController(QObject):
         self._shutting_down = False
         self._whats_new_timer: QTimer | None = None
         self._update_check_timer: QTimer | None = None
+        self._fork_update_check_timer: QTimer | None = None
         self._ctx_history_ids: dict[int, str] = {}
         init_layout = self.config.ui_layout if isinstance(self.config.ui_layout, dict) else {}
         init_dock = init_layout.get("dock_pos")
@@ -1395,14 +1396,23 @@ class PoE2OverlayController(QObject):
             self._whats_new_timer = timer
             timer.start(350)
 
+        if check_updates and self.config.auto_check_fork_updates:
+            if self._fork_update_check_timer is not None:
+                self._fork_update_check_timer.stop()
+            ftimer = QTimer(self)
+            ftimer.setSingleShot(True)
+            ftimer.timeout.connect(lambda: self.check_for_fork_updates(manual=False))
+            self._fork_update_check_timer = ftimer
+            ftimer.start(2500)
+
         if check_updates and self.config.auto_check_updates:
             if self._update_check_timer is not None:
                 self._update_check_timer.stop()
             timer = QTimer(self)
             timer.setSingleShot(True)
-            timer.timeout.connect(lambda: self.check_for_fork_updates(manual=False))
+            timer.timeout.connect(lambda: self.check_for_updates(manual=False))
             self._update_check_timer = timer
-            timer.start(2500)
+            timer.start(4000)
 
     def show_dashboard(self, tab_index: int | None = None) -> None:
         if tab_index is not None and 0 <= tab_index < self.dashboard.tabs.count():
@@ -4443,6 +4453,9 @@ class PoE2OverlayController(QObject):
         if "maintenance_alerts_enabled" in payload:
             self.config.maintenance_alerts_enabled = bool(payload.get("maintenance_alerts_enabled", True))
         self.config.auto_check_updates = bool(payload.get("auto_check_updates", self.config.auto_check_updates))
+        self.config.auto_check_fork_updates = bool(
+            payload.get("auto_check_fork_updates", self.config.auto_check_fork_updates)
+        )
         self.config.show_whats_new = bool(payload.get("show_whats_new", self.config.show_whats_new))
         self.config.stash_heatmap_enabled = bool(
             payload.get("stash_heatmap_enabled", self.config.stash_heatmap_enabled)
@@ -5163,6 +5176,9 @@ class PoE2OverlayController(QObject):
             self._whats_new_timer.stop()
         if self._update_check_timer is not None:
             self._update_check_timer.stop()
+        fork_upd_timer = getattr(self, "_fork_update_check_timer", None)
+        if fork_upd_timer is not None:
+            fork_upd_timer.stop()
         news_init = getattr(self, "_news_init_timer", None)
         if news_init is not None:
             news_init.stop()

@@ -2261,4 +2261,5 @@ STRINGS: dict[str, str] = {
     "dash.set.check_fork_upd_btn": "检查分支更新",
     "dash.set.check_fork_upd_tip": "检查 Prow-7a23/poe2-exalt-overlay（韩语/Kakao 分支）是否有新版本。",
     "app.tray.check_fork_updates": "检查分支更新",
+    "dash.set.chk.auto_fork_update": "启动时自动通知分支更新",
 }

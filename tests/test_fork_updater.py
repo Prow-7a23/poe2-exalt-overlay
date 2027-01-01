@@ -66,3 +66,15 @@ def test_fork_updater_detects_newer_and_up_to_date_releases() -> None:
     assert res_same.status == "up_to_date"
     assert res_same.info is not None
     assert res_same.info.is_update_available is False
+
+
+def test_fork_default_config_values() -> None:
+    from poe2_exalt_overlay.config import AppConfig, DEFAULT_TRADE_HOST
+
+    cfg = AppConfig()
+    assert cfg.language == "ko"
+    assert cfg.league == "auto"
+    assert DEFAULT_TRADE_HOST == "poe2.kakaogames.com"
+    assert cfg.trade_host == "poe2.kakaogames.com"
+    assert cfg.auto_check_updates is False
+    assert cfg.auto_check_fork_updates is True

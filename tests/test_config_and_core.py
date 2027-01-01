@@ -58,7 +58,7 @@ def test_config_load_strict_coercion_and_nan_guards(tmp_path: Path) -> None:
     assert loaded.hotkey_open_trade == defaults.hotkey_open_trade
     assert loaded.hotkey_hideout == defaults.hotkey_hideout
     assert loaded.upgrade_budget_currency == defaults.upgrade_budget_currency
-    assert loaded.language == "tr"
+    assert loaded.language == defaults.language
 
 
 def test_config_load_bool_strings_true_and_valid_currency(tmp_path: Path) -> None:

@@ -55,3 +55,19 @@ def _configure_windows_offscreen_fonts() -> None:
 
 
 _configure_windows_offscreen_fonts()
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_trade_host_for_upstream_tests():
+    """Keep upstream tests deterministic on Global host despite Kakao fork default."""
+    from poe2_exalt_overlay.config import get_trade_host, set_trade_host
+
+    prev = get_trade_host()
+    set_trade_host("pathofexile2.com")
+    try:
+        yield
+    finally:
+        set_trade_host(prev)

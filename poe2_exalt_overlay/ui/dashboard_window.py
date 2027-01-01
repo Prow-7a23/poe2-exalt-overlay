@@ -3102,7 +3102,9 @@ class DashboardWindow(QMainWindow):
         self.maint_alerts_chk = QCheckBox(t("dash.set.maint_alerts"))
         self.maint_alerts_chk.setChecked(True)
         self.auto_update_chk = QCheckBox(t("dash.set.chk.auto_update"))
-        self.auto_update_chk.setChecked(True)
+        self.auto_update_chk.setChecked(False)
+        self.auto_fork_update_chk = QCheckBox(t("dash.set.chk.auto_fork_update"))
+        self.auto_fork_update_chk.setChecked(True)
         self.show_whats_new_chk = QCheckBox(t("dash.set.chk.whats_new"))
         self.show_whats_new_chk.setChecked(True)
         for u_chk in (
@@ -3110,6 +3112,7 @@ class DashboardWindow(QMainWindow):
             self.show_news_ticker_chk,
             self.maint_alerts_chk,
             self.auto_update_chk,
+            self.auto_fork_update_chk,
             self.show_whats_new_chk,
         ):
             u_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -3117,7 +3120,8 @@ class DashboardWindow(QMainWindow):
         chk_grid.addWidget(self.show_news_ticker_chk, 0, 1)
         chk_grid.addWidget(self.maint_alerts_chk, 1, 0)
         chk_grid.addWidget(self.auto_update_chk, 1, 1)
-        chk_grid.addWidget(self.show_whats_new_chk, 2, 0, 1, 2)
+        chk_grid.addWidget(self.show_whats_new_chk, 2, 0)
+        chk_grid.addWidget(self.auto_fork_update_chk, 2, 1)
         upd_lay.addLayout(chk_grid)
 
         self._upd_btn_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
@@ -4012,6 +4016,8 @@ class DashboardWindow(QMainWindow):
             self.show_news_ticker_chk.setText(t("dash.set.show_news_ticker"))
             self.maint_alerts_chk.setText(t("dash.set.maint_alerts"))
         self.auto_update_chk.setText(t("dash.set.chk.auto_update"))
+        if hasattr(self, "auto_fork_update_chk"):
+            self.auto_fork_update_chk.setText(t("dash.set.chk.auto_fork_update"))
         self.show_whats_new_chk.setText(t("dash.set.chk.whats_new"))
         self.ver_badge_lbl.setText(t("dash.set.ver_badge", ver=__version__))
         self.check_upd_btn.setText(t("dash.set.check_upd_btn"))
@@ -7161,6 +7167,8 @@ class DashboardWindow(QMainWindow):
             self.news_ticker.set_ticker_enabled(bool(cfg.show_news_ticker))
             self.news_ticker.set_alerts_enabled(bool(cfg.maintenance_alerts_enabled))
         self.auto_update_chk.setChecked(cfg.auto_check_updates)
+        if hasattr(self, "auto_fork_update_chk"):
+            self.auto_fork_update_chk.setChecked(cfg.auto_check_fork_updates)
         self.show_whats_new_chk.setChecked(cfg.show_whats_new)
         self.set_history(cfg.history)
         self.set_overlay_mode(cfg.dashboard_overlay_mode, opacity=cfg.dashboard_opacity)
@@ -8182,6 +8190,11 @@ class DashboardWindow(QMainWindow):
             "show_news_ticker": self.show_news_ticker_chk.isChecked() if hasattr(self, "show_news_ticker_chk") else True,
             "maintenance_alerts_enabled": self.maint_alerts_chk.isChecked() if hasattr(self, "maint_alerts_chk") else True,
             "auto_check_updates": self.auto_update_chk.isChecked(),
+            "auto_check_fork_updates": (
+                self.auto_fork_update_chk.isChecked()
+                if hasattr(self, "auto_fork_update_chk")
+                else True
+            ),
             "show_whats_new": self.show_whats_new_chk.isChecked(),
             "stash_heatmap_enabled": self.shop_heatmap_btn.isChecked() if hasattr(self, "shop_heatmap_btn") else True,
             "alerts_enabled": self.alerts_enabled_chk.isChecked() if hasattr(self, "alerts_enabled_chk") else True,
