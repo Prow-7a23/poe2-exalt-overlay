@@ -21,6 +21,57 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.69.2",
+        date="2027-01-01",
+        title={
+            "tr": "3. Yüzük & 6 Tılsım (3×2) Desteği, Kompakt 2×2 Dikey Canlı Arama Barı, Animasyon Azaltma, Erişilebilirlik & Tablo Performansı",
+            "en": "3rd Ring & 6-Charm (3×2) Support, Compact 2×2 Collapsed Live Dock, Reduced Motion, Accessibility & Table Performance",
+            "zh": "第 3 戒指与 6 护符（3×2）支持、紧凑 2×2 折叠实时搜索栏、减少动态效果、无障碍与表格性能优化",
+        },
+        features={
+            "tr": [
+                "**Ritualist 3. Yüzük Slotu ve 6 Tılsım (3×2) Ekipman Izgarası (`upgrade_finder.py`, `poe_oauth.py`, `ui/paperdoll_widget.py`, `locales/*.py`)**: Karakter ekipman ekranına 3. yüzük (`Yüzük 3`) ve 6 tılsımlık (`Tılsım 1–6`) 3×2 alt ızgara desteği eklendi; OAuth, `poe.ninja` ve PoB2 içe aktarmaları ile 12 dilin tamamında uyumlu çalışır.",
+                "**Yenilenen Kompakt 2×2 Daraltılmış Dikey Canlı Arama Barı (`ui/live_vertical_dock.py`)**: Daraltılmış dikey bar ~310 px uzunluğundaki tek sütun yığından çıkarılıp **68 × 193 px** PoE 2 karanlık/altın cam-kabartma HUD şeridine dönüştürüldü (üst altın taç çizgisi, üstte genişlet düğmesi `▸`, canlı durum kapsülü ve 2×2 kontrol konsolu `[⚡][🔔]` / `[⏸][↗]`).",
+                "**Animasyonları Azalt (Reduced Motion), Klavye Odak Halkaları ve Erişilebilirlik (`config.py`, `ui/theme.py`, `ui/app.py`, `ui/news_ticker.py`, `locales/*.py`)**: Ayarlar sekmesine kayan haber bandı ve yanıp sönen uyarıları sabitleyen *Animasyonları Azalt* seçeneği eklendi; tüm etkileşimli kontroller için altın `:focus` odak halkaları ve ikon-yalnız düğmeler için otomatik erişilebilir adlar (`apply_accessible_names`) eklendi.",
+            ],
+            "en": [
+                "**Ritualist 3rd Ring Slot & 6-Charm (3×2) Equipment Grid (`upgrade_finder.py`, `poe_oauth.py`, `ui/paperdoll_widget.py`, `locales/*.py`)**: Added full support for a 3rd ring slot (`Ring 3`) and a 3×2 six-charm grid (`Charm 1–6`) across the paperdoll, OAuth/poe.ninja/PoB2 imports, upgrade comparisons, and all 12 languages.",
+                "**Redesigned Compact 2×2 Collapsed Vertical Live Dock (`ui/live_vertical_dock.py`)**: Replaced the tall ~310 px single-column button stack with a sleek **68 × 193 px** PoE 2 gold-accented HUD strip featuring a top expand button (`▸`), high-contrast live status pill, and a compact 2×2 quick-control grid (`[⚡][🔔]` / `[⏸][↗]`).",
+                "**Reduced Motion Setting, Keyboard Focus Rings & Accessibility (`config.py`, `ui/theme.py`, `ui/app.py`, `ui/news_ticker.py`, `locales/*.py`)**: Added a *Reduce motion* toggle in Settings that keeps the news ticker and live alert indicators static, alongside consistent gold `:focus` rings and automatic accessible names (`apply_accessible_names`) for icon-only buttons across all 12 languages.",
+            ],
+            "zh": [
+                "**仪式师第 3 戒指槽位与 6 护符（3×2）装备网格（`upgrade_finder.py`、`poe_oauth.py`、`ui/paperdoll_widget.py`、`locales/*.py`）**：装备面板新增第 3 戒指槽位与 3×2 六护符网格，完整适配 OAuth / `poe.ninja` / PoB2 导入、升级对比与全部 12 种语言。",
+                "**全新紧凑 2×2 折叠竖向实时搜索栏（`ui/live_vertical_dock.py`）**：将原本约 310 px 的单列按钮长条重构为 **68 × 193 px** 的暗黑鎏金 HUD 窄条，内置顶部展开按钮（`▸`）、状态胶囊与 2×2 快捷控制网格（`[⚡][🔔]` / `[⏸][↗]`）。",
+                "**减少动态效果选项、键盘焦点环与无障碍支持（`config.py`、`ui/theme.py`、`ui/app.py`、`ui/news_ticker.py`、`locales/*.py`）**：在设置中新增「减少动态效果」开关以固定新闻条与闪烁提醒，同时为全界面交互控件补充金色 `:focus` 焦点环与纯图标按钮无障碍名称。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Sıfır Kırpılmalı Canlı Arama Kart Başlıkları ve Toplu Tablo Performansı (`ui/live_search_window.py`, `ui/table_perf.py`, `ui/dashboard_window.py`, `ui/tabs/ledger_tab.py`)**: Filtre özet rozetleri kart başlığının altına alınarak `Düzenle` ve `×` düğmelerinin dar pencerelerde kırpılması giderildi; yoğun tablo güncellemeleri `batch_table_update` ile tek geçişe indirildi ve gizli pencerelerde görsel zamanlayıcıların otomatik duraklatılması sağlandı.",
+                "**Merkezi QSS Token'ları ve Modüler Canlı Uyarı Yapısı (`ui/theme.py`, `ui/overlay_window.py`, `ui/dashboard_live_mixin.py`)**: Sık güncellenen buton ve durum stilleri merkezi QSS özellik seçicilerine taşındı, Dashboard canlı uyarı yönetimi ayrı bir mixin modülüne ayrıldı.",
+            ],
+            "en": [
+                "**Zero-Clip Live Search Card Headers & Batched Table Performance (`ui/live_search_window.py`, `ui/table_perf.py`, `ui/dashboard_window.py`, `ui/tabs/ledger_tab.py`)**: Moved filter summary chips to a dedicated compact second row so `Edit` and `×` buttons never clip on narrower windows; batched high-volume `QTableWidget` repaints via `batch_table_update` and paused visual pulse timers when windows are hidden.",
+                "**Centralized QSS Tokens & Modular Live-Alert Architecture (`ui/theme.py`, `ui/overlay_window.py`, `ui/dashboard_live_mixin.py`)**: Migrated repeated inline stylesheets to centralized QSS property tokens and extracted Dashboard live-alert & reduced-motion logic into `DashboardLiveAlertMixin`.",
+            ],
+            "zh": [
+                "**零裁切实时搜索卡片标题与批量表格性能（`ui/live_search_window.py`、`ui/table_perf.py`、`ui/dashboard_window.py`、`ui/tabs/ledger_tab.py`）**：将筛选摘要标签移至标题下方独立紧凑行，彻底解决窄窗口下「编辑」与 `×` 按钮被裁切的问题；引入 `batch_table_update` 合并高负载表格重绘，并在窗口隐藏时自动暂停视觉计时器。",
+                "**集中式 QSS 样式令牌与模块化实时提醒（`ui/theme.py`、`ui/overlay_window.py`、`ui/dashboard_live_mixin.py`）**：将高频内联样式迁移至集中式 QSS 属性选择器，并将主面板实时提醒逻辑拆分为独立 Mixin 模块。",
+            ],
+        },
+        security={
+            "tr": [
+                "**Yerel OAuth Callback Güvenlik Başlıkları ve HTTPS-Only Bağlantı Koruması (`poe_oauth.py`, `ui/update_dialogs.py`)**: Yerel OAuth dönüş sayfasına `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` ve `Content-Security-Policy` başlıkları ile aktif dil desteği eklendi; güncelleme/yenilikler pencerelerindeki harici bağlantılar yalnızca `https://` şemasına sınırlandı.",
+            ],
+            "en": [
+                "**Local OAuth Callback Security Headers & HTTPS-Only Link Guard (`poe_oauth.py`, `ui/update_dialogs.py`)**: Hardened the loopback OAuth callback response with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy`, and localized HTML; restricted `QTextBrowser` external links in update dialogs strictly to `https://` URLs.",
+            ],
+            "zh": [
+                "**本地 OAuth 回调安全响应头与仅限 HTTPS 链接防护（`poe_oauth.py`、`ui/update_dialogs.py`）**：为本地 OAuth 回调页面新增 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff` 与 `Content-Security-Policy` 响应头及多语言支持，并将更新弹窗中的外部链接严格限制为 `https://`。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.69.1",
         date="2026-12-31",
         title={
