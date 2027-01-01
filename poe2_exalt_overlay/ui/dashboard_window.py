@@ -2276,6 +2276,15 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.craft_item_meta_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
         cr_left_lay.addWidget(self.craft_item_meta_lbl)
 
+        from .item_socket_visual import CraftItemVisualCard
+
+        cr_top_visual = QHBoxLayout()
+        cr_top_visual.setContentsMargins(0, 0, 0, 0)
+        cr_top_visual.setSpacing(8)
+
+        self.craft_item_visual = CraftItemVisualCard()
+        cr_top_visual.addWidget(self.craft_item_visual, 0, Qt.AlignmentFlag.AlignTop)
+
         cr_kpi_grid = QGridLayout()
         cr_kpi_grid.setSpacing(6)
         k1, self.craft_kpi_slots_cap, self.craft_kpi_slots = self._make_kpi_card(
@@ -2294,7 +2303,8 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         cr_kpi_grid.addWidget(k2, 0, 1)
         cr_kpi_grid.addWidget(k3, 1, 0)
         cr_kpi_grid.addWidget(k4, 1, 1)
-        cr_left_lay.addLayout(cr_kpi_grid)
+        cr_top_visual.addLayout(cr_kpi_grid, 1)
+        cr_left_lay.addLayout(cr_top_visual)
 
         self.craft_verdict_card = QFrame()
         self.craft_verdict_card.setObjectName("GoldCard")
@@ -2468,6 +2478,8 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         # Page 1: Soketler & Simülatör
         self.socketables_panel = SocketablesPanel()
         self.socketables_panel.lookup_market_requested.connect(self.open_market_search_for)
+        self.socketables_panel.slots_visual_changed.connect(self.craft_item_visual.set_sockets_state)
+        self.craft_item_visual.slot_clicked.connect(self._on_craft_visual_slot_clicked)
         self._configure_resizable_table("craft_socketables", self.socketables_panel.table)
 
         self.craft_right_stack.addWidget(cr_plan_page)
@@ -6819,6 +6831,9 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
 
         sock_opts = list(getattr(plan, "socketable_options", None) or [])
         self.craft_sub_sockets_btn.setText(t("dash.craft.sub.sockets", count=len(sock_opts)).replace("&", "&&"))
+        if hasattr(self, "craft_item_visual"):
+            eff_socks = int(getattr(plan, "effective_sockets", 0) or an.max_sockets or 0)
+            self.craft_item_visual.set_item(it, total_sockets=eff_socks)
         if hasattr(self, "socketables_panel"):
             self.socketables_panel.set_plan(plan, rates=plan.rates)
 
@@ -6828,6 +6843,13 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             self.craft_warning_banner.hide()
 
         self._render_craft_table()
+
+    def _on_craft_visual_slot_clicked(self, slot_idx: int) -> None:
+        if hasattr(self, "craft_sub_sockets_btn") and hasattr(self, "craft_right_stack"):
+            self.craft_sub_sockets_btn.setChecked(True)
+            self.craft_right_stack.setCurrentIndex(1)
+        if hasattr(self, "socketables_panel"):
+            self.socketables_panel.select_slot(slot_idx)
 
     def _render_craft_table(self) -> None:
         plan = self._craft_plan

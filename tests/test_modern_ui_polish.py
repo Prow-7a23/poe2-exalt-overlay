@@ -120,3 +120,49 @@ def test_safe_https_url_rejects_non_https(monkeypatch) -> None:
     _open_safe_https_url(QUrl("javascript:alert(1)"))
     _open_safe_https_url(QUrl("https://github.com/akinba/poe2-exalt-overlay"))
     assert opened == ["https://github.com/akinba/poe2-exalt-overlay"]
+
+
+def test_craft_item_visual_card_and_socketables_icons() -> None:
+    _app()
+    from poe2_exalt_overlay.craft_advisor import CraftAdvisor
+    from poe2_exalt_overlay.item_parser import parse_item_text
+    from poe2_exalt_overlay.models import CurrencyRates
+    from poe2_exalt_overlay.ui.item_socket_visual import CraftItemVisualCard
+    from poe2_exalt_overlay.ui.tabs.socketables_panel import SocketablesPanel
+
+    raw = (
+        "Item Class: Two Hand Swords\n"
+        "Rarity: Unique\n"
+        "Agnar\n"
+        "Vampiric Longsword\n"
+        "--------\n"
+        "Physical Damage: 16-24\n"
+        "Attacks per Second: 1.25\n"
+        "--------\n"
+        "Sockets: S S\n"
+        "--------\n"
+        "Item Level: 51\n"
+        "--------\n"
+        "+6.41% to Critical Hit Chance\n"
+    )
+    item = parse_item_text(raw)
+    plan = CraftAdvisor().build_craft_plan(item, rates=CurrencyRates(league="Conquerors of Wraeclast"))
+
+    card = CraftItemVisualCard()
+    panel = SocketablesPanel()
+    panel.slots_visual_changed.connect(card.set_sockets_state)
+    card.slot_clicked.connect(panel.select_slot)
+
+    card.set_item(item, total_sockets=2)
+    panel.set_plan(plan, rates=plan.rates)
+
+    assert card._total_sockets == 2
+    assert len(card._slot_rects) == 2
+    assert panel.table.rowCount() > 0
+    assert not panel.table.item(0, 0).icon().isNull()
+
+    # Clicking slot 1 on visual card selects slot 1 in simulator
+    card.slot_clicked.emit(1)
+    assert panel._active_slot == 1
+    assert card._active_slot == 1
+
