@@ -451,7 +451,7 @@ def test_pob2_xml_full_character_sync_and_poe1_rejection(
         "Kolye",
         "Yüzük 1",
         "Yüzük 2",
-        "Diğer Ekipman",
+        "Yüzük 3",
         "Kemer",
     }
     assert expected_slots.issubset(set(synced.equipped_by_slot.keys()))

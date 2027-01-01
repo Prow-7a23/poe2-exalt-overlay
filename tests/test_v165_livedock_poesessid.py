@@ -711,6 +711,7 @@ def test_five_way_left_vertical_minibar_open_close_and_dashboard_smart_visibilit
     cfg.save(tmp_path / "config.json")
 
     ctrl = PoE2OverlayController(app, config=cfg)
+    ctrl._dock_watch_timer.stop()
     try:
         _flush_qt(app)
         # Dashboard starts hidden -> LiveVerticalDockWidget is visible & all toggles are checked
