@@ -22,7 +22,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
-          fetch-tags: true
 
       - name: Check if Windows build is needed
         id: gate
@@ -32,6 +31,7 @@ jobs:
             "should_run=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             exit 0
           }
+          git fetch --tags --force --quiet 2>$null
           $headTags = @(git tag --points-at HEAD | Where-Object { $_ -match '^v\d' })
           if ($headTags.Count -gt 0) {
             Write-Host "Skipping duplicate branch build because release tag ($($headTags -join ', ')) points at HEAD."
