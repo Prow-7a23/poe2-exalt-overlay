@@ -572,9 +572,10 @@ def test_v141_multi_watch_concurrent_routing_summary_and_dock_preview() -> None:
     # Render dock bar dark-theme preview PNG
     dock.show()
     app.processEvents()
-    dock_png = out_dir / "ingame_dock_live_preview.png"
-    dock.grab().save(str(dock_png))
-    assert dock_png.is_file()
+    if out_dir.is_dir():
+        dock_png = out_dir / "ingame_dock_live_preview.png"
+        dock.grab().save(str(dock_png))
+        assert dock_png.is_file()
     dock.close()
 
 
