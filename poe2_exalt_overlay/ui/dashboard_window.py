@@ -103,6 +103,7 @@ from ..models import (
     UpgradeSearchResult,
 )
 from ..icon_resolver import get_icon_resolver
+from ..mod_tiers import TierPresetOption
 from ..notable_passives import (
     ANOINTS_ENCHANT_STAT_ID,
     NotablePassive,
@@ -212,8 +213,15 @@ class _OptionalFloatEdit(QLineEdit):
             self.setText(f"{val:.1f}")
 
 
+from .tier_combo import (
+    create_tier_combo,
+    populate_tier_combo_for_stat,
+    sync_tier_combo_to_bounds,
+)
+
+
 class _UpgradeFilterRowWidget(QWidget):
-    """Yükseltme ve özel affix araması için kompakt Min/Maks filtre satırı."""
+    """Yükseltme ve özel affix araması için kompakt Tier + Min/Maks filtre satırı."""
 
     removed = Signal(object)
     changed = Signal()
@@ -223,9 +231,15 @@ class _UpgradeFilterRowWidget(QWidget):
         row: TradeFilterRow,
         removable: bool = False,
         parent: QWidget | None = None,
+        *,
+        item_class: str = "",
+        max_ilvl: int = 0,
     ) -> None:
         super().__init__(parent)
         self.row = row
+        self._removable = bool(removable)
+        self._item_class = (item_class or "").strip()
+        self._max_ilvl = max(0, int(max_ilvl or 0))
         self.setMinimumHeight(26)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(6, 2, 6, 2)
@@ -280,6 +294,7 @@ class _UpgradeFilterRowWidget(QWidget):
             lay.addWidget(note_lbl)
             self.note_lbl = note_lbl
 
+        self.tier_combo: QComboBox | None = None
         self.min_edit: _OptionalFloatEdit | None = None
         self.max_edit: _OptionalFloatEdit | None = None
         has_numeric = (
@@ -289,6 +304,13 @@ class _UpgradeFilterRowWidget(QWidget):
             and (row.value is not None or row.min_val is not None or row.max_val is not None or bool(row.stat_id) or bool(row.filter_kind))
         )
         if has_numeric:
+            if row.stat_id and not row.filter_kind:
+                tc = create_tier_combo(self, width=152, height=22)
+                tc.hide()
+                tc.currentIndexChanged.connect(self._on_tier_combo_changed)
+                lay.addWidget(tc)
+                self.tier_combo = tc
+
             init_min = row.min_val if row.min_val is not None else row.value
             min_e = _OptionalFloatEdit(init_min, placeholder=t("dash.upg.min_ph"))
             min_e.setFixedWidth(56)
@@ -304,6 +326,8 @@ class _UpgradeFilterRowWidget(QWidget):
             lay.addWidget(max_e)
             self.max_edit = max_e
 
+            self._refresh_tier_combo()
+
         self.remove_btn: QPushButton | None = None
         if removable:
             rm_btn = QPushButton("×")
@@ -318,12 +342,76 @@ class _UpgradeFilterRowWidget(QWidget):
             lay.addWidget(rm_btn)
             self.remove_btn = rm_btn
 
+    def set_item_context(self, item_class: str, *, max_ilvl: int = 0) -> None:
+        self._item_class = (item_class or "").strip()
+        self._max_ilvl = max(0, int(max_ilvl or 0))
+        self._refresh_tier_combo()
+
+    def _refresh_tier_combo(self) -> None:
+        if self.tier_combo is None or not self.row.stat_id:
+            return
+        cur_min = self.min_edit.value() if self.min_edit is not None else self.row.min_val
+        cur_max = self.max_edit.value() if self.max_edit is not None else self.row.max_val
+        populate_tier_combo_for_stat(
+            self.tier_combo,
+            stat_id=self.row.stat_id,
+            item_class=self._item_class,
+            max_ilvl=self._max_ilvl,
+            row_invert=bool(self.row.invert),
+            current_min=cur_min,
+            current_max=cur_max,
+            compact=False,
+            hide_when_empty=True,
+        )
+
+    def _on_tier_combo_changed(self, idx: int) -> None:
+        if self.tier_combo is None or idx < 0:
+            return
+        opt = self.tier_combo.itemData(idx)
+        if not isinstance(opt, TierPresetOption):
+            return
+        if self.min_edit is not None:
+            self.min_edit.blockSignals(True)
+        if self.max_edit is not None:
+            self.max_edit.blockSignals(True)
+
+        if opt.mode == "manual":
+            restore_min = self.row.value if (not self._removable and self.row.value is not None) else None
+            if self.min_edit is not None:
+                self.min_edit.set_value(restore_min)
+            if self.max_edit is not None:
+                self.max_edit.set_value(None)
+            self.row.min_val = restore_min
+            self.row.max_val = None
+        else:
+            if self.min_edit is not None:
+                self.min_edit.set_value(opt.min_val)
+            if self.max_edit is not None:
+                self.max_edit.set_value(opt.max_val)
+            self.row.min_val = opt.min_val
+            self.row.max_val = opt.max_val
+            if not self.checkbox.isChecked() and self.checkbox.isEnabled():
+                self.checkbox.blockSignals(True)
+                self.checkbox.setChecked(True)
+                self.checkbox.blockSignals(False)
+                self.row.enabled = True
+
+        if self.min_edit is not None:
+            self.min_edit.blockSignals(False)
+        if self.max_edit is not None:
+            self.max_edit.blockSignals(False)
+        if opt.tooltip:
+            self.tier_combo.setToolTip(opt.tooltip)
+        self.changed.emit()
+
     def _on_changed(self) -> None:
         self.row.enabled = self.checkbox.isChecked()
         if self.min_edit is not None:
             self.row.min_val = self.min_edit.value()
         if self.max_edit is not None:
             self.row.max_val = self.max_edit.value()
+        if self.tier_combo is not None and not self.tier_combo.isHidden():
+            sync_tier_combo_to_bounds(self.tier_combo, self.row.min_val, self.row.max_val)
         self.changed.emit()
 
 
@@ -1657,9 +1745,34 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.upg_max_lvl_spin = DarkSpinBox()
         self.upg_max_lvl_spin.setRange(0, 100)
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
-        self.upg_max_lvl_spin.setFixedWidth(104)
+        self.upg_max_lvl_spin.setFixedWidth(92)
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
         row1_b.addWidget(self.upg_max_lvl_spin)
+
+        self.upg_ilvl_lbl = QLabel(t("dash.upg.ilvl_lbl"))
+        self.upg_ilvl_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        self.upg_ilvl_lbl.setToolTip(t("dash.upg.ilvl_tip"))
+        row1_b.addWidget(self.upg_ilvl_lbl)
+
+        self.upg_ilvl_min_spin = DarkSpinBox()
+        self.upg_ilvl_min_spin.setRange(0, 100)
+        self.upg_ilvl_min_spin.setSpecialValueText("—")
+        self.upg_ilvl_min_spin.setFixedWidth(74)
+        self.upg_ilvl_min_spin.setToolTip(t("dash.upg.ilvl_min_tip"))
+        self.upg_ilvl_min_spin.valueChanged.connect(self._on_upgrade_ilvl_changed)
+        row1_b.addWidget(self.upg_ilvl_min_spin)
+
+        self.upg_ilvl_sep_lbl = QLabel("–")
+        self.upg_ilvl_sep_lbl.setStyleSheet("color:#7D879E;font-weight:700;background:transparent;")
+        row1_b.addWidget(self.upg_ilvl_sep_lbl)
+
+        self.upg_ilvl_max_spin = DarkSpinBox()
+        self.upg_ilvl_max_spin.setRange(0, 100)
+        self.upg_ilvl_max_spin.setSpecialValueText("—")
+        self.upg_ilvl_max_spin.setFixedWidth(74)
+        self.upg_ilvl_max_spin.setToolTip(t("dash.upg.ilvl_max_tip"))
+        self.upg_ilvl_max_spin.valueChanged.connect(self._on_upgrade_ilvl_changed)
+        row1_b.addWidget(self.upg_ilvl_max_spin)
 
         self.upg_gain_lbl = QLabel(t("dash.upg.min_gain_lbl"))
         self.upg_gain_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
@@ -1876,18 +1989,29 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self._upg_mod_completer = QCompleter(self._upg_mod_completer_model, self)
         self._upg_mod_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self._upg_mod_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        self._upg_mod_completer.activated.connect(lambda _txt: self._refresh_mod_picker_tier_combo())
         self.upg_mod_picker_combo.setCompleter(self._upg_mod_completer)
+        self.upg_mod_picker_combo.currentIndexChanged.connect(lambda _i: self._refresh_mod_picker_tier_combo())
         pick_row.addWidget(self.upg_mod_picker_combo, 1)
+
+        self.upg_mod_tier_combo = create_tier_combo(self.upg_builder_bar, width=152, height=26)
+        self.upg_mod_tier_combo.setEnabled(False)
+        self.upg_mod_tier_combo.addItem(t("tier.manual"), None)
+        self.upg_mod_tier_combo.setToolTip(t("tier.combo_tip"))
+        self.upg_mod_tier_combo.currentIndexChanged.connect(self._on_mod_picker_tier_changed)
+        pick_row.addWidget(self.upg_mod_tier_combo)
 
         self.upg_mod_min_edit = _OptionalFloatEdit(None, placeholder=t("dash.upg.min_ph"))
         self.upg_mod_min_edit.setFixedWidth(56)
         self.upg_mod_min_edit.setFixedHeight(26)
+        self.upg_mod_min_edit.textChanged.connect(self._on_mod_picker_bounds_edited)
         self.upg_mod_min_edit.returnPressed.connect(self._on_add_custom_mod_clicked)
         pick_row.addWidget(self.upg_mod_min_edit)
 
         self.upg_mod_max_edit = _OptionalFloatEdit(None, placeholder=t("dash.upg.max_ph"))
         self.upg_mod_max_edit.setFixedWidth(56)
         self.upg_mod_max_edit.setFixedHeight(26)
+        self.upg_mod_max_edit.textChanged.connect(self._on_mod_picker_bounds_edited)
         self.upg_mod_max_edit.returnPressed.connect(self._on_add_custom_mod_clicked)
         pick_row.addWidget(self.upg_mod_max_edit)
 
@@ -3613,6 +3737,11 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.upg_lvl_lbl.setText(t("dash.upg.max_lvl_lbl"))
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
+        if hasattr(self, "upg_ilvl_lbl"):
+            self.upg_ilvl_lbl.setText(t("dash.upg.ilvl_lbl"))
+            self.upg_ilvl_lbl.setToolTip(t("dash.upg.ilvl_tip"))
+            self.upg_ilvl_min_spin.setToolTip(t("dash.upg.ilvl_min_tip"))
+            self.upg_ilvl_max_spin.setToolTip(t("dash.upg.ilvl_max_tip"))
         self.upg_gain_lbl.setText(t("dash.upg.min_gain_lbl"))
         self._set_combo_labels(self.upg_gain_combo, {0.0: t("dash.upg.gain.ge0")})
         self.upg_rarity_lbl.setText(t("dash.upg.rarity_lbl"))
@@ -3679,6 +3808,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.upg_mod_max_edit.setPlaceholderText(t("dash.upg.max_ph"))
         self.upg_add_mod_btn.setText(t("dash.upg.add_mod_btn"))
         self.upg_clear_mods_btn.setText(t("dash.upg.clear_mods_btn"))
+        self._refresh_all_upgrade_tier_combos()
         if hasattr(self, "upg_anoint_lbl"):
             self.upg_anoint_lbl.setText(t("dash.upg.anoint_lbl"))
             an_edit = self.upg_anoint_combo.lineEdit()
@@ -5514,6 +5644,84 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             return
         self._add_anoint_notable(nb)
 
+    def _active_upgrade_class_and_max_ilvl(self) -> tuple[str, int]:
+        cls = self._selected_custom_class()
+        if not cls and self._upgrade_current_item is not None:
+            cls = self._upgrade_current_item.item_class or ""
+        max_ilvl = int(self.upg_ilvl_max_spin.value()) if hasattr(self, "upg_ilvl_max_spin") else 0
+        return (cls, max_ilvl)
+
+    def _on_upgrade_ilvl_changed(self, _val: int = 0) -> None:
+        self._refresh_all_upgrade_tier_combos()
+        self._refresh_upgrade_summary_label()
+
+    def _refresh_all_upgrade_tier_combos(self) -> None:
+        cls, max_ilvl = self._active_upgrade_class_and_max_ilvl()
+        self._refresh_mod_picker_tier_combo()
+        for fw in self._custom_filter_widgets:
+            fw.set_item_context(cls, max_ilvl=max_ilvl)
+        for fw in self._upgrade_filter_widgets:
+            fw.set_item_context(cls, max_ilvl=max_ilvl)
+
+    def _refresh_mod_picker_tier_combo(self) -> None:
+        if not hasattr(self, "upg_mod_tier_combo"):
+            return
+        raw_txt = self.upg_mod_picker_combo.currentText().strip()
+        rec = self._resolve_custom_entry(raw_txt) if raw_txt else None
+        cls, max_ilvl = self._active_upgrade_class_and_max_ilvl()
+        if rec is None or rec.get("has_options") or rec.get("filter_kind") or not rec.get("stat_id"):
+            self.upg_mod_tier_combo.blockSignals(True)
+            self.upg_mod_tier_combo.clear()
+            self.upg_mod_tier_combo.addItem(t("tier.manual"), None)
+            self.upg_mod_tier_combo.setToolTip(t("tier.combo_tip"))
+            self.upg_mod_tier_combo.setEnabled(False)
+            self.upg_mod_tier_combo.blockSignals(False)
+            return
+        populate_tier_combo_for_stat(
+            self.upg_mod_tier_combo,
+            stat_id=str(rec["stat_id"]),
+            item_class=cls,
+            max_ilvl=max_ilvl,
+            row_invert=bool(rec.get("invert", False)),
+            current_min=self.upg_mod_min_edit.value(),
+            current_max=self.upg_mod_max_edit.value(),
+            compact=False,
+            hide_when_empty=False,
+        )
+        if self.upg_mod_tier_combo.count() <= 0:
+            self.upg_mod_tier_combo.blockSignals(True)
+            self.upg_mod_tier_combo.addItem(t("tier.manual"), None)
+            self.upg_mod_tier_combo.setToolTip(t("tier.combo_tip"))
+            self.upg_mod_tier_combo.setEnabled(False)
+            self.upg_mod_tier_combo.blockSignals(False)
+
+    def _on_mod_picker_tier_changed(self, idx: int) -> None:
+        if not hasattr(self, "upg_mod_tier_combo") or idx < 0:
+            return
+        opt = self.upg_mod_tier_combo.itemData(idx)
+        if not isinstance(opt, TierPresetOption):
+            return
+        self.upg_mod_min_edit.blockSignals(True)
+        self.upg_mod_max_edit.blockSignals(True)
+        if opt.mode == "manual":
+            self.upg_mod_min_edit.set_value(None)
+            self.upg_mod_max_edit.set_value(None)
+        else:
+            self.upg_mod_min_edit.set_value(opt.min_val)
+            self.upg_mod_max_edit.set_value(opt.max_val)
+        self.upg_mod_min_edit.blockSignals(False)
+        self.upg_mod_max_edit.blockSignals(False)
+        if opt.tooltip:
+            self.upg_mod_tier_combo.setToolTip(opt.tooltip)
+
+    def _on_mod_picker_bounds_edited(self, _txt: str = "") -> None:
+        if hasattr(self, "upg_mod_tier_combo") and self.upg_mod_tier_combo.isEnabled():
+            sync_tier_combo_to_bounds(
+                self.upg_mod_tier_combo,
+                self.upg_mod_min_edit.value(),
+                self.upg_mod_max_edit.value(),
+            )
+
     def _on_mod_picker_text_edited(self, text: str) -> None:
         tokens = [tok for tok in text.strip().lower().split() if tok]
         if not tokens:
@@ -5526,6 +5734,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self._upg_mod_completer_model.setStringList([e["display"] for e in matched])
         if tokens and matched and self.upg_mod_picker_combo.isVisible():
             self._upg_mod_completer.complete()
+        self._refresh_mod_picker_tier_combo()
 
     def _resolve_custom_entry(self, text: str) -> dict[str, Any] | None:
         clean = text.strip()
@@ -5558,6 +5767,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
                 if nb is not None:
                     self._add_anoint_notable(nb)
                     self.upg_mod_picker_combo.setEditText("")
+                    self._refresh_mod_picker_tier_combo()
                     return
                 self.set_upgrade_status(t("dash.upg.custom_mod_not_found", text=raw_txt), kind="warning")
             return
@@ -5566,6 +5776,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             if rec_sid.endswith(".stat_2954116742"):
                 self._add_anoint_any(stat_id=rec_sid)
                 self.upg_mod_picker_combo.setEditText("")
+                self._refresh_mod_picker_tier_combo()
                 return
             if hasattr(self, "upg_anoint_row_widget"):
                 if not self.upg_anoint_row_widget.isVisible():
@@ -5610,6 +5821,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.upg_mod_min_edit.set_value(None)
         self.upg_mod_max_edit.set_value(None)
         self.upg_mod_picker_combo.setEditText("")
+        self._refresh_mod_picker_tier_combo()
 
     def add_custom_filter_row(self, row: TradeFilterRow) -> _UpgradeFilterRowWidget:
         self.upg_custom_empty_lbl.hide()
@@ -5619,7 +5831,14 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             if last is not None and last.spacerItem() is not None:
                 self.upg_custom_filters_layout.takeAt(count - 1)
 
-        fw = _UpgradeFilterRowWidget(row, removable=True, parent=self.upg_custom_filters_container)
+        cls, max_ilvl = self._active_upgrade_class_and_max_ilvl()
+        fw = _UpgradeFilterRowWidget(
+            row,
+            removable=True,
+            parent=self.upg_custom_filters_container,
+            item_class=cls,
+            max_ilvl=max_ilvl,
+        )
         fw.removed.connect(self._remove_custom_filter_widget)
         fw.changed.connect(self._refresh_upgrade_summary_label)
         self._custom_filter_widgets.append(fw)
@@ -5880,6 +6099,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self._refresh_anoint_bar_visibility()
         self._refresh_quick_chips()
         self._refresh_custom_name_suggestions()
+        self._refresh_all_upgrade_tier_combos()
         self._refresh_upgrade_summary_label()
 
     def _on_view_mode_changed(self, view_id: int) -> None:
@@ -6014,12 +6234,18 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
 
     def current_upgrade_options(self) -> UpgradeSearchOptions:
         max_lvl = int(self.upg_max_lvl_spin.value())
+        min_ilv = int(self.upg_ilvl_min_spin.value()) if hasattr(self, "upg_ilvl_min_spin") else 0
+        max_ilv = int(self.upg_ilvl_max_spin.value()) if hasattr(self, "upg_ilvl_max_spin") else 0
+        if min_ilv > 0 and max_ilv > 0 and min_ilv > max_ilv:
+            min_ilv, max_ilv = max_ilv, min_ilv
         match_val = self.upg_match_mode_combo.currentData()
         match_all = True if match_val is None else bool(match_val)
         return UpgradeSearchOptions(
             max_budget=float(self.upg_budget_spin.value()),
             budget_currency=str(self.upg_currency_combo.currentData() or "exalted_eq"),  # type: ignore[arg-type]
             max_level=max_lvl if max_lvl > 0 else None,
+            min_ilvl=min_ilv if min_ilv > 0 else None,
+            max_ilvl=max_ilv if max_ilv > 0 else None,
             min_gain_pct=float(self.upg_gain_combo.currentData() if self.upg_gain_combo.currentData() is not None else 10.0),
             primary_metric=str(self.upg_metric_combo.currentData() or "auto"),  # type: ignore[arg-type]
             sort_mode=str(self.upg_sort_combo.currentData() or "best_in_budget"),  # type: ignore[arg-type]
@@ -6156,8 +6382,16 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.upg_name_combo.blockSignals(False)
 
         self._clear_upgrade_filters()
+        eff_cls = self._selected_custom_class() or item.item_class or ""
+        max_ilv = int(self.upg_ilvl_max_spin.value()) if hasattr(self, "upg_ilvl_max_spin") else 0
         for row in filter_rows:
-            fw = _UpgradeFilterRowWidget(row, removable=False, parent=self.upg_filters_container)
+            fw = _UpgradeFilterRowWidget(
+                row,
+                removable=False,
+                parent=self.upg_filters_container,
+                item_class=eff_cls,
+                max_ilvl=max_ilv,
+            )
             self.upg_filters_layout.addWidget(fw)
             self._upgrade_filter_widgets.append(fw)
         self.upg_filters_layout.addStretch(1)
@@ -8364,10 +8598,10 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
                 if hasattr(self, "shop_v_splitter") and self.shop_v_splitter.count() > 0:
                     self.shop_v_splitter.widget(0).updateGeometry()
                     self.shop_v_splitter.updateGeometry()
-        for box_attr in ("_upg_row1_box", "_upg_row2_box"):
+        for box_attr, box_thresh in (("_upg_row1_box", 1240), ("_upg_row2_box", 1040)):
             ubox = getattr(self, box_attr, None)
             if ubox is not None:
-                u_dir = QBoxLayout.Direction.TopToBottom if w < 1040 else QBoxLayout.Direction.LeftToRight
+                u_dir = QBoxLayout.Direction.TopToBottom if w < box_thresh else QBoxLayout.Direction.LeftToRight
                 if ubox.direction() != u_dir:
                     ubox.setDirection(u_dir)
 

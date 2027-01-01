@@ -305,8 +305,9 @@ def test_market_explorer_chart_and_live_listings_ui_preview() -> None:
             "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
             "ca523889-718d-48fe-929e-f06a9b1f1e25/market_explorer_preview.png"
         )
-        win.grab().save(str(out))
-        assert out.is_file()
+        if out.parent.is_dir():
+            win.grab().save(str(out))
+            assert out.is_file()
 
         win.close()
         win.deleteLater()

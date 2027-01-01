@@ -1110,6 +1110,9 @@ class _LiveStatFilterRow(SharedStatFilterRow):
         max_val: float | None = None,
         option_id: int | None = None,
         option_text: str = "",
+        item_class: str = "",
+        min_ilvl: int = 0,
+        max_ilvl: int = 0,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(
@@ -1119,6 +1122,9 @@ class _LiveStatFilterRow(SharedStatFilterRow):
             max_val=max_val,
             option_id=option_id,
             option_text=option_text,
+            item_class=item_class,
+            min_ilvl=min_ilvl,
+            max_ilvl=max_ilvl,
             parent=parent,
         )
 
@@ -1433,7 +1439,7 @@ class LiveSearchWindow(QDialog):
         self.flt_ilvl_spin = DarkSpinBox()
         self.flt_ilvl_spin.setRange(0, 100)
         self.flt_ilvl_spin.setFixedSize(72, 26)
-        self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
+        self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._on_filter_ilvl_changed())
         row2.addWidget(self.flt_ilvl_spin)
 
         ilvl_sep = QLabel("–")
@@ -1443,7 +1449,7 @@ class LiveSearchWindow(QDialog):
         self.flt_ilvl_max_spin = DarkSpinBox()
         self.flt_ilvl_max_spin.setRange(0, 100)
         self.flt_ilvl_max_spin.setFixedSize(72, 26)
-        self.flt_ilvl_max_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
+        self.flt_ilvl_max_spin.valueChanged.connect(lambda _v: self._on_filter_ilvl_changed())
         row2.addWidget(self.flt_ilvl_max_spin)
         row2.addStretch(1)
         fc_lay.addLayout(row2)
@@ -3781,6 +3787,17 @@ class LiveSearchWindow(QDialog):
         self._on_item_suggestion_picked(sug)
         self._on_apply_filters_clicked()
 
+    def _sync_stat_rows_item_context(self) -> None:
+        cls = str(self.flt_cat_combo.currentData() or "") if hasattr(self, "flt_cat_combo") else ""
+        min_ilv = int(self.flt_ilvl_spin.value()) if hasattr(self, "flt_ilvl_spin") else 0
+        max_ilv = int(self.flt_ilvl_max_spin.value()) if hasattr(self, "flt_ilvl_max_spin") else 0
+        for row in self._stat_rows:
+            row.set_item_context(cls, min_ilvl=min_ilv, max_ilvl=max_ilv)
+
+    def _on_filter_ilvl_changed(self) -> None:
+        self._sync_stat_rows_item_context()
+        self._refresh_query_preview()
+
     def _refresh_studio_helpers(self) -> None:
         cls = str(self.flt_cat_combo.currentData() or "")
         rar = str(self.flt_rarity_combo.currentData() or "any")
@@ -3798,6 +3815,7 @@ class LiveSearchWindow(QDialog):
             self.flt_name_edit.set_scope(cls, rar)
         if hasattr(self, "smart_chips_bar"):
             self.smart_chips_bar.update_context(cls, rar, raw_name)
+        self._sync_stat_rows_item_context()
         self._refresh_query_preview()
 
     def _refresh_query_preview(self) -> None:
@@ -3840,6 +3858,9 @@ class LiveSearchWindow(QDialog):
         option_id: int | None = None,
         option_text: str = "",
     ) -> _LiveStatFilterRow:
+        cls = str(self.flt_cat_combo.currentData() or "") if hasattr(self, "flt_cat_combo") else ""
+        min_ilv = int(self.flt_ilvl_spin.value()) if hasattr(self, "flt_ilvl_spin") else 0
+        max_ilv = int(self.flt_ilvl_max_spin.value()) if hasattr(self, "flt_ilvl_max_spin") else 0
         row = _LiveStatFilterRow(
             self._current_catalog_entries(),
             stat_id=stat_id,
@@ -3847,6 +3868,9 @@ class LiveSearchWindow(QDialog):
             max_val=max_val,
             option_id=option_id,
             option_text=option_text,
+            item_class=cls,
+            min_ilvl=min_ilv,
+            max_ilvl=max_ilv,
             parent=self.filter_card,
         )
         row.removed.connect(self._remove_stat_row)

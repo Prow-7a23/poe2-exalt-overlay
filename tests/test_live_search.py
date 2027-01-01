@@ -251,8 +251,9 @@ def test_live_search_filter_studio_payload_prefill_deals_and_preview() -> None:
         "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
         "ca523889-718d-48fe-929e-f06a9b1f1e25/live_search_studio_preview.png"
     )
-    win.grab().save(str(out))
-    assert out.is_file()
+    if out.parent.is_dir():
+        win.grab().save(str(out))
+        assert out.is_file()
     win.close()
 
 
@@ -513,9 +514,10 @@ def test_v141_multi_watch_concurrent_routing_summary_and_dock_preview() -> None:
     win.resize(1020, 620)
     win.show()
     app.processEvents()
-    multi_png = out_dir / "live_multi_watch_preview.png"
-    win.grab().save(str(multi_png))
-    assert multi_png.is_file()
+    if out_dir.is_dir():
+        multi_png = out_dir / "live_multi_watch_preview.png"
+        win.grab().save(str(multi_png))
+        assert multi_png.is_file()
 
     # mark_all_read clears unread counts and emits 0
     win.mark_all_read()
@@ -739,9 +741,10 @@ def test_v142_collapsed_dock_truthful_ws_and_fallback_poll() -> None:
     )
     dock.show()
     app.processEvents()
-    col_png = out_dir / "ingame_dock_collapsed_live_preview.png"
-    dock.grab().save(str(col_png))
-    assert col_png.is_file()
+    if out_dir.is_dir():
+        col_png = out_dir / "ingame_dock_collapsed_live_preview.png"
+        dock.grab().save(str(col_png))
+        assert col_png.is_file()
     dock.close()
 
 
@@ -990,8 +993,9 @@ def test_v148_listing_expiry_check_passive_display_and_removal() -> None:
         "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
         "ca523889-718d-48fe-929e-f06a9b1f1e25/live_search_expiry_preview.png"
     )
-    win.grab().save(str(out_png))
-    assert out_png.is_file()
+    if out_png.parent.is_dir():
+        win.grab().save(str(out_png))
+        assert out_png.is_file()
 
     # Per-row remove × removes d1 and remembers it in dismissed_ids so poll doesn't re-add it
     assert win.remove_listing(wid, "d1") is True
@@ -1204,8 +1208,9 @@ def test_v149_live_drop_3s_audio_flashing_and_ack() -> None:
             "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
             "ca523889-718d-48fe-929e-f06a9b1f1e25/live_drop_alert_flash_preview.png"
         )
-        assert canvas.save(str(out_png), "PNG")
-        assert out_png.is_file()
+        if out_png.parent.is_dir():
+            assert canvas.save(str(out_png), "PNG")
+            assert out_png.is_file()
 
         # mark_all_read() stops audio & flash across all 3 surfaces and clears alertState
         stop_calls.clear()

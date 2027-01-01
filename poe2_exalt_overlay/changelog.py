@@ -24,20 +24,23 @@ CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
         version="1.69.3",
         date="2027-01-01",
         title={
-            "tr": "Craft Etkileşimli Silah & Soket Görsel Vitrini, Rune/Soul Core/Idol Oyun İçi İkonları ve Hızlandırılmış Derleme Altyapısı",
-            "en": "Interactive Craft Item & Socket Visual Preview, In-Game Rune/Soul Core/Idol Icons & Fast Release Pipeline",
-            "zh": "工艺装备与镶嵌孔交互实景预览、符文/灵魂核心/神像游戏内图标与极速发布流水线",
+            "tr": "Mod Tier (T1..Tn) & iLvl Arama Filtreleri, Craft Eşya & Soket Görsel Vitrini ve Oyun İçi İkonlar",
+            "en": "Mod Tier (T1..Tn) & iLvl Search Filters, Interactive Craft Item & Socket Visuals & In-Game Icons",
+            "zh": "词缀阶级 (T1..Tn) 与物等筛选、工艺装备与插槽交互实景预览及游戏内图标",
         },
         features={
             "tr": [
+                "**PoE 2 1.0 Mod Tier (`T1..Tn`) ve Eşya Seviyesi (`iLvl`) Arama Filtreleri (`data/mod_tiers.json`, `mod_tiers.py`, `ui/tier_combo.py`, `ui/dashboard_window.py`, `ui/search_studio.py`, `ui/overlay_window.py`)**: 36 ekipman sınıfı genelinde 5.140 gerçek PoE 2 1.0 mod kademesi (`T1` = en yüksek) ve gereken `iLvl` aralıkları eklendi. **Karakter · Yükseltme** (kriter çubuğuna `iLvl: Min–Maks` dahil), **Canlı Eşya Arama** ve **Ctrl+D Fiyat Kontrolü** panellerinde her mod satırından doğrudan `T1+`, `T2+` (*en az bu kademe*), `=T1`, `=T2` (*yalnızca bu kademe aralığı*) veya seçili `iLvl` üst sınırına göre **★ Tavan Kademesi** tek tıkla seçilebiliyor; üst `iLvl` yetmeyen kademeler `🔒` ile işaretleniyor.",
                 "**Craft Önerisi Etkileşimli Eşya & Soket Görsel Kartı (`ui/item_socket_visual.py`, `ui/dashboard_window.py`)**: Craft Önerisi sol paneline eşyanın gerçek oyun içi görselini nadirlik parıltısıyla çizen ve üzerindeki tüm soket yuvalarını (`#1`, `#2`, `+1 Vaal`) canlı gösteren etkileşimli görsel vitrin eklendi. Simülatörde takılan öğenin ikonu doğrudan eşya üzerindeki sokete yerleşir; seçili slot parlak altın halkayla vurgulanır ve eşya üzerindeki sokete tıklandığında ilgili simülatör slotu anında seçilir.",
                 "**Soketler & Simülatör Listesinde Gerçek Oyun İçi Görseller (`ui/tabs/socketables_panel.py`, `ui/item_socket_visual.py`)**: Tüm **Runes**, **Soul Cores**, **Idols** ve **Abyssal Eyes** satırlarına, üstteki simülatör slot düğmelerine ve alttaki detay başlığına gerçek oyun içi ikonlar (arka planda önbelleğe inerken anında görünen keskin PoE 2 aile simgeleriyle birlikte) eklendi.",
             ],
             "en": [
+                "**PoE 2 1.0 Modifier Tier (`T1..Tn`) & Item Level (`iLvl`) Search Filters (`data/mod_tiers.json`, `mod_tiers.py`, `ui/tier_combo.py`, `ui/dashboard_window.py`, `ui/search_studio.py`, `ui/overlay_window.py`)**: Bundled 5,140 authentic PoE 2 1.0 modifier tier brackets (`T1` = highest) with required `iLvl` rolls across 36 equipment classes. Added `iLvl: Min–Max` controls to **Character · Upgrade** and 1-click Tier selectors (`T1+`, `=T1`, and **★ Best Rollable Tier at iLvl≤N** with `🔒` indicators above your iLvl cap) across **Character · Upgrade**, **Live Search**, and the **Ctrl+D Overlay**.",
                 "**Interactive Craft Item & Socket Visual Card (`ui/item_socket_visual.py`, `ui/dashboard_window.py`)**: Added an interactive PoE 2 inventory-style item card in the Craft Advisor summary panel displaying real item artwork with live socket rings overlaid directly on the item. Equipped socketables render inside each socket with a bright gold ring highlighting the active slot, and clicking any socket on the item switches to and selects that slot in the simulator.",
                 "**Real In-Game Icons Across Socketables & Simulator (`ui/tabs/socketables_panel.py`, `ui/item_socket_visual.py`)**: Added real in-game icons (paired with instant crisp PoE 2 vector family badges while caching) to every **Rune**, **Soul Core**, **Idol**, and **Abyssal Eye** row in the comparison table, simulator slot chips, and inspector header.",
             ],
             "zh": [
+                "**PoE 2 1.0 词缀阶级（`T1..Tn`）与物品等级（`iLvl`）搜索筛选（`data/mod_tiers.json`、`mod_tiers.py`、`ui/tier_combo.py`、`ui/dashboard_window.py`、`ui/search_studio.py`、`ui/overlay_window.py`）**：内置覆盖 36 类装备的 5,140 条真实 PoE 2 1.0 词缀阶级（`T1` 为最高）与需求物等区间。在 **角色 · 升级**（新增 `物等: 最小–最大`）、**实时搜索** 与 **Ctrl+D 查价悬浮窗** 中均可一键选择 `T1+`、`=T1` 或当前物等上限下的 **★ 最高可骰阶级**，超出物等上限的阶级自动标注 `🔒`。",
                 "**工艺建议交互式装备与插槽实景卡片（`ui/item_socket_visual.py`、`ui/dashboard_window.py`）**：在工艺建议左侧摘要面板新增暗黑背包风格装备展示卡，直接在真实装备立绘上方渲染动态插槽环、当前镶嵌图标与金色高亮选中框，点击装备上的任意插槽即可联动切换右侧模拟器对应槽位。",
                 "**镶嵌物列表与模拟器全量游戏内图标（`ui/tabs/socketables_panel.py`、`ui/item_socket_visual.py`）**：为对比表格中的所有 **符文（Runes）**、**灵魂核心（Soul Cores）**、**神像（Idols）** 与 **深渊之眼（Abyssal Eyes）** 行、顶部槽位按钮与详情栏接入真实游戏内图标。",
             ],
