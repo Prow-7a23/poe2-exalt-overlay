@@ -102,3 +102,66 @@ def test_display_currency_formatting_chaos_and_exalted() -> None:
     assert format_exalted(200.0) == "200.0 Ex"
     assert format_exalted_full(200.0) == "200.0 Exalted"
     assert format_b_o(200.0) == "~b/o 200 exalted"
+
+
+def test_portable_zip_update_script_uses_dotnet_extract_no_window_and_logging(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    import subprocess
+    import sys
+    from poe2_exalt_overlay import updater as upd_mod
+    from poe2_exalt_overlay.updater import UpdateInfo
+
+    zip_path = tmp_path / "PoE2-Exalt-Overlay-Portable-Windows.zip"
+    zip_path.write_bytes(b"PK\x03\x04dummy")
+    fake_exe = tmp_path / "app" / "PoE2-Exalt-Overlay.exe"
+    fake_exe.parent.mkdir(parents=True, exist_ok=True)
+    fake_exe.write_bytes(b"exe")
+
+    captured: dict = {}
+
+    def fake_popen(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["kwargs"] = kwargs
+        return None
+
+    monkeypatch.setattr(upd_mod, "is_frozen_windows", lambda: True)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "executable", str(fake_exe))
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+
+    u = AppUpdater(updates_dir=tmp_path / "updates")
+    (tmp_path / "updates").mkdir(parents=True, exist_ok=True)
+    info = UpdateInfo(
+        current_version="1.69.1-ko.1",
+        latest_version="1.69.1-ko.2",
+        tag_name="v1.69.1-ko.2",
+        title="Test",
+        notes_markdown="",
+        published_at="2027-01-01",
+        release_url="",
+        asset_name=zip_path.name,
+        asset_url="https://example.com/a.zip",
+        asset_size=10,
+        asset_kind="portable_zip",
+        is_update_available=True,
+    )
+    ok, err = u.launch_update_and_prepare_exit(zip_path, info, current_version="1.69.1-ko.1")
+    assert ok is True and err == ""
+
+    ps_script = (tmp_path / "updates" / "apply_zip_update.ps1").read_text(encoding="utf-8-sig")
+    assert "$ProgressPreference = 'SilentlyContinue'" in ps_script
+    assert "System.IO.Compression.FileSystem" in ps_script
+    assert "ExtractToDirectory" in ps_script
+    assert "-WorkingDirectory" in ps_script
+    assert "apply_zip_update.log" in ps_script
+    assert "Expand-Archive" not in ps_script
+
+    assert "-WindowStyle" in captured["cmd"] and "Hidden" in captured["cmd"]
+    kw = captured["kwargs"]
+    expected_no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    assert kw["creationflags"] & expected_no_win
+    assert kw["stdin"] is subprocess.DEVNULL
+    assert kw["stdout"] is subprocess.DEVNULL
+    assert kw["stderr"] is subprocess.DEVNULL

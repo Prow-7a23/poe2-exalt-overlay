@@ -5019,6 +5019,9 @@ class PoE2OverlayController(QObject):
             if ok:
                 if dlg is self._update_dlg:
                     dlg.set_status_message(t("upd.dlg.launching"), color="#6EE7A8")
+                from ..__main__ import _release_single_instance_mutex
+
+                _release_single_instance_mutex()
                 QTimer.singleShot(400, self.app.quit)
             else:
                 if dlg is self._update_dlg:

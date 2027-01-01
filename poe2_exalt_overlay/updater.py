@@ -448,27 +448,78 @@ class AppUpdater:
             target_exe = Path(sys.executable).resolve()
             pid = os.getpid()
             ps_script = self.updates_dir / "apply_zip_update.ps1"
+            log_path = self.updates_dir / "apply_zip_update.log"
+            esc_zip = str(downloaded_path).replace("'", "''")
+            esc_dest = str(target_dir).replace("'", "''")
+            esc_exe = str(target_exe).replace("'", "''")
+            esc_log = str(log_path).replace("'", "''")
+            esc_ver = str(current_version).replace("'", "''")
             ps_script.write_text(
                 "\n".join([
-                    f"$pidToWait = {pid}",
-                    "while (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }",
-                    f"$zip = '{str(downloaded_path).replace(chr(39), chr(39)*2)}'",
-                    f"$dest = '{str(target_dir).replace(chr(39), chr(39)*2)}'",
-                    "$stage = Join-Path $env:TEMP 'poe2_exalt_overlay_update_stage'",
-                    "if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }",
-                    "Expand-Archive -Path $zip -DestinationPath $stage -Force",
-                    "$src = Get-ChildItem -Path $stage -Directory | Select-Object -First 1",
-                    "if ($src) { Copy-Item -Path (Join-Path $src.FullName '*') -Destination $dest -Recurse -Force }",
-                    "else { Copy-Item -Path (Join-Path $stage '*') -Destination $dest -Recurse -Force }",
-                    "Remove-Item $stage -Recurse -Force",
-                    f"Start-Process -FilePath '{str(target_exe).replace(chr(39), chr(39)*2)}' -ArgumentList '--updated-from={current_version}'",
+                    "$ProgressPreference = 'SilentlyContinue'",
+                    "$ErrorActionPreference = 'Stop'",
+                    f"$log = '{esc_log}'",
+                    "function Log-Msg([string]$msg) {",
+                    "  try { Add-Content -Path $log -Value ('[' + (Get-Date -Format 'o') + '] ' + $msg) -Encoding UTF8 } catch {}",
+                    "}",
+                    "try {",
+                    f"  $pidToWait = {pid}",
+                    "  Log-Msg \"Waiting for PID $pidToWait to exit\"",
+                    "  while (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }",
+                    "  Start-Sleep -Milliseconds 800",
+                    f"  $zip = '{esc_zip}'",
+                    f"  $dest = '{esc_dest}'",
+                    f"  $exe = '{esc_exe}'",
+                    "  $stage = Join-Path $env:TEMP 'poe2_exalt_overlay_update_stage'",
+                    "  if (Test-Path $stage) { Remove-Item -Path $stage -Recurse -Force }",
+                    "  New-Item -ItemType Directory -Path $stage -Force | Out-Null",
+                    "  Log-Msg \"Extracting $zip to $stage\"",
+                    "  Add-Type -AssemblyName System.IO.Compression.FileSystem",
+                    "  [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)",
+                    "  $src = Get-ChildItem -Path $stage -Directory | Select-Object -First 1",
+                    "  $copySrc = if ($src) { Join-Path $src.FullName '*' } else { Join-Path $stage '*' }",
+                    "  $copied = $false",
+                    "  for ($i = 1; $i -le 5; $i++) {",
+                    "    try {",
+                    "      Copy-Item -Path $copySrc -Destination $dest -Recurse -Force",
+                    "      $copied = $true",
+                    "      break",
+                    "    } catch {",
+                    "      Log-Msg \"Copy attempt $i failed: $($_.Exception.Message)\"",
+                    "      if ($i -eq 5) { throw }",
+                    "      Start-Sleep -Milliseconds 700",
+                    "    }",
+                    "  }",
+                    "  Log-Msg \"Copied update to $dest (ok=$copied)\"",
+                    "  Remove-Item -Path $stage -Recurse -Force -ErrorAction SilentlyContinue",
+                    f"  Start-Process -FilePath $exe -WorkingDirectory $dest -ArgumentList '--updated-from={esc_ver}'",
+                    "  Log-Msg \"Relaunched $exe\"",
+                    "} catch {",
+                    "  Log-Msg \"ERROR: $($_.Exception.Message)\"",
+                    "  exit 1",
+                    "}",
                 ]),
-                encoding="utf-8",
+                encoding="utf-8-sig",
+            )
+            no_win_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(
+                subprocess, "CREATE_NEW_PROCESS_GROUP", 0
             )
             subprocess.Popen(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_script)],
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-File",
+                    str(ps_script),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 close_fds=True,
-                creationflags=flags,
+                creationflags=no_win_flags,
             )
             return True, ""
 
