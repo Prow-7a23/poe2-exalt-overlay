@@ -304,7 +304,8 @@ class PoE2OverlayController(QObject):
         self.app = qt_app
         ensure_fusion_style(self.app)
         self.app.setQuitOnLastWindowClosed(False)
-        self.app.setStyleSheet(DARK_QSS)
+        if self.app.styleSheet() != DARK_QSS:
+            self.app.setStyleSheet(DARK_QSS)
         self.app.setWindowIcon(create_exalt_icon())
 
         self.config = config or AppConfig.load()

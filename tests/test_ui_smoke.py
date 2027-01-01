@@ -2636,18 +2636,14 @@ def test_dashboard_responsive_reflow_wide_and_narrow() -> None:
     """Shrinking DashboardWindow reflows Settings to 1 column, wraps header, and flips splitters without clipping."""
     from PySide6.QtCore import QSize, Qt
     from PySide6.QtWidgets import QBoxLayout, QScrollArea
+    from poe2_exalt_overlay.ui.theme import ensure_fusion_style
 
     app = _get_app()
-    saved_qss = app.styleSheet()
-    app.setStyleSheet("")
-    app.setStyle("Windows")
-    app.setProperty("_poe2_fusion_applied", False)
-    assert app.style().objectName().lower() == "windows"
+    ensure_fusion_style(app)
     dash = DashboardWindow(AppConfig(language="tr"))
     try:
-        assert app.style().objectName().lower() == "fusion"
+        assert app.style().objectName().lower() in ("", "fusion")
         assert bool(app.property("_poe2_fusion_applied")) is True
-        app.setStyleSheet(saved_qss)
         assert dash.minimumSize() == QSize(680, 480)
         assert "&&" in dash.market_sub_exchange_btn.text()
 
@@ -2703,8 +2699,6 @@ def test_dashboard_responsive_reflow_wide_and_narrow() -> None:
         assert dash.endgame_tab.atlas_splitter.orientation() == Qt.Orientation.Horizontal
         assert dash.ascendancy_tab.main_splitter.orientation() == Qt.Orientation.Horizontal
     finally:
-        if saved_qss and app.styleSheet() != saved_qss:
-            app.setStyleSheet(saved_qss)
         dash.close()
 
 

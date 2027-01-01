@@ -94,7 +94,8 @@ def _app() -> QApplication:
     app = QApplication.instance()
     if app is None:
         app = QApplication([])
-    app.setStyleSheet(DARK_QSS)
+    if app.styleSheet() != DARK_QSS:
+        app.setStyleSheet(DARK_QSS)
     return app
 
 

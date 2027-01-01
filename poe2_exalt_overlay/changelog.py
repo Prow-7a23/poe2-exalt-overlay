@@ -21,6 +21,40 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.69.3",
+        date="2027-01-01",
+        title={
+            "tr": "Craft Etkileşimli Silah & Soket Görsel Vitrini, Rune/Soul Core/Idol Oyun İçi İkonları ve Hızlandırılmış Derleme Altyapısı",
+            "en": "Interactive Craft Item & Socket Visual Preview, In-Game Rune/Soul Core/Idol Icons & Fast Release Pipeline",
+            "zh": "工艺装备与镶嵌孔交互实景预览、符文/灵魂核心/神像游戏内图标与极速发布流水线",
+        },
+        features={
+            "tr": [
+                "**Craft Önerisi Etkileşimli Eşya & Soket Görsel Kartı (`ui/item_socket_visual.py`, `ui/dashboard_window.py`)**: Craft Önerisi sol paneline eşyanın gerçek oyun içi görselini nadirlik parıltısıyla çizen ve üzerindeki tüm soket yuvalarını (`#1`, `#2`, `+1 Vaal`) canlı gösteren etkileşimli görsel vitrin eklendi. Simülatörde takılan öğenin ikonu doğrudan eşya üzerindeki sokete yerleşir; seçili slot parlak altın halkayla vurgulanır ve eşya üzerindeki sokete tıklandığında ilgili simülatör slotu anında seçilir.",
+                "**Soketler & Simülatör Listesinde Gerçek Oyun İçi Görseller (`ui/tabs/socketables_panel.py`, `ui/item_socket_visual.py`)**: Tüm **Runes**, **Soul Cores**, **Idols** ve **Abyssal Eyes** satırlarına, üstteki simülatör slot düğmelerine ve alttaki detay başlığına gerçek oyun içi ikonlar (arka planda önbelleğe inerken anında görünen keskin PoE 2 aile simgeleriyle birlikte) eklendi.",
+            ],
+            "en": [
+                "**Interactive Craft Item & Socket Visual Card (`ui/item_socket_visual.py`, `ui/dashboard_window.py`)**: Added an interactive PoE 2 inventory-style item card in the Craft Advisor summary panel displaying real item artwork with live socket rings overlaid directly on the item. Equipped socketables render inside each socket with a bright gold ring highlighting the active slot, and clicking any socket on the item switches to and selects that slot in the simulator.",
+                "**Real In-Game Icons Across Socketables & Simulator (`ui/tabs/socketables_panel.py`, `ui/item_socket_visual.py`)**: Added real in-game icons (paired with instant crisp PoE 2 vector family badges while caching) to every **Rune**, **Soul Core**, **Idol**, and **Abyssal Eye** row in the comparison table, simulator slot chips, and inspector header.",
+            ],
+            "zh": [
+                "**工艺建议交互式装备与插槽实景卡片（`ui/item_socket_visual.py`、`ui/dashboard_window.py`）**：在工艺建议左侧摘要面板新增暗黑背包风格装备展示卡，直接在真实装备立绘上方渲染动态插槽环、当前镶嵌图标与金色高亮选中框，点击装备上的任意插槽即可联动切换右侧模拟器对应槽位。",
+                "**镶嵌物列表与模拟器全量游戏内图标（`ui/tabs/socketables_panel.py`、`ui/item_socket_visual.py`）**：为对比表格中的所有 **符文（Runes）**、**灵魂核心（Soul Cores）**、**神像（Idols）** 与 **深渊之眼（Abyssal Eyes）** 行、顶部槽位按钮与详情栏接入真实游戏内图标。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Tekrarlı Global QSS Ayrıştırma Koruması ve ~5 Kat Daha Hızlı Windows Yayın Hattı (`ui/app.py`, `.github/workflows/build-windows.yml`, `tests/*`)**: Gereksiz global `QApplication.setStyleSheet` yeniden ayrıştırmaları önlendi; Windows CI hattına paralel `pytest-xdist` (`-n 2 --dist loadfile`), `docs`/README-yalnız commit atlama kapısı ve etiket çakışma koruması eklenerek yeni sürümlerin yayınlanma süresi ~50 dakikadan ~10 dakikaya indirildi.",
+            ],
+            "en": [
+                "**Redundant Global QSS Re-Parse Guard & ~5× Faster Windows Release Pipeline (`ui/app.py`, `.github/workflows/build-windows.yml`, `tests/*`)**: Guarded redundant global `QApplication.setStyleSheet` re-parsing and upgraded Windows CI with parallel `pytest-xdist` (`-n 2 --dist loadfile`), a docs/markdown-only skip gate, and duplicate tag-push deduplication, cutting release build times from ~50 minutes down to ~10 minutes.",
+            ],
+            "zh": [
+                "**全局 QSS 重复解析保护与约 5 倍提速 Windows 发布流水线（`ui/app.py`、`.github/workflows/build-windows.yml`、`tests/*`）**：消除重复的全局 `QApplication.setStyleSheet` 解析开销，并为 Windows CI 引入并行 `pytest-xdist`、纯文档提交跳过门控与标签推送去重，将版本构建时间从约 50 分钟缩短至约 10 分钟。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.69.2",
         date="2027-01-01",
         title={
