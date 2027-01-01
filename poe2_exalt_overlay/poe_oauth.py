@@ -103,7 +103,7 @@ _EQUIP_SLOT_MAP: dict[str, str] = {
     "Amulet": "Kolye",
     "Ring": "Yüzük 1",
     "Ring2": "Yüzük 2",
-    "Ring3": "Diğer Ekipman",
+    "Ring3": "Yüzük 3",
     "Belt": "Kemer",
 }
 
@@ -564,14 +564,14 @@ def _map_equipment_slot(item_obj: dict[str, Any], parsed: ParsedItem) -> str | N
             return "Mana Şişesi" if parsed.item_class == "Mana Flasks" else "Can Şişesi"
         if x == 1:
             return "Can Şişesi" if parsed.item_class == "Life Flasks" else "Mana Şişesi"
-        if 2 <= x <= 4:
+        if 2 <= x <= 7:
             return f"Tılsım {x - 1}"
     if inv_id in ("Brequel", "Charm"):
         try:
             x = int(item_obj.get("x") or 0)
         except (TypeError, ValueError):
             x = 0
-        if 0 <= x <= 2:
+        if 0 <= x <= 5:
             return f"Tılsım {x + 1}"
     return None
 
@@ -842,8 +842,8 @@ _POB_SLOT_MAP: dict[str, str] = {
     "ring": "Yüzük 1",
     "ring 2": "Yüzük 2",
     "ring2": "Yüzük 2",
-    "ring 3": "Diğer Ekipman",
-    "ring3": "Diğer Ekipman",
+    "ring 3": "Yüzük 3",
+    "ring3": "Yüzük 3",
     "belt": "Kemer",
 }
 
@@ -869,6 +869,7 @@ _SLOT_DEFAULT_ITEM_CLASS: dict[str, str] = {
     "Kolye": "Amulets",
     "Yüzük 1": "Rings",
     "Yüzük 2": "Rings",
+    "Yüzük 3": "Rings",
     "Diğer Ekipman": "Rings",
     "Kemer": "Belts",
     "Mücevher": "Jewels",
@@ -877,6 +878,9 @@ _SLOT_DEFAULT_ITEM_CLASS: dict[str, str] = {
     "Tılsım 1": "Charms",
     "Tılsım 2": "Charms",
     "Tılsım 3": "Charms",
+    "Tılsım 4": "Charms",
+    "Tılsım 5": "Charms",
+    "Tılsım 6": "Charms",
 }
 
 _POB_STRIP_META_KEYS: frozenset[str] = frozenset({
@@ -1689,6 +1693,12 @@ def _map_pob_slot_name(slot_name: str, parsed: ParsedItem | None = None) -> str 
         return "Tılsım 2"
     if key in ("charm 3", "flask 5"):
         return "Tılsım 3"
+    if key in ("charm 4", "flask 6"):
+        return "Tılsım 4"
+    if key in ("charm 5", "flask 7"):
+        return "Tılsım 5"
+    if key in ("charm 6", "flask 8"):
+        return "Tılsım 6"
     return None
 
 

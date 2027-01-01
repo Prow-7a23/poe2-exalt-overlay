@@ -1205,10 +1205,12 @@ class PoE2OverlayController(QObject):
             return None
         if slot in gear:
             return (slot, gear[slot])
-        if slot == "Yüzük 1" and "Yüzük 2" in gear:
-            return ("Yüzük 2", gear["Yüzük 2"])
+        if slot == "Yüzük 1":
+            for alt in ("Yüzük 2", "Yüzük 3"):
+                if alt in gear:
+                    return (alt, gear[alt])
         if slot == "Tılsım 1":
-            for alt in ("Tılsım 2", "Tılsım 3"):
+            for alt in ("Tılsım 2", "Tılsım 3", "Tılsım 4", "Tılsım 5", "Tılsım 6"):
                 if alt in gear:
                     return (alt, gear[alt])
         return None

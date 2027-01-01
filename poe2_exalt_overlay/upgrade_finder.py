@@ -49,6 +49,7 @@ SLOT_ORDER: tuple[str, ...] = (
     "Kemer",
     "Yüzük 1",
     "Yüzük 2",
+    "Yüzük 3",
     "Mücevher",
     "Diğer Ekipman",
     "Silah II (Ana El)",
@@ -60,6 +61,9 @@ SLOT_ORDER: tuple[str, ...] = (
     "Tılsım 1",
     "Tılsım 2",
     "Tılsım 3",
+    "Tılsım 4",
+    "Tılsım 5",
+    "Tılsım 6",
 )
 
 _CLASS_TO_SLOT: dict[str, str] = {
@@ -141,12 +145,16 @@ SLOT_ITEM_CLASSES: dict[str, tuple[str, ...]] = {
     "Kolye": ("Amulets",),
     "Yüzük 1": ("Rings",),
     "Yüzük 2": ("Rings",),
+    "Yüzük 3": ("Rings",),
     "Kemer": ("Belts",),
     "Can Şişesi": ("Life Flasks",),
     "Mana Şişesi": ("Mana Flasks",),
     "Tılsım 1": ("Charms",),
     "Tılsım 2": ("Charms",),
     "Tılsım 3": ("Charms",),
+    "Tılsım 4": ("Charms",),
+    "Tılsım 5": ("Charms",),
+    "Tılsım 6": ("Charms",),
     "Mücevher": ("Jewels",),
     "Diğer Ekipman": ("All Weapons", "All Armour", "All Accessories", "Jewels", "Flasks"),
 }
@@ -168,9 +176,9 @@ def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
         return cls in WEAPON_CLASSES
     if slot in ("İkinci El", "İkinci El II", "İkinci El III"):
         return cls in _OFFHAND_CLASSES or cls in (WEAPON_CLASSES - _OFFHAND_EXCLUDED_WEAPONS)
-    if slot in ("Yüzük 1", "Yüzük 2"):
+    if slot in ("Yüzük 1", "Yüzük 2", "Yüzük 3"):
         return cls == "Rings"
-    if slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3"):
+    if slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3", "Tılsım 4", "Tılsım 5", "Tılsım 6"):
         return cls == "Charms"
     allowed = SLOT_ITEM_CLASSES.get(slot, ())
     return cls in allowed or slot == "Diğer Ekipman"
@@ -222,9 +230,13 @@ def infer_gear_slot(
         }
         return _pick_ordered_slot(item, existing_slots, by_set.get(preferred_weapon_set, by_set[1]))
     if cls == "Rings":
-        return _pick_ordered_slot(item, existing_slots, ("Yüzük 1", "Yüzük 2"))
+        return _pick_ordered_slot(item, existing_slots, ("Yüzük 1", "Yüzük 2", "Yüzük 3"))
     if cls == "Charms":
-        return _pick_ordered_slot(item, existing_slots, ("Tılsım 1", "Tılsım 2", "Tılsım 3"))
+        return _pick_ordered_slot(
+            item,
+            existing_slots,
+            ("Tılsım 1", "Tılsım 2", "Tılsım 3", "Tılsım 4", "Tılsım 5", "Tılsım 6"),
+        )
     return _CLASS_TO_SLOT.get(cls, "Diğer Ekipman")
 
 

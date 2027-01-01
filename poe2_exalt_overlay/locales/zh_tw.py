@@ -91,6 +91,7 @@ STRINGS: dict[str, str] = {
     "slot.Kemer": "腰帶",
     "slot.Yüzük 1": "戒指 1",
     "slot.Yüzük 2": "戒指 2",
+    "slot.Yüzük 3": "戒指 3",
     "slot.Mücevher": "珠寶",
     "slot.Diğer Ekipman": "其他裝備",
     "slot.Silah II (Ana El)": "主手武器 II",
@@ -102,6 +103,9 @@ STRINGS: dict[str, str] = {
     "slot.Tılsım 1": "護符 1",
     "slot.Tılsım 2": "護符 2",
     "slot.Tılsım 3": "護符 3",
+    "slot.Tılsım 4": "護符 4",
+    "slot.Tılsım 5": "護符 5",
+    "slot.Tılsım 6": "護符 6",
 
     # --- 範例物品 ---
     "sample.rare_bow": "稀有弓 (Q14 + 詞綴階級)",

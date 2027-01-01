@@ -91,6 +91,7 @@ STRINGS: dict[str, str] = {
     "slot.Kemer": "Gürtel",
     "slot.Yüzük 1": "Ring 1",
     "slot.Yüzük 2": "Ring 2",
+    "slot.Yüzük 3": "Ring 3",
     "slot.Mücevher": "Juwel",
     "slot.Diğer Ekipman": "Sonst. Ausrüstung",
     "slot.Silah II (Ana El)": "Waffe II (Haupt)",
@@ -102,6 +103,9 @@ STRINGS: dict[str, str] = {
     "slot.Tılsım 1": "Phiole 1",
     "slot.Tılsım 2": "Phiole 2",
     "slot.Tılsım 3": "Phiole 3",
+    "slot.Tılsım 4": "Phiole 4",
+    "slot.Tılsım 5": "Phiole 5",
+    "slot.Tılsım 6": "Phiole 6",
 
     # --- Sample Items ---
     "sample.rare_bow": "Seltener Bogen (Q14 + Ränge)",
