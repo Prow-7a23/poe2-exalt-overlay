@@ -69,12 +69,36 @@ def test_fork_updater_detects_newer_and_up_to_date_releases() -> None:
 
 
 def test_fork_default_config_values() -> None:
-    from poe2_exalt_overlay.config import AppConfig, DEFAULT_TRADE_HOST
+    from poe2_exalt_overlay.config import AppConfig, DEFAULT_DISPLAY_CURRENCY, DEFAULT_TRADE_HOST
 
     cfg = AppConfig()
     assert cfg.language == "ko"
     assert cfg.league == "auto"
     assert DEFAULT_TRADE_HOST == "poe2.kakaogames.com"
     assert cfg.trade_host == "poe2.kakaogames.com"
+    assert DEFAULT_DISPLAY_CURRENCY == "chaos"
+    assert cfg.display_currency == "chaos"
     assert cfg.auto_check_updates is False
     assert cfg.auto_check_fork_updates is True
+
+
+def test_display_currency_formatting_chaos_and_exalted() -> None:
+    from poe2_exalt_overlay.config import set_display_currency, set_display_exalted_per_chaos
+    from poe2_exalt_overlay.ui.theme import (
+        format_b_o,
+        format_exalted,
+        format_exalted_full,
+        format_exalted_raw,
+    )
+
+    set_display_exalted_per_chaos(20.0)
+    set_display_currency("chaos")
+    assert format_exalted(200.0) == "10.0 C"
+    assert format_exalted_full(200.0) == "10.0 Chaos"
+    assert format_b_o(200.0) == "~b/o 10 chaos"
+    assert format_exalted_raw(200.0) == "200.0 Ex"
+
+    set_display_currency("exalted")
+    assert format_exalted(200.0) == "200.0 Ex"
+    assert format_exalted_full(200.0) == "200.0 Exalted"
+    assert format_b_o(200.0) == "~b/o 200 exalted"

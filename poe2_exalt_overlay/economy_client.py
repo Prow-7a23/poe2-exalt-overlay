@@ -16,7 +16,7 @@ from urllib.parse import quote
 import httpx
 
 from . import __version__
-from .config import get_cache_dir
+from .config import get_cache_dir, set_display_exalted_per_chaos
 from .i18n import category_label
 from .models import CurrencyRates, EconomyQuote, ParsedItem
 
@@ -996,6 +996,8 @@ class EconomyClient:
 
         rates_obj.currency_to_exalted = rates_acc
         rates_obj.fetched_at = time.time()
+        if rates_obj.exalted_per_chaos > 0:
+            set_display_exalted_per_chaos(rates_obj.exalted_per_chaos)
 
         with self._lock:
             self._loaded_categories[resolved] = loaded_set

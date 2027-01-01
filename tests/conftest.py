@@ -62,12 +62,25 @@ import pytest  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _reset_trade_host_for_upstream_tests():
-    """Keep upstream tests deterministic on Global host despite Kakao fork default."""
-    from poe2_exalt_overlay.config import get_trade_host, set_trade_host
+    """Keep upstream tests deterministic on Global host and Exalted display despite fork defaults."""
+    from poe2_exalt_overlay.config import (
+        get_display_currency,
+        get_display_exalted_per_chaos,
+        get_trade_host,
+        set_display_currency,
+        set_display_exalted_per_chaos,
+        set_trade_host,
+    )
 
-    prev = get_trade_host()
+    prev_host = get_trade_host()
+    prev_cur = get_display_currency()
+    prev_rate = get_display_exalted_per_chaos()
     set_trade_host("pathofexile2.com")
+    set_display_currency("exalted")
+    set_display_exalted_per_chaos(0.0)
     try:
         yield
     finally:
-        set_trade_host(prev)
+        set_trade_host(prev_host)
+        set_display_currency(prev_cur)
+        set_display_exalted_per_chaos(prev_rate)

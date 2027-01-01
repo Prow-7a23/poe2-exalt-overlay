@@ -2262,4 +2262,5 @@ STRINGS: dict[str, str] = {
     "dash.set.check_fork_upd_tip": "ตรวจสอบรุ่นใหม่ของ Prow-7a23/poe2-exalt-overlay (ฟอร์กเกาหลี/Kakao)",
     "app.tray.check_fork_updates": "ตรวจอัปเดตฟอร์ก",
     "dash.set.chk.auto_fork_update": "แจ้งเตือนอัปเดตฟอร์กอัตโนมัติเมื่อเริ่มโปรแกรม",
+    "dash.set.lbl.display_currency": "สกุลเงินที่แสดง",
 }

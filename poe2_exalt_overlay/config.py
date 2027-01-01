@@ -90,6 +90,54 @@ def set_trade_host(host: str | None) -> str:
     _CURRENT_TRADE_HOST = normalize_trade_host(host)
     return _CURRENT_TRADE_HOST
 
+
+DEFAULT_DISPLAY_CURRENCY = "chaos"
+SUPPORTED_DISPLAY_CURRENCIES: tuple[tuple[str, str], ...] = (
+    ("chaos", "Chaos Orb (C)"),
+    ("exalted", "Exalted Orb (Ex)"),
+)
+_VALID_DISPLAY_CURRENCIES = {c for c, _ in SUPPORTED_DISPLAY_CURRENCIES}
+_CURRENT_DISPLAY_CURRENCY: str = DEFAULT_DISPLAY_CURRENCY
+_CURRENT_EXALTED_PER_CHAOS: float = 0.0
+
+
+def normalize_display_currency(val: str | None) -> str:
+    raw = str(val or "").strip().lower()
+    if raw in _VALID_DISPLAY_CURRENCIES:
+        return raw
+    if raw in ("c", "chaos_orb", "chaos-orb"):
+        return "chaos"
+    if raw in ("ex", "exa", "exalt", "exalted_orb", "exalted-orb"):
+        return "exalted"
+    return DEFAULT_DISPLAY_CURRENCY
+
+
+def get_display_currency() -> str:
+    return _CURRENT_DISPLAY_CURRENCY
+
+
+def set_display_currency(val: str | None) -> str:
+    global _CURRENT_DISPLAY_CURRENCY
+    _CURRENT_DISPLAY_CURRENCY = normalize_display_currency(val)
+    return _CURRENT_DISPLAY_CURRENCY
+
+
+def get_display_exalted_per_chaos() -> float:
+    return _CURRENT_EXALTED_PER_CHAOS
+
+
+def set_display_exalted_per_chaos(rate: float | None) -> float:
+    global _CURRENT_EXALTED_PER_CHAOS
+    try:
+        num = float(rate or 0.0)
+    except (TypeError, ValueError):
+        num = 0.0
+    if math.isfinite(num) and num > 0:
+        _CURRENT_EXALTED_PER_CHAOS = num
+    elif num == 0.0:
+        _CURRENT_EXALTED_PER_CHAOS = 0.0
+    return _CURRENT_EXALTED_PER_CHAOS
+
 _HOTKEY_FIELDS = (
     "hotkey_price_check",
     "hotkey_open_trade",
@@ -200,6 +248,7 @@ class AppConfig:
     min_roll_ratio: float = 0.85
     poesessid: str = ""
     trade_host: str = DEFAULT_TRADE_HOST
+    display_currency: str = DEFAULT_DISPLAY_CURRENCY
     account_name: str = ""
     oauth_client_id: str = "poe2exaltoverlay"
     oauth_redirect_uri: str = "http://127.0.0.1:45678/callback"
@@ -317,6 +366,8 @@ class AppConfig:
                     val = default_val
             elif k == "trade_host":
                 val = normalize_trade_host(val if isinstance(val, str) else default_val)
+            elif k == "display_currency":
+                val = normalize_display_currency(val if isinstance(val, str) else default_val)
             elif k == "client_log_path":
                 val = val.strip() if isinstance(val, str) else default_val
             elif k == "active_build_preset":

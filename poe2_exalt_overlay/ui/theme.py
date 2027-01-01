@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..config import get_display_currency, get_display_exalted_per_chaos
 from ..models import CurrencyRates
 
 
@@ -50,7 +51,7 @@ def rarity_color(rarity: str) -> str:
     return RARITY_COLORS.get(rarity, "#E6B84C")
 
 
-def format_exalted(value: float | None) -> str:
+def format_exalted_raw(value: float | None) -> str:
     if value is None or value <= 0:
         return "—"
     if value >= 1000:
@@ -64,9 +65,49 @@ def format_exalted(value: float | None) -> str:
     return f"{value:.3f} Ex"
 
 
+def format_chaos(value: float | None) -> str:
+    if value is None or value <= 0:
+        return "—"
+    if value >= 1000:
+        return f"{value:,.0f} C"
+    if value >= 100:
+        return f"{value:.1f} C"
+    if value >= 10:
+        return f"{value:.1f} C"
+    if value >= 1:
+        return f"{value:.2f} C"
+    return f"{value:.3f} C"
+
+
+def format_chaos_full(value: float | None) -> str:
+    if value is None or value <= 0:
+        return "—"
+    if value >= 1000:
+        return f"{value:,.0f} Chaos"
+    if value >= 10:
+        return f"{value:.1f} Chaos"
+    if value >= 1:
+        return f"{value:.2f} Chaos"
+    return f"{value:.3f} Chaos"
+
+
+def format_exalted(value: float | None) -> str:
+    if value is None or value <= 0:
+        return "—"
+    if get_display_currency() == "chaos":
+        ex_per_c = get_display_exalted_per_chaos()
+        if ex_per_c > 0:
+            return format_chaos(value / ex_per_c)
+    return format_exalted_raw(value)
+
+
 def format_exalted_full(value: float | None) -> str:
     if value is None or value <= 0:
         return "—"
+    if get_display_currency() == "chaos":
+        ex_per_c = get_display_exalted_per_chaos()
+        if ex_per_c > 0:
+            return format_chaos_full(value / ex_per_c)
     if value >= 1000:
         return f"{value:,.0f} Exalted"
     if value >= 10:
@@ -87,6 +128,27 @@ def format_divine(value: float | None) -> str:
 
 
 def format_b_o(exalted_val: float, rates: CurrencyRates | None = None) -> str:
+    if get_display_currency() == "chaos":
+        ex_per_c = (
+            float(rates.exalted_per_chaos)
+            if (rates is not None and rates.exalted_per_chaos > 0)
+            else get_display_exalted_per_chaos()
+        )
+        if ex_per_c > 0:
+            if exalted_val <= 0:
+                return "~b/o 1 chaos"
+            c_val = exalted_val / ex_per_c
+            if c_val >= 10:
+                rounded = int(round(c_val))
+                return f"~b/o {rounded} chaos"
+            if c_val >= 1:
+                rounded = round(c_val, 1)
+                if rounded == int(rounded):
+                    return f"~b/o {int(rounded)} chaos"
+                return f"~b/o {rounded} chaos"
+            if c_val >= 0.5:
+                return f"~b/o {round(c_val, 1)} chaos"
+            return "~b/o 1 chaos"
     if exalted_val <= 0:
         return "~b/o 1 exalted"
     if exalted_val >= 10:

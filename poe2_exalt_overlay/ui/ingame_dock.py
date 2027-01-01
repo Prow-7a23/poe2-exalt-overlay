@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..config import DEFAULT_DOCK_VISIBLE_TABS, DOCK_TAB_KEYS
+from ..config import get_display_currency
 from ..i18n import t
 from .theme import create_exalt_icon
 
@@ -642,7 +643,11 @@ class IngameDockWidget(QWidget):
 
         # 1. Divine kuru (click → Piyasa)
         if self._hud_enabled and self._hud_div_rate > 0:
-            self.hud_div_lbl.setText(f"1 Div = {self._hud_div_rate:.0f} Ex")
+            if get_display_currency() == "chaos" and self._hud_chaos_rate > 0:
+                div_c = self._hud_div_rate / self._hud_chaos_rate
+                self.hud_div_lbl.setText(f"1 Div = {div_c:.1f} C")
+            else:
+                self.hud_div_lbl.setText(f"1 Div = {self._hud_div_rate:.0f} Ex")
             self.hud_div_lbl.setToolTip(t("dock.tip.market"))
             self.hud_div_lbl.setVisible(True)
             any_chip = True

@@ -48,6 +48,8 @@ from ..config import (
     VALID_CHAR_SYNC_INTERVALS,
     get_config_dir,
     get_trade_host,
+    set_display_currency,
+    set_display_exalted_per_chaos,
     set_trade_host,
 )
 from ..craft_advisor import CraftAdvisor, load_craft_pools
@@ -324,6 +326,7 @@ class PoE2OverlayController(QObject):
         self.config = config or AppConfig.load()
         set_language(self.config.language)
         set_trade_host(self.config.trade_host)
+        set_display_currency(self.config.display_currency)
         self.economy = EconomyClient()
         self.matcher = StatMatcher()
         self.trade = Trade2Client(poesessid=self.config.poesessid)
@@ -2519,6 +2522,8 @@ class PoE2OverlayController(QObject):
             leagues, active, rates, quotes = res
             self._shop_league = active
             self._shop_rates = rates
+            if rates and rates.exalted_per_chaos > 0:
+                set_display_exalted_per_chaos(rates.exalted_per_chaos)
             if hasattr(self, "live_search_win"):
                 self.live_search_win.set_rates(rates)
                 self.live_search_win.set_catalog_provider(self.matcher)
@@ -4359,11 +4364,16 @@ class PoE2OverlayController(QObject):
 
     def _apply_settings(self, payload: dict[str, Any]) -> None:
         prev_lang = self.config.language
+        prev_disp_cur = self.config.display_currency
         prev_sess = (self.config.poesessid or "").strip()
         if "language" in payload:
             self.config.language = set_language(str(payload.get("language", self.config.language)))
         if "trade_host" in payload:
             self.config.trade_host = set_trade_host(str(payload.get("trade_host", self.config.trade_host)))
+        if "display_currency" in payload:
+            self.config.display_currency = set_display_currency(
+                str(payload.get("display_currency", self.config.display_currency))
+            )
         self.config.league = str(payload.get("league", "auto"))
         self.config.hotkey_price_check = str(payload.get("hotkey_price_check", "Ctrl+D"))
         self.config.hotkey_open_trade = str(payload.get("hotkey_open_trade", "Ctrl+Alt+D"))
@@ -4582,6 +4592,16 @@ class PoE2OverlayController(QObject):
                     opts.min_gain_pct,
                     opts.primary_metric,
                 )
+        if prev_disp_cur != self.config.display_currency:
+            self.dashboard.retranslate_ui()
+            self.overlay.retranslate_ui()
+            self.dock.retranslate_ui()
+            if self._shop_rates is not None:
+                self.dashboard.set_rates_header(self._shop_rates)
+            if self._last_market_quotes:
+                self.dashboard.set_market_rows(self._last_market_quotes)
+            self.dashboard.set_history(self.config.history)
+            self._push_session_ui()
         self._register_hotkeys()
         self._sync_dock_visibility()
         self.set_live_vertical_dock_enabled(self.config.show_live_vertical_dock, save=False)

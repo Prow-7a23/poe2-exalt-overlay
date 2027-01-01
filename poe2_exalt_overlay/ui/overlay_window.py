@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..config import get_trade_host
+from ..config import get_display_currency, get_trade_host, set_display_exalted_per_chaos
 from ..i18n import category_label, t
 from ..item_grader import (
     ItemGradeResult,
@@ -58,6 +58,7 @@ from .theme import (
     format_divine,
     format_exalted,
     format_exalted_full,
+    format_exalted_raw,
     rarity_color,
 )
 
@@ -1244,23 +1245,27 @@ class OverlayWindow(QWidget):
         self.craft_advice_btn.setToolTip(t("overlay.tip.craft_advice"))
 
         self.unid_hdr_lbl.setText(t("overlay.unid.hdr"))
+        is_chaos_disp = get_display_currency() == "chaos"
+        ex_col_unid = t("overlay.unid.col.ex").replace("Exalted", "Chaos") if is_chaos_disp else t("overlay.unid.col.ex")
         self.unid_table.setHorizontalHeaderLabels(
-            [t("overlay.unid.col.name"), t("overlay.unid.col.ex"), t("overlay.unid.col.div")]
+            [t("overlay.unid.col.name"), ex_col_unid, t("overlay.unid.col.div")]
         )
         self.chip_base.setText(t("overlay.chip.base"))
         self.chip_instant.setText(t("overlay.chip.instant"))
         self.chip_match_all.setText(t("overlay.chip.match_all"))
-        self.search_live_btn.setText(
-            t("overlay.btn.search_live") if self.search_live_btn.isEnabled() else t("overlay.btn.searching")
-        )
+        search_btn_txt = t("overlay.btn.search_live") if self.search_live_btn.isEnabled() else t("overlay.btn.searching")
+        if is_chaos_disp:
+            search_btn_txt = search_btn_txt.replace("Exalted", "Chaos")
+        self.search_live_btn.setText(search_btn_txt)
         self.open_trade_flt_btn.setText(t("overlay.btn.trade_site"))
         if hasattr(self, "live_search_flt_btn"):
             self.live_search_flt_btn.setText(t("overlay.btn.live_search"))
             self.live_search_flt_btn.setToolTip(t("overlay.tip.live_search"))
         self.listings_hdr_lbl.setText(t("overlay.listings.hdr"))
+        ex_col_list = t("overlay.listings.col.ex").replace("Exalted", "Chaos") if is_chaos_disp else t("overlay.listings.col.ex")
         self.listings_table.setHorizontalHeaderLabels(
             [
-                t("overlay.listings.col.ex"),
+                ex_col_list,
                 t("overlay.listings.col.orig"),
                 t("overlay.listings.col.type"),
                 t("overlay.listings.col.age"),
@@ -1270,11 +1275,12 @@ class OverlayWindow(QWidget):
         )
         self.quick_info_lbl.setText(t("overlay.quick.info"))
         self.quick_input.setPlaceholderText(t("overlay.quick.ph"))
+        ex_col_quick = t("overlay.quick.col.ex").replace("Exalted", "Chaos") if is_chaos_disp else t("overlay.quick.col.ex")
         self.quick_table.setHorizontalHeaderLabels(
             [
                 t("overlay.quick.col.item"),
                 t("overlay.quick.col.cat"),
-                t("overlay.quick.col.ex"),
+                ex_col_quick,
                 t("overlay.quick.col.chg"),
             ]
         )
@@ -1859,6 +1865,8 @@ class OverlayWindow(QWidget):
 
     def set_context(self, ctx: PriceCheckContext, instant_buyout_default: bool = True) -> None:
         self._ctx = ctx
+        if ctx.rates and ctx.rates.exalted_per_chaos > 0:
+            set_display_exalted_per_chaos(ctx.rates.exalted_per_chaos)
         self._last_instant_default = instant_buyout_default
         self._last_trade_result = None
         self._last_shop_hint = None
@@ -1956,6 +1964,14 @@ class OverlayWindow(QWidget):
 
         # Hero değerleri
         self.stack_pill.hide()
+        is_chaos_disp = get_display_currency() == "chaos"
+        has_chaos_rate = bool(ctx.rates and ctx.rates.exalted_per_chaos > 0)
+        def _rate_pill_div_ex() -> str:
+            if is_chaos_disp and has_chaos_rate and ctx.rates.exalted_per_divine > 0:
+                div_c = ctx.rates.exalted_per_divine / ctx.rates.exalted_per_chaos
+                return f"1 Divine = {div_c:.1f} C  ·  1 Chaos = {ctx.rates.exalted_per_chaos:.1f} Ex"
+            return f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex"
+
         if ctx.mode == "economy" and ctx.economy_quote:
             q = ctx.economy_quote
             self.hero_caption_lbl.setText(t("overlay.eco.cap", src=q.source or "poe.ninja", cat=category_label(q.category)))
@@ -1967,7 +1983,10 @@ class OverlayWindow(QWidget):
                 self._last_bo_text = format_b_o(tot, ctx.rates)
             else:
                 self._last_bo_text = format_b_o(q.exalted_value, ctx.rates)
-            self.cross_pill.setText(f"≈ {format_divine(q.divine_value)}  ·  ≈ {q.chaos_value:.1f} Chaos")
+            if is_chaos_disp and has_chaos_rate:
+                self.cross_pill.setText(f"≈ {format_divine(q.divine_value)}  ·  ≈ {format_exalted_raw(q.exalted_value)}")
+            else:
+                self.cross_pill.setText(f"≈ {format_divine(q.divine_value)}  ·  ≈ {q.chaos_value:.1f} Chaos")
             self._set_sparkline(q.sparkline, q.change_7d)
             self.spark_container.show()
             self.copy_bo_btn.setText(self._compact_bo_btn_text())
@@ -1993,7 +2012,7 @@ class OverlayWindow(QWidget):
                 self.unid_card.show()
             else:
                 self.hero_value_lbl.setText(t("overlay.unid.not_found"))
-            self.cross_pill.setText(f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex")
+            self.cross_pill.setText(_rate_pill_div_ex())
             self.spark_container.hide()
             self.copy_bo_btn.hide()
             self.filter_card.hide()
@@ -2017,7 +2036,7 @@ class OverlayWindow(QWidget):
             else:
                 self.hero_caption_lbl.setText(t("overlay.uniq.roll_cap"))
                 self.hero_value_lbl.setText(t("overlay.uniq.roll_val"))
-                self.cross_pill.setText(f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex")
+                self.cross_pill.setText(_rate_pill_div_ex())
                 self.spark_container.hide()
                 self.copy_bo_btn.hide()
             self.filter_card.show()
@@ -2027,9 +2046,12 @@ class OverlayWindow(QWidget):
             # Rare / Magic / Normal / Cut Gem
             self.hero_caption_lbl.setText(t("overlay.rare.cap"))
             self.hero_value_lbl.setText(t("overlay.rare.val"))
-            self.cross_pill.setText(
-                f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex  ·  1 Chaos = {ctx.rates.exalted_per_chaos:.1f} Ex"
-            )
+            if is_chaos_disp and has_chaos_rate and ctx.rates.exalted_per_divine > 0:
+                self.cross_pill.setText(_rate_pill_div_ex())
+            else:
+                self.cross_pill.setText(
+                    f"1 Divine = {ctx.rates.exalted_per_divine:.1f} Ex  ·  1 Chaos = {ctx.rates.exalted_per_chaos:.1f} Ex"
+                )
             self.spark_container.hide()
             self.copy_bo_btn.hide()
             self.filter_card.show()

@@ -546,7 +546,7 @@ def test_unique_roll_filter_bar_and_extraction(tmp_path: Path) -> None:
     prev_lang = get_language()
     set_language("tr")
     try:
-        win = DashboardWindow(AppConfig())
+        win = DashboardWindow(AppConfig(language="tr"))
         win.setStyleSheet(DARK_QSS)
         win.resize(1280, 820)
         win.set_rates_header(
@@ -643,7 +643,7 @@ def test_market_detail_hover_preview_and_isolation() -> None:
     prev_lang = get_language()
     set_language("tr")
     try:
-        win = DashboardWindow(AppConfig())
+        win = DashboardWindow(AppConfig(language="tr"))
         win.setStyleSheet(DARK_QSS)
         win.resize(1280, 820)
         win.tabs.setCurrentIndex(0)

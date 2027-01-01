@@ -2262,4 +2262,5 @@ STRINGS: dict[str, str] = {
     "dash.set.check_fork_upd_tip": "Prow-7a23/poe2-exalt-overlay (한국어/카카오 포크)의 최신 릴리즈를 확인합니다.",
     "app.tray.check_fork_updates": "포크 업데이트 확인",
     "dash.set.chk.auto_fork_update": "실행 시 포크 업데이트 자동 알림",
+    "dash.set.lbl.display_currency": "표시 화폐 단위",
 }

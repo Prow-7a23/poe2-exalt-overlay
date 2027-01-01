@@ -57,11 +57,14 @@ from PySide6.QtWidgets import (
 from .. import __fork_version__, __version__
 from ..config import (
     AppConfig,
+    DEFAULT_DISPLAY_CURRENCY,
     DEFAULT_DOCK_VISIBLE_TABS,
     DEFAULT_TRADE_HOST,
     DOCK_TAB_KEYS,
+    SUPPORTED_DISPLAY_CURRENCIES,
     SUPPORTED_TRADE_HOSTS,
     VALID_CHAR_SYNC_INTERVALS,
+    get_display_currency,
     get_trade_host,
 )
 from ..news_client import NewsFeedSnapshot, ServerNotice
@@ -151,6 +154,7 @@ from .theme import (
     format_b_o,
     format_divine,
     format_exalted,
+    format_exalted_raw,
 )
 
 
@@ -938,12 +942,13 @@ class DashboardWindow(QMainWindow):
         self.market_splitter.setChildrenCollapsible(False)
 
         self.market_table = QTableWidget(0, 7)
+        is_chaos_disp = get_display_currency() == "chaos"
         self.market_table.setHorizontalHeaderLabels([
             t("dash.mkt.col.item"),
             t("dash.mkt.col.cat"),
-            t("dash.mkt.col.ex"),
+            t("dash.mkt.col.chaos") if is_chaos_disp else t("dash.mkt.col.ex"),
             t("dash.mkt.col.div"),
-            t("dash.mkt.col.chaos"),
+            t("dash.mkt.col.ex") if is_chaos_disp else t("dash.mkt.col.chaos"),
             t("dash.mkt.col.chg"),
             t("dash.mkt.col.vol"),
         ])
@@ -2908,6 +2913,13 @@ class DashboardWindow(QMainWindow):
             self.trade_host_combo.addItem(host_disp, host_val)
         _add_form_row(gen_form, "dash.set.lbl.trade_host", self.trade_host_combo)
 
+        self.display_currency_combo = QComboBox()
+        self.display_currency_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.display_currency_combo.setMinimumContentsLength(10)
+        for cur_val, cur_disp in SUPPORTED_DISPLAY_CURRENCIES:
+            self.display_currency_combo.addItem(cur_disp, cur_val)
+        _add_form_row(gen_form, "dash.set.lbl.display_currency", self.display_currency_combo)
+
         if IS_WINDOWS:
             admin_row = QHBoxLayout()
             admin_row.setSpacing(6)
@@ -3514,12 +3526,13 @@ class DashboardWindow(QMainWindow):
             self.market_live_btn.setText(t("dash.mkt.live_btn"))
             self.market_live_btn.setToolTip(t("dash.mkt.live_tip"))
         self.show_overlay_btn.setText(t("dash.mkt.show_overlay"))
+        is_chaos_disp = get_display_currency() == "chaos"
         self.market_table.setHorizontalHeaderLabels([
             t("dash.mkt.col.item"),
             t("dash.mkt.col.cat"),
-            t("dash.mkt.col.ex"),
+            t("dash.mkt.col.chaos") if is_chaos_disp else t("dash.mkt.col.ex"),
             t("dash.mkt.col.div"),
-            t("dash.mkt.col.chaos"),
+            t("dash.mkt.col.ex") if is_chaos_disp else t("dash.mkt.col.chaos"),
             t("dash.mkt.col.chg"),
             t("dash.mkt.col.vol"),
         ])
@@ -4612,12 +4625,17 @@ class DashboardWindow(QMainWindow):
     def set_rates_header(self, rates: CurrencyRates) -> None:
         self._last_rates = rates
         self.league_badge.setText(t("dash.league_badge", league=rates.league))
-        div_txt = (
-            f"1 Div = {rates.exalted_per_divine:.1f} Ex"
-            if rates.exalted_per_divine > 0
-            else t("dash.ticker.no_div")
-        )
-        chaos_txt = f"1 Chaos = {rates.exalted_per_chaos:.1f} Ex" if rates.exalted_per_chaos > 0 else ""
+        is_chaos_disp = get_display_currency() == "chaos"
+        if is_chaos_disp and rates.exalted_per_divine > 0 and rates.exalted_per_chaos > 0:
+            div_txt = f"1 Div = {rates.exalted_per_divine / rates.exalted_per_chaos:.1f} C"
+            chaos_txt = f"1 Chaos = {rates.exalted_per_chaos:.1f} Ex"
+        else:
+            div_txt = (
+                f"1 Div = {rates.exalted_per_divine:.1f} Ex"
+                if rates.exalted_per_divine > 0
+                else t("dash.ticker.no_div")
+            )
+            chaos_txt = f"1 Chaos = {rates.exalted_per_chaos:.1f} Ex" if rates.exalted_per_chaos > 0 else ""
         parts = [div_txt]
         if chaos_txt:
             parts.append(chaos_txt)
@@ -4654,12 +4672,19 @@ class DashboardWindow(QMainWindow):
             self.market_table.setItem(r, 0, QTableWidgetItem(name_txt))
             self.market_table.setItem(r, 1, QTableWidgetItem(category_label(q.category)))
 
-            ex_item = QTableWidgetItem(format_exalted(q.exalted_value))
+            is_chaos_disp = get_display_currency() == "chaos"
+            primary_txt = format_exalted(q.exalted_value)
+            ex_item = QTableWidgetItem(primary_txt)
             ex_item.setForeground(QColor("#F3CA63"))
             self.market_table.setItem(r, 2, ex_item)
 
             self.market_table.setItem(r, 3, QTableWidgetItem(format_divine(q.divine_value)))
-            self.market_table.setItem(r, 4, QTableWidgetItem(f"{q.chaos_value:.1f} C" if q.chaos_value > 0 else "—"))
+            secondary_txt = (
+                format_exalted_raw(q.exalted_value)
+                if is_chaos_disp
+                else (f"{q.chaos_value:.1f} C" if q.chaos_value > 0 else "—")
+            )
+            self.market_table.setItem(r, 4, QTableWidgetItem(secondary_txt))
 
             chg_txt = "—" if q.change_7d is None else f"{'+' if q.change_7d > 0 else ''}{q.change_7d:.1f}%"
             chg_item = QTableWidgetItem(chg_txt)
@@ -4783,7 +4808,11 @@ class DashboardWindow(QMainWindow):
         over_stale_cnt = sum(1 for a in res.items if a.verdict in ("high", "very_high") or a.stale)
         sold_cnt = len(res.sold_events)
 
-        val_str = format_exalted(total_val) if total_val > 0 else "0 Ex"
+        val_str = (
+            format_exalted(total_val)
+            if total_val > 0
+            else ("0 C" if get_display_currency() == "chaos" else "0 Ex")
+        )
         self.kpi_total_val.setText(f"{t('dash.shop.kpi.items_n', n=len(res.items))} · {val_str}")
         self.kpi_under_val.setText(t("dash.shop.kpi.items_n", n=under_cnt))
         self.kpi_over_val.setText(t("dash.shop.kpi.items_n", n=over_stale_cnt))
@@ -7072,6 +7101,12 @@ class DashboardWindow(QMainWindow):
             if th_idx >= 0:
                 self.trade_host_combo.setCurrentIndex(th_idx)
             self.trade_host_combo.blockSignals(False)
+        if hasattr(self, "display_currency_combo"):
+            dc_idx = self.display_currency_combo.findData(cfg.display_currency)
+            self.display_currency_combo.blockSignals(True)
+            if dc_idx >= 0:
+                self.display_currency_combo.setCurrentIndex(dc_idx)
+            self.display_currency_combo.blockSignals(False)
         set_language(cfg.language)
 
         self.hk_check_edit.setText(cfg.hotkey_price_check)
@@ -7465,7 +7500,10 @@ class DashboardWindow(QMainWindow):
 
         self.market_price_ex_lbl.setText(format_exalted(quote_obj.exalted_value))
         self.market_price_div_lbl.setText(format_divine(quote_obj.divine_value) if quote_obj.divine_value > 0 else "")
-        self.market_price_chaos_lbl.setText(f"{quote_obj.chaos_value:.1f} C" if quote_obj.chaos_value > 0 else "")
+        if get_display_currency() == "chaos":
+            self.market_price_chaos_lbl.setText(format_exalted_raw(quote_obj.exalted_value) if quote_obj.exalted_value > 0 else "")
+        else:
+            self.market_price_chaos_lbl.setText(f"{quote_obj.chaos_value:.1f} C" if quote_obj.chaos_value > 0 else "")
 
         icon_url = quote_obj.icon_url or ""
         if not icon_url:
@@ -8129,6 +8167,11 @@ class DashboardWindow(QMainWindow):
                 str(self.trade_host_combo.currentData() or DEFAULT_TRADE_HOST)
                 if hasattr(self, "trade_host_combo")
                 else DEFAULT_TRADE_HOST
+            ),
+            "display_currency": (
+                str(self.display_currency_combo.currentData() or DEFAULT_DISPLAY_CURRENCY)
+                if hasattr(self, "display_currency_combo")
+                else DEFAULT_DISPLAY_CURRENCY
             ),
             "league": self.league_combo.currentData() or "auto",
             "hotkey_price_check": self.hk_check_edit.text().strip() or "Ctrl+D",
