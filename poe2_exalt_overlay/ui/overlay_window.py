@@ -523,6 +523,7 @@ class OverlayWindow(QWidget):
         self._last_grade: ItemGradeResult | None = None
         self._jackpot_tier: int = 0
         self._jackpot_pulse_step: int = 0
+        self._reduced_motion: bool = False
         self._jackpot_pulse_timer = QTimer(self)
         self._jackpot_pulse_timer.setInterval(260)
         self._jackpot_pulse_timer.timeout.connect(self._tick_jackpot_pulse)
@@ -530,6 +531,11 @@ class OverlayWindow(QWidget):
         self._build_ui()
         self.retranslate_ui()
         enable_selectable_labels(self)
+
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion and self._jackpot_pulse_timer.isActive():
+            self._jackpot_pulse_timer.stop()
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -781,23 +787,22 @@ class OverlayWindow(QWidget):
         # Aksiyon Butonları (b/o kopyala + trade aç + upgrade + craft)
         hero_btns = QHBoxLayout()
         hero_btns.setSpacing(4)
-        hero_btn_qss = "QPushButton { padding: 3px 7px; font-size: 11px; }"
         self.copy_bo_btn = QPushButton("~b/o Kopyala")
         self.copy_bo_btn.setFixedHeight(28)
-        self.copy_bo_btn.setStyleSheet(hero_btn_qss)
+        self.copy_bo_btn.setProperty("variant", "hero")
         self.copy_bo_btn.clicked.connect(self._copy_bo_note)
         hero_btns.addWidget(self.copy_bo_btn)
 
         self.open_trade_hero_btn = QPushButton("Trade ↗")
         self.open_trade_hero_btn.setFixedHeight(28)
-        self.open_trade_hero_btn.setStyleSheet(hero_btn_qss)
+        self.open_trade_hero_btn.setProperty("variant", "hero")
         self.open_trade_hero_btn.setToolTip("Trade2'de ilanları tarayıcıda aç")
         self.open_trade_hero_btn.clicked.connect(self._emit_open_trade_url)
         hero_btns.addWidget(self.open_trade_hero_btn)
 
         self.find_upgrade_btn = QPushButton("Daha İyisini Bul")
         self.find_upgrade_btn.setFixedHeight(28)
-        self.find_upgrade_btn.setStyleSheet(hero_btn_qss)
+        self.find_upgrade_btn.setProperty("variant", "hero")
         self.find_upgrade_btn.setToolTip("Bu eşyadan bütçenize göre daha iyisini Trade2'de ara")
         self.find_upgrade_btn.clicked.connect(self._emit_find_upgrade)
         self.find_upgrade_btn.hide()
@@ -805,7 +810,7 @@ class OverlayWindow(QWidget):
 
         self.craft_advice_btn = QPushButton("Craft Önerisi")
         self.craft_advice_btn.setFixedHeight(28)
-        self.craft_advice_btn.setStyleSheet(hero_btn_qss)
+        self.craft_advice_btn.setProperty("variant", "hero")
         self.craft_advice_btn.setToolTip("Bu eşyaya hangi currency / omen / rune uygulanacağını analiz et")
         self.craft_advice_btn.clicked.connect(self._emit_craft_advice)
         self.craft_advice_btn.hide()
@@ -1833,6 +1838,10 @@ class OverlayWindow(QWidget):
             self._stop_jackpot_pulse()
             return
         self._jackpot_tier = tier
+        if self._reduced_motion:
+            self._jackpot_pulse_step = 6
+            self._tick_jackpot_pulse()
+            return
         self._jackpot_pulse_step = 0
         self._tick_jackpot_pulse()
         self._jackpot_pulse_timer.start()

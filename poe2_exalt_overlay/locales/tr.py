@@ -1725,6 +1725,7 @@ STRINGS: dict[str, str] = {
     "dock.maint.tip": "Sunucu bakımı / yeniden başlatma uyarısı — detaylar için tıkla",
     "dash.set.lbl.news": "Haberler & Bakım",
     "dash.set.show_news_ticker": "Üst barda kayan PoE 2 haber/yama çubuğunu göster",
+    "dash.set.reduced_motion": "Animasyonları azalt (kayan haber bandı ve yanıp sönen uyarıları sabitle)",
     "dash.set.maint_alerts": "Sunucu bakımı / yeniden başlatma uyarılarını göster",
     "live.alert.sound_tip": "Yeni ilan düştüğünde 3 saniyelik sesli uyarı çalar (pencereyi açınca susar): {state}",
     "live.status.reconnecting": "YENİDEN BAĞLANIYOR…",

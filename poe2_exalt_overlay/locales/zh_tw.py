@@ -1725,6 +1725,7 @@ STRINGS: dict[str, str] = {
     "dock.maint.tip": "伺服器維護 / 重啟通知 — 點擊檢視詳情",
     "dash.set.lbl.news": "新聞與維護",
     "dash.set.show_news_ticker": "在頂部列顯示 PoE 2 新聞與更新跑馬燈",
+    "dash.set.reduced_motion": "減少動態效果（固定捲動新聞列與閃爍提醒）",
     "dash.set.maint_alerts": "顯示伺服器維護與重啟通知",
     "live.alert.sound_tip": "有新即時掉落時播放 3 秒音效提示（開啟後停止）：{state}",
     "live.status.reconnecting": "重新連線中…",

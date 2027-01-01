@@ -1725,6 +1725,7 @@ STRINGS: dict[str, str] = {
     "dock.maint.tip": "サーバーメンテ / 再起動通知 — クリックで詳細",
     "dash.set.lbl.news": "ニュース & メンテ",
     "dash.set.show_news_ticker": "上部バーにPoE 2ニュース・パッチ情報のティッカーを表示",
+    "dash.set.reduced_motion": "アニメーションを軽減（ニュースティッカーと点滅通知を静止表示）",
     "dash.set.maint_alerts": "サーバーメンテナンス・再起動アラートを表示",
     "live.alert.sound_tip": "新着ドロップ時に3秒間の通知音を再生（確認時に停止）: {state}",
     "live.status.reconnecting": "再接続中…",

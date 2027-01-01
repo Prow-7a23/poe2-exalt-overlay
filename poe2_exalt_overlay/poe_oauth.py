@@ -3037,28 +3037,52 @@ class PoEOAuthClient:
                     result_box["code"] = code
                     ok_html = True
 
-                title = "PoE2 Exalt Overlay — Bağlandı" if ok_html else "PoE2 Exalt Overlay — Yetkilendirme Hatası"
-                heading = "✓ Path of Exile 2 Hesabı Bağlandı" if ok_html else "✕ Yetkilendirme Tamamlanamadı"
-                detail = (
-                    "Bu tarayıcı sekmesini kapatıp PoE2 Exalt Overlay'e dönebilirsiniz."
-                    if ok_html
-                    else html.escape(result_box.get("error") or "Bilinmeyen hata")
-                )
+                try:
+                    from .i18n import get_language
+                    cur_lang = (get_language() or "en").lower()
+                except Exception:
+                    cur_lang = "en"
+                if cur_lang.startswith("tr"):
+                    title = "PoE2 Exalt Overlay — Bağlandı" if ok_html else "PoE2 Exalt Overlay — Yetkilendirme Hatası"
+                    heading = "✓ Path of Exile 2 Hesabı Bağlandı" if ok_html else "✕ Yetkilendirme Tamamlanamadı"
+                    ok_detail = "Bu tarayıcı sekmesini kapatıp PoE2 Exalt Overlay'e dönebilirsiniz."
+                    err_fallback = "Bilinmeyen hata"
+                    html_lang = "tr"
+                elif cur_lang.startswith("zh"):
+                    title = "PoE2 Exalt Overlay — 已连接" if ok_html else "PoE2 Exalt Overlay — 授权失败"
+                    heading = "✓ Path of Exile 2 账号已连接" if ok_html else "✕ 授权未完成"
+                    ok_detail = "您可以关闭此浏览器标签页并返回 PoE2 Exalt Overlay。"
+                    err_fallback = "未知错误"
+                    html_lang = "zh-CN"
+                else:
+                    title = "PoE2 Exalt Overlay — Connected" if ok_html else "PoE2 Exalt Overlay — Authorization Error"
+                    heading = "✓ Path of Exile 2 Account Connected" if ok_html else "✕ Authorization Failed"
+                    ok_detail = "You can close this browser tab and return to PoE2 Exalt Overlay."
+                    err_fallback = "Unknown error"
+                    html_lang = "en"
+                detail = ok_detail if ok_html else html.escape(result_box.get("error") or err_fallback)
                 accent = "#3DDC84" if ok_html else "#F46060"
                 page = (
-                    "<!doctype html><html><head><meta charset='utf-8'>"
-                    f"<title>{title}</title></head>"
-                    "<body style='background:#0C0F16;color:#E7EAF2;font-family:Segoe UI,sans-serif;"
-                    "display:flex;align-items:center;justify-content:center;height:92vh;margin:0;'>"
-                    f"<div style='background:#141925;border:1.5px solid {accent};border-radius:10px;"
-                    "padding:28px 36px;max-width:480px;text-align:center;'>"
-                    f"<h2 style='color:{accent};margin:0 0 10px 0;'>{heading}</h2>"
-                    f"<p style='color:#B5BED4;font-size:14px;margin:0;'>{detail}</p>"
-                    "</div></body></html>"
+                    f"<!doctype html><html lang='{html_lang}'><head><meta charset='utf-8'>"
+                    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                    "<meta name='color-scheme' content='dark'>"
+                    f"<title>{html.escape(title)}</title></head>"
+                    "<body style='background:#0C0F16;color:#E7EAF2;font-family:Segoe UI,system-ui,sans-serif;"
+                    "display:flex;align-items:center;justify-content:center;min-height:100dvh;margin:0;padding:16px;box-sizing:border-box;'>"
+                    f"<main style='background:#141925;border:1.5px solid {accent};border-radius:10px;"
+                    "padding:28px 36px;max-width:480px;width:100%;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,0.45);'>"
+                    f"<h1 style='color:{accent};font-size:20px;margin:0 0 10px 0;'>{html.escape(heading)}</h1>"
+                    f"<p style='color:#B5BED4;font-size:14px;line-height:1.5;margin:0;'>{detail}</p>"
+                    "</main></body></html>"
                 ).encode("utf-8")
                 self.send_response(200 if ok_html else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(page)))
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(page)

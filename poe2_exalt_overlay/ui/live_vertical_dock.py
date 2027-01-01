@@ -9,6 +9,7 @@ from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QEnterEvent, QFontMetrics, QGuiApplication, QHideEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -22,8 +23,8 @@ from ..models import ParsedItem, TradeListing
 from .item_preview_popup import ItemPreviewPopup
 from .theme import rarity_color
 
-_SLIM_WIDTH_PX = 72
-_SLIM_MIN_HEIGHT_PX = 216
+_SLIM_WIDTH_PX = 68
+_SLIM_MIN_HEIGHT_PX = 166
 _EXPANDED_WIDTH_PX = 214
 _EXPANDED_MIN_HEIGHT_PX = 252
 _MAX_VISIBLE_WATCHES = 4
@@ -418,6 +419,7 @@ class LiveVerticalDockWidget(QWidget):
         self._drop_cards: list[_VerticalDropCard] = []
         self._unread_alert: bool = False
         self._alert_pulse_on: bool = False
+        self._reduced_motion: bool = False
 
         self._alert_timer = QTimer(self)
         self._alert_timer.setInterval(420)
@@ -453,6 +455,35 @@ class LiveVerticalDockWidget(QWidget):
             "  border: 1px solid #3D3422;"
             "  border-radius: 9px;"
             "  padding: 1px;"
+            "}"
+            "QFrame#LiveVerticalDockFrame[collapsed=\"true\"] {"
+            "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+            f"    stop:0 rgba(22, 27, 42, {a_top}), stop:0.55 rgba(14, 18, 28, {a_bot}), stop:1 rgba(10, 13, 21, {a_bot}));"
+            "  border: 1px solid #5B4A28;"
+            "  border-radius: 10px;"
+            "  padding: 1px;"
+            "}"
+            "QFrame#LiveSlimTopAccent {"
+            "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0,"
+            "    stop:0 rgba(200, 155, 60, 40), stop:0.5 rgba(243, 202, 99, 235), stop:1 rgba(200, 155, 60, 40));"
+            "  border: none;"
+            "  border-radius: 1px;"
+            "}"
+            "QPushButton#LiveSlimExpandBtn {"
+            "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+            "    stop:0 #2B2415, stop:1 #1B170E);"
+            "  border: 1px solid #7C632E;"
+            "  border-radius: 5px;"
+            "  color: #F6DC93;"
+            "  font-size: 11px;"
+            "  font-weight: 800;"
+            "  padding: 0px;"
+            "}"
+            "QPushButton#LiveSlimExpandBtn:hover {"
+            "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+            "    stop:0 #3D3118, stop:1 #282010);"
+            "  border-color: #F3CA63;"
+            "  color: #FFF4C8;"
             "}"
             "QFrame#LiveVerticalDockFrame[alertState=\"unread\"][alertPulse=\"off\"] {"
             "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
@@ -871,31 +902,44 @@ class LiveVerticalDockWidget(QWidget):
         frame_lay.setSpacing(0)
 
         # =====================================================================
-        # 1) DARALTILMIŞ (SLIM VERTICAL STRIP: ~72px x 218px, height > width)
+        # 1) DARALTILMIŞ (SLIM VERTICAL HUD STRIP: 68px x ~168px, height > width)
         # =====================================================================
         self.slim_wrap = QWidget()
         self.slim_wrap.setObjectName("LiveSlimWrap")
         slim_lay = QVBoxLayout(self.slim_wrap)
-        slim_lay.setContentsMargins(6, 7, 6, 8)
+        slim_lay.setContentsMargins(5, 5, 5, 6)
         slim_lay.setSpacing(5)
+
+        self.slim_top_accent = QFrame()
+        self.slim_top_accent.setObjectName("LiveSlimTopAccent")
+        self.slim_top_accent.setFixedHeight(2)
+        slim_lay.addWidget(self.slim_top_accent)
 
         self.slim_grip = QWidget()
         self.slim_grip.setObjectName("LiveSlimDragGrip")
         self.slim_grip.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.slim_grip.setFixedHeight(22)
+        self.slim_grip.setFixedHeight(18)
         sg_lay = QHBoxLayout(self.slim_grip)
         sg_lay.setContentsMargins(0, 0, 0, 0)
-        sg_lay.setSpacing(3)
+        sg_lay.setSpacing(2)
         sg_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.slim_grip_lbl = QLabel("⋮⋮ ⚡")
         self.slim_grip_lbl.setObjectName("LiveSlimGripLabel")
         self.slim_grip_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.slim_grip_lbl.setStyleSheet(
-            "color: #F3CA63; font-size: 11px; font-weight: 800; background: transparent;"
+            "color: #F3CA63; font-size: 10px; font-weight: 800; background: transparent;"
         )
         sg_lay.addWidget(self.slim_grip_lbl)
         slim_lay.addWidget(self.slim_grip)
+
+        self.slim_expand_btn = QPushButton("▸")
+        self.slim_expand_btn.setObjectName("LiveSlimExpandBtn")
+        self.slim_expand_btn.setFixedHeight(20)
+        self.slim_expand_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.slim_expand_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.slim_expand_btn.clicked.connect(lambda: self.set_collapsed(False))
+        slim_lay.addWidget(self.slim_expand_btn)
 
         self.slim_badge_btn = QPushButton("⏸ 0")
         self.slim_badge_btn.setObjectName("LiveSlimBadgeBtn")
@@ -909,45 +953,57 @@ class LiveVerticalDockWidget(QWidget):
         slim_div = QFrame()
         slim_div.setFrameShape(QFrame.Shape.HLine)
         slim_div.setFixedHeight(1)
-        slim_div.setStyleSheet("background-color: #262F45;")
+        slim_div.setStyleSheet("background-color: #2B3348;")
         slim_lay.addWidget(slim_div)
 
         def _make_slim_btn(text: str, obj_name: str = "LiveSlimToolBtn") -> QPushButton:
             b = QPushButton(text)
             b.setObjectName(obj_name)
-            b.setFixedSize(36, 30)
+            b.setFixedSize(25, 25)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             return b
 
-        self.slim_open_btn = _make_slim_btn("↗")
-        self.slim_open_btn.clicked.connect(self.open_live_window_requested.emit)
-        slim_lay.addWidget(self.slim_open_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+        slim_grid = QGridLayout()
+        slim_grid.setContentsMargins(0, 0, 0, 0)
+        slim_grid.setHorizontalSpacing(4)
+        slim_grid.setVerticalSpacing(4)
 
         self.slim_auto_ho_btn = _make_slim_btn("⚡", "LiveSlimAutoHoBtn")
         self.slim_auto_ho_btn.setCheckable(True)
         self.slim_auto_ho_btn.setChecked(self._auto_hideout_enabled)
         self.slim_auto_ho_btn.clicked.connect(self._on_auto_ho_btn_clicked)
-        slim_lay.addWidget(self.slim_auto_ho_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+        slim_grid.addWidget(self.slim_auto_ho_btn, 0, 0, Qt.AlignmentFlag.AlignCenter)
 
         self.slim_sound_btn = _make_slim_btn("🔔", "LiveSlimSoundBtn")
         self.slim_sound_btn.setCheckable(True)
         self.slim_sound_btn.setChecked(self._sound_enabled)
         self.slim_sound_btn.clicked.connect(self._on_sound_btn_clicked)
-        slim_lay.addWidget(self.slim_sound_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+        slim_grid.addWidget(self.slim_sound_btn, 0, 1, Qt.AlignmentFlag.AlignCenter)
 
         self.slim_pause_btn = _make_slim_btn("▶")
         self.slim_pause_btn.clicked.connect(self.toggle_all_watches_requested.emit)
-        slim_lay.addWidget(self.slim_pause_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+        slim_grid.addWidget(self.slim_pause_btn, 1, 0, Qt.AlignmentFlag.AlignCenter)
 
-        self.slim_expand_btn = _make_slim_btn("▸")
-        self.slim_expand_btn.setStyleSheet("color: #F3CA63;")
-        self.slim_expand_btn.clicked.connect(lambda: self.set_collapsed(False))
-        slim_lay.addWidget(self.slim_expand_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.slim_open_btn = _make_slim_btn("↗")
+        self.slim_open_btn.clicked.connect(self.open_live_window_requested.emit)
+        slim_grid.addWidget(self.slim_open_btn, 1, 1, Qt.AlignmentFlag.AlignCenter)
 
-        self.slim_close_btn = _make_slim_btn("✕", "LiveSlimBtn")
+        slim_lay.addLayout(slim_grid)
+
+        slim_div_bot = QFrame()
+        slim_div_bot.setFrameShape(QFrame.Shape.HLine)
+        slim_div_bot.setFixedHeight(1)
+        slim_div_bot.setStyleSheet("background-color: #232A3C;")
+        slim_lay.addWidget(slim_div_bot)
+
+        self.slim_close_btn = QPushButton("✕")
+        self.slim_close_btn.setObjectName("LiveSlimBtn")
+        self.slim_close_btn.setFixedHeight(19)
+        self.slim_close_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.slim_close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.slim_close_btn.clicked.connect(self.close_dock_requested.emit)
-        slim_lay.addWidget(self.slim_close_btn, 0, Qt.AlignmentFlag.AlignHCenter)
+        slim_lay.addWidget(self.slim_close_btn)
 
         slim_lay.addStretch(1)
         frame_lay.addWidget(self.slim_wrap)
@@ -1187,6 +1243,7 @@ class LiveVerticalDockWidget(QWidget):
         self.slim_wrap.setVisible(not show_exp)
         self.expanded_wrap.setVisible(show_exp)
         self.watches_box.setVisible(show_exp and not self._collapsed)
+        _set_dynamic_prop(self.frame, "collapsed", "false" if show_exp else "true")
 
         target_w = _EXPANDED_WIDTH_PX if show_exp else _SLIM_WIDTH_PX
         min_h = _EXPANDED_MIN_HEIGHT_PX if show_exp else _SLIM_MIN_HEIGHT_PX
@@ -1229,12 +1286,25 @@ class LiveVerticalDockWidget(QWidget):
         _set_dynamic_prop(self.frame, "alertPulse", pulse)
         _set_dynamic_prop(self.btn_ack, "alertState", state)
 
-    def _on_alert_pulse_tick(self) -> None:
-        if not self._unread_alert:
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion:
             if self._alert_timer.isActive():
                 self._alert_timer.stop()
-            self._alert_pulse_on = False
+            self._alert_pulse_on = self._unread_alert
             self._apply_alert_visuals()
+        elif self._unread_alert and self.isVisible() and not self._alert_timer.isActive():
+            self._alert_timer.start()
+
+    def _on_alert_pulse_tick(self) -> None:
+        if not self._unread_alert or self._reduced_motion:
+            if not self._unread_alert:
+                if self._alert_timer.isActive():
+                    self._alert_timer.stop()
+                self._alert_pulse_on = False
+                self._apply_alert_visuals()
+            elif self._alert_timer.isActive():
+                self._alert_timer.stop()
             return
         self._alert_pulse_on = not self._alert_pulse_on
         self._apply_alert_visuals()
@@ -1245,8 +1315,10 @@ class LiveVerticalDockWidget(QWidget):
             if self._collapsed and self._drop_cards:
                 self._peek_drops = True
             self._alert_pulse_on = True
-            if not self._alert_timer.isActive():
+            if not self._reduced_motion and not self._alert_timer.isActive():
                 self._alert_timer.start()
+            elif self._reduced_motion and self._alert_timer.isActive():
+                self._alert_timer.stop()
         else:
             if self._alert_timer.isActive():
                 self._alert_timer.stop()
@@ -2077,6 +2149,8 @@ class LiveVerticalDockWidget(QWidget):
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         self._hide_item_preview()
+        if self._alert_timer.isActive():
+            self._alert_timer.stop()
         super().hideEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802

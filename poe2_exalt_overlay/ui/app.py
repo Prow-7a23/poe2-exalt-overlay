@@ -530,6 +530,8 @@ class PoE2OverlayController(QObject):
         self._last_live_tray_toast_ts: float = 0.0
         self.dashboard.news_ticker.set_ticker_enabled(bool(self.config.show_news_ticker))
         self.dashboard.news_ticker.set_alerts_enabled(bool(self.config.maintenance_alerts_enabled))
+        self._apply_reduced_motion_all()
+        self._apply_accessible_names_all()
 
         self._wire_signals()
         self._setup_tray()
@@ -4413,6 +4415,8 @@ class PoE2OverlayController(QObject):
             self.config.show_news_ticker = bool(payload.get("show_news_ticker", True))
         if "maintenance_alerts_enabled" in payload:
             self.config.maintenance_alerts_enabled = bool(payload.get("maintenance_alerts_enabled", True))
+        if "reduced_motion" in payload:
+            self.config.reduced_motion = bool(payload.get("reduced_motion", False))
         self.config.auto_check_updates = bool(payload.get("auto_check_updates", self.config.auto_check_updates))
         self.config.show_whats_new = bool(payload.get("show_whats_new", self.config.show_whats_new))
         self.config.stash_heatmap_enabled = bool(
@@ -4452,6 +4456,8 @@ class PoE2OverlayController(QObject):
         if hasattr(self.dashboard, "news_ticker"):
             self.dashboard.news_ticker.set_ticker_enabled(bool(self.config.show_news_ticker))
             self.dashboard.news_ticker.set_alerts_enabled(bool(self.config.maintenance_alerts_enabled))
+        self._apply_reduced_motion_all()
+        self._apply_accessible_names_all()
         if hasattr(self, "_news_timer"):
             if self.config.show_news_ticker or self.config.maintenance_alerts_enabled:
                 if not self._news_timer.isActive():
@@ -5111,3 +5117,36 @@ class PoE2OverlayController(QObject):
                 client.close()
             except Exception as exc:
                 logger.warning("Error closing %s client: %s", client_name, exc)
+
+    def _apply_reduced_motion_all(self) -> None:
+        rm = bool(getattr(self.config, "reduced_motion", False))
+        for target in (
+            getattr(self, "dashboard", None),
+            getattr(self, "dock", None),
+            getattr(self, "live_vertical_dock", None),
+            getattr(self, "live_search_win", None),
+            getattr(self, "stash_highlight", None),
+            getattr(self, "overlay", None),
+        ):
+            if target is not None and hasattr(target, "set_reduced_motion"):
+                try:
+                    target.set_reduced_motion(rm)
+                except Exception:
+                    pass
+
+    def _apply_accessible_names_all(self) -> None:
+        from .theme import apply_accessible_names
+
+        for target in (
+            getattr(self, "dashboard", None),
+            getattr(self, "dock", None),
+            getattr(self, "live_vertical_dock", None),
+            getattr(self, "live_search_win", None),
+            getattr(self, "overlay", None),
+        ):
+            if target is not None:
+                try:
+                    apply_accessible_names(target)
+                except Exception:
+                    pass
+

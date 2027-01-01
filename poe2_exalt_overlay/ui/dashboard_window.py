@@ -327,7 +327,10 @@ class _UpgradeFilterRowWidget(QWidget):
         self.changed.emit()
 
 
-class DashboardWindow(QMainWindow):
+from .dashboard_live_mixin import DashboardLiveAlertMixin
+
+
+class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
     """Sistem tepsisinden veya başlangıçta açılan yönetim penceresi."""
 
     _DEFAULT_WINDOW_SIZE = (1240, 760)
@@ -448,6 +451,7 @@ class DashboardWindow(QMainWindow):
         self._live_unread_count: int = 0
         self._live_latest_listing: object | None = None
         self._live_alert_pulse_on: bool = False
+        self._reduced_motion: bool = False
         self._live_alert_timer = QTimer(self)
         self._live_alert_timer.setInterval(420)
         self._live_alert_timer.timeout.connect(self._on_live_alert_pulse_tick)
@@ -3060,19 +3064,23 @@ class DashboardWindow(QMainWindow):
         self.auto_update_chk.setChecked(True)
         self.show_whats_new_chk = QCheckBox(t("dash.set.chk.whats_new"))
         self.show_whats_new_chk.setChecked(True)
+        self.reduced_motion_chk = QCheckBox(t("dash.set.reduced_motion"))
+        self.reduced_motion_chk.setChecked(False)
         for u_chk in (
             self.show_start_chk,
             self.show_news_ticker_chk,
             self.maint_alerts_chk,
             self.auto_update_chk,
             self.show_whats_new_chk,
+            self.reduced_motion_chk,
         ):
             u_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         chk_grid.addWidget(self.show_start_chk, 0, 0)
         chk_grid.addWidget(self.show_news_ticker_chk, 0, 1)
         chk_grid.addWidget(self.maint_alerts_chk, 1, 0)
         chk_grid.addWidget(self.auto_update_chk, 1, 1)
-        chk_grid.addWidget(self.show_whats_new_chk, 2, 0, 1, 2)
+        chk_grid.addWidget(self.show_whats_new_chk, 2, 0)
+        chk_grid.addWidget(self.reduced_motion_chk, 2, 1)
         upd_lay.addLayout(chk_grid)
 
         self._upd_btn_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
@@ -3940,6 +3948,8 @@ class DashboardWindow(QMainWindow):
             self.maint_alerts_chk.setText(t("dash.set.maint_alerts"))
         self.auto_update_chk.setText(t("dash.set.chk.auto_update"))
         self.show_whats_new_chk.setText(t("dash.set.chk.whats_new"))
+        if hasattr(self, "reduced_motion_chk"):
+            self.reduced_motion_chk.setText(t("dash.set.reduced_motion"))
         self.ver_badge_lbl.setText(t("dash.set.ver_badge", ver=__version__))
         self.check_upd_btn.setText(t("dash.set.check_upd_btn"))
         self.whats_new_btn.setText(t("dash.set.whats_new_btn"))
@@ -4554,7 +4564,13 @@ class DashboardWindow(QMainWindow):
         )
 
     def set_market_rows(self, quotes: list[EconomyQuote]) -> None:
+        from .table_perf import batch_table_update
+
         self._market_rows = list(quotes)
+        with batch_table_update(self.market_table):
+            self._fill_market_rows(quotes)
+
+    def _fill_market_rows(self, quotes: list[EconomyQuote]) -> None:
         self.market_table.setRowCount(len(quotes))
         for r, q in enumerate(quotes):
             name_txt = self._quote_display_name(q)
@@ -7064,6 +7080,9 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "show_news_ticker_chk"):
             self.show_news_ticker_chk.setChecked(bool(cfg.show_news_ticker))
             self.maint_alerts_chk.setChecked(bool(cfg.maintenance_alerts_enabled))
+        if hasattr(self, "reduced_motion_chk"):
+            self.reduced_motion_chk.setChecked(bool(getattr(cfg, "reduced_motion", False)))
+        self.set_reduced_motion(bool(getattr(cfg, "reduced_motion", False)))
         if hasattr(self, "news_ticker"):
             self.news_ticker.set_ticker_enabled(bool(cfg.show_news_ticker))
             self.news_ticker.set_alerts_enabled(bool(cfg.maintenance_alerts_enabled))
@@ -8076,6 +8095,7 @@ class DashboardWindow(QMainWindow):
             "show_dashboard_on_start": self.show_start_chk.isChecked(),
             "show_news_ticker": self.show_news_ticker_chk.isChecked() if hasattr(self, "show_news_ticker_chk") else True,
             "maintenance_alerts_enabled": self.maint_alerts_chk.isChecked() if hasattr(self, "maint_alerts_chk") else True,
+            "reduced_motion": self.reduced_motion_chk.isChecked() if hasattr(self, "reduced_motion_chk") else False,
             "auto_check_updates": self.auto_update_chk.isChecked(),
             "show_whats_new": self.show_whats_new_chk.isChecked(),
             "stash_heatmap_enabled": self.shop_heatmap_btn.isChecked() if hasattr(self, "shop_heatmap_btn") else True,
@@ -8359,96 +8379,11 @@ class DashboardWindow(QMainWindow):
         self.shop_highlight_context_changed.emit(self._is_shop_view_active())
         self.visibility_changed.emit(True)
 
-    def set_news_snapshot(self, snapshot: NewsFeedSnapshot | None) -> None:
-        if hasattr(self, "news_ticker"):
-            self.news_ticker.set_news_snapshot(snapshot)
-
-    def set_server_notice(self, notice: ServerNotice | None) -> None:
-        if hasattr(self, "news_ticker"):
-            self.news_ticker.set_server_notice(notice)
-
-    @staticmethod
-    def _set_widget_alert_props(widget: QWidget, state: str, pulse: str) -> None:
-        changed = False
-        if widget.property("alertState") != state:
-            widget.setProperty("alertState", state)
-            changed = True
-        if widget.property("alertPulse") != pulse:
-            widget.setProperty("alertPulse", pulse)
-            changed = True
-        if changed:
-            st = widget.style()
-            if st is not None:
-                st.unpolish(widget)
-                st.polish(widget)
-            widget.update()
-
-    def _refresh_live_alert_controls(self) -> None:
-        active = self._live_active_count
-        unread = self._live_unread_count
-        pulse = "on" if (unread > 0 and self._live_alert_pulse_on) else "off"
-        if hasattr(self, "live_alert_btn"):
-            if unread > 0:
-                self.live_alert_btn.setText(t("dock.live.unread", count=unread))
-                self.live_alert_btn.setToolTip(t("dock.live.tip_unread", count=unread))
-                self._set_widget_alert_props(self.live_alert_btn, "unread", pulse)
-                self.live_alert_btn.show()
-            elif active > 0:
-                self.live_alert_btn.setText(t("dock.live.active", count=active))
-                self.live_alert_btn.setToolTip(t("dock.live.tip_active", count=active))
-                self._set_widget_alert_props(self.live_alert_btn, "active", "off")
-                self.live_alert_btn.show()
-            else:
-                self._set_widget_alert_props(self.live_alert_btn, "none", "off")
-                self.live_alert_btn.hide()
-
-        if hasattr(self, "open_live_market_btn"):
-            if unread > 0:
-                self.open_live_market_btn.setText(
-                    f"{t('live.flt.open_studio')} ({unread}!)"
-                )
-                self.open_live_market_btn.setToolTip(t("dock.live.tip_unread", count=unread))
-                self._set_widget_alert_props(self.open_live_market_btn, "unread", pulse)
-            else:
-                self.open_live_market_btn.setText(t("live.flt.open_studio"))
-                self.open_live_market_btn.setToolTip(t("live.flt.open_studio_tip"))
-                self._set_widget_alert_props(self.open_live_market_btn, "none", "off")
-
-    def _on_live_alert_pulse_tick(self) -> None:
-        if self._live_unread_count <= 0:
-            self.stop_live_alert_flash()
-            return
-        self._live_alert_pulse_on = not self._live_alert_pulse_on
-        self._refresh_live_alert_controls()
-
-    def stop_live_alert_flash(self) -> None:
-        if self._live_alert_timer.isActive():
-            self._live_alert_timer.stop()
-        self._live_alert_pulse_on = False
-        self._refresh_live_alert_controls()
-
-    def set_live_alert_status(
-        self,
-        active_count: int,
-        unread_count: int,
-        latest_listing: object | None = None,
-    ) -> None:
-        self._live_active_count = max(0, int(active_count or 0))
-        self._live_unread_count = max(0, int(unread_count or 0))
-        self._live_latest_listing = latest_listing
-        if self._live_unread_count > 0:
-            if not self._live_alert_timer.isActive():
-                self._live_alert_pulse_on = True
-                self._live_alert_timer.start()
-        else:
-            if self._live_alert_timer.isActive():
-                self._live_alert_timer.stop()
-            self._live_alert_pulse_on = False
-        self._refresh_live_alert_controls()
-
     def hideEvent(self, event) -> None:
         self._hide_upgrade_preview()
         self._hide_market_detail_preview()
+        if self._live_alert_timer.isActive():
+            self._live_alert_timer.stop()
         if hasattr(self, "news_ticker"):
             self.news_ticker.stop()
         self.shop_highlight_context_changed.emit(False)

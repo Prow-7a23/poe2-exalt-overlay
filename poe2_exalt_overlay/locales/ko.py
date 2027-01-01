@@ -1725,6 +1725,7 @@ STRINGS: dict[str, str] = {
     "dock.maint.tip": "서버 점검 / 재시작 공지 — 클릭하여 상세 보기",
     "dash.set.lbl.news": "소식 & 점검",
     "dash.set.show_news_ticker": "상단 바에 PoE 2 뉴스 & 패치 스크롤 표시",
+    "dash.set.reduced_motion": "애니메이션 줄이기 (뉴스 티커 및 깜빡임 알림을 고정 표시)",
     "dash.set.maint_alerts": "서버 점검 및 재시작 알림 표시",
     "live.alert.sound_tip": "새 실시간 매물 포착 시 3초 알림음 재생 (열면 중지): {state}",
     "live.status.reconnecting": "재연결 중…",

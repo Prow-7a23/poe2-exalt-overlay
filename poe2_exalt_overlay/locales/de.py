@@ -1725,6 +1725,7 @@ STRINGS: dict[str, str] = {
     "dock.maint.tip": "Serverwartung / Neustart — klicken für Details",
     "dash.set.lbl.news": "News & Wartung",
     "dash.set.show_news_ticker": "PoE-2-News- & Patch-Laufband in der oberen Leiste zeigen",
+    "dash.set.reduced_motion": "Bewegungen reduzieren (News-Ticker und blinkende Hinweise statisch halten)",
     "dash.set.maint_alerts": "Hinweise zu Serverwartung & Neustarts zeigen",
     "live.alert.sound_tip": "Spielt 3-Sekunden-Ton bei neuem Drop (stoppt beim Öffnen): {state}",
     "live.status.reconnecting": "NEUVERBINDUNG…",

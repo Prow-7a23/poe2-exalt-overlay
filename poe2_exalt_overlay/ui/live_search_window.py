@@ -1212,6 +1212,7 @@ class LiveSearchWindow(QDialog):
 
         # Kalıcı uyarı / yanıp sönme durumu
         self._alert_pulse_on: bool = False
+        self._reduced_motion: bool = False
         self._alert_taskbar_active: bool = False
         self._suppress_activate_ack_until: float = 0.0
         self._alert_pulse_timer = QTimer(self)
@@ -3383,13 +3384,25 @@ class LiveSearchWindow(QDialog):
                 self._alert_taskbar_active = False
             self._apply_alert_pulse_styles()
 
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion:
+            if self._alert_pulse_timer.isActive():
+                self._alert_pulse_timer.stop()
+            self._alert_pulse_on = self.total_unread_count() > 0
+            self._apply_alert_pulse_styles()
+        elif self.total_unread_count() > 0 and self.isVisible() and not self._alert_pulse_timer.isActive():
+            self._alert_pulse_timer.start()
+
     def _trigger_live_drop_alert(self, latest_added: TradeListing | None) -> None:
         """Yeni ilan düştüğünde 3sn ses, yanıp sönen kehribar uyarı ve görev çubuğu bildirimi başlatır."""
         if self._sound_enabled:
             play_live_drop_alert(enabled=True, duration_s=3.0)
-        if not self._alert_pulse_timer.isActive():
-            self._alert_pulse_on = True
+        self._alert_pulse_on = True
+        if not self._reduced_motion and not self._alert_pulse_timer.isActive():
             self._alert_pulse_timer.start()
+        elif self._reduced_motion and self._alert_pulse_timer.isActive():
+            self._alert_pulse_timer.stop()
         if not self.isVisible() or not self.isActiveWindow():
             if self.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
                 flash_window_taskbar(int(self.winId()), start=True, count=0, until_focus=True)
@@ -3400,6 +3413,10 @@ class LiveSearchWindow(QDialog):
     def _on_alert_pulse_tick(self) -> None:
         if self.total_unread_count() <= 0:
             self.stop_drop_alert_feedback(stop_audio=False, stop_flash=True)
+            return
+        if self._reduced_motion:
+            if self._alert_pulse_timer.isActive():
+                self._alert_pulse_timer.stop()
             return
         self._alert_pulse_on = not self._alert_pulse_on
         self._apply_alert_pulse_styles()
@@ -3962,11 +3979,6 @@ class LiveSearchWindow(QDialog):
         label_lbl.setStyleSheet("color:#F5E2B8;font-size:12px;font-weight:700;background:transparent;")
         hdr.addWidget(label_lbl)
 
-        chips_lay = QHBoxLayout()
-        chips_lay.setContentsMargins(2, 0, 2, 0)
-        chips_lay.setSpacing(4)
-        hdr.addLayout(chips_lay)
-
         unread_btn = QPushButton()
         unread_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         unread_btn.setToolTip(_tr("live.watch.mark_read_tip", "Okundu olarak işaretle"))
@@ -4066,6 +4078,13 @@ class LiveSearchWindow(QDialog):
         hdr.addWidget(rm_btn)
 
         card_lay.addLayout(hdr)
+
+        # Compact second row for filter summary chips so header action buttons never clip
+        chips_lay = QHBoxLayout()
+        chips_lay.setContentsMargins(28, 0, 8, 2)
+        chips_lay.setSpacing(4)
+        chips_lay.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        card_lay.addLayout(chips_lay)
 
         # Collapsible body with diagnostic line + waiting label + embedded feed table
         body = QWidget()
@@ -4347,6 +4366,13 @@ class LiveSearchWindow(QDialog):
         tbl = sess.table
         if tbl is None:
             return
+        tbl.setUpdatesEnabled(False)
+        try:
+            self._render_watch_feed_inner(sess, tbl)
+        finally:
+            tbl.setUpdatesEnabled(True)
+
+    def _render_watch_feed_inner(self, sess: LiveWatchSession, tbl: QTableWidget) -> None:
         self._cleanup_table_widgets(tbl)
         tbl.setRowCount(0)
 

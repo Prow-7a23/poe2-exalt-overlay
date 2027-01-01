@@ -985,6 +985,72 @@ QLabel {
     selection-background-color: #C89B3C;
     selection-color: #0E1016;
 }
+
+/* --- Keyboard Focus Rings (Modern Accessibility) --- */
+QPushButton:focus, QToolButton:focus {
+    border-color: #F3CA63;
+    outline: none;
+}
+QTabBar::tab:focus {
+    border-bottom: 2px solid #F3CA63;
+    color: #FFE9A8;
+}
+QCheckBox:focus {
+    color: #FFE9A8;
+}
+QTableWidget:focus, QTableView:focus, QListWidget:focus, QTreeWidget:focus {
+    border-color: #C89B3C;
+}
+
+/* --- Centralized Design-Token Property Selectors --- */
+QLabel[tone="muted"]   { color: #9DA7BE; background: transparent; }
+QLabel[tone="subtle"]  { color: #7F89A3; background: transparent; }
+QLabel[tone="gold"]    { color: #F3CA63; background: transparent; }
+QLabel[tone="success"] { color: #6EE7A8; background: transparent; }
+QLabel[tone="danger"]  { color: #FF9098; background: transparent; }
+QLabel[tone="info"]    { color: #A9D6FF; background: transparent; }
+QLabel[tone="body"]    { color: #D4DAE8; background: transparent; }
+
+QPushButton[variant="hero"] {
+    padding: 3px 7px;
+    font-size: 11px;
+}
+QPushButton[variant="ghost"] {
+    background-color: transparent;
+    border: 1px solid #2A3244;
+    color: #B4BDD2;
+}
+QPushButton[variant="ghost"]:hover {
+    background-color: #1D2333;
+    border-color: #C89B3C;
+    color: #FFE8A3;
+}
+QPushButton[variant="danger"] {
+    background-color: #2A161A;
+    border: 1px solid #6E3038;
+    color: #FF9AA2;
+}
+QPushButton[variant="danger"]:hover {
+    background-color: #3D1C22;
+    border-color: #F46060;
+    color: #FFD0D4;
+}
+
+QFrame[cardState="alert"] {
+    background-color: #2A1E0E;
+    border: 1px solid #F3CA63;
+    border-radius: 6px;
+}
+QFrame[cardState="ok"] {
+    background-color: #10241A;
+    border: 1px solid #2E8A57;
+    border-radius: 6px;
+}
+QFrame[cardState="danger"] {
+    background-color: #261317;
+    border: 1px solid #B83A44;
+    border-radius: 6px;
+}
 """
 
 _NO_SELECT_OBJECT_TOKENS: tuple[str, ...] = (
@@ -1122,4 +1188,67 @@ def enable_selectable_labels(root: QWidget) -> int:
             updated += 1
 
     return updated
+
+
+def repolish(widget: QWidget) -> None:
+    """Re-evaluate QSS dynamic property selectors on `widget` without re-parsing inline CSS."""
+    if widget is None:
+        return
+    st = widget.style()
+    if st is not None:
+        st.unpolish(widget)
+        st.polish(widget)
+    widget.update()
+
+
+def set_widget_state(widget: QWidget, **props: object) -> bool:
+    """Update one or more Qt dynamic properties and repolish only if a value actually changed."""
+    if widget is None:
+        return False
+    changed = False
+    for key, val in props.items():
+        if widget.property(key) != val:
+            widget.setProperty(key, val)
+            changed = True
+    if changed:
+        repolish(widget)
+    return changed
+
+
+def apply_accessible_names(root: QWidget) -> int:
+    """Ensure icon-only buttons and controls inside `root` expose accessible names from tooltips."""
+    if root is None:
+        return 0
+    from PySide6.QtWidgets import QAbstractButton, QLineEdit, QComboBox
+
+    updated = 0
+    for btn in root.findChildren(QAbstractButton):
+        if btn.accessibleName():
+            continue
+        tip = (btn.toolTip() or "").strip()
+        txt = (btn.text() or "").strip()
+        # Clean first line of tooltip for concise screen-reader / UIA name
+        tip_first = tip.splitlines()[0].strip() if tip else ""
+        if tip_first and (not txt or len(txt) <= 3 or not any(ch.isalnum() for ch in txt)):
+            btn.setAccessibleName(tip_first)
+            if tip and tip != tip_first and not btn.accessibleDescription():
+                btn.setAccessibleDescription(tip)
+            updated += 1
+        elif txt and not any(ch.isalnum() for ch in txt) and btn.objectName():
+            btn.setAccessibleName(btn.objectName())
+            updated += 1
+    for field in root.findChildren(QLineEdit):
+        if not field.accessibleName():
+            ph = (field.placeholderText() or field.toolTip() or "").strip()
+            if ph:
+                field.setAccessibleName(ph.splitlines()[0].strip())
+                updated += 1
+    for combo in root.findChildren(QComboBox):
+        if not combo.accessibleName():
+            tip = (combo.toolTip() or "").strip()
+            if tip:
+                combo.setAccessibleName(tip.splitlines()[0].strip())
+                updated += 1
+    return updated
+
 
