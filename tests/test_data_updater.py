@@ -693,3 +693,154 @@ def test_rollback_or_clear_handles_readonly_file(tmp_path: Path) -> None:
         assert not hot_dir.exists()
     finally:
         updater.close()
+
+
+def test_permission_error_on_manifest_and_startup_loaders_falls_back_safely(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Simulates Python 3.12 WinError 5 / PermissionError on Path.is_file/is_symlink/is_dir/exists."""
+    from poe2_exalt_overlay import data_updater
+    from poe2_exalt_overlay.build_profile import BuildProfile, load_build_profile
+    from poe2_exalt_overlay.config import AppConfig
+    from poe2_exalt_overlay.live_watcher import LiveSearchWatcher
+    from poe2_exalt_overlay.live_watches_store import LiveWatchStore
+    from poe2_exalt_overlay.session_tracker import load_snapshot
+    from poe2_exalt_overlay.upgrade_finder import EquippedGearStore
+
+    locked_dir = tmp_path / "locked"
+    locked_dir.mkdir()
+    hot_dir = locked_dir / "hot_data"
+    hot_dir.mkdir()
+    locked_manifest = hot_dir / ".manifest.json"
+    locked_config = locked_dir / "config.json"
+    locked_watches = locked_dir / "live_watches.json"
+    locked_watcher = locked_dir / "live_watcher.json"
+    locked_gear = locked_dir / "equipped_gear.json"
+    locked_profile = locked_dir / "build_profile.json"
+    locked_session = locked_dir / "session_state.json"
+
+    denied_paths = {
+        str(hot_dir),
+        str(locked_manifest),
+        str(locked_config),
+        str(locked_watches),
+        str(locked_watcher),
+        str(locked_gear),
+        str(locked_profile),
+        str(locked_session),
+        str(hot_dir / "data" / "core_stats.json"),
+    }
+
+    orig_is_file = Path.is_file
+    orig_is_symlink = Path.is_symlink
+    orig_is_dir = Path.is_dir
+    orig_exists = Path.exists
+
+    def _deny_err(p: Path) -> PermissionError:
+        err = PermissionError(13, "Access is denied", str(p))
+        err.winerror = 5  # type: ignore[attr-defined]
+        return err
+
+    def _fake_is_file(self: Path) -> bool:
+        if str(self) in denied_paths:
+            raise _deny_err(self)
+        return orig_is_file(self)
+
+    def _fake_is_symlink(self: Path) -> bool:
+        if str(self) in denied_paths:
+            raise _deny_err(self)
+        return orig_is_symlink(self)
+
+    def _fake_is_dir(self: Path) -> bool:
+        if str(self) in denied_paths:
+            raise _deny_err(self)
+        return orig_is_dir(self)
+
+    def _fake_exists(self: Path, *, follow_symlinks: bool = True) -> bool:
+        if str(self) in denied_paths:
+            raise _deny_err(self)
+        return orig_exists(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "is_file", _fake_is_file)
+    monkeypatch.setattr(Path, "is_symlink", _fake_is_symlink)
+    monkeypatch.setattr(Path, "is_dir", _fake_is_dir)
+    monkeypatch.setattr(Path, "exists", _fake_exists)
+
+    updater = HotDataUpdater(hot_data_dir=hot_dir)
+    try:
+        assert updater.local_manifest() is None
+        assert updater.local_data_version() == ""
+        assert data_updater.resolve_data_file("core_stats.json", hot_data_dir=hot_dir) is None
+        updater.rollback_or_clear()
+    finally:
+        updater.close()
+
+    assert AppConfig.load(locked_config) == AppConfig()
+    assert LiveWatchStore(locked_watches).load() == []
+    watcher = LiveSearchWatcher(locked_watcher)
+    watcher.load()
+    assert watcher.rules == []
+    assert EquippedGearStore(locked_gear)._read_raw() == {}
+    assert load_build_profile(locked_profile) == BuildProfile()
+    assert load_snapshot(locked_session) is None
+
+
+def test_download_and_install_falls_back_to_generation_slot_on_winerror5(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reproduces Windows [WinError 5] Access is denied on cache\\hot_data\\data (e.g. stale Admin ACL)."""
+    content = b'{"stats": ["generation_slot_ok"]}'
+    file_sha = hashlib.sha256(content).hexdigest()
+    bundle_bytes = _make_zip_bytes([("data/core_stats.json", content)])
+    bundle_sha = hashlib.sha256(bundle_bytes).hexdigest()
+    manifest_payload = {
+        "schema_version": 1,
+        "data_version": "2026.12.27.3",
+        "min_app_version": "1.0.0",
+        "bundle_name": DATA_BUNDLE_ASSET,
+        "bundle_size": len(bundle_bytes),
+        "bundle_sha256": bundle_sha,
+        "file_count": 1,
+        "files": {"data/core_stats.json": file_sha},
+    }
+
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    hot_dir = cache_dir / "hot_data"
+    hot_dir.mkdir()
+    (hot_dir / "data").mkdir()
+
+    def _always_winerror5_swap(_stage: Path, target: Path, _parent: Path) -> None:
+        err = PermissionError(13, "Erişim engellendi", str(target / "data"))
+        err.winerror = 5  # type: ignore[attr-defined]
+        raise err
+
+    monkeypatch.setattr(du, "_atomic_swap_directory", _always_winerror5_swap)
+    monkeypatch.setattr(du, "get_cache_dir", lambda: cache_dir)
+
+    client = _make_mock_release_client(bundle_bytes, manifest_payload, tag="v1.60.3")
+    updater = HotDataUpdater(http_client=client, hot_data_dir=hot_dir, cache_dir=cache_dir)
+    try:
+        info = updater.check_for_data_update(current_app_version="1.60.3")
+        assert info is not None
+        ok, msg = updater.download_and_install(info)
+        assert ok is True, msg
+        assert updater.local_data_version() == "2026.12.27.3"
+        assert (cache_dir / du.ACTIVE_POINTER_FILENAME).is_file()
+
+        resolved = resolve_data_file("core_stats.json", hot_data_dir=hot_dir)
+        assert resolved is not None and resolved.is_file()
+        assert json.loads(resolved.read_text(encoding="utf-8")) == {"stats": ["generation_slot_ok"]}
+        assert get_hot_data_dir() == updater.active_hot_data_dir()
+
+        updater.rollback_or_clear()
+        assert updater.local_data_version() == ""
+        assert not (cache_dir / du.ACTIVE_POINTER_FILENAME).exists()
+        assert resolve_data_file("core_stats.json", hot_data_dir=hot_dir) is None
+    finally:
+        updater.close()
+        client.close()
+
+

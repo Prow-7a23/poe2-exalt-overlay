@@ -317,7 +317,7 @@ def test_news_ticker_banner_dashboard_dock_and_preview() -> None:
         dash = DashboardWindow(cfg)
         dash.setStyleSheet(DARK_QSS)
         dash.resize(1240, 760)
-        assert dash.tabs.count() == 11
+        assert dash.tabs.count() == 6
         # Default minimumSizeHint stays compact
         assert dash.minimumSizeHint().height() <= 660
 

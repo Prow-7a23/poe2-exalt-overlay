@@ -202,5 +202,228 @@ Eşya Seviyesi: 78
 """
     jewel = parse_item_text(tr_jewel)
     assert jewel.item_class == "Jewels"
+    assert jewel.base_type == "Emerald"
     assert jewel.mods == []
+
+
+def test_tr_nominative_variants_helper() -> None:
+    from poe2_exalt_overlay.client_normalizer import _tr_nominative_variants
+
+    # Vowel-stem -s- buffer
+    assert "başlıklı maske" in _tr_nominative_variants("başlıklı maskesi")
+    assert "bağlı çizme" in _tr_nominative_variants("bağlı çizmesi")
+    assert "altın kolye" in _tr_nominative_variants("altın kolyesi")
+    assert "can şişe" in _tr_nominative_variants("can şişesi")
+    assert "denizci şapka" in _tr_nominative_variants("denizci şapkası")
+    assert "avcı ayakkabı" in _tr_nominative_variants("avcı ayakkabısı")
+    assert "barok targe" in _tr_nominative_variants("barok targesi")
+    assert "avcı palto" in _tr_nominative_variants("avcı paltosu")
+    assert "altın manto" in _tr_nominative_variants("altın mantosu")
+    assert "ipek cübbe" in _tr_nominative_variants("ipek cübbesi")
+    assert "bez sargı" in _tr_nominative_variants("bez sargısı")
+    assert "adak elbise" in _tr_nominative_variants("adak elbisesi")
+    assert "barbar dövüş sopa" in _tr_nominative_variants("barbar dövüş sopası")
+    assert "bilenmiş pençe" in _tr_nominative_variants("bilenmiş pençesi")
+    assert "hilal balta" in _tr_nominative_variants("hilal baltası")
+    assert "kül asa" in _tr_nominative_variants("kül asası")
+
+    # Consonant-softening reversal (ğ/c/b/d -> k/ç/p/t, ng -> nk)
+    assert "topaz yüzük" in _tr_nominative_variants("topaz yüzüğü")
+    assert "avcı başlık" in _tr_nominative_variants("avcı başlığı")
+    assert "akoya mızrak" in _tr_nominative_variants("akoya mızrağı")
+    assert "dengeli uzun kılıç" in _tr_nominative_variants("dengeli uzun kılıcı")
+    assert "altın taç" in _tr_nominative_variants("altın tacı")
+    assert "dövme çekiç" in _tr_nominative_variants("dövme çekici")
+    assert "kobra kırbaç" in _tr_nominative_variants("kobra kırbacı")
+    assert "dal çelenk" in _tr_nominative_variants("dal çelengi")
+
+    # Bare 3rd-person possessive vowel drop
+    assert "altın kalkan" in _tr_nominative_variants("altın kalkanı")
+    assert "altın eldiven" in _tr_nominative_variants("altın eldiveni")
+    assert "asker büyük miğfer" in _tr_nominative_variants("asker büyük miğferi")
+    assert "kolezyum zırh" in _tr_nominative_variants("kolezyum zırhı")
+    assert "ağır kemer" in _tr_nominative_variants("ağır kemeri")
+    assert "topaz tılsım" in _tr_nominative_variants("topaz tılsımı")
+    assert "demir rün" in _tr_nominative_variants("demir rünü")
+    assert "bozulma alamet" in _tr_nominative_variants("bozulma alameti")
+
+    # Irregular vowel-drop stems & apostrophe loanwords
+    assert "göğüs" in _tr_nominative_variants("göğsü")
+    assert "boyun" in _tr_nominative_variants("boynu")
+    assert "omuz" in _tr_nominative_variants("omzu")
+    assert "alın" in _tr_nominative_variants("alnı")
+    assert "burun" in _tr_nominative_variants("burnu")
+    assert "uçurum mühür" in _tr_nominative_variants("uçurum mührü")
+    assert "claymore" in _tr_nominative_variants("claymore'u")
+    assert "cinquedea" in _tr_nominative_variants("cinquedea'sı")
+
+
+def test_tr_nominative_bases_and_plural_classes_end_to_end() -> None:
+    cases = [
+        ("Yüzükler", "Normal", ["Topaz Yüzük"], "Rings", "Topaz Ring"),
+        ("Yüzükler", "Nadir", ["Kıvılcım Halkası", "Safir Yüzük"], "Rings", "Sapphire Ring"),
+        (
+            "Çift Elli Kılıçlar",
+            "Nadir",
+            ["Kıyamet Kesicisi", "Dengeli Uzun Kılıç"],
+            "Two Hand Swords",
+            "Balanced Longsword",
+        ),
+        ("Başlıklar", "Normal", ["Avcı Başlık"], "Helmets", "Hunter Hood"),
+        ("Miğferler", "Normal", ["Asker Büyük Miğfer"], "Helmets", "Soldier Greathelm"),
+        ("Kasklar", "Normal", ["Başlıklı Maske"], "Helmets", "Hooded Mask"),
+        ("Mızraklar", "Normal", ["Akoya Mızrak"], "Spears", "Akoyan Spear"),
+        ("Tılsımlar", "Normal", ["Topaz Tılsım"], "Charms", "Topaz Charm"),
+        ("Başlıklar", "Normal", ["Dal Çelenk"], "Helmets", "Twig Circlet"),
+        ("Yüzükler", "Normal", ["Uçurum Mühür"], "Rings", "Abyssal Signet"),
+    ]
+    for cls_tr, rarity_tr, name_lines, exp_cls, exp_base in cases:
+        raw = "\n".join([
+            f"Eşya Sınıfı: {cls_tr}",
+            f"Nadirlik: {rarity_tr}",
+            *name_lines,
+            "--------",
+            "Eşya Seviyesi: 65",
+        ])
+        norm = normalize_poe2_clipboard_text(raw)
+        assert f"Item Class: {exp_cls}" in norm
+        assert exp_base in norm
+        parsed = parse_item_text(raw)
+        assert parsed.item_class == exp_cls
+        assert parsed.base_type == exp_base
+
+
+def test_tr_possessive_forms_still_work() -> None:
+    possessive_cases = [
+        ("Yüzük", "Topaz Yüzüğü", "Rings", "Topaz Ring"),
+        ("Çift Elli Kılıç", "Dengeli Uzun Kılıcı", "Two Hand Swords", "Balanced Longsword"),
+        ("Başlık", "Avcı Başlığı", "Helmets", "Hunter Hood"),
+        ("Gövde Zırhı", "Kolezyum Zırhı", "Body Armours", "Colosseum Plate"),
+    ]
+    for cls_tr, base_tr, exp_cls, exp_base in possessive_cases:
+        raw = f"Eşya Sınıfı: {cls_tr}\nNadirlik: Normal\n{base_tr}\n--------\nEşya Seviyesi: 70\n"
+        parsed = parse_item_text(raw)
+        assert parsed.item_class == exp_cls
+        assert parsed.base_type == exp_base
+
+
+def test_tr_magic_and_quality_tier_prefixes_and_dotless_i() -> None:
+    cases = [
+        ("Yüzükler", "Büyülü", "Kıvılcımlı Topaz Yüzük", "Rings", "Topaz Ring"),
+        ("Yüzükler", "Büyülü", "Üstün Kıvılcımlı Topaz Yüzük", "Rings", "Topaz Ring"),
+        ("Çift Elli Kılıçlar", "Normal", "Üstün Dengeli Uzun Kılıç", "Two Hand Swords", "Balanced Longsword"),
+        ("Çift Elli Kılıçlar", "Büyülü", "Üstün Dengeli Uzun Kılıç", "Two Hand Swords", "Balanced Longsword"),
+        ("Başlıklar", "Normal", "Olağanüstü Avcı Başlık", "Helmets", "Hunter Hood"),
+        ("Yüzükler", "Normal", "Kaliteli Topaz Yüzük", "Rings", "Topaz Ring"),
+        # Exact base starting with "Kaliteli " must NOT be stripped
+        ("Kemerler", "Normal", "Kaliteli Kemer", "Belts", "Fine Belt"),
+        # Exact rune starting with "Üstün " must NOT be stripped
+        ("Soketlenebilir", "Normal", "Üstün Asalet Rünü", "Socketable", "Greater Rune of Nobility"),
+        # Tier prefixes
+        ("Başlıklar", "Normal", "Rün İşlemeli Avcı Başlık", "Helmets", "Runeforged Hunter Hood"),
+        ("Gövde Zırhları", "Normal", "Rün Ustalıklı İpek Cübbe", "Body Armours", "Runemastered Silk Robe"),
+        ("Yüzükler", "Normal", "Gelişmiş Topaz Yüzük", "Rings", "Advanced Topaz Ring"),
+        ("Başlıklar", "Normal", "Uzman Avcı Başlık", "Helmets", "Expert Hunter Hood"),
+        ("Yüzükler", "Normal", "Zenginleştirilmiş Topaz Yüzük", "Rings", "Enriched Topaz Ring"),
+        ("Başlıklar", "Büyülü", "Kıvılcımlı Rün İşlemeli Avcı Başlık", "Helmets", "Runeforged Hunter Hood"),
+        # Turkish I / İ mismatch resilience
+        ("Gövde Zırhları", "Normal", "Ipek Cübbe", "Body Armours", "Silk Robe"),
+        ("Gövde Zırhları", "Büyülü", "Kıvılcımlı Ipek Cübbe", "Body Armours", "Silk Robe"),
+    ]
+    for cls_tr, rarity_tr, line, exp_cls, exp_base in cases:
+        raw = f"Eşya Sınıfı: {cls_tr}\nNadirlik: {rarity_tr}\n{line}\n--------\nEşya Seviyesi: 72\n"
+        parsed = parse_item_text(raw)
+        assert parsed.item_class == exp_cls, f"Class mismatch for {line}"
+        assert parsed.base_type == exp_base, f"Base mismatch for {line}: got {parsed.base_type!r}"
+
+
+def test_tr_all_common_plural_item_classes() -> None:
+    expected_classes = {
+        "Yüzükler": "Rings",
+        "Başlıklar": "Helmets",
+        "Kasklar": "Helmets",
+        "Miğferler": "Helmets",
+        "Eldivenler": "Gloves",
+        "Çizmeler": "Boots",
+        "Ayakkabılar": "Boots",
+        "Gövde Zırhları": "Body Armours",
+        "Zırhlar": "Body Armours",
+        "Kolyeler": "Amulets",
+        "Kemerler": "Belts",
+        "Tek Elli Kılıçlar": "One Hand Swords",
+        "Çift Elli Kılıçlar": "Two Hand Swords",
+        "İki Elli Kılıçlar": "Two Hand Swords",
+        "Tek Elli Baltalar": "One Hand Axes",
+        "Çift Elli Baltalar": "Two Hand Axes",
+        "Tek Elli Topuzlar": "One Hand Maces",
+        "Çift Elli Topuzlar": "Two Hand Maces",
+        "Mızraklar": "Spears",
+        "Yaylar": "Bows",
+        "Arbaletler": "Crossbows",
+        "Asalar": "Staves",
+        "Değnekler": "Wands",
+        "Dövüş Sopaları": "Quarterstaves",
+        "Septerler": "Sceptres",
+        "Hançerler": "Daggers",
+        "Pençeler": "Claws",
+        "Gürzler": "Flails",
+        "Kalkanlar": "Shields",
+        "Kule Kalkanları": "Shields",
+        "Armalı Kalkanlar": "Shields",
+        "Küçük Kalkanlar": "Bucklers",
+        "Odaklar": "Foci",
+        "Sadaklar": "Quivers",
+        "Can Şişeleri": "Life Flasks",
+        "Mana Şişeleri": "Mana Flasks",
+        "Tılsımlar": "Charms",
+        "Mücevherler": "Jewels",
+        "Yoltaşları": "Waystones",
+        "Talismanlar": "Talismans",
+        "Tuzaklar": "Traps",
+        "Yadigârlar": "Relics",
+        "Alametler": "Omen",
+    }
+    for tr_cls, en_cls in expected_classes.items():
+        raw = f"Eşya Sınıfı: {tr_cls}\nNadirlik: Normal\nTopaz Yüzük\n--------\nEşya Seviyesi: 50\n"
+        norm = normalize_poe2_clipboard_text(raw)
+        assert norm.splitlines()[0] == f"Item Class: {en_cls}", f"Failed for {tr_cls}: {norm.splitlines()[0]}"
+
+
+def test_load_client_lang_map_cleans_stale_lang_prefix(monkeypatch, tmp_path) -> None:
+    import json
+
+    from poe2_exalt_overlay import client_normalizer, data_updater
+
+    fake_tr = tmp_path / "tr.json"
+    fake_tr.write_text(
+        json.dumps(
+            {
+                "lang": "tr",
+                "headers": {"Eşya Sınıfı": "Item Class", "Nadirlik": "Rarity"},
+                "rarities": {"normal": "Normal"},
+                "classes": {"Tek Elli Kılıç": "One Hand Swords"},
+                "bases": {
+                    "Kanlı Kılıcı": "/tr/Bloodied Blade",
+                    "Topaz Yüzüğü": "Topaz Ring",
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        data_updater,
+        "resolve_data_file",
+        lambda rel: fake_tr if rel == "client_maps/tr.json" else None,
+    )
+    client_normalizer.load_client_lang_map.cache_clear()
+    try:
+        loaded = client_normalizer.load_client_lang_map("tr")
+        assert loaded["bases"]["Kanlı Kılıcı"] == "Bloodied Blade"
+        assert loaded["bases_low"]["kanlı kılıcı"] == "Bloodied Blade"
+        assert loaded["bases_low"]["kanlı kılıç"] == "Bloodied Blade"
+        assert loaded["bases_low"]["topaz yüzük"] == "Topaz Ring"
+    finally:
+        client_normalizer.load_client_lang_map.cache_clear()
+
 

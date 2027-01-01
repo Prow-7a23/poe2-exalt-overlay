@@ -1,0 +1,1277 @@
+{
+  "version": 1,
+  "canvas_size": [
+    64,
+    64
+  ],
+  "format": "PNG",
+  "mode": "RGBA",
+  "count": 79,
+  "total_png_bytes": 559229,
+  "icons": {
+    "waystone_t15": {
+      "file": "waystone_t15.png",
+      "name": "Waystone (Tier 15)",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Maps/EndgameMaps/EndgameMap15.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8216,
+      "sha256": "2e4cd46b781b540cd00b47f5fea3db5374488a153359b9c6ead9e489d9fc6b1a"
+    },
+    "precursor_tablet": {
+      "file": "precursor_tablet.png",
+      "name": "Precursor Tablet",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/PrecursorTablets/PrecursorTabletGeneric.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8206,
+      "sha256": "cff9046eb9fec37c3ae3183d4121befb7e8c9f55f11ba213bad7d6b87e9ebeb9"
+    },
+    "overseer_precursor_tablet": {
+      "file": "overseer_precursor_tablet.png",
+      "name": "Overseer Precursor Tablet",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBoss.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8300,
+      "sha256": "23f5590ae68438cba11b1849ab27eee57eb8dc9701c196f3f4183c8c317f3cf6"
+    },
+    "ancient_crisis_fragment": {
+      "file": "ancient_crisis_fragment.png",
+      "name": "Ancient Crisis Fragment",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/QuestItems/PinnacleKey1.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 9748,
+      "sha256": "26e9ff0a8c8e769ea91392cb7820af5c9273c2f011e90d8323a478eecb0f9acd"
+    },
+    "faded_crisis_fragment": {
+      "file": "faded_crisis_fragment.png",
+      "name": "Faded Crisis Fragment",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/QuestItems/PinnacleKey2.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8925,
+      "sha256": "cbd08e17f1ffbf7d49401d6f37153983ff05235a9db74c1769f4283bd9289018"
+    },
+    "weathered_crisis_fragment": {
+      "file": "weathered_crisis_fragment.png",
+      "name": "Weathered Crisis Fragment",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/QuestItems/PinnacleKey3.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 9709,
+      "sha256": "5db9f155addf8525b7774e04598350b7933da9dd334e760d5b7021ed58c7b5f5"
+    },
+    "morior_invictus": {
+      "file": "morior_invictus.png",
+      "name": "Morior Invictus",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/BodyArmours/Uniques/MoriorInvictus_M.webp",
+      "source_size": [
+        212,
+        316
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5723,
+      "sha256": "af454fc9a268255fd90523cb30e8e27ed07da33989762eb8e1614e806aa4dccd"
+    },
+    "sacred_flame": {
+      "file": "sacred_flame.png",
+      "name": "Sacred Flame",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Weapons/OneHandWeapons/Scepters/Uniques/SacredFlame.webp",
+      "source_size": [
+        212,
+        316
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 3561,
+      "sha256": "854c50730bd57082af03a497fd574bc9eec9e830d169e03afa2582a20ad9a090"
+    },
+    "prism_of_belief": {
+      "file": "prism_of_belief.png",
+      "name": "Prism of Belief",
+      "mechanic": "core",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Jewels/SacredFlameJewel.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6434,
+      "sha256": "4b64522ec25cfacff2d62dc4e0025973634e9c91d2d187ff2f83e590c1b6e01d"
+    },
+    "abyss_precursor_tablet": {
+      "file": "abyss_precursor_tablet.png",
+      "name": "Abyss Precursor Tablet",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/PrecursorTablets/PrecursorTabletAbyss.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8350,
+      "sha256": "7eb732609a41371a9461df9495a58d31e05a5bbbe866b69302bd576583dd4079"
+    },
+    "preserved_jawbone": {
+      "file": "preserved_jawbone.png",
+      "name": "Preserved Jawbone",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Abyss/PreservedJawbone.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7050,
+      "sha256": "5fb49c6b1228fecd125096ab484152148c7df7bb72ff764693fe92c25cc4337b"
+    },
+    "preserved_rib": {
+      "file": "preserved_rib.png",
+      "name": "Preserved Rib",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Abyss/PreservedRibs.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7122,
+      "sha256": "e1ce9dba0b5f1d58f78288255168c56f4513b236ca9c914441bf9bde25adea03"
+    },
+    "preserved_collarbone": {
+      "file": "preserved_collarbone.png",
+      "name": "Preserved Collarbone",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Abyss/PreservedCalvicle.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 3780,
+      "sha256": "e3105947f0ebcc39f859c2cfe560b8c4b5fc5b871205d456c9a638a897cbd380"
+    },
+    "preserved_cranium": {
+      "file": "preserved_cranium.png",
+      "name": "Preserved Cranium",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Abyss/PreservedCranium.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6388,
+      "sha256": "10cc5975124748bf7baff7c1f77c7f856cd30c21a2144ad6a3da09e29bafb7d5"
+    },
+    "omen_of_the_liege": {
+      "file": "omen_of_the_liege.png",
+      "name": "Omen of the Liege",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/OmenOnAbyssGuarenteedLichTypeMod2.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6648,
+      "sha256": "c2837c0791cfe661fd966dc5b9998d700bec92ea412d0de2f9aca1947ec30427"
+    },
+    "omen_of_the_blackblooded": {
+      "file": "omen_of_the_blackblooded.png",
+      "name": "Omen of the Blackblooded",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/OmenOnAbyssGuarenteedLichTypeMod3.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5997,
+      "sha256": "543642882a4b51ea5208aaa6d813110926fbdfd38bb971db15e6a010474f3d67"
+    },
+    "omen_of_the_sovereign": {
+      "file": "omen_of_the_sovereign.png",
+      "name": "Omen of the Sovereign",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/OmenOnAbyssGuarenteedLichTypeMod1.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6365,
+      "sha256": "04b0e709a5b246c9269a5c26bbc5a36715c04b0d12817feca92dc792d6d46d26"
+    },
+    "omen_of_light": {
+      "file": "omen_of_light.png",
+      "name": "Omen of Light",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/OmenOnAnnulRemoveAbyssMod.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6727,
+      "sha256": "457b15f1157362ec90e8ea3cc3c2927ac48d75c049e080dc7e13941c69335833"
+    },
+    "omen_of_abyssal_echoes": {
+      "file": "omen_of_abyssal_echoes.png",
+      "name": "Omen of Abyssal Echoes",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/OmenOnAbyssRerollOptions.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8785,
+      "sha256": "49106c2a23c02c22037c0e58dccc3349c4b4d4fe217c1253bbd1e9d03ddabf14"
+    },
+    "amanamus_gaze": {
+      "file": "amanamus_gaze.png",
+      "name": "Amanamu's Gaze",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/AbyssalEyeSocketables/AmanamusGaze.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8291,
+      "sha256": "b0c71d65a10832060d1629f727ca9c30287b95bceedb7742434f8324fd583bc4"
+    },
+    "kurgals_gaze": {
+      "file": "kurgals_gaze.png",
+      "name": "Kurgal's Gaze",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/AbyssalEyeSocketables/KurgalsGaze.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8111,
+      "sha256": "a2f66c62134882eb4ed55624a5e589637cde5cdcc44f2980965d5a68b6667b10"
+    },
+    "ulamans_gaze": {
+      "file": "ulamans_gaze.png",
+      "name": "Ulaman's Gaze",
+      "mechanic": "abyss",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/AbyssalEyeSocketables/UlamansGaze.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8369,
+      "sha256": "a0c5d2c996a0fa199f86934fe5d2de4b91264273fe4cbe8edac9646a81c7433b"
+    },
+    "breach_precursor_tablet": {
+      "file": "breach_precursor_tablet.png",
+      "name": "Breach Precursor Tablet",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/PrecursorTablets/PrecursorTabletBreach.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8377,
+      "sha256": "41bcd7ab76637dc5df5344652e371fada0d34be8dd1538a0d19ae68427c63113"
+    },
+    "breach_splinter": {
+      "file": "breach_splinter.png",
+      "name": "Breach Splinter",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Breach/BreachstoneSplinter.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4130,
+      "sha256": "f166b07afc0f8773b6e83fe19b3962bd81a257e007704fca6bbf76cc29666812"
+    },
+    "breachstone": {
+      "file": "breachstone.png",
+      "name": "Breachstone",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Breach/Breachstone.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5643,
+      "sha256": "95996edf2c833a84263c673d807a5959e5d277df54390a2f707ea9a43539af19"
+    },
+    "breach_ring": {
+      "file": "breach_ring.png",
+      "name": "Breach Ring",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Rings/Basetypes/BreachRing.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7715,
+      "sha256": "58f1125b4497050176f89ecb9a9248f8e6ae8f9faa15b5185798ca603941e110"
+    },
+    "flesh_catalyst": {
+      "file": "flesh_catalyst.png",
+      "name": "Flesh Catalyst",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Breach/BreachCatalystLife.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7270,
+      "sha256": "7386119a31c7ad0bb70d2a7ced49eb69ab91476ae5ea1ff201a22edd5de32399"
+    },
+    "neural_catalyst": {
+      "file": "neural_catalyst.png",
+      "name": "Neural Catalyst",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Breach/BreachCatalystMana.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7263,
+      "sha256": "9f8c70c284aab8c49fc7c55ead45ca716afe8e87107330eff310c6e43cd8fe52"
+    },
+    "adaptive_catalyst": {
+      "file": "adaptive_catalyst.png",
+      "name": "Adaptive Catalyst",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Breach/BreachCatalystAttribute.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7124,
+      "sha256": "a83e69e70bce332c80655e6b6ae1df2dba30edb1508fb22c90ba4aa074c80dbd"
+    },
+    "hand_of_wisdom_and_action": {
+      "file": "hand_of_wisdom_and_action.png",
+      "name": "Hand of Wisdom and Action",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/Gloves/Uniques/HandOfWisdomAndAction.webp",
+      "source_size": [
+        212,
+        212
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7324,
+      "sha256": "6af6b039fef3cbc6eeef1f6b168f99baadf9d016492450d3253ccf101fa18d7b"
+    },
+    "pandemonius": {
+      "file": "pandemonius.png",
+      "name": "The Pandemonius",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Amulets/Uniques/ThePandemonius.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7722,
+      "sha256": "c91079ca633791d5069b15bc86fb9ff20deb41177803c691784ba3296aba21ef"
+    },
+    "skin_of_the_loyal": {
+      "file": "skin_of_the_loyal.png",
+      "name": "Skin of the Loyal",
+      "mechanic": "breach",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/BodyArmours/Uniques/SkinOfTheLoyal.webp",
+      "source_size": [
+        212,
+        316
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5020,
+      "sha256": "9b647c1a460ce544f27dd477786f4931c5f636731290c34dc9c3c27fa569f177"
+    },
+    "delirium_precursor_tablet": {
+      "file": "delirium_precursor_tablet.png",
+      "name": "Delirium Precursor Tablet",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/PrecursorTablets/PrecursorTabletDelirium.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8664,
+      "sha256": "9a083482fa25f73d4f4780ececeff1a4ac1327a517947e1c022d9478e96ecf71"
+    },
+    "simulacrum_splinter": {
+      "file": "simulacrum_splinter.png",
+      "name": "Simulacrum Splinter",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Maps/DeliriumSplinter.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5555,
+      "sha256": "07e7d3c9a650bc9aaa48ead80203f82baa98fadebd7134ab5f986c6afd404bcd"
+    },
+    "simulacrum": {
+      "file": "simulacrum.png",
+      "name": "Simulacrum",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Maps/DeliriumFragment.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8827,
+      "sha256": "50616eb2e3572ee2d75b59666f88c9a318f1dbc38900c5fb4af20481477cde47"
+    },
+    "distilled_ire": {
+      "file": "distilled_ire.png",
+      "name": "Distilled Ire",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/DistilledEmotions/DilutedDistilledIre.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5586,
+      "sha256": "8f24fb541cc328892b6526c04516d2a589502e48cc08becc3c5cde25159a7e9c"
+    },
+    "distilled_greed": {
+      "file": "distilled_greed.png",
+      "name": "Distilled Greed",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/DistilledEmotions/DilutedDistilledGreed.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5680,
+      "sha256": "b67a45e57b6c8f8fc5ee75c38b7b666f2cc43c9f91a312a7fddcc7db441080e0"
+    },
+    "distilled_paranoia": {
+      "file": "distilled_paranoia.png",
+      "name": "Distilled Paranoia",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/DistilledEmotions/DistilledParanoia.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6481,
+      "sha256": "6c8762926ef010113cda2152baf92159a49e15baa209f38a7906527556bef4c2"
+    },
+    "distilled_fear": {
+      "file": "distilled_fear.png",
+      "name": "Distilled Fear",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/DistilledEmotions/ConcentratedDistilledFear.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7681,
+      "sha256": "d7622f8355f7ac2b68597bcf0240044113093b29efbc98754f66fc323ff6f712"
+    },
+    "distilled_suffering": {
+      "file": "distilled_suffering.png",
+      "name": "Distilled Suffering",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/DistilledEmotions/ConcentratedDistilledSuffering.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7607,
+      "sha256": "b7500a370a674c4ff3b6cc909548b43256dd9db8be8375f32fdd280664ec6074"
+    },
+    "distilled_isolation": {
+      "file": "distilled_isolation.png",
+      "name": "Distilled Isolation",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/DistilledEmotions/ConcentratedDistilledIsolation.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7829,
+      "sha256": "db031f847f4fcd2f74d7cb29ac9741c66847a1b0b49106e172cbcd535af7739d"
+    },
+    "megalomaniac": {
+      "file": "megalomaniac.png",
+      "name": "Megalomaniac",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Jewels/DeliriumJewel.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8089,
+      "sha256": "44b3c273309977e641965165f85d074354986e1d79d7e8c01fed5c6605983073"
+    },
+    "melting_maelstrom": {
+      "file": "melting_maelstrom.png",
+      "name": "Melting Maelstrom",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Flasks/Uniques/MeltingMaelstrom.webp",
+      "source_size": [
+        105,
+        212
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4576,
+      "sha256": "66b68b8797acaae1668e25afed8142f494d45253d847ad9b736d1afbda187154"
+    },
+    "assailum": {
+      "file": "assailum.png",
+      "name": "Assailum",
+      "mechanic": "delirium",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/Helmets/Uniques/Assailum.webp",
+      "source_size": [
+        212,
+        212
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6914,
+      "sha256": "70fa3cd3ddb7654c9970fbaafd5c0bd7ee1010d311706e23a7d0abd2bf3a7517"
+    },
+    "expedition_precursor_tablet": {
+      "file": "expedition_precursor_tablet.png",
+      "name": "Expedition Precursor Tablet",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/PrecursorTablets/PrecursorTabletExpedition.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8656,
+      "sha256": "d6514e74505996049d19d62a9960180a96039115ff282bb5291872a6797bad85"
+    },
+    "expedition_logbook": {
+      "file": "expedition_logbook.png",
+      "name": "Expedition Logbook",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Expedition2/ExpeditionLogbook5.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6846,
+      "sha256": "ca588296dd94f849f6d0edb63663a609897bee3339d587a24ca7a4da425a5205"
+    },
+    "exotic_coinage": {
+      "file": "exotic_coinage.png",
+      "name": "Exotic Coinage",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Expedition/BarterRefreshCurrency.webp",
+      "source_size": [
+        80,
+        80
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4883,
+      "sha256": "6e977ee4b163973fbf80a50e5ea445ce411e76b668a33f5610f39831114be790"
+    },
+    "astragali": {
+      "file": "astragali.png",
+      "name": "Astragali",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Expedition/GamblerRefreshCurrency.webp",
+      "source_size": [
+        80,
+        80
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6573,
+      "sha256": "90cb69b29899f221cfc85c735e25e7d0e51724b3ba1d877f5f83af928df6e508"
+    },
+    "scrap_metal": {
+      "file": "scrap_metal.png",
+      "name": "Scrap Metal",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Expedition/DealerRefreshCurrency.webp",
+      "source_size": [
+        80,
+        80
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5720,
+      "sha256": "f074b725efd0b4fa599f7e54ab341323cc051fec6b30f5780b1f2a18f6215aa2"
+    },
+    "burial_medallion": {
+      "file": "burial_medallion.png",
+      "name": "Burial Medallion",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Expedition/DannigRerollCurrency.webp",
+      "source_size": [
+        80,
+        80
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7733,
+      "sha256": "7a91f880d6d26332eec18466bdbca87199c06d3a032f67ffa5ed696f0ce2fc29"
+    },
+    "olroths_resolve": {
+      "file": "olroths_resolve.png",
+      "name": "Olroth's Resolve",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Flasks/Uniques/OlrothsResolve.webp",
+      "source_size": [
+        105,
+        212
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 3565,
+      "sha256": "ae722325ef9bb325a97566ecc0bb8a68e842bd5a21679f413c9039b642637bc3"
+    },
+    "svalinn": {
+      "file": "svalinn.png",
+      "name": "Svalinn",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Offhand/Shields/Uniques/Svalinn.webp",
+      "source_size": [
+        212,
+        420
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4611,
+      "sha256": "622d16da5f595730826ee657563227ad7f65f772b8b52aa4d6aba310d69db5af"
+    },
+    "heroic_tragedy": {
+      "file": "heroic_tragedy.png",
+      "name": "Heroic Tragedy",
+      "mechanic": "expedition",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Jewels/ExpeditionJewel.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8391,
+      "sha256": "9e8a037137cb2ddc0e114275862691c4c1adb47d1d78d6110b5619742a02c2f5"
+    },
+    "ritual_precursor_tablet": {
+      "file": "ritual_precursor_tablet.png",
+      "name": "Ritual Precursor Tablet",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/PrecursorTablets/PrecursorTabletRitual.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8691,
+      "sha256": "e3bd4bbee69d599fcfdeb29217040f73eec09de61a204d020c30489c911ea04c"
+    },
+    "an_audience_with_the_king": {
+      "file": "an_audience_with_the_king.png",
+      "name": "An Audience with the King",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Ritual/VoodooKingEffigy.webp",
+      "source_size": [
+        80,
+        80
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7735,
+      "sha256": "d52a5074c5f7abd43c873d28a5fe33065ce5e6fe5d0c6c9874c7002698e5566e"
+    },
+    "omen_of_whittling": {
+      "file": "omen_of_whittling.png",
+      "name": "Omen of Whittling",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/VoodooOmens1Dark.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7174,
+      "sha256": "08e3d137b7c2555b7105a1fef356ef0c9911a5a28787d0913070e591efead3f6"
+    },
+    "omen_of_dextral_erasure": {
+      "file": "omen_of_dextral_erasure.png",
+      "name": "Omen of Dextral Erasure",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/VoodooOmens3Dark.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7280,
+      "sha256": "256ef9147fca24d4a983ac6c7ea2432a2ff5cd19798ec06817971c653465ce77"
+    },
+    "omen_of_sinistral_annulment": {
+      "file": "omen_of_sinistral_annulment.png",
+      "name": "Omen of Sinistral Annulment",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/VoodooOmens2Purple.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8403,
+      "sha256": "033c39e5f6b6b4cc85f0c82523bb782d88a61ccab44dc0043347e7afafb309db"
+    },
+    "omen_of_amelioration": {
+      "file": "omen_of_amelioration.png",
+      "name": "Omen of Amelioration",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/VoodooOmens3Blue.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7618,
+      "sha256": "02b1867010ce7db8c4c5b34dc4865f082332a163c970fa51bd92d1437803adcc"
+    },
+    "omen_of_corruption": {
+      "file": "omen_of_corruption.png",
+      "name": "Omen of Corruption",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/Omens/VoodooOmens3Red.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8111,
+      "sha256": "3f51062395c3f1a9814a182b977c3b0328ab66ec8bbd83366986a37b70931352"
+    },
+    "ingenuity": {
+      "file": "ingenuity.png",
+      "name": "Ingenuity",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Belts/Uniques/Widowmaker.webp",
+      "source_size": [
+        212,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4554,
+      "sha256": "9814b08bc03e36f1f80a7cc83ca607c16d5c7e6015df9ed5a8243ae597a7c861"
+    },
+    "from_nothing": {
+      "file": "from_nothing.png",
+      "name": "From Nothing",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Jewels/RitualJewel.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8034,
+      "sha256": "0ca98e78c8915960efd60c9216c81712bbf359b4055ae292d4248e84f92c9b2b"
+    },
+    "pragmatism": {
+      "file": "pragmatism.png",
+      "name": "Pragmatism",
+      "mechanic": "ritual",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/BodyArmours/Uniques/Pragmatism.webp",
+      "source_size": [
+        212,
+        316
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4658,
+      "sha256": "72d67aa9cf3cb5e742f4b9c20e7e25381fe2f2a294424d2e79bad6f628cb7be1"
+    },
+    "vaal_orb": {
+      "file": "vaal_orb.png",
+      "name": "Vaal Orb",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyVaal.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 9014,
+      "sha256": "aa3d3c10fd288cf89b989fd4906ed59cb3b0a2b203f084b2fa9af256e57a1e62"
+    },
+    "greater_jewellers_orb": {
+      "file": "greater_jewellers_orb.png",
+      "name": "Greater Jeweller's Orb",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyRerollSocketNumbers02.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7762,
+      "sha256": "cd524283bb8e9dac8e4b0f4e476549be565c0b2f1e483082f9dc10d5fab4c33f"
+    },
+    "perfect_jewellers_orb": {
+      "file": "perfect_jewellers_orb.png",
+      "name": "Perfect Jeweller's Orb",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyRerollSocketNumbers03.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 9320,
+      "sha256": "497e8ae646067c22d9da579345431b02f93ec356d3336b6e213a26e50accc9d4"
+    },
+    "soul_core_of_azcapa": {
+      "file": "soul_core_of_azcapa.png",
+      "name": "Soul Core of Azcapa",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/SoulCores/GreaterSoulCoreWealthRarity.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7208,
+      "sha256": "b96ad1ffed1f9312d47de5ffc4f73abf491014b56c3d47d642fec93b507b2574"
+    },
+    "soul_core_of_citaqualotl": {
+      "file": "soul_core_of_citaqualotl.png",
+      "name": "Soul Core of Citaqualotl",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/SoulCores/GreaterSoulCoreElementalResist.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8252,
+      "sha256": "1818ddca0a8a347df18d8331fb26c5338fd2ce16b2d5421df5a56af92d22f131"
+    },
+    "soul_core_of_tacati": {
+      "file": "soul_core_of_tacati.png",
+      "name": "Soul Core of Tacati",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/SoulCores/GreaterSoulCoreChaos.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 6977,
+      "sha256": "0e62d4d003f873e38ee7fe230c4b08d828fd27a3b1592a75fe56db31fb1407e6"
+    },
+    "atziris_acuity": {
+      "file": "atziris_acuity.png",
+      "name": "Atziri's Acuity",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/Gloves/Uniques/AtzirisAcuity.webp",
+      "source_size": [
+        212,
+        212
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8918,
+      "sha256": "bf97ec0f4a000f2475e4c52253465a859b78452163aba47edc9a4a99484dc99f"
+    },
+    "queens_hunger": {
+      "file": "queens_hunger.png",
+      "name": "The Queen's Hunger",
+      "mechanic": "temple",
+      "source_url": "https://web.poecdn.com/image/Art/2DItems/Armours/BodyArmours/TheQueensHunger.png",
+      "source_size": [
+        156,
+        234
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4509,
+      "sha256": "329ca6a8c38dffa3a2d86261a71ecdccc041b6d4af68687ecd72a6135f54be1e"
+    },
+    "zerphis_genesis": {
+      "file": "zerphis_genesis.png",
+      "name": "Zerphi's Genesis",
+      "mechanic": "temple",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Belts/Uniques/ZerphisGenesis.webp",
+      "source_size": [
+        212,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4399,
+      "sha256": "85e91fe7f76576e9af1cee9f0800e2a4384243c76148b7735b8445304b8dd92d"
+    },
+    "divine_orb": {
+      "file": "divine_orb.png",
+      "name": "Divine Orb",
+      "mechanic": "conquerors",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyModValues.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 7364,
+      "sha256": "34d7df83938f746b8b28c7841da6c644473796a747002e08d6c811f962cb76ec"
+    },
+    "exalted_orb": {
+      "file": "exalted_orb.png",
+      "name": "Exalted Orb",
+      "mechanic": "conquerors",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyAddModToRare.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8936,
+      "sha256": "0d0a090d2a4fd4d8d682f537e693e6ddaa352eeebb2ce933f9dc685e671373ce"
+    },
+    "orb_of_chance": {
+      "file": "orb_of_chance.png",
+      "name": "Orb of Chance",
+      "mechanic": "conquerors",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyUpgradeToUnique.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8713,
+      "sha256": "6d8b8cc59a47a504dfa20f0deb80f43c1ca692db50896ef70af47e11936afecc"
+    },
+    "mirror_of_kalandra": {
+      "file": "mirror_of_kalandra.png",
+      "name": "Mirror of Kalandra",
+      "mechanic": "conquerors",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Currency/CurrencyDuplicate.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8076,
+      "sha256": "48cdac8c1e4163cd06fb68aada518c82643afd5544345c022b4f6e757ae05f27"
+    },
+    "headhunter": {
+      "file": "headhunter.png",
+      "name": "Headhunter",
+      "mechanic": "conquerors",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Belts/Uniques/Headhunter.webp",
+      "source_size": [
+        212,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 4896,
+      "sha256": "38fcf346b24c9b76a62ee7af34510cc2129221528f4dc0c2c082303a002f3356"
+    },
+    "astramentis": {
+      "file": "astramentis.png",
+      "name": "Astramentis",
+      "mechanic": "conquerors",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Amulets/Uniques/Astramentis.webp",
+      "source_size": [
+        108,
+        108
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 8459,
+      "sha256": "d71d2f163cbb6cead58511dfa4b33a39374b9621a9cf45b0399babae21e134e3"
+    },
+    "temporalis": {
+      "file": "temporalis.png",
+      "name": "Temporalis",
+      "mechanic": "conquerors",
+      "source_url": "https://cdn.poe2db.tw/image/Art/2DItems/Armours/BodyArmours/Uniques/PilgrimsImage.webp",
+      "source_size": [
+        212,
+        316
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "bytes": 5308,
+      "sha256": "07d61f307ceaa6101d5a25886e8b87a58de25c7152b4d098f89f1fa404e21400"
+    }
+  }
+}

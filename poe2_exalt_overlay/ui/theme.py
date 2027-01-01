@@ -5,8 +5,12 @@ from __future__ import annotations
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractSpinBox,
+    QApplication,
     QDoubleSpinBox,
+    QFrame,
+    QLabel,
     QSpinBox,
     QStyle,
     QStyleOptionSpinBox,
@@ -14,6 +18,23 @@ from PySide6.QtWidgets import (
 )
 
 from ..models import CurrencyRates
+
+
+def ensure_fusion_style(app: QApplication | None = None) -> None:
+    """Use Qt's cross-platform Fusion base style so Windows 11 QWindows11Style does not inflate control widths or draw white WinUI3 slider handles."""
+    inst = app if app is not None else QApplication.instance()
+    if not isinstance(inst, QApplication):
+        return
+    st = inst.style()
+    cur = st.objectName().lower() if st is not None else ""
+    # Note: when a stylesheet is active, Qt wraps the base style in QStyleSheetStyle whose objectName() is "".
+    if not bool(inst.property("_poe2_fusion_applied")) or (cur and cur != "fusion"):
+        qss = inst.styleSheet()
+        inst.setStyle("Fusion")
+        if qss and inst.styleSheet() != qss:
+            inst.setStyleSheet(qss)
+        inst.setProperty("_poe2_fusion_applied", True)
+
 
 RARITY_COLORS: dict[str, str] = {
     "Normal": "#D2D4DA",
@@ -205,7 +226,7 @@ DARK_QSS = """
 QWidget {
     background-color: #0E1016;
     color: #E7EAF2;
-    font-family: "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", "Noto Sans", "DejaVu Sans", sans-serif;
+    font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", "Yu Gothic UI", "Leelawadee UI", "Noto Sans CJK TC", "Noto Sans CJK SC", "Noto Sans CJK KR", "Noto Sans CJK JP", "Noto Sans Thai", "Noto Sans", "DejaVu Sans", sans-serif;
     font-size: 12px;
 }
 
@@ -261,7 +282,7 @@ QLabel#GoldHeroValue {
     background: transparent;
 }
 
-QLabel#BadgePill {
+QLabel#BadgePill, QLabel#SubBadge {
     background-color: #202636;
     border: 1px solid #303950;
     border-radius: 4px;
@@ -284,7 +305,7 @@ QPushButton {
     background-color: #1E2433;
     border: 1px solid #323B52;
     border-radius: 6px;
-    padding: 6px 12px;
+    padding: 3px 10px;
     color: #E7EAF2;
     font-weight: 500;
 }
@@ -318,8 +339,8 @@ QPushButton#GoldButton:disabled {
 QPushButton#ChipButton {
     background-color: #191F2C;
     border: 1px solid #2F384E;
-    border-radius: 12px;
-    padding: 4px 14px;
+    border-radius: 11px;
+    padding: 3px 10px;
     font-size: 11px;
     font-weight: 600;
     color: #AEB7CC;
@@ -334,6 +355,35 @@ QPushButton#ChipButton:checked {
     border-color: #C89B3C;
     color: #F5CF76;
     font-weight: 600;
+}
+
+QFrame#SubNavStrip {
+    background-color: #131722;
+    border: 1px solid #262E42;
+    border-radius: 6px;
+}
+
+QPushButton#SubNavBtn {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #9DA7BE;
+}
+
+QPushButton#SubNavBtn:hover {
+    background-color: #1D2434;
+    border-color: #3E4A66;
+    color: #E5EBF8;
+}
+
+QPushButton#SubNavBtn:checked {
+    background-color: #2A2213;
+    border-color: #C89B3C;
+    color: #F5CF76;
+    font-weight: 700;
 }
 
 QPushButton#IconCloseBtn {
@@ -371,7 +421,7 @@ QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit {
     background-color: #141822;
     border: 1px solid #2D3548;
     border-radius: 5px;
-    padding: 4px 7px;
+    padding: 3px 6px;
     color: #E7EAF2;
     selection-background-color: #C89B3C;
     selection-color: #0E1016;
@@ -382,7 +432,7 @@ QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus, QPlainTe
 }
 
 QSpinBox#StepperSpin, QDoubleSpinBox#StepperSpin {
-    padding: 4px 46px 4px 7px;
+    padding: 3px 46px 3px 6px;
 }
 
 QSpinBox#StepperSpin::down-button, QDoubleSpinBox#StepperSpin::down-button {
@@ -413,13 +463,13 @@ QDoubleSpinBox#StepperSpin::up-arrow, QDoubleSpinBox#StepperSpin::down-arrow {
 }
 
 QCheckBox {
-    spacing: 6px;
+    spacing: 5px;
     background: transparent;
 }
 
 QCheckBox::indicator {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     border-radius: 3px;
     border: 1px solid #485370;
     background-color: #131721;
@@ -492,7 +542,7 @@ QHeaderView::section {
     border: none;
     border-right: 1px solid #262E42;
     border-bottom: 1px solid #2D3548;
-    padding: 5px 8px;
+    padding: 4px 7px;
     font-weight: 600;
     font-size: 11px;
 }
@@ -540,9 +590,10 @@ QTabBar::tab {
     color: #939DB5;
     border: 1px solid #262D3E;
     border-bottom: none;
-    padding: 7px 14px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+    padding: 5px 11px;
+    font-size: 12px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
     margin-right: 3px;
     font-weight: 600;
 }
@@ -629,10 +680,10 @@ QPushButton#ModeTabBtn {
     background-color: transparent;
     border: 1px solid transparent;
     border-radius: 4px;
-    padding: 4px 12px;
+    padding: 3px 10px;
     color: #8D96A8;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QPushButton#ModeTabBtn:hover {
@@ -711,7 +762,7 @@ QPushButton#GoldOutlineBtn {
     background-color: #181D29;
     border: 1px solid #967736;
     border-radius: 4px;
-    padding: 4px 10px;
+    padding: 2px 9px;
     color: #EBD18A;
     font-size: 11px;
     font-weight: 600;
@@ -929,4 +980,146 @@ QPushButton#GoldOutlineBtn[alertState="unread"]:hover {
     border-color: #FFFFFF;
     color: #FFFFFF;
 }
+
+QLabel {
+    selection-background-color: #C89B3C;
+    selection-color: #0E1016;
+}
 """
+
+_NO_SELECT_OBJECT_TOKENS: tuple[str, ...] = (
+    "Dot",
+    "Grip",
+    "Drag",
+    "Icon",
+    "BadgeIcon",
+)
+
+_NO_SELECT_ANCESTOR_CLASSES: frozenset[str] = frozenset(
+    {
+        "_ChoiceOptionRowFrame",
+        "IngameDockWidget",
+        "LiveVerticalDockWidget",
+        "_MasterCardWidget",
+        "_PediaLootRowCard",
+        "_AnointNotableRow",
+        "_PassiveNodeCard",
+    }
+)
+
+
+def _is_ancestor_blocking_label_select(ancestor: QWidget) -> bool:
+    """Return True if an ancestor is a clickable card/button/dock/drag-bar that must keep mouse presses."""
+    if bool(ancestor.property("poe2_no_label_select")):
+        return True
+    if isinstance(ancestor, QAbstractButton):
+        return True
+    if type(ancestor).__name__ in _NO_SELECT_ANCESTOR_CLASSES:
+        return True
+    cur_shape = ancestor.cursor().shape()
+    if cur_shape == Qt.CursorShape.SizeAllCursor:
+        return True
+    if isinstance(ancestor, QFrame) and cur_shape in (
+        Qt.CursorShape.PointingHandCursor,
+        Qt.CursorShape.SizeAllCursor,
+    ):
+        return True
+    if ancestor.testAttribute(Qt.WidgetAttribute.WA_SetCursor) and cur_shape in (
+        Qt.CursorShape.PointingHandCursor,
+        Qt.CursorShape.SizeAllCursor,
+    ):
+        return True
+    return False
+
+
+def enable_selectable_labels(root: QWidget) -> int:
+    """Enable mouse text selection (Ctrl+C copy) on safe informational QLabels inside `root`.
+
+    Skips pure icon/dot/grip labels, frameless docks/drag handles, buttons, and clickable
+    QFrame/custom cards (`PointingHandCursor` / `SizeAllCursor` / custom `mousePressEvent`)
+    so custom click & drag interactions never regress.
+    """
+    if root is None:
+        return 0
+    if _is_ancestor_blocking_label_select(root):
+        return 0
+
+    labels: list[QLabel] = list(root.findChildren(QLabel))
+    if isinstance(root, QLabel) and root not in labels:
+        labels.insert(0, root)
+
+    target_flags = (
+        Qt.TextInteractionFlag.TextSelectableByMouse
+        | Qt.TextInteractionFlag.LinksAccessibleByMouse
+    )
+    browser_flags = Qt.TextInteractionFlag.TextBrowserInteraction
+    updated = 0
+
+    for lbl in labels:
+        if bool(lbl.property("poe2_no_label_select")):
+            continue
+        if lbl.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents):
+            continue
+        if not (lbl.text() or "").strip():
+            continue
+
+        obj_name = lbl.objectName() or ""
+        if obj_name and any(tok in obj_name for tok in _NO_SELECT_OBJECT_TOKENS):
+            continue
+
+        # Preserve custom clickable QLabel subclasses or instance-level mousePressEvent handlers
+        if (
+            type(lbl).mousePressEvent is not QLabel.mousePressEvent
+            or "mousePressEvent" in lbl.__dict__
+        ):
+            continue
+        if lbl.testAttribute(Qt.WidgetAttribute.WA_SetCursor) and lbl.cursor().shape() in (
+            Qt.CursorShape.PointingHandCursor,
+            Qt.CursorShape.SizeAllCursor,
+        ):
+            continue
+
+        blocked = False
+        ancestor = lbl.parentWidget()
+        while ancestor is not None:
+            if _is_ancestor_blocking_label_select(ancestor):
+                blocked = True
+                break
+            if ancestor is root:
+                # Continue walking above `root` too in case `root` is a child container inside a dock/card
+                ancestor = ancestor.parentWidget()
+                continue
+            ancestor = ancestor.parentWidget()
+        if blocked:
+            continue
+
+        cur_flags = lbl.textInteractionFlags()
+        if (cur_flags & browser_flags) == browser_flags:
+            new_flags = cur_flags
+        else:
+            new_flags = cur_flags | target_flags
+
+        cur_fp = lbl.focusPolicy()
+        if cur_fp in (
+            Qt.FocusPolicy.ClickFocus,
+            Qt.FocusPolicy.StrongFocus,
+            Qt.FocusPolicy.WheelFocus,
+        ):
+            new_fp = cur_fp
+        elif cur_fp == Qt.FocusPolicy.TabFocus:
+            new_fp = Qt.FocusPolicy.StrongFocus
+        else:
+            new_fp = Qt.FocusPolicy.ClickFocus
+
+        changed = False
+        if new_flags != cur_flags:
+            lbl.setTextInteractionFlags(new_flags)
+            changed = True
+        if new_fp != cur_fp:
+            lbl.setFocusPolicy(new_fp)
+            changed = True
+        if changed:
+            updated += 1
+
+    return updated
+

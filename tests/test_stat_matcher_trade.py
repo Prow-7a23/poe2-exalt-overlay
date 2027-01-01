@@ -966,5 +966,337 @@ def test_build_trade_site_url_and_seller_url_use_gzip_slug() -> None:
     assert decode_trade_query_slug(slug, max_bytes=10) is None
 
 
+def test_parse_trade_api_item_poe2_1_0_flags_domain_and_unrevealed() -> None:
+    from poe2_exalt_overlay.item_parser import parse_trade_api_item
+
+    # 1. Pain Barb-style PoE 2 1.0 Trade2 JSON: desecrated=True, no desecratedMods/fracturedMods
+    pain_barb = {
+        "name": "Pain Barb",
+        "typeLine": "Twilight Longsword",
+        "frameType": 2,
+        "ilvl": 55,
+        "desecrated": True,
+        "explicitMods": [
+            {
+                "description": "Generate 1 Glory when you kill an enemy",
+                "flags": {"fractured": True},
+                "domain": "fractured",
+            },
+            {"description": "95% increased Physical Damage"},
+            {"description": "Adds 13 to 17 Cold Damage"},
+            {"description": "Leeches 8.25% of Physical Damage as Life"},
+            {"description": "+2 to Level of all Melee Skills"},
+            {
+                "description": "Adds 5 to 136 Lightning Damage",
+                "flags": {"desecrated": True},
+                "domain": "desecrated",
+            },
+        ],
+        "extended": {
+            "mods": {
+                "explicit": [
+                    {"name": "of Glory", "tier": "S2"},
+                    {"name": "Cruel", "tier": "P5"},
+                    {"name": "Frosted", "tier": "P8"},
+                    {"name": "of the Leech", "tier": "S2"},
+                    {"name": "of Combat", "tier": "S4"},
+                    {"name": "Crackling", "tier": "P4"},
+                ],
+            },
+            "hashes": {
+                "explicit": [
+                    ["explicit.stat_glory", [0]],
+                    ["explicit.stat_phys", [1]],
+                    ["explicit.stat_cold", [2]],
+                    ["explicit.stat_leech", [3]],
+                    ["explicit.stat_melee", [4]],
+                    ["explicit.stat_light", [5]],
+                ],
+            },
+        },
+    }
+    parsed = parse_trade_api_item(pain_barb)
+    assert parsed.unrevealed_desecrated is False
+    by_txt = {m.clean_text: m for m in parsed.mods}
+
+    glory = by_txt["Generate 1 Glory when you kill an enemy"]
+    assert glory.origin == ModOrigin.FRACTURED
+    assert glory.affix_type == "suffix"
+    assert glory.tier == 2
+
+    light = by_txt["Adds 5 to 136 Lightning Damage"]
+    assert light.origin == ModOrigin.DESECRATED
+    assert light.affix_type == "prefix"
+    assert light.tier == 4
+
+    assert by_txt["95% increased Physical Damage"].origin == ModOrigin.EXPLICIT
+    assert (by_txt["95% increased Physical Damage"].affix_type, by_txt["95% increased Physical Damage"].tier) == ("prefix", 5)
+    assert by_txt["Adds 13 to 17 Cold Damage"].origin == ModOrigin.EXPLICIT
+    assert (by_txt["Adds 13 to 17 Cold Damage"].affix_type, by_txt["Adds 13 to 17 Cold Damage"].tier) == ("prefix", 8)
+    assert by_txt["Leeches 8.25% of Physical Damage as Life"].origin == ModOrigin.EXPLICIT
+    assert (by_txt["Leeches 8.25% of Physical Damage as Life"].affix_type, by_txt["Leeches 8.25% of Physical Damage as Life"].tier) == ("suffix", 2)
+    assert by_txt["+2 to Level of all Melee Skills"].origin == ModOrigin.EXPLICIT
+    assert (by_txt["+2 to Level of all Melee Skills"].affix_type, by_txt["+2 to Level of all Melee Skills"].tier) == ("suffix", 4)
+
+    # 2. 5-mod Rare with revealed desecrated via flags dict, direct boolean, and list flags
+    for desec_entry in (
+        {"description": "+30% to Fire Resistance", "flags": {"desecrated": True}, "domain": "desecrated"},
+        {"description": "+30% to Fire Resistance", "desecrated": True},
+        {"description": "+30% to Fire Resistance", "flags": ["desecrated"]},
+    ):
+        rare5 = parse_trade_api_item(
+            {
+                "name": "Storm Edge",
+                "typeLine": "Twilight Longsword",
+                "frameType": 2,
+                "desecrated": True,
+                "explicitMods": [
+                    "90% increased Physical Damage",
+                    "Adds 10 to 20 Fire Damage",
+                    "12% increased Attack Speed",
+                    "+40 to Accuracy Rating",
+                    desec_entry,
+                ],
+            }
+        )
+        assert rare5.unrevealed_desecrated is False
+        fire_mod = next(m for m in rare5.mods if m.clean_text == "+30% to Fire Resistance")
+        assert fire_mod.origin == ModOrigin.DESECRATED
+
+    # 3. 6/6 Rare with desecrated=True and plain-string explicitMods (no veiledMods)
+    rare6_plain = parse_trade_api_item(
+        {
+            "name": "Plain Blade",
+            "typeLine": "Twilight Longsword",
+            "frameType": 2,
+            "desecrated": True,
+            "explicitMods": [
+                "95% increased Physical Damage",
+                "Adds 13 to 17 Cold Damage",
+                "Adds 5 to 136 Lightning Damage",
+                "Leeches 8.25% of Physical Damage as Life",
+                "+2 to Level of all Melee Skills",
+                "+12% to Attack Speed",
+            ],
+        }
+    )
+    assert rare6_plain.unrevealed_desecrated is False
+
+    # 4a. veiledMods -> unrevealed_desecrated=True and no bogus mod row added
+    with_veiled_mods = parse_trade_api_item(
+        {
+            "name": "Veiled Blade",
+            "typeLine": "Twilight Longsword",
+            "frameType": 2,
+            "veiledMods": ["Desecrated Suffix"],
+            "explicitMods": ["95% increased Physical Damage"],
+        }
+    )
+    assert with_veiled_mods.unrevealed_desecrated is True
+    assert [m.clean_text for m in with_veiled_mods.mods] == ["95% increased Physical Damage"]
+
+    # 4b. veiled=True -> unrevealed_desecrated=True
+    with_veiled_flag = parse_trade_api_item(
+        {
+            "name": "Flagged Veil",
+            "typeLine": "Twilight Longsword",
+            "frameType": 2,
+            "veiled": True,
+        }
+    )
+    assert with_veiled_flag.unrevealed_desecrated is True
+
+    # 4c. Partially revealed Unique (Heart of the Well-style)
+    partial_unique = parse_trade_api_item(
+        {
+            "name": "Heart of the Well",
+            "typeLine": "Diamond",
+            "frameType": 3,
+            "desecrated": True,
+            "explicitMods": [
+                {"description": "+10% to All Elemental Resistances", "flags": {"desecrated": True}},
+                {"description": "Desecrated Prefix", "flags": {"veiled": True}},
+            ],
+        }
+    )
+    assert partial_unique.unrevealed_desecrated is True
+    assert len(partial_unique.mods) == 1
+    assert partial_unique.mods[0].origin == ModOrigin.DESECRATED
+    assert partial_unique.mods[0].clean_text == "+10% to All Elemental Resistances"
+
+    # 4d. Fully revealed Unique with "Desecrated Modifier magnitudes" mod preserved
+    unborn_lich = parse_trade_api_item(
+        {
+            "name": "The Unborn Lich",
+            "typeLine": "Ravenous Staff",
+            "frameType": 3,
+            "desecrated": True,
+            "explicitMods": [
+                "67% increased Desecrated Modifier magnitudes",
+                {"description": "+43 to Spirit", "flags": {"desecrated": True}},
+            ],
+        }
+    )
+    assert unborn_lich.unrevealed_desecrated is False
+    ul_texts = [m.clean_text for m in unborn_lich.mods]
+    assert "67% increased Desecrated Modifier magnitudes" in ul_texts
+    spirit_mod = next(m for m in unborn_lich.mods if m.clean_text == "+43 to Spirit")
+    assert spirit_mod.origin == ModOrigin.DESECRATED
+
+    # 5. mutatedMods support + direct entry_dict["mods"][0]["tier"] extraction
+    mutated = parse_trade_api_item(
+        {
+            "name": "Mutant Edge",
+            "typeLine": "Twilight Longsword",
+            "frameType": 2,
+            "mutatedMods": ["+25% to Chaos Resistance"],
+            "explicitMods": [
+                {
+                    "description": "Adds 10 to 20 Fire Damage",
+                    "flags": {"desecrated": True},
+                    "mods": [{"name": "Incinerating", "tier": "P1"}],
+                },
+            ],
+        }
+    )
+    assert mutated.unrevealed_desecrated is False
+    mut_by_txt = {m.clean_text: m for m in mutated.mods}
+    assert mut_by_txt["+25% to Chaos Resistance"].origin == ModOrigin.EXPLICIT
+    fire_direct = mut_by_txt["Adds 10 to 20 Fire Damage"]
+    assert fire_direct.origin == ModOrigin.DESECRATED
+    assert fire_direct.affix_type == "prefix"
+    assert fire_direct.tier == 1
+    assert fire_direct.mod_name == "Incinerating"
 
 
+def test_5_socket_skill_gem_sand_scour_clipboard_and_trade_api(tmp_path) -> None:
+    """5-socket Skill Gem (Sand Scour) parses Sockets: G G G G G, omits fake EXP rows, and queries misc_filters.gem_sockets."""
+    from poe2_exalt_overlay.config import AppConfig
+    from poe2_exalt_overlay.economy_client import EconomyClient
+    from poe2_exalt_overlay.i18n import set_language
+    from poe2_exalt_overlay.item_parser import parse_item_text, parse_trade_api_item
+    from poe2_exalt_overlay.pricer import PriceChecker
+    from poe2_exalt_overlay.shop_tracker import _is_protected_chase_item
+    from poe2_exalt_overlay.trade_client import Trade2Client
+
+    set_language("tr")
+    try:
+        sand_scour_clip = """Item Class: Skill Gems
+Rarity: Gem
+Sand Scour
+--------
+Attack, Sword, Melee, Strike, AoE, Sustained, Duration, Channelling
+Level: 16
+Cost: 39 Mana
+Added Attack Time: +0.25s
+Attack Damage: 154%
+--------
+Requires: Level 66, 64 Str, 64 Dex
+Requires: One Hand Sword, Two Hand Sword
+--------
+Sockets: G G G G G
+--------
+Step backwards and slash forward while flinging sand, Blinding enemies and Heavy Stunning enemies that are Primed for Stun.
+--------
+Blind enemies on Hit
++1.9 metres to Melee Strike Range
+While Dual Wielding, both weapons Hit separately with 35% less damage
+--------
+Attack Damage: 51%
+Sends out 3 Disks
+Disks Hit every 0.15 seconds
+Disk radius is 0.7 metres
+Disk duration is 1.4 seconds
+--------
+Skills can be managed in the Skills Panel.
+--------
+Note: ~b/o 1 chaos
+"""
+        gem = parse_item_text(sand_scour_clip)
+        assert gem.item_class == "Skill Gems"
+        assert gem.rarity == "Gem"
+        assert gem.base_type == "Sand Scour"
+        assert gem.gem_level == 16
+        assert gem.rune_sockets == 5
+        assert gem.listed_price == 1.0
+        assert gem.listed_currency == "chaos"
+        # Fixed gem skill description lines must NOT become fake unmatched explicit mods
+        assert gem.mods == []
+        assert _is_protected_chase_item(gem) is True
+
+        matcher = StatMatcher(cache_dir=tmp_path)
+        rows = matcher.build_filter_rows(gem)
+        by_kind = {r.filter_kind: r for r in rows}
+        assert "gem_sockets" in by_kind
+        sock_row = by_kind["gem_sockets"]
+        assert sock_row.label == "Destek Soketi: 5"
+        assert sock_row.min_val == 5.0
+        assert sock_row.enabled is True
+        assert sock_row.is_key_mod is True
+
+        # On a 5-socket uncorrupted Lv 16 gem, gem_level row is visible & toggleable (unchecked by default so Lv 4-20 5-socket comps match)
+        assert "gem_level" in by_kind
+        assert by_kind["gem_level"].min_val == 16.0
+        assert by_kind["gem_level"].enabled is False
+        assert "corrupted" in by_kind
+        assert by_kind["corrupted"].enabled is False
+
+        payload = matcher.build_trade_query(gem, rows, instant_only=True)
+        q = payload["query"]
+        assert q["type"] == "Sand Scour"
+        mf = q["filters"]["misc_filters"]["filters"]
+        assert mf["gem_sockets"] == {"min": 5}
+        assert isinstance(mf["gem_sockets"]["min"], int)
+        assert "equipment_filters" not in q["filters"]
+
+        # Trade2 API JSON roundtrip (ShopTracker / Dükkanım path)
+        api_gem = parse_trade_api_item(
+            {
+                "typeLine": "Sand Scour",
+                "baseType": "Sand Scour",
+                "rarity": "Gem",
+                "gemSockets": ["W", "W", "W", "W", "W"],
+                "sockets": [{"group": i, "type": "gem"} for i in range(5)],
+                "properties": [
+                    {"name": "Level", "values": [["16", 0]], "type": 5},
+                    {"name": "Cost", "values": [["39 Mana", 0]]},
+                ],
+                "note": "~b/o 1 chaos",
+            }
+        )
+        assert api_gem.rune_sockets == 5
+        assert api_gem.gem_level == 16
+        assert "Sockets: G G G G G" in api_gem.raw_text
+        reparsed = parse_item_text(api_gem.raw_text)
+        assert reparsed.rune_sockets == 5
+
+        # Meta Gem clipboard missing Item Class header (e.g. Mirage Archer 4 sockets)
+        meta_clip = """Rarity: Gem
+Mirage Archer
+--------
+Buff, Persistent, Trigger, Duration, Meta
+Level: 14
+Reservation: 60 Spirit
+--------
+Sockets: G G G G
+"""
+        meta_gem = parse_item_text(meta_clip)
+        assert meta_gem.item_class == "Skill Gems"
+        assert meta_gem.rune_sockets == 4
+        meta_rows = matcher.build_filter_rows(meta_gem)
+        assert any(r.filter_kind == "gem_sockets" and r.enabled and r.min_val == 4.0 for r in meta_rows)
+
+        # PriceChecker routes >=3 socket cut gems to trade_rare with gem_sockets filter rows even if economy has a quote
+        cfg = AppConfig()
+        econ = EconomyClient(cache_dir=tmp_path)
+        trade = Trade2Client()
+        try:
+            pricer = PriceChecker(cfg, econ, matcher, trade)
+            ctx = pricer.prepare_check_item(gem)
+            assert ctx.mode == "trade_rare"
+            assert any(r.filter_kind == "gem_sockets" and r.enabled for r in ctx.filter_rows)
+        finally:
+            trade.close()
+            econ.close()
+    finally:
+        set_language("tr")

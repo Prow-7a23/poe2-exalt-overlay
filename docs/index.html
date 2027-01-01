@@ -1,0 +1,3299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoE2 Exalt Overlay — Path of Exile 2 Price Checker, Live Trade Snipe &amp; Endgame Atlas Tool</title>
+  <meta name="description" content="Free, open-source Path of Exile 2 Windows overlay. Instant Exalted &amp; Divine price checks, Live Trade2 Auto-Hideout snipe, interactive PoE 2 1.0 Endgame Atlas trees &amp; boss guides, budget upgrade finder, and craft planner." />
+  <meta name="keywords" content="Path of Exile 2, PoE 2, PoE2 overlay, PoE2 price checker, Exalted Orb, PoE2 trade tool, PoE2 live search, PoE2 atlas tree, PoE2 boss guide, Windows" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="canonical" href="https://akinba.github.io/poe2-exalt-overlay/" />
+
+  <!-- Open Graph (Reddit, Discord, LinkedIn, Facebook) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PoE2 Exalt Overlay" />
+  <meta property="og:url" content="https://akinba.github.io/poe2-exalt-overlay/" />
+  <meta property="og:title" content="PoE2 Exalt Overlay — Path of Exile 2 Price Checker &amp; Live Trade Overlay" />
+  <meta property="og:description" content="Open-source Windows companion for Path of Exile 2: instant Exalted price checks, Live Trade2 Auto-Hideout snipe, Endgame Atlas &amp; Boss Studio, Upgrade Finder, and Craft Planner." />
+  <meta property="og:image" content="https://akinba.github.io/poe2-exalt-overlay/images/en/overlay_rare.png" />
+  <meta property="og:image:alt" content="PoE2 Exalt Overlay in-game rare item price check popup" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="PoE2 Exalt Overlay — Path of Exile 2 Price Checker &amp; Live Trade Overlay" />
+  <meta name="twitter:description" content="Free open-source Path of Exile 2 Windows overlay with instant Exalted price checks, Live Trade2 Auto-Hideout snipe, Endgame Atlas &amp; Boss guides, and Craft Planner." />
+  <meta name="twitter:image" content="https://akinba.github.io/poe2-exalt-overlay/images/en/overlay_rare.png" />
+
+  <!-- Structured Data (Google Rich Results) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "PoE2 Exalt Overlay",
+    "operatingSystem": "Windows 10, Windows 11",
+    "applicationCategory": "GameApplication",
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "url": "https://akinba.github.io/poe2-exalt-overlay/",
+    "downloadUrl": "https://github.com/akinba/poe2-exalt-overlay/releases/latest",
+    "softwareVersion": "1.69.1",
+    "description": "Open-source Path of Exile 2 Windows overlay for Exalted Orb price checking, live Trade2 item sniping, Endgame Atlas & Boss guides, budget upgrade finding, and crafting."
+  }
+  </script>
+
+  <!-- Cloudflare Web Analytics --><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "8cd7dac401654aa39695aec8ff13f92b"}'></script><!-- End Cloudflare Web Analytics -->
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-obsidian: #07080c;
+      --bg-stage: #0b0d13;
+      --bg-iron: #11141c;
+      --bg-iron-elevated: #171b26;
+      --bg-iron-hover: #1e2331;
+      --gold-200: #f6e3aa;
+      --gold-300: #ebd083;
+      --gold-400: #dfba62;
+      --gold-500: #c79d42;
+      --gold-600: #99742a;
+      --gold-700: #634a1a;
+      --gold-800: #3a2b10;
+      --border-filigree: rgba(201, 162, 75, 0.28);
+      --border-filigree-strong: rgba(223, 186, 98, 0.56);
+      --border-hairline: rgba(201, 162, 75, 0.14);
+      --text-parchment: #f2ede2;
+      --text-stone: #b8b1a3;
+      --text-muted: #7f796d;
+      --emerald-400: #46c993;
+      --emerald-bg: rgba(45, 165, 114, 0.14);
+      --crimson-ember: #b94a2c;
+      --font-display: 'Cinzel', 'Noto Serif SC', Georgia, serif;
+      --font-sans: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --shadow-deep: 0 24px 64px rgba(0, 0, 0, 0.72);
+      --shadow-gold: 0 10px 30px rgba(199, 157, 66, 0.2);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-obsidian);
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--text-parchment);
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+      background:
+        radial-gradient(ellipse 90% 42% at 50% -6%, rgba(199, 157, 66, 0.14), transparent 64%),
+        radial-gradient(ellipse 55% 36% at 86% 18%, rgba(164, 92, 34, 0.09), transparent 68%),
+        radial-gradient(ellipse 60% 40% at 12% 52%, rgba(145, 110, 42, 0.06), transparent 72%),
+        var(--bg-obsidian);
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      max-width: 100%;
+      display: block;
+    }
+
+    button {
+      font-family: inherit;
+    }
+
+    .container {
+      width: min(1240px, 100% - 2.2rem);
+      margin-inline: auto;
+    }
+
+    /* Ornate PoE2 Double-Filigree Frame */
+    .poe-frame {
+      position: relative;
+      background:
+        radial-gradient(ellipse 70% 50% at 75% 50%, rgba(199, 157, 66, 0.07), transparent 70%),
+        linear-gradient(180deg, #0d0f16 0%, #090b10 100%);
+      border: 1px solid var(--border-filigree);
+      box-shadow:
+        var(--shadow-deep),
+        inset 0 1px 0 rgba(246, 227, 170, 0.12),
+        inset 0 0 0 5px rgba(7, 8, 12, 0.9),
+        inset 0 0 0 6px rgba(201, 162, 75, 0.16);
+    }
+
+    .poe-frame::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent 10%, rgba(235, 208, 131, 0.22) 50%, transparent 90%) top / 100% 1px no-repeat;
+      z-index: 6;
+    }
+
+    .corner-medallion {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      pointer-events: none;
+      z-index: 8;
+      color: var(--gold-400);
+      opacity: 0.92;
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+    }
+
+    .corner-medallion.tl { top: -2px; left: -2px; }
+    .corner-medallion.tr { top: -2px; right: -2px; transform: scaleX(-1); }
+    .corner-medallion.bl { bottom: -2px; left: -2px; transform: scaleY(-1); }
+    .corner-medallion.br { bottom: -2px; right: -2px; transform: scale(-1, -1); }
+
+    /* Act Divider */
+    .act-divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1.1rem;
+      margin: 0 auto 2.6rem;
+      max-width: 720px;
+      opacity: 0.9;
+    }
+
+    .act-divider-line {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(201, 162, 75, 0.55), rgba(246, 227, 170, 0.7));
+    }
+
+    .act-divider-line.right {
+      background: linear-gradient(270deg, transparent, rgba(201, 162, 75, 0.55), rgba(246, 227, 170, 0.7));
+    }
+
+    .act-divider-crest {
+      width: 28px;
+      height: 18px;
+      color: var(--gold-400);
+      flex-shrink: 0;
+    }
+
+    /* Sticky Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(7, 8, 12, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-filigree);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 68px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.72rem;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.02rem;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--gold-300);
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      background: radial-gradient(circle at 35% 30%, #3a2a12 0%, #141009 100%);
+      border: 1px solid var(--border-filigree-strong);
+      display: grid;
+      place-items: center;
+      color: var(--gold-300);
+      box-shadow: inset 0 0 10px rgba(223, 186, 98, 0.18), 0 2px 10px rgba(0, 0, 0, 0.6);
+      transform: rotate(45deg);
+      flex-shrink: 0;
+    }
+
+    .brand-mark svg {
+      transform: rotate(-45deg);
+      width: 16px;
+      height: 16px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.65rem;
+      font-family: var(--font-display);
+      font-size: 0.79rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-stone);
+    }
+
+    .nav-links a {
+      position: relative;
+      padding: 0.35rem 0;
+      transition: color 0.18s ease;
+    }
+
+    .nav-links a::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -2px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold-400), transparent);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--gold-300);
+    }
+
+    .nav-links a:hover::after {
+      opacity: 1;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border-filigree);
+      background: var(--bg-iron);
+      padding: 2px;
+      box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.6);
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-stone);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      padding: 0.34rem 0.56rem;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .lang-btn:hover {
+      color: var(--gold-200);
+    }
+
+    .lang-btn.active {
+      background: linear-gradient(180deg, rgba(223, 186, 98, 0.26) 0%, rgba(153, 116, 42, 0.22) 100%);
+      color: var(--gold-200);
+      box-shadow: inset 0 0 0 1px rgba(223, 186, 98, 0.4);
+    }
+
+    /* Forged Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      padding: 0.78rem 1.38rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+      line-height: 1.2;
+      border: 1px solid transparent;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-gold {
+      background: linear-gradient(180deg, #e5be67 0%, #c19135 55%, #9d7222 100%);
+      color: #120d05;
+      border-color: rgba(246, 227, 170, 0.65);
+      box-shadow:
+        0 8px 24px rgba(199, 157, 66, 0.24),
+        inset 0 1px 0 rgba(255, 245, 212, 0.65),
+        inset 0 -1px 0 rgba(70, 48, 12, 0.55);
+      font-family: var(--font-display);
+      letter-spacing: 0.05em;
+      font-weight: 700;
+    }
+
+    .btn-gold:hover {
+      background: linear-gradient(180deg, #f0cc79 0%, #cf9f40 55%, #ab7d27 100%);
+      box-shadow:
+        0 10px 30px rgba(223, 186, 98, 0.34),
+        inset 0 1px 0 rgba(255, 248, 224, 0.8);
+    }
+
+    .btn-iron {
+      background: linear-gradient(180deg, #1a1f2c 0%, #11141d 100%);
+      color: var(--text-parchment);
+      border-color: var(--border-filigree);
+      box-shadow: inset 0 1px 0 rgba(246, 227, 170, 0.08);
+    }
+
+    .btn-iron:hover {
+      background: linear-gradient(180deg, #23293a 0%, #161a26 100%);
+      border-color: var(--border-filigree-strong);
+      color: var(--gold-200);
+    }
+
+    .btn-video {
+      background: linear-gradient(180deg, rgba(223, 186, 98, 0.16) 0%, rgba(125, 92, 30, 0.18) 100%);
+      color: var(--gold-300);
+      border-color: var(--border-filigree-strong);
+      font-family: var(--font-display);
+      letter-spacing: 0.06em;
+      font-size: 0.8rem;
+      padding: 0.56rem 1.02rem;
+    }
+
+    .btn-video:hover {
+      background: linear-gradient(180deg, rgba(235, 208, 131, 0.28) 0%, rgba(153, 116, 42, 0.28) 100%);
+      color: var(--gold-200);
+      box-shadow: 0 0 18px rgba(223, 186, 98, 0.22);
+    }
+
+    .btn-sm {
+      padding: 0.48rem 0.9rem;
+      font-size: 0.81rem;
+    }
+
+    .btn-meta {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      opacity: 0.84;
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 3.6rem 0 4rem;
+      position: relative;
+    }
+
+    .hero-frame {
+      padding: 2.8rem 2.8rem 2.5rem;
+      overflow: hidden;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      gap: 2.6rem;
+      align-items: center;
+      position: relative;
+      z-index: 2;
+    }
+
+    .hero-kicker {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: var(--font-display);
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold-400);
+      margin: 0 0 0.9rem;
+    }
+
+    .hero-kicker::before {
+      content: '◆';
+      font-size: 0.62rem;
+      color: var(--gold-500);
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.82rem, 3.15vw, 2.72rem);
+      font-weight: 700;
+      line-height: 1.16;
+      letter-spacing: 0.03em;
+      margin: 0 0 1.15rem;
+      color: var(--text-parchment);
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7);
+    }
+
+    .hero-lead {
+      font-size: 1.01rem;
+      color: var(--text-stone);
+      margin: 0 0 1.75rem;
+      max-width: 55ch;
+    }
+
+    .download-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.8rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .release-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem 1.2rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+    }
+
+    .release-meta strong {
+      color: var(--gold-300);
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .release-meta a {
+      color: var(--text-stone);
+      border-bottom: 1px dotted rgba(201, 162, 75, 0.45);
+      transition: color 0.16s ease;
+    }
+
+    .release-meta a:hover {
+      color: var(--gold-300);
+    }
+
+    .hero-trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem 1.3rem;
+      padding-top: 1.15rem;
+      border-top: 1px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-stone);
+      letter-spacing: 0.02em;
+    }
+
+    .hero-trust-strip span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .hero-trust-strip span::before {
+      content: '✦';
+      color: var(--gold-500);
+      font-size: 0.7rem;
+    }
+
+    .hero-stage {
+      position: relative;
+      background: #07090e;
+      border: 1px solid var(--border-filigree);
+      padding: 0.55rem;
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(246, 227, 170, 0.08);
+    }
+
+    .hero-stage-media {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      background: #07080c;
+      overflow: hidden;
+      cursor: zoom-in;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hero-stage-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      transition: transform 0.35s ease;
+    }
+
+    .hero-stage-media:hover img {
+      transform: scale(1.018);
+    }
+
+    .hero-stage-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.62rem 0.5rem 0.15rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .hero-stage-bar .zoom-cue {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--gold-400);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Major Showcase Sections */
+    .showcase-section {
+      padding: 2.6rem 0 3.6rem;
+    }
+
+    .showcase-stage {
+      min-height: 600px;
+      display: grid;
+      grid-template-columns: minmax(360px, 44%) minmax(0, 56%);
+      overflow: hidden;
+    }
+
+    /* Ambient seamless horizontal vignette backdrop */
+    .stage-ambient {
+      position: absolute;
+      inset: 6px;
+      pointer-events: none;
+      z-index: 1;
+      overflow: hidden;
+    }
+
+    .stage-ambient-img {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 72%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.2;
+      filter: blur(22px) saturate(1.1);
+      transform: scale(1.08);
+      transition: opacity 0.45s ease;
+    }
+
+    .stage-ambient::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, #0b0d13 0%, #0b0d13 38%, rgba(11, 13, 19, 0.86) 52%, rgba(11, 13, 19, 0.35) 74%, rgba(11, 13, 19, 0.55) 100%),
+        linear-gradient(180deg, rgba(11, 13, 19, 0.65) 0%, transparent 18%, transparent 82%, rgba(11, 13, 19, 0.85) 100%);
+    }
+
+    .stage-left {
+      position: relative;
+      z-index: 4;
+      padding: 2.4rem 1.8rem 2.1rem 2.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.5rem;
+    }
+
+    .stage-kicker {
+      font-family: var(--font-display);
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--gold-500);
+      margin: 0 0 0.5rem;
+    }
+
+    .stage-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.5rem, 2.35vw, 2.08rem);
+      font-weight: 700;
+      line-height: 1.18;
+      letter-spacing: 0.03em;
+      margin: 0 0 0.55rem;
+      color: var(--text-parchment);
+    }
+
+    .stage-rule {
+      width: 96px;
+      height: 1px;
+      background: linear-gradient(90deg, var(--gold-400), rgba(201, 162, 75, 0.1));
+      margin: 0 0 1.15rem;
+    }
+
+    .stage-active-block {
+      transition: opacity 0.22s ease;
+    }
+
+    .stage-active-block.fading {
+      opacity: 0.25;
+    }
+
+    .stage-sub {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--gold-300);
+      margin: 0 0 0.55rem;
+    }
+
+    .stage-desc {
+      margin: 0 0 1rem;
+      font-size: 0.92rem;
+      color: var(--text-stone);
+      line-height: 1.62;
+    }
+
+    .stage-bullets {
+      list-style: none;
+      margin: 0 0 1.2rem;
+      padding: 0;
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .stage-bullets li {
+      position: relative;
+      padding-left: 1.15rem;
+      font-size: 0.86rem;
+      color: #d6cfc1;
+      line-height: 1.48;
+    }
+
+    .stage-bullets li::before {
+      content: '◆';
+      position: absolute;
+      left: 0;
+      top: 0.12rem;
+      font-size: 0.56rem;
+      color: var(--gold-400);
+    }
+
+    .stage-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .stage-zoom-btn {
+      background: transparent;
+      border: 1px solid rgba(201, 162, 75, 0.28);
+      color: var(--text-stone);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.04em;
+      padding: 0.46rem 0.78rem;
+      cursor: pointer;
+      transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .stage-zoom-btn:hover {
+      color: var(--gold-300);
+      border-color: var(--border-filigree-strong);
+      background: rgba(201, 162, 75, 0.08);
+    }
+
+    .video-trigger-btn {
+      display: none;
+    }
+
+    .video-trigger-btn.visible {
+      display: inline-flex;
+    }
+
+    /* Clickable Framed Thumbnail Selector Cards */
+    .thumb-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+      gap: 0.58rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .thumb-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+      text-align: left;
+      background: #0c0e15;
+      border: 1px solid rgba(201, 162, 75, 0.22);
+      cursor: pointer;
+      overflow: hidden;
+      transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .thumb-card:hover {
+      border-color: rgba(223, 186, 98, 0.58);
+      transform: translateY(-2px);
+    }
+
+    .thumb-card.active {
+      border-color: var(--gold-300);
+      box-shadow: 0 0 0 1px rgba(235, 208, 131, 0.45), 0 8px 20px rgba(0, 0, 0, 0.65);
+      background: #141722;
+    }
+
+    .thumb-card.active::after {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--gold-500), var(--gold-200), var(--gold-500));
+    }
+
+    .thumb-media {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #07080c;
+      overflow: hidden;
+      border-bottom: 1px solid rgba(201, 162, 75, 0.14);
+    }
+
+    .thumb-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.82;
+      transition: opacity 0.2s ease, transform 0.25s ease;
+    }
+
+    .thumb-card:hover .thumb-media img,
+    .thumb-card.active .thumb-media img {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+
+    .thumb-badge {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 1px 5px;
+      background: rgba(11, 13, 19, 0.88);
+      color: var(--gold-300);
+      border: 1px solid rgba(223, 186, 98, 0.5);
+    }
+
+    .thumb-label {
+      padding: 0.36rem 0.45rem;
+      font-size: 0.71rem;
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--text-stone);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .thumb-card.active .thumb-label {
+      color: var(--gold-200);
+    }
+
+    /* Right Smooth-Crossfade Visual Stage */
+    .stage-right {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.15rem 1.35rem 1.15rem 0.25rem;
+    }
+
+    .stage-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 460px;
+      max-height: 575px;
+      background: radial-gradient(ellipse 75% 68% at 52% 48%, rgba(28, 24, 17, 0.45) 0%, transparent 78%);
+      overflow: hidden;
+      cursor: zoom-in;
+    }
+
+    .stage-viewport::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      background:
+        linear-gradient(90deg, rgba(11, 13, 19, 0.78) 0%, rgba(11, 13, 19, 0.22) 8%, transparent 18%, transparent 92%, rgba(11, 13, 19, 0.32) 100%),
+        linear-gradient(180deg, rgba(11, 13, 19, 0.35) 0%, transparent 10%, transparent 86%, rgba(11, 13, 19, 0.85) 100%);
+    }
+
+    .crossfade-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      padding: 0.45rem 0.55rem 2.1rem;
+      opacity: 0;
+      transition: opacity 0.42s ease, transform 0.55s ease;
+      transform: scale(1.012);
+      z-index: 1;
+      filter: drop-shadow(0 18px 42px rgba(0, 0, 0, 0.75));
+    }
+
+    .crossfade-img.is-active {
+      opacity: 1;
+      transform: scale(1);
+      z-index: 2;
+    }
+
+    .stage-caption-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.65rem 0.95rem 0.45rem;
+      background: linear-gradient(180deg, transparent 0%, rgba(9, 11, 16, 0.92) 72%);
+      font-size: 0.76rem;
+      color: var(--text-stone);
+      pointer-events: none;
+    }
+
+    .stage-caption-tag {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--gold-300);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Dedicated 9-Boss Interactive Stage Bar (inside Showcase 2) */
+    .boss-sanctuary {
+      margin-top: 1.6rem;
+      overflow: hidden;
+    }
+
+    .boss-stage-top {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(340px, 46%) minmax(0, 54%);
+      min-height: 360px;
+      overflow: hidden;
+    }
+
+    .boss-info {
+      position: relative;
+      z-index: 4;
+      padding: 2rem 1.8rem 1.75rem 2.3rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: linear-gradient(90deg, #0b0d13 0%, #0b0d13 78%, rgba(11, 13, 19, 0.72) 94%, transparent 100%);
+    }
+
+    .boss-bar-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold-500);
+      margin: 0 0 0.45rem;
+    }
+
+    .boss-epithet {
+      font-family: var(--font-display);
+      font-size: 0.84rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gold-400);
+      margin: 0 0 0.28rem;
+    }
+
+    .boss-name {
+      font-family: var(--font-display);
+      font-size: clamp(1.3rem, 2vw, 1.72rem);
+      font-weight: 700;
+      line-height: 1.2;
+      margin: 0 0 0.8rem;
+      color: var(--text-parchment);
+    }
+
+    .boss-lore {
+      margin: 0 0 0.95rem;
+      font-size: 0.89rem;
+      color: var(--text-stone);
+      font-style: italic;
+      border-left: 2px solid var(--gold-600);
+      padding-left: 0.85rem;
+    }
+
+    .boss-meta-grid {
+      display: grid;
+      gap: 0.42rem;
+      margin-bottom: 0.95rem;
+      font-size: 0.82rem;
+    }
+
+    .boss-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      color: var(--text-stone);
+    }
+
+    .boss-meta-row strong {
+      color: var(--gold-300);
+      font-weight: 600;
+    }
+
+    .boss-dmg-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .dmg-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.18rem 0.56rem;
+      background: #12151f;
+      border: 1px solid rgba(201, 162, 75, 0.24);
+      color: var(--text-parchment);
+    }
+
+    .dmg-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .dmg-fire .dmg-dot { background: #e36a35; }
+    .dmg-cold .dmg-dot { background: #64b5e8; }
+    .dmg-lightning .dmg-dot { background: #edd265; }
+    .dmg-chaos .dmg-dot { background: #b5667e; }
+    .dmg-physical .dmg-dot { background: #c7bfb0; }
+
+    .boss-tactic {
+      background: rgba(201, 162, 75, 0.07);
+      border: 1px solid rgba(201, 162, 75, 0.24);
+      padding: 0.68rem 0.85rem;
+      font-size: 0.83rem;
+      color: #e4dccb;
+      margin-bottom: 0.8rem;
+    }
+
+    .boss-tactic strong {
+      color: var(--gold-300);
+      font-family: var(--font-display);
+      letter-spacing: 0.05em;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 0.18rem;
+    }
+
+    .boss-ui-preview-btn {
+      align-self: flex-start;
+      display: none;
+    }
+
+    .boss-ui-preview-btn.visible {
+      display: inline-flex;
+    }
+
+    .boss-art-stage {
+      position: relative;
+      min-height: 360px;
+      background: #07080c;
+      overflow: hidden;
+      cursor: zoom-in;
+    }
+
+    .boss-art-stage::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, #0b0d13 0%, rgba(11, 13, 19, 0.58) 18%, transparent 40%, rgba(7, 8, 12, 0.35) 100%),
+        linear-gradient(180deg, rgba(11, 13, 19, 0.45) 0%, transparent 18%, transparent 80%, rgba(11, 13, 19, 0.82) 100%);
+    }
+
+    .boss-art-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      opacity: 0;
+      transform: scale(1.045);
+      transition: opacity 0.45s ease, transform 0.65s ease;
+      z-index: 1;
+    }
+
+    .boss-art-img.is-active {
+      opacity: 1;
+      transform: scale(1);
+      z-index: 2;
+    }
+
+    .boss-portrait-rail {
+      position: relative;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 0.48rem;
+      padding: 0.85rem 1.25rem 1.05rem;
+      background: #090b10;
+      border-top: 1px solid var(--border-filigree);
+    }
+
+    .boss-portrait-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+      background: #0e1118;
+      border: 1px solid rgba(201, 162, 75, 0.24);
+      cursor: pointer;
+      overflow: hidden;
+      transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+      text-align: center;
+    }
+
+    .boss-portrait-btn:hover {
+      border-color: rgba(235, 208, 131, 0.65);
+      transform: translateY(-2px);
+    }
+
+    .boss-portrait-btn.active {
+      border-color: var(--gold-300);
+      box-shadow: 0 0 0 1px rgba(235, 208, 131, 0.5), 0 6px 18px rgba(0, 0, 0, 0.75);
+      background: #171a24;
+    }
+
+    .boss-portrait-btn.active::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--gold-600), var(--gold-200), var(--gold-600));
+      z-index: 2;
+    }
+
+    .boss-portrait-img-wrap {
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+      background: #06070a;
+    }
+
+    .boss-portrait-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.78;
+      transition: opacity 0.2s ease, transform 0.25s ease;
+    }
+
+    .boss-portrait-btn:hover img,
+    .boss-portrait-btn.active img {
+      opacity: 1;
+      transform: scale(1.06);
+    }
+
+    .boss-portrait-name {
+      padding: 0.34rem 0.24rem;
+      font-family: var(--font-display);
+      font-size: 0.64rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      line-height: 1.2;
+      color: var(--text-stone);
+      min-height: 2.2em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .boss-portrait-btn.active .boss-portrait-name {
+      color: var(--gold-200);
+    }
+
+    /* Security & Verification Section */
+    .security-section {
+      padding: 2.8rem 0 4rem;
+    }
+
+    .section-head-center {
+      text-align: center;
+      max-width: 68ch;
+      margin: 0 auto 2.2rem;
+    }
+
+    .section-head-center .stage-kicker {
+      margin-bottom: 0.45rem;
+    }
+
+    .section-head-center h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.55rem, 2.6vw, 2.15rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin: 0 0 0.6rem;
+      color: var(--text-parchment);
+    }
+
+    .section-head-center p {
+      margin: 0;
+      color: var(--text-stone);
+      font-size: 0.95rem;
+    }
+
+    .security-frame {
+      padding: 2.2rem 2.3rem;
+    }
+
+    .security-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.2rem;
+    }
+
+    .security-card {
+      background: linear-gradient(180deg, rgba(22, 26, 36, 0.78) 0%, rgba(13, 16, 23, 0.92) 100%);
+      border: 1px solid var(--border-hairline);
+      padding: 1.35rem 1.4rem;
+      display: flex;
+      gap: 0.95rem;
+      align-items: flex-start;
+      transition: border-color 0.18s ease;
+    }
+
+    .security-card:hover {
+      border-color: var(--border-filigree);
+    }
+
+    .check-seal {
+      flex-shrink: 0;
+      width: 30px;
+      height: 30px;
+      background: var(--emerald-bg);
+      border: 1px solid rgba(70, 201, 147, 0.38);
+      color: var(--emerald-400);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin-top: 2px;
+    }
+
+    .security-card h3 {
+      margin: 0 0 0.32rem;
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--gold-200);
+    }
+
+    .security-card p {
+      margin: 0;
+      font-size: 0.87rem;
+      color: var(--text-stone);
+    }
+
+    .verify-box {
+      margin-top: 1.35rem;
+      background: #080a0f;
+      border: 1px solid var(--border-filigree);
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem;
+    }
+
+    .verify-code {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--gold-300);
+      overflow-x: auto;
+      margin: 0;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-filigree);
+      background: #06070a;
+      padding: 2.4rem 0 2.8rem;
+      color: var(--text-muted);
+      font-size: 0.84rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.15rem;
+    }
+
+    .footer-brand {
+      font-family: var(--font-display);
+      color: var(--gold-300);
+      letter-spacing: 0.06em;
+      font-weight: 700;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.35rem;
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .footer-links a {
+      color: var(--text-stone);
+      transition: color 0.16s ease;
+    }
+
+    .footer-links a:hover {
+      color: var(--gold-300);
+    }
+
+    /* Lightbox & Cinema Video Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 5, 8, 0.94);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-close {
+      position: fixed;
+      top: 1.1rem;
+      right: 1.25rem;
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--border-filigree-strong);
+      background: var(--bg-iron);
+      color: var(--gold-300);
+      font-size: 1.35rem;
+      line-height: 1;
+      cursor: pointer;
+      z-index: 110;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .modal-close:hover {
+      background: var(--bg-iron-hover);
+      color: var(--gold-200);
+    }
+
+    .lightbox-inner {
+      max-width: 1200px;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .lightbox-inner img {
+      max-height: 82vh;
+      width: auto;
+      border: 1px solid var(--border-filigree-strong);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.85);
+      background: #07080c;
+    }
+
+    .lightbox-caption {
+      color: var(--text-stone);
+      font-size: 0.9rem;
+      text-align: center;
+      margin: 0;
+    }
+
+    .video-modal-frame {
+      width: min(980px, 100%);
+      padding: 0.85rem;
+    }
+
+    .video-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.2rem 0.4rem 0.75rem;
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      letter-spacing: 0.05em;
+      color: var(--gold-300);
+    }
+
+    .video-embed-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #050609;
+      border: 1px solid var(--border-filigree);
+      overflow: hidden;
+    }
+
+    .video-embed-wrap iframe,
+    .video-embed-wrap video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1060px) {
+      .nav-links {
+        display: none;
+      }
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 2rem;
+      }
+      .showcase-stage {
+        grid-template-columns: 1fr;
+        min-height: 0;
+      }
+      .stage-left {
+        padding: 2rem 1.8rem 1.6rem;
+      }
+      .stage-right {
+        padding: 0 1.6rem 1.8rem;
+      }
+      .stage-viewport {
+        min-height: 360px;
+        aspect-ratio: 16 / 10;
+      }
+      .boss-stage-top {
+        grid-template-columns: 1fr;
+      }
+      .boss-info {
+        background: #0b0d13;
+        padding: 1.7rem 1.6rem;
+      }
+      .boss-art-stage {
+        min-height: 260px;
+        aspect-ratio: 16 / 9;
+      }
+      .boss-art-stage::before {
+        background: linear-gradient(180deg, #0b0d13 0%, transparent 25%, transparent 78%, #090b10 100%);
+      }
+      .boss-portrait-rail {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 680px) {
+      .container {
+        width: min(1240px, 100% - 1.3rem);
+      }
+      .hero {
+        padding: 2rem 0 2.6rem;
+      }
+      .hero-frame,
+      .security-frame {
+        padding: 1.5rem 1.25rem;
+      }
+      .stage-left {
+        padding: 1.5rem 1.2rem 1.2rem;
+      }
+      .stage-right {
+        padding: 0 1.1rem 1.3rem;
+      }
+      .stage-viewport {
+        min-height: 240px;
+      }
+      .security-grid {
+        grid-template-columns: 1fr;
+      }
+      .download-group .btn {
+        width: 100%;
+      }
+      .header-actions .btn-star-label {
+        display: none;
+      }
+      .thumb-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Hidden Reusable SVG Definitions for Ornate PoE2 Gold Corner Medallions & Dividers -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <symbol id="svg-corner" viewBox="0 0 40 40">
+        <path d="M1 39 V7 L7 1 H39" fill="none" stroke="currentColor" stroke-width="1.6" />
+        <path d="M6 34 V11 L11 6 H34" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.65" />
+        <polygon points="8,8 14,10 10,14" fill="currentColor" />
+        <circle cx="8" cy="8" r="2.2" fill="#f6e3aa" />
+        <path d="M1 22 L6 18 M22 1 L18 6" stroke="currentColor" stroke-width="1.1" opacity="0.8" />
+      </symbol>
+      <symbol id="svg-crest" viewBox="0 0 32 20">
+        <polygon points="16,1 26,10 16,19 6,10" fill="none" stroke="currentColor" stroke-width="1.3" />
+        <polygon points="16,5 21,10 16,15 11,10" fill="currentColor" />
+        <circle cx="2" cy="10" r="1.4" fill="currentColor" opacity="0.7" />
+        <circle cx="30" cy="10" r="1.4" fill="currentColor" opacity="0.7" />
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- Sticky Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="brand" aria-label="PoE2 Exalt Overlay Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polygon points="12,2 21,12 12,22 3,12" />
+            <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+          </svg>
+        </span>
+        <span>PoE2 Exalt Overlay</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#showcase-trade" data-i18n="nav_trade">Live Trade</a>
+        <a href="#showcase-endgame" data-i18n="nav_endgame">Endgame &amp; Bosses</a>
+        <a href="#showcase-craft" data-i18n="nav_craft">Craft &amp; Gear</a>
+        <a href="#security" data-i18n="nav_security">Security</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-toggle" role="group" aria-label="Language Switcher">
+          <button type="button" class="lang-btn active" id="btn-lang-en" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" id="btn-lang-tr" data-lang="tr">TR</button>
+          <button type="button" class="lang-btn" id="btn-lang-zh" data-lang="zh">ZH</button>
+        </div>
+        <a
+          id="nav-github-star"
+          class="btn btn-iron btn-sm"
+          href="https://github.com/akinba/poe2-exalt-overlay"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>★</span>
+          <span class="btn-star-label" data-i18n="btn_star">Star</span>
+          <span class="btn-meta" id="star-count"></span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="poe-frame hero-frame">
+          <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion tr" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion bl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
+
+          <div class="hero-grid">
+            <div>
+              <p class="hero-kicker" data-i18n="hero_eyebrow">Open-Source Windows Companion · Path of Exile 2</p>
+              <h1 data-i18n="hero_title">Price Check, Live Snipe &amp; Conquer PoE 2 Without Alt-Tabbing</h1>
+              <p class="hero-lead" data-i18n="hero_lead">
+                Instant Exalted &amp; Divine price checks, zero-latency Live Trade2 Auto-Hideout sniping, interactive PoE 2 1.0 Endgame Atlas &amp; 9-Boss dossiers, budget upgrade finder, and craft simulator — crafted for Wraeclast and 100% open source.
+              </p>
+
+              <div class="download-group">
+                <a
+                  id="btn-download-setup"
+                  class="btn btn-gold"
+                  href="https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Setup.exe"
+                >
+                  <span data-i18n="btn_setup">Download Setup.exe</span>
+                  <span class="btn-meta" id="setup-meta">Windows 10/11</span>
+                </a>
+
+                <a
+                  id="btn-download-portable"
+                  class="btn btn-iron"
+                  href="https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/PoE2-Exalt-Overlay-Portable-Windows.zip"
+                >
+                  <span data-i18n="btn_portable">Portable ZIP</span>
+                  <span class="btn-meta" id="portable-meta">No Install</span>
+                </a>
+              </div>
+
+              <div class="release-meta">
+                <span><span data-i18n="meta_latest">Latest:</span> <strong id="release-version">latest</strong></span>
+                <span id="release-date-wrap" style="display:none;"><span data-i18n="meta_released">Updated:</span> <strong id="release-date"></strong></span>
+                <a id="release-notes-link" href="https://github.com/akinba/poe2-exalt-overlay/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="meta_notes">Release Notes</a>
+                <a id="sha256-link" href="https://github.com/akinba/poe2-exalt-overlay/releases/latest/download/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
+              </div>
+
+              <div class="hero-trust-strip">
+                <span data-i18n="trust_nomem">Zero Memory Injection</span>
+                <span data-i18n="trust_mit">MIT Open Source</span>
+                <span data-i18n="trust_lang">12 UI Languages</span>
+                <span data-i18n="trust_endgame">PoE 2 1.0 Ready</span>
+              </div>
+            </div>
+
+            <div class="hero-stage">
+              <div class="hero-stage-media" id="hero-zoom-trigger" data-lightbox-src="demos/demo_live_trade.webp" data-lightbox-alt="PoE2 Exalt Overlay live trade & in-game price check walkthrough">
+                <img src="demos/demo_live_trade.webp" alt="PoE2 Exalt Overlay live trade snipe and instant price check demo" loading="eager" />
+              </div>
+              <div class="hero-stage-bar">
+                <span data-i18n="hero_caption">Animated Preview · Live Trade2 Auto-Hideout, Vertical Mini-Bar &amp; Ctrl+D Price Check</span>
+                <span class="zoom-cue" data-i18n="click_zoom">Inspect ↗</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Showcase 1: Live Market Snipe & Auto-Hideout -->
+    <section class="showcase-section" id="showcase-trade">
+      <div class="container">
+        <div class="act-divider" aria-hidden="true">
+          <span class="act-divider-line"></span>
+          <svg class="act-divider-crest"><use href="#svg-crest"></use></svg>
+          <span class="act-divider-line right"></span>
+        </div>
+
+        <div class="poe-frame showcase-stage" data-showcase="live_trade">
+          <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion tr" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion bl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
+
+          <div class="stage-ambient" aria-hidden="true">
+            <img class="stage-ambient-img" id="ambient-live_trade" src="demos/demo_live_trade.webp" alt="" />
+          </div>
+
+          <div class="stage-left">
+            <div>
+              <p class="stage-kicker" data-i18n="sc1_kicker">I · Live Market Speed</p>
+              <h2 class="stage-title" data-i18n="sc1_title">Live Market Snipe &amp; Auto-Hideout</h2>
+              <div class="stage-rule" aria-hidden="true"></div>
+
+              <div class="stage-active-block" id="active-live_trade">
+                <h3 class="stage-sub" id="sub-live_trade"></h3>
+                <p class="stage-desc" id="desc-live_trade"></p>
+                <ul class="stage-bullets" id="bullets-live_trade"></ul>
+              </div>
+
+              <div class="stage-actions">
+                <button type="button" class="stage-zoom-btn" data-stage-zoom="live_trade" data-i18n="btn_inspect">Inspect Full Size ↗</button>
+                <button type="button" class="btn btn-video video-trigger-btn" id="video-btn-live_trade" data-video-slot="live_trade">
+                  <span>▶</span>
+                  <span data-i18n="btn_watch_video">Watch In-Game Video</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="thumb-strip" id="thumbs-live_trade" role="tablist" aria-label="Live Trade Showcase Views"></div>
+          </div>
+
+          <div class="stage-right">
+            <div class="stage-viewport" id="viewport-live_trade" data-stage-zoom="live_trade" title="Click to inspect full resolution">
+              <img class="crossfade-img is-active" id="img-a-live_trade" src="demos/demo_live_trade.webp" alt="Live Trade2 Showcase" />
+              <img class="crossfade-img" id="img-b-live_trade" src="demos/demo_live_trade.webp" alt="" aria-hidden="true" />
+              <div class="stage-caption-bar">
+                <span id="cap-live_trade"></span>
+                <span class="stage-caption-tag" data-i18n="click_zoom">Inspect ↗</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Showcase 2: PoE 2 1.0 Endgame Studio & 9-Boss Stage -->
+    <section class="showcase-section" id="showcase-endgame">
+      <div class="container">
+        <div class="act-divider" aria-hidden="true">
+          <span class="act-divider-line"></span>
+          <svg class="act-divider-crest"><use href="#svg-crest"></use></svg>
+          <span class="act-divider-line right"></span>
+        </div>
+
+        <div class="poe-frame showcase-stage" data-showcase="endgame">
+          <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion tr" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion bl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
+
+          <div class="stage-ambient" aria-hidden="true">
+            <img class="stage-ambient-img" id="ambient-endgame" src="demos/demo_endgame.webp" alt="" />
+          </div>
+
+          <div class="stage-left">
+            <div>
+              <p class="stage-kicker" data-i18n="sc2_kicker">II · Atlas &amp; Pinnacle Mastery</p>
+              <h2 class="stage-title" data-i18n="sc2_title">PoE 2 1.0 Endgame Studio &amp; Bosses</h2>
+              <div class="stage-rule" aria-hidden="true"></div>
+
+              <div class="stage-active-block" id="active-endgame">
+                <h3 class="stage-sub" id="sub-endgame"></h3>
+                <p class="stage-desc" id="desc-endgame"></p>
+                <ul class="stage-bullets" id="bullets-endgame"></ul>
+              </div>
+
+              <div class="stage-actions">
+                <button type="button" class="stage-zoom-btn" data-stage-zoom="endgame" data-i18n="btn_inspect">Inspect Full Size ↗</button>
+                <button type="button" class="btn btn-video video-trigger-btn" id="video-btn-endgame" data-video-slot="endgame">
+                  <span>▶</span>
+                  <span data-i18n="btn_watch_video">Watch In-Game Video</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="thumb-strip" id="thumbs-endgame" role="tablist" aria-label="Endgame Studio Showcase Views"></div>
+          </div>
+
+          <div class="stage-right">
+            <div class="stage-viewport" id="viewport-endgame" data-stage-zoom="endgame" title="Click to inspect full resolution">
+              <img class="crossfade-img is-active" id="img-a-endgame" src="demos/demo_endgame.webp" alt="Endgame Studio Showcase" />
+              <img class="crossfade-img" id="img-b-endgame" src="demos/demo_endgame.webp" alt="" aria-hidden="true" />
+              <div class="stage-caption-bar">
+                <span id="cap-endgame"></span>
+                <span class="stage-caption-tag" data-i18n="click_zoom">Inspect ↗</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated Interactive 9-Boss Stage Bar -->
+        <div class="poe-frame boss-sanctuary" id="boss-stage">
+          <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion tr" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion bl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
+
+          <div class="boss-stage-top">
+            <div class="boss-info">
+              <p class="boss-bar-kicker" data-i18n="boss_stage_kicker">Pinnacle &amp; Endgame Encounters · Select a Boss Dossier</p>
+              <p class="boss-epithet" id="boss-epithet"></p>
+              <h3 class="boss-name" id="boss-name"></h3>
+              <p class="boss-lore" id="boss-lore"></p>
+
+              <div class="boss-dmg-row" id="boss-dmg-row"></div>
+
+              <div class="boss-meta-grid">
+                <div class="boss-meta-row">
+                  <strong data-i18n="boss_lbl_arena">Arena:</strong>
+                  <span id="boss-arena"></span>
+                </div>
+                <div class="boss-meta-row">
+                  <strong data-i18n="boss_lbl_entry">Access:</strong>
+                  <span id="boss-entry"></span>
+                </div>
+              </div>
+
+              <div class="boss-tactic">
+                <strong data-i18n="boss_lbl_tactic">Defense &amp; Survival Dossier</strong>
+                <span id="boss-tactic-text"></span>
+              </div>
+
+              <button type="button" class="stage-zoom-btn boss-ui-preview-btn" id="boss-ui-btn" data-i18n="boss_btn_ui">Preview In-App Boss Guide UI ↗</button>
+            </div>
+
+            <div class="boss-art-stage" id="boss-art-zoom" title="Click to inspect boss artwork">
+              <img class="boss-art-img is-active" id="boss-art-a" src="images/bosses/boss_arbiter_of_ash.png" alt="The Arbiter of Ash" />
+              <img class="boss-art-img" id="boss-art-b" src="images/bosses/boss_arbiter_of_ash.png" alt="" aria-hidden="true" />
+            </div>
+          </div>
+
+          <div class="boss-portrait-rail" id="boss-portrait-rail" role="tablist" aria-label="Endgame Boss Roster"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Showcase 3: Price Check, Craft & Upgrade Studio -->
+    <section class="showcase-section" id="showcase-craft">
+      <div class="container">
+        <div class="act-divider" aria-hidden="true">
+          <span class="act-divider-line"></span>
+          <svg class="act-divider-crest"><use href="#svg-crest"></use></svg>
+          <span class="act-divider-line right"></span>
+        </div>
+
+        <div class="poe-frame showcase-stage" data-showcase="craft_upgrade">
+          <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion tr" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion bl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
+
+          <div class="stage-ambient" aria-hidden="true">
+            <img class="stage-ambient-img" id="ambient-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="" />
+          </div>
+
+          <div class="stage-left">
+            <div>
+              <p class="stage-kicker" data-i18n="sc3_kicker">III · Gear, Crafting &amp; Economy</p>
+              <h2 class="stage-title" data-i18n="sc3_title">Price Check, Craft &amp; Upgrade Studio</h2>
+              <div class="stage-rule" aria-hidden="true"></div>
+
+              <div class="stage-active-block" id="active-craft_upgrade">
+                <h3 class="stage-sub" id="sub-craft_upgrade"></h3>
+                <p class="stage-desc" id="desc-craft_upgrade"></p>
+                <ul class="stage-bullets" id="bullets-craft_upgrade"></ul>
+              </div>
+
+              <div class="stage-actions">
+                <button type="button" class="stage-zoom-btn" data-stage-zoom="craft_upgrade" data-i18n="btn_inspect">Inspect Full Size ↗</button>
+                <button type="button" class="btn btn-video video-trigger-btn" id="video-btn-craft_upgrade" data-video-slot="craft_upgrade">
+                  <span>▶</span>
+                  <span data-i18n="btn_watch_video">Watch In-Game Video</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="thumb-strip" id="thumbs-craft_upgrade" role="tablist" aria-label="Craft and Upgrade Showcase Views"></div>
+          </div>
+
+          <div class="stage-right">
+            <div class="stage-viewport" id="viewport-craft_upgrade" data-stage-zoom="craft_upgrade" title="Click to inspect full resolution">
+              <img class="crossfade-img is-active" id="img-a-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="Craft & Upgrade Showcase" />
+              <img class="crossfade-img" id="img-b-craft_upgrade" src="demos/demo_craft_upgrade.webp" alt="" aria-hidden="true" />
+              <div class="stage-caption-bar">
+                <span id="cap-craft_upgrade"></span>
+                <span class="stage-caption-tag" data-i18n="click_zoom">Inspect ↗</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security & Verification -->
+    <section class="security-section" id="security">
+      <div class="container">
+        <div class="act-divider" aria-hidden="true">
+          <span class="act-divider-line"></span>
+          <svg class="act-divider-crest"><use href="#svg-crest"></use></svg>
+          <span class="act-divider-line right"></span>
+        </div>
+
+        <div class="section-head-center">
+          <p class="stage-kicker" data-i18n="sec_kicker">Trust &amp; Transparency</p>
+          <h2 data-i18n="sec_title">Security &amp; Verification</h2>
+          <p data-i18n="sec_desc">Built in the open with strict adherence to Path of Exile 2 Terms of Service and reproducible GitHub Actions CI builds.</p>
+        </div>
+
+        <div class="poe-frame security-frame">
+          <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion tr" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion bl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+          <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
+
+          <div class="security-grid">
+            <div class="security-card">
+              <span class="check-seal" aria-hidden="true">✓</span>
+              <div>
+                <h3 data-i18n="sec1_title">Never Touches Game Memory or Files</h3>
+                <p data-i18n="sec1_desc">Operates strictly via standard Windows clipboard text, read-only Client.txt log parsing, and official public Trade2 / poe.ninja endpoints. Zero DLL injection or memory reading.</p>
+              </div>
+            </div>
+
+            <div class="security-card">
+              <span class="check-seal" aria-hidden="true">✓</span>
+              <div>
+                <h3 data-i18n="sec2_title">100% Open Source (MIT License)</h3>
+                <p data-i18n="sec2_desc">Every line of Python, PySide6 UI, and packaging script is publicly auditable on GitHub. No telemetry, no ads, and no hidden background services.</p>
+              </div>
+            </div>
+
+            <div class="security-card">
+              <span class="check-seal" aria-hidden="true">✓</span>
+              <div>
+                <h3 data-i18n="sec3_title">Public GitHub Actions &amp; SHA256SUMS</h3>
+                <p data-i18n="sec3_desc">Every Windows installer and Portable ZIP is compiled directly on GitHub's clean CI runners and published alongside cryptographic SHA-256 checksums.</p>
+              </div>
+            </div>
+
+            <div class="security-card">
+              <span class="check-seal" aria-hidden="true">✓</span>
+              <div>
+                <h3 data-i18n="sec4_title">Safe Mode &amp; Local-Only Credentials</h3>
+                <p data-i18n="sec4_desc">Your optional POESESSID stays strictly inside your local Windows user profile. Built-in Safe Mode (--safe-mode) ensures reliable launch on any system.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="verify-box">
+            <pre class="verify-code" id="sha-command">certutil -hashfile PoE2-Exalt-Overlay-Setup.exe SHA256</pre>
+            <button type="button" class="btn btn-iron btn-sm" id="btn-copy-sha" data-i18n="btn_copy">Copy Command</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Community Footer -->
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <span class="footer-brand">PoE2 Exalt Overlay</span> ·
+        <span data-i18n="footer_disclaimer">MIT Licensed fan project. Not affiliated with or endorsed by Grinding Gear Games.</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/akinba/poe2-exalt-overlay" target="_blank" rel="noopener noreferrer" data-i18n="footer_star">★ GitHub Star</a>
+        <a href="https://github.com/akinba/poe2-exalt-overlay/discussions" target="_blank" rel="noopener noreferrer" data-i18n="footer_discussions">Discussions</a>
+        <a href="https://github.com/akinba/poe2-exalt-overlay/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer_releases">Releases</a>
+        <a href="https://github.com/akinba/poe2-exalt-overlay/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="footer_license">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="modal-backdrop" id="lightbox" role="dialog" aria-modal="true" aria-label="Full Resolution Preview">
+    <button type="button" class="modal-close" id="lightbox-close" aria-label="Close">×</button>
+    <div class="lightbox-inner">
+      <img id="lightbox-img" src="" alt="" />
+      <p class="lightbox-caption" id="lightbox-caption"></p>
+    </div>
+  </div>
+
+  <!-- Gameplay Video Cinema Modal -->
+  <div class="modal-backdrop" id="video-modal" role="dialog" aria-modal="true" aria-label="In-Game Gameplay Video">
+    <button type="button" class="modal-close" id="video-close" aria-label="Close Video">×</button>
+    <div class="poe-frame video-modal-frame">
+      <svg class="corner-medallion tl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+      <svg class="corner-medallion tr" aria-hidden="true"><use href="#svg-corner"></use></svg>
+      <svg class="corner-medallion bl" aria-hidden="true"><use href="#svg-corner"></use></svg>
+      <svg class="corner-medallion br" aria-hidden="true"><use href="#svg-corner"></use></svg>
+      <div class="video-modal-header">
+        <span id="video-modal-title">In-Game Video</span>
+      </div>
+      <div class="video-embed-wrap" id="video-embed-wrap"></div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * READY-TO-DROP GAMEPLAY VIDEO SLOTS
+     * ============================================================================
+     * Paste any YouTube URL (https://www.youtube.com/watch?v=VIDEO_ID,
+     * https://youtu.be/VIDEO_ID, or an embed URL) OR a local MP4/WebM path
+     * (e.g. demos/your_gameplay.mp4).
+     *
+     * Whenever a slot below is non-empty, the gold "▶ Watch In-Game Video" button
+     * automatically appears in that showcase and opens the ornate cinema modal!
+     */
+    const VIDEO_SLOTS = {
+      live_trade: '',     // Showcase 1: Live Market Snipe & Auto-Hideout
+      endgame: '',        // Showcase 2: PoE 2 1.0 Endgame Studio & Bosses
+      craft_upgrade: ''   // Showcase 3: Price Check, Craft & Upgrade Studio
+    };
+
+    (function () {
+      const REPO = 'akinba/poe2-exalt-overlay';
+      const RELEASE_API = 'https://api.github.com/repos/' + REPO + '/releases/latest';
+      const REPO_API = 'https://api.github.com/repos/' + REPO;
+
+      /* ======================== STATIC UI I18N (EN / TR / ZH) ======================== */
+      const I18N = {
+        en: {
+          nav_trade: 'Live Trade',
+          nav_endgame: 'Endgame & Bosses',
+          nav_craft: 'Craft & Gear',
+          nav_security: 'Security',
+          btn_star: 'Star',
+          hero_eyebrow: 'Open-Source Windows Companion · Path of Exile 2',
+          hero_title: 'Price Check, Live Snipe & Conquer PoE 2 Without Alt-Tabbing',
+          hero_lead: 'Instant Exalted & Divine price checks, zero-latency Live Trade2 Auto-Hideout sniping, interactive PoE 2 1.0 Endgame Atlas & 9-Boss dossiers, budget upgrade finder, and craft simulator — crafted for Wraeclast and 100% open source.',
+          btn_setup: 'Download Setup.exe',
+          btn_portable: 'Portable ZIP',
+          meta_latest: 'Latest:',
+          meta_released: 'Updated:',
+          meta_notes: 'Release Notes',
+          trust_nomem: 'Zero Memory Injection',
+          trust_mit: 'MIT Open Source',
+          trust_lang: '12 UI Languages',
+          trust_endgame: 'PoE 2 1.0 Ready',
+          hero_caption: 'Animated Preview · Live Trade2 Auto-Hideout, Vertical Mini-Bar & Ctrl+D Price Check',
+          click_zoom: 'Inspect ↗',
+          btn_inspect: 'Inspect Full Size ↗',
+          btn_watch_video: 'Watch In-Game Video',
+          sc1_kicker: 'I · Live Market Speed',
+          sc1_title: 'Live Market Snipe & Auto-Hideout',
+          sc2_kicker: 'II · Atlas & Pinnacle Mastery',
+          sc2_title: 'PoE 2 1.0 Endgame Studio & Bosses',
+          sc3_kicker: 'III · Gear, Crafting & Economy',
+          sc3_title: 'Price Check, Craft & Upgrade Studio',
+          boss_stage_kicker: 'Pinnacle & Endgame Encounters · Select a Boss Dossier',
+          boss_lbl_arena: 'Arena:',
+          boss_lbl_entry: 'Access:',
+          boss_lbl_tactic: 'Defense & Survival Dossier',
+          boss_btn_ui: 'Preview In-App Boss Guide UI ↗',
+          sec_kicker: 'Trust & Transparency',
+          sec_title: 'Security & Verification',
+          sec_desc: 'Built in the open with strict adherence to Path of Exile 2 Terms of Service and reproducible GitHub Actions CI builds.',
+          sec1_title: 'Never Touches Game Memory or Files',
+          sec1_desc: 'Operates strictly via standard Windows clipboard text, read-only Client.txt log parsing, and official public Trade2 / poe.ninja endpoints. Zero DLL injection or memory reading.',
+          sec2_title: '100% Open Source (MIT License)',
+          sec2_desc: 'Every line of Python, PySide6 UI, and packaging script is publicly auditable on GitHub. No telemetry, no ads, and no hidden background services.',
+          sec3_title: 'Public GitHub Actions & SHA256SUMS',
+          sec3_desc: 'Every Windows installer and Portable ZIP is compiled directly on GitHub\'s clean CI runners and published alongside cryptographic SHA-256 checksums.',
+          sec4_title: 'Safe Mode & Local-Only Credentials',
+          sec4_desc: 'Your optional POESESSID stays strictly inside your local Windows user profile. Built-in Safe Mode (--safe-mode) ensures reliable launch on any system.',
+          btn_copy: 'Copy Command',
+          btn_copied: 'Copied!',
+          footer_disclaimer: 'MIT Licensed fan project. Not affiliated with or endorsed by Grinding Gear Games.',
+          footer_star: '★ GitHub Star',
+          footer_discussions: 'Discussions',
+          footer_releases: 'Releases',
+          footer_license: 'MIT License',
+          dmg_fire: 'Fire',
+          dmg_cold: 'Cold',
+          dmg_lightning: 'Lightning',
+          dmg_chaos: 'Chaos',
+          dmg_physical: 'Physical'
+        },
+        tr: {
+          nav_trade: 'Canlı Ticaret',
+          nav_endgame: 'Endgame & Bosslar',
+          nav_craft: 'Craft & Ekipman',
+          nav_security: 'Güvenlik',
+          btn_star: 'Yıldızla',
+          hero_eyebrow: 'Açık Kaynaklı Windows Yardımcı Aracı · Path of Exile 2',
+          hero_title: 'Alt-Tab Yapmadan Fiyat Sorgula, Canlı Yakala ve PoE 2\'ye Hakim Ol',
+          hero_lead: 'Anlık Exalted & Divine fiyat sorgulama, sıfır gecikmeli Canlı Trade2 Oto-Hideout yakalama, etkileşimli PoE 2 1.0 Oyun Sonu Atlas & 9 Boss dosyası, bütçe yükseltme bulucu ve craft simülatörü — tamamen ücretsiz ve açık kaynak.',
+          btn_setup: 'Setup.exe İndir',
+          btn_portable: 'Taşınabilir ZIP',
+          meta_latest: 'Son Sürüm:',
+          meta_released: 'Güncelleme:',
+          meta_notes: 'Sürüm Notları',
+          trust_nomem: 'Bellek Enjeksiyonu Yok',
+          trust_mit: 'MIT Açık Kaynak',
+          trust_lang: '12 Arayüz Dili',
+          trust_endgame: 'PoE 2 1.0 Uyumlu',
+          hero_caption: 'Animasyonlu Önizleme · Canlı Trade2 Oto-Hideout, Dikey Mini Çubuk & Ctrl+D Fiyat Kontrolü',
+          click_zoom: 'İncele ↗',
+          btn_inspect: 'Tam Boyutta İncele ↗',
+          btn_watch_video: 'Oyun İçi Videoyu İzle',
+          sc1_kicker: 'I · Canlı Piyasa Hızı',
+          sc1_title: 'Canlı Piyasa Yakalama & Oto-Hideout',
+          sc2_kicker: 'II · Atlas & Zirve Boss Hakimiyeti',
+          sc2_title: 'PoE 2 1.0 Oyun Sonu Stüdyosu & Bosslar',
+          sc3_kicker: 'III · Ekipman, Craft & Ekonomi',
+          sc3_title: 'Fiyat Sorgulama, Craft & Yükseltme Stüdyosu',
+          boss_stage_kicker: 'Zirve & Oyun Sonu Karşılaşmaları · Bir Boss Dosyası Seç',
+          boss_lbl_arena: 'Arena:',
+          boss_lbl_entry: 'Erişim:',
+          boss_lbl_tactic: 'Savunma & Hayatta Kalma Dosyası',
+          boss_btn_ui: 'Uygulama İçi Boss Rehberini Gör ↗',
+          sec_kicker: 'Güven & Şeffaflık',
+          sec_title: 'Güvenlik & Doğrulama',
+          sec_desc: 'Path of Exile 2 kullanım koşullarına tam uyumlu, şeffaf açık kaynak kodu ve doğrulanabilir GitHub Actions CI derlemeleri.',
+          sec1_title: 'Oyun Belleğine ve Dosyalarına Dokunmaz',
+          sec1_desc: 'Yalnızca standart Windows pano metni, salt okunur Client.txt log dosyası ve resmi Trade2 / poe.ninja uç noktalarıyla çalışır. DLL enjeksiyonu veya bellek okuma yoktur.',
+          sec2_title: '%100 Açık Kaynak (MIT Lisansı)',
+          sec2_desc: 'Tüm Python, PySide6 arayüz ve paketleme kodları GitHub\'da herkesin incelemesine açıktır. Reklam, gizli telemetri veya arka plan servisi barındırmaz.',
+          sec3_title: 'Açık GitHub Actions & SHA256SUMS',
+          sec3_desc: 'Her Windows kurulum dosyası ve taşınabilir ZIP, doğrudan GitHub\'ın temiz CI sunucularında derlenir ve SHA-256 doğrulama özetleriyle yayınlanır.',
+          sec4_title: 'Güvenli Mod & Yalnızca Yerel Oturum Bilgisi',
+          sec4_desc: 'İsteğe bağlı POESESSID yalnızca kendi Windows kullanıcı profilinizde saklanır. Yerleşik Güvenli Mod (--safe-mode) her sistemde sorunsuz açılış sağlar.',
+          btn_copy: 'Komutu Kopyala',
+          btn_copied: 'Kopyalandı!',
+          footer_disclaimer: 'MIT lisanslı topluluk projesidir. Grinding Gear Games ile resmi bir bağı yoktur.',
+          footer_star: '★ GitHub Yıldız',
+          footer_discussions: 'Tartışmalar',
+          footer_releases: 'Sürümler',
+          footer_license: 'MIT Lisansı',
+          dmg_fire: 'Ateş',
+          dmg_cold: 'Buz',
+          dmg_lightning: 'Yıldırım',
+          dmg_chaos: 'Kaos',
+          dmg_physical: 'Fiziksel'
+        },
+        zh: {
+          nav_trade: '实时市集',
+          nav_endgame: '终局与首领',
+          nav_craft: '做装与配装',
+          nav_security: '安全验证',
+          btn_star: 'Star',
+          hero_eyebrow: '开源 Windows 伴侣工具 · 流放之路 2 (Path of Exile 2)',
+          hero_title: '无需切屏，瞬时查价、实时抢购并征服《流放之路 2》',
+          hero_lead: '崇高石与神圣石瞬时查价、零延迟 Trade2 实时搜索自动传送藏身处、交互式 PoE 2 1.0 终局异界天赋树与 9 大首领图鉴、高性价比装备提升检索与做装模拟器 —— 100% 开源免费。',
+          btn_setup: '下载 Setup.exe',
+          btn_portable: '绿色便携 ZIP',
+          meta_latest: '最新版本：',
+          meta_released: '更新日期：',
+          meta_notes: '更新日志',
+          trust_nomem: '零内存注入',
+          trust_mit: 'MIT 开源协议',
+          trust_lang: '12 国界面语言',
+          trust_endgame: '适配 PoE 2 1.0',
+          hero_caption: '动态演示 · Trade2 自动进藏身处、竖向悬浮栏与 Ctrl+D 瞬时查价',
+          click_zoom: '查看大图 ↗',
+          btn_inspect: '全尺寸查看 ↗',
+          btn_watch_video: '观看实机视频',
+          sc1_kicker: 'I · 极速市集抢购',
+          sc1_title: '实时市集监听与自动进藏身处',
+          sc2_kicker: 'II · 异界与巅峰首领精通',
+          sc2_title: 'PoE 2 1.0 终局工作室与首领图鉴',
+          sc3_kicker: 'III · 查价、做装与装备升级',
+          sc3_title: '查价、做装与预算提升工作室',
+          boss_stage_kicker: '巅峰与终局首领遭遇战 · 点击查看首领档案',
+          boss_lbl_arena: '战斗场地：',
+          boss_lbl_entry: '入场条件：',
+          boss_lbl_tactic: '防御与生存要点',
+          boss_btn_ui: '预览软件内首领攻略界面 ↗',
+          sec_kicker: '透明与可信',
+          sec_title: '安全合规与构建验证',
+          sec_desc: '完全开源，严格遵守《流放之路 2》服务条款，所有安装包均由公开 GitHub Actions 流水线可复现构建。',
+          sec1_title: '绝不触碰游戏内存或客户端文件',
+          sec1_desc: '仅使用标准 Windows 剪贴板文本、只读 Client.txt 日志解析与官方公开 Trade2 / poe.ninja 接口，零 DLL 注入，零内存读取。',
+          sec2_title: '100% 开源（MIT 许可证）',
+          sec2_desc: '每一行 Python、PySide6 界面与打包脚本均在 GitHub 公开可审计。无广告、无遥测追踪、无隐藏后台服务。',
+          sec3_title: '公开 GitHub Actions 构建与 SHA256 校验',
+          sec3_desc: '所有 Windows 安装程序与便携版 ZIP 均由 GitHub 干净的云端 Runner 编译发布，并附带完整 SHA256SUMS 校验和。',
+          sec4_title: '安全模式与仅本地凭据存储',
+          sec4_desc: '可选的 POESESSID 仅保存在您的本地 Windows 用户配置目录中，内置安全模式 (--safe-mode) 确保任意系统稳定启动。',
+          btn_copy: '复制校验命令',
+          btn_copied: '已复制！',
+          footer_disclaimer: 'MIT 协议开源社区项目，与 Grinding Gear Games 无官方关联。',
+          footer_star: '★ GitHub Star',
+          footer_discussions: '社区讨论',
+          footer_releases: '历史版本',
+          footer_license: 'MIT 协议',
+          dmg_fire: '火焰',
+          dmg_cold: '冰霜',
+          dmg_lightning: '闪电',
+          dmg_chaos: '混沌',
+          dmg_physical: '物理'
+        }
+      };
+
+      /* ======================== 3 INTERACTIVE SHOWCASES ======================== */
+      const SHOWCASES = {
+        live_trade: [
+          {
+            id: 'demo_live',
+            src: 'demos/demo_live_trade.webp',
+            thumb: 'images/showcase/ingame_auto_hideout_merchant.webp',
+            badge: 'ANIM',
+            label: { en: 'Live Demo (Animated)', tr: 'Canlı Demo (Animasyon)', zh: '动态演示 (WebP)' },
+            sub: { en: 'Real In-Game Live Trade2 & Auto-Hideout Flow', tr: 'Gerçek Oyun İçi Canlı Trade2 & Oto-Hideout Akışı', zh: '真实游戏内实时 Trade2 与自动进藏身处流程' },
+            desc: {
+              en: 'Watch real Path of Exile 2 gameplay: live WebSocket drops, instant Auto-Hideout teleportation straight to the seller\'s Merchant tab, the compact vertical dock, and Ctrl+D pricing.',
+              tr: 'Gerçek Path of Exile 2 oyun içi görüntüsüyle canlı WebSocket yakalama, satıcının Merchant penceresine anlık Oto-Hideout ışınlanması, dikey mini çubuk ve Ctrl+D fiyat sorgulamayı izleyin.',
+              zh: '真实《流放之路 2》游戏画面演示：实时 WebSocket 监控提醒、自动传送至卖家商店界面、竖向悬浮栏与 Ctrl+D 瞬时查价无缝衔接。'
+            },
+            bullets: {
+              en: [
+                'Multi-query Trade2 WebSocket watcher with custom audio/visual alerts',
+                '1-click or automatic Hideout teleport with cooldown protection',
+                'Zero alt-tabbing: stays pinned cleanly above borderless fullscreen'
+              ],
+              tr: [
+                'Özel sesli/görsel uyarılı çoklu Trade2 WebSocket takipçisi',
+                'Bekleme süresi korumalı tek tık veya otomatik Hideout ışınlanması',
+                'Alt-Tab gerektirmez: çerçevesiz tam ekranın üstünde hafifçe sabit kalır'
+              ],
+              zh: [
+                '多条件并发 Trade2 WebSocket 监控，支持自定义音效与弹窗提示',
+                '带冷却保护的一键或自动传送藏身处，抢占先机',
+                '无需切屏：无边框全屏下轻量化悬浮置顶'
+              ]
+            }
+          },
+          {
+            id: 'auto_hideout',
+            src: 'images/showcase/ingame_auto_hideout_merchant.webp',
+            thumb: 'images/showcase/ingame_auto_hideout_merchant.webp',
+            badge: 'IN-GAME',
+            label: { en: 'Auto-Hideout Snipe', tr: 'Oto-Hideout (Oyun İçi)', zh: '自动进藏身处 (实景)' },
+            sub: { en: 'Real In-Game Snipe — Seller Merchant & Vertical Dock', tr: 'Gerçek Oyun İçi Yakalama — Satıcı Merchant & Dikey Bar', zh: '真实游戏内抢购 — 卖家商店与左侧悬浮条' },
+            desc: {
+              en: 'Captured live in Path of Exile 2: the left vertical dock glows gold with "Auto-Teleported" the moment an underpriced Ingenuity belt drops, placing you directly at the seller\'s Merchant window.',
+              tr: 'Path of Exile 2 oyun içinden anlık görüntü: 2 Exalted değerinde Ingenuity düştüğü anda sol dikey çubuk "Oto-Gidildi" uyarısıyla yanar ve seni doğrudan satıcının Merchant penceresine ulaştırır.',
+              zh: '《流放之路 2》真实游戏截图：当低价 Ingenuity 腰带上架瞬间，左侧竖向悬浮条亮起“已自动传送”提示，直接抵达卖家商店抢购。'
+            },
+            bullets: {
+              en: [
+                'Real-time vertical mini-bar stays compact on the left edge of PoE 2',
+                'Automatic Hideout teleport beats manual Trade website refresh delays',
+                'Built-in rate-limit & 6-second post-teleport cooldown protection'
+              ],
+              tr: [
+                'Sol kenarda kompakt duran dikey mini çubuk oyun görüşünü kapatmaz',
+                'Otomatik Hideout ışınlanması resmi trade sayfası gecikmesinin önüne geçer',
+                'Yerleşik istek hızı ve 6 saniyelik ışınlanma sonrası koruma kalkanı'
+              ],
+              zh: [
+                '左侧超窄竖向悬浮条不遮挡战斗与交易视野',
+                '自动藏身处传送快人一步，告别网页刷新延迟',
+                '内置速率限制与 6 秒传送后防重触发保护'
+              ]
+            }
+          },
+          {
+            id: 'ingame_live_studio',
+            src: 'images/showcase/ingame_auto_hideout_studio.webp',
+            thumb: 'images/showcase/ingame_auto_hideout_studio.webp',
+            badge: 'IN-GAME',
+            label: { en: 'Live Search Studio', tr: 'Canlı Arama Stüdyosu', zh: '实时搜索控制台' },
+            sub: { en: 'Multi-Watch Live Feed, Expired Dimming & Auto-HO Log', tr: 'Çoklu Canlı Takip, Süresi Dolan Ayrımı & Oto-HO Günlüğü', zh: '多任务实时监控、失效标记与自动传送日志' },
+            desc: {
+              en: 'Run multiple Trade2 live searches side by side over the game. Stale or sold listings are automatically dimmed while active bargains trigger instant Auto-Hideout confirmation.',
+              tr: 'Oyun üzerinde birden fazla Trade2 canlı aramasını aynı anda yönetin. Satılan veya süresi dolan ilanlar otomatik soluklaşır, yeni fırsatlar anında Oto-Hideout tetikler.',
+              zh: '在游戏内同时管理多条 Trade2 实时监控规则。已售或过期条目自动变灰，新低价上架立即触发自动藏身处确认。'
+            },
+            bullets: {
+              en: [
+                'Per-search Auto-Hideout toggle, price caps & live POESESSID validation',
+                'Automatic expiry detection keeps your feed clean during busy leagues',
+                'Saved watchlists persist across restarts and app updates'
+              ],
+              tr: [
+                'Arama bazlı Oto-Hideout anahtarı, fiyat sınırı ve canlı POESESSID kontrolü',
+                'Otomatik süre kontrolü sayesinde satılan ilanlar listeyi kirletmez',
+                'Kaydedilen canlı takipler uygulama kapansa bile hatırlanır'
+              ],
+              zh: [
+                '支持单条规则独立开关自动进藏身处、限价与 POESESSID 实时校验',
+                '自动识别失效与已售条目，保持监控列表清爽',
+                '监控配置自动持久化保存，重启或更新不丢失'
+              ]
+            }
+          },
+          {
+            id: 'vertical_dock',
+            src: 'images/showcase/live_vertical_dock_and_settings.png',
+            thumb: 'images/showcase/live_vertical_dock_and_settings.png',
+            label: { en: 'Vertical Mini-Bar', tr: 'Dikey Mini Çubuk', zh: '竖向悬浮栏' },
+            sub: { en: 'Compact In-Game Vertical Dock & Quick Settings', tr: 'Kompakt Oyun İçi Dikey Mini Çubuk & Hızlı Ayarlar', zh: '紧凑游戏内竖向悬浮栏与快捷设置' },
+            desc: {
+              en: 'Keep your viewport unobstructed while mapping. Collapse the overlay into an ultra-slim vertical edge dock with 1-click access to Live Search, Endgame Studio, Craft, and Settings.',
+              tr: 'Harita dönerken ekran görüşünüzü kaybetmeyin. Arayüzü kenara yaslı ince dikey mini çubuğa daraltıp Canlı Arama, Endgame, Craft ve Ayarlara tek tıkla ulaşın.',
+              zh: '刷图视野零遮挡。可一键折叠为贴边超窄竖向悬浮栏，随时呼出实时搜索、终局工作室、做装台与设置面板。'
+            },
+            bullets: {
+              en: [
+                'Snap-to-edge vertical bar with opacity, hotkey, and safe-mode toggles',
+                'Live PoE 2 server news & maintenance ticker built right into the header',
+                'Instant switching across 12 localized UI languages'
+              ],
+              tr: [
+                'Kenara yaslanabilen dikey çubuk; şeffaflık, kısayol ve güvenli mod ayarları',
+                'Üst çubukta yerleşik canlı PoE 2 sunucu haberleri ve bakım şeridi',
+                '12 farklı arayüz dili arasında anında geçiş'
+              ],
+              zh: [
+                '可吸附屏幕边缘的竖向工具栏，自由调节透明度与快捷键',
+                '内置《流放之路 2》官方新闻与维护公告实时滚动条',
+                '支持 12 种语言界面即时切换'
+              ]
+            }
+          },
+          {
+            id: 'price_check',
+            src: 'images/en/overlay_rare.png',
+            thumb: 'images/en/overlay_rare.png',
+            label: { en: 'Instant Price Check', tr: 'Anlık Fiyat Kontrolü', zh: '瞬时装备查价' },
+            sub: { en: 'Ctrl+D Exalted & Divine Market Valuation', tr: 'Ctrl+D ile Exalted & Divine Piyasa Değerlemesi', zh: 'Ctrl+D 崇高石与神圣石瞬时估价' },
+            desc: {
+              en: 'Hover over any Rare, Unique, Gem, Rune, or Waystone and press Ctrl+D. Toggle individual affixes, inspect live Exalted/Divine ranges, and view 7-day price trends in under a second.',
+              tr: 'Herhangi bir Nadir, Eşsiz, Cevher, Rün veya Waystone üzerinde Ctrl+D\'ye basın. Modları tek tek açıp kapatın, canlı Exalted/Divine aralığını ve 7 günlük fiyat trendini saniyeler içinde görün.',
+              zh: '鼠标悬停任意稀有、暗金、技能石、符文或界门石按下 Ctrl+D。自由勾选词缀过滤条件，瞬间查看崇高/神圣石成交区间与 7 日走势。'
+            },
+            bullets: {
+              en: [
+                'Smart pseudo-mod grouping (Total Resist, Life, DPS, Spirit)',
+                'Live Trade2 seller list with item age & quick Trade site jump',
+                'Item power grading and league currency conversion at a glance'
+              ],
+              tr: [
+                'Akıllı toplam mod gruplama (Toplam Direnç, Can, DPS, Spirit)',
+                'İlan yaşı ve hızlı Trade sayfasına geçişle canlı satıcı listesi',
+                'Tek bakışta eşya güç derecelendirmesi ve lig kur dönüşümü'
+              ],
+              zh: [
+                '智能伪词缀汇总（总抗性、生命、武器 DPS、精魂）',
+                '实时展示在线卖家列表、上架时间并支持直跳市集页面',
+                '一目了然的装备评分与赛季通货汇率换算'
+              ]
+            }
+          }
+        ],
+
+        endgame: [
+          {
+            id: 'demo_endgame',
+            src: 'demos/demo_endgame.webp',
+            thumb: 'images/showcase/endgame_atlas_tree_studio.png',
+            badge: 'ANIM',
+            label: { en: 'Endgame Demo (Animated)', tr: 'Endgame Demo (Animasyon)', zh: '终局演示 (WebP)' },
+            sub: { en: 'Complete PoE 2 1.0 Endgame Command Center', tr: 'Eksiksiz PoE 2 1.0 Oyun Sonu Komuta Merkezi', zh: '完整的 PoE 2 1.0 终局指挥中心' },
+            desc: {
+              en: 'Cycle through interactive Atlas skill trees, visual Citadel & Pinnacle access routes, lethal boss telegraphs, and Atlas Master progressions without leaving your map device.',
+              tr: 'Harita cihazının başından ayrılmadan etkileşimli Atlas ağaçları, görsel Citadel ve Zirve erişim rotaları, ölümcül boss saldırıları ve Atlas Ustası rehberleri arasında gezinin.',
+              zh: '无需离开地图仪，即可一站式浏览交互式异界天赋树、城塞与巅峰首领解锁路线、首领致命技能预警以及异界大师养成档案。'
+            },
+            bullets: {
+              en: [
+                '7 interactive PoE 2 1.0 Atlas trees with node tooltips & strategy presets',
+                'Visual Atlas access maps showing splinters, fragments & progression',
+                '9 Endgame Boss dossiers with attack telegraphs, dodge tips & loot tables'
+              ],
+              tr: [
+                'Düğüm açıklamaları ve strateji şablonlarıyla 7 etkileşimli PoE 2 1.0 Atlas ağacı',
+                'Splinter, fragment ve erişim adımlarını gösteren görsel Atlas haritaları',
+                'Saldırı uyarıları, kaçış taktikleri ve ganimet tablolarıyla 9 Boss dosyası'
+              ],
+              zh: [
+                '7 套交互式 PoE 2 1.0 异界天赋树，含节点说明与策略推荐',
+                '可视化异界解锁路线图，清晰标注裂片、碎片与进度门槛',
+                '9 大终局首领深度档案：技能前摇、躲避技巧与专属掉落'
+              ]
+            }
+          },
+          {
+            id: 'atlas_trees',
+            src: 'images/showcase/endgame_atlas_tree_studio.png',
+            thumb: 'images/showcase/endgame_atlas_tree_studio.png',
+            label: { en: '7 Atlas Trees', tr: '7 Atlas Ağacı', zh: '7 套异界天赋树' },
+            sub: { en: 'Interactive Core, Breach, Ritual, Expedition, Delirium, Boss & Abyss Trees', tr: 'Etkileşimli Core, Breach, Ritual, Expedition, Delirium, Boss & Abyss Ağaçları', zh: '核心、裂痕、仪式、探险、谵妄、首领与深渊全系天赋树' },
+            desc: {
+              en: 'Plan and inspect every PoE 2 1.0 Atlas passive tree directly inside the overlay with zoomable node graphs, keystone highlights, and currency farming strategies.',
+              tr: 'Yakınlaştırılabilir düğüm grafikleri, kilit taşları ve para kasma stratejileriyle tüm PoE 2 1.0 Atlas pasif ağaçlarını doğrudan uygulama içinde planlayın.',
+              zh: '在悬浮窗内直接缩放浏览全部 PoE 2 1.0 异界天赋树，高亮核心大点与高收益刷图策略配置。'
+            },
+            bullets: {
+              en: [
+                'Full Core Atlas + all league mechanic sub-trees in one studio',
+                'Curated farming setups for currency, bosses, and Waystone sustain',
+                'Searchable notables with localized EN / TR / ZH descriptions'
+              ],
+              tr: [
+                'Ana Atlas ve tüm lig mekaniği alt ağaçları tek stüdyoda',
+                'Currency, boss kesimi ve Waystone sürekliliği için hazır şablonlar',
+                'EN / TR / ZH yerelleştirilmiş aranabilir düğüm açıklamaları'
+              ],
+              zh: [
+                '主异界天赋与全赛季玩法分支天赋一站整合',
+                '精选通货刷图、攻坚首领与地图续航天赋方案',
+                '支持多语言关键词搜索全部核心天赋说明'
+              ]
+            }
+          },
+          {
+            id: 'atlas_access',
+            src: 'images/endgame/atlas_access.png',
+            thumb: 'images/endgame/atlas_access.png',
+            label: { en: 'Visual Atlas Access', tr: 'Görsel Atlas Erişimi', zh: '可视化异界解锁' },
+            sub: { en: 'Visual Fragment, Citadel & Mechanics Unlock Roadmap', tr: 'Görsel Fragment, Citadel & Mekanik Erişim Haritası', zh: '碎片、城塞与终局玩法可视化解锁指南' },
+            desc: {
+              en: 'Never guess how to unlock a pinnacle fight or mechanic tier again. Follow clean visual step-by-step diagrams from T1 Waystones to Citadels, Crisis Fragments, and Uber encounters.',
+              tr: 'Zirve bosslarını veya mekanik seviyelerini nasıl açacağınızı aramayın. T1 Waystone\'dan Citadel, Crisis Fragment ve zirve karşılaşmalara kadar adım adım görsel akışı takip edin.',
+              zh: '告别繁琐查攻略。从 T1 界门石到三大城塞、危机碎片与巅峰首领，全流程可视化图解一目了然。'
+            },
+            bullets: {
+              en: [
+                'Clear visual entry pathways for Iron, Copper & Stone Citadels',
+                'Exact splinter counts, area levels, and attempt limits at a glance',
+                'Integrated lore notes explaining how every endgame system connects'
+              ],
+              tr: [
+                'Iron, Copper ve Stone Citadel\'ler için net görsel erişim şemaları',
+                'Gerekli splinter sayıları, alan seviyeleri ve deneme hakları tek ekranda',
+                'Her oyun sonu sisteminin bağlantısını anlatan lore notları'
+              ],
+              zh: [
+                '钢铁、黄铜、岩石城塞的清晰解锁路径图解',
+                '一眼掌握所需裂片数量、区域等级与门票尝试次数',
+                '融合背景设定解析，理清各大终局系统关联'
+              ]
+            }
+          },
+          {
+            id: 'atlas_masters',
+            src: 'images/endgame/master_doryani_ui.png',
+            thumb: 'images/endgame/master_doryani_ui.png',
+            label: { en: 'Atlas Masters (Doryani/Hilda/Jado)', tr: 'Atlas Ustaları (Doryani/Hilda/Jado)', zh: '异界大师 (多里亚尼/希尔达/贾多)' },
+            sub: { en: 'Complete Dossiers for Doryani, Hilda & Jado', tr: 'Doryani, Hilda ve Jado İçin Kapsamlı Usta Dosyaları', zh: '多里亚尼、希尔达与贾多完整大师档案' },
+            desc: {
+              en: 'Master every endgame NPC service, reputation milestone, crafting unlock, and special vendor reward across Doryani, Hilda, and Jado.',
+              tr: 'Doryani, Hilda ve Jado\'nun tüm oyun sonu hizmetlerini, ilerleme aşamalarını, craft kilitlerini ve özel ödüllerini tek panelden takip edin.',
+              zh: '全面掌握多里亚尼、希尔达与贾多的终局 NPC 功能、声望里程碑、专属工艺解锁与特殊商人奖励。'
+            },
+            bullets: {
+              en: [
+                'Dedicated profiles for Doryani, Hilda, and Jado with progression tips',
+                'Quick reference for Waystone upgrades, tablets & special services',
+                'Seamlessly paired with the 9-Boss Pinnacle Dossier bar below'
+              ],
+              tr: [
+                'İlerleme ipuçlarıyla Doryani, Hilda ve Jado için özel profiller',
+                'Waystone yükseltmeleri, tabletler ve özel hizmetler için hızlı rehber',
+                'Aşağıdaki 9 Boss Zirve Dosyası çubuğuyla tam entegre'
+              ],
+              zh: [
+                '多里亚尼、希尔达、贾多专属培养档案与进度技巧',
+                '快速查阅界门石升级、碑牌强化与特殊服务机制',
+                '与下方 9 大巅峰首领档案栏无缝联动'
+              ]
+            }
+          },
+          {
+            id: 'boss_tactics_ui',
+            src: 'images/endgame/boss_arbiter_ui.png',
+            thumb: 'images/endgame/boss_arbiter_ui.png',
+            label: { en: 'Boss Tactics UI', tr: 'Boss Taktik Arayüzü', zh: '首领攻略界面' },
+            sub: { en: 'Attack Telegraphs, Dodge Windows & Signature Loot', tr: 'Saldırı Uyarıları, Kaçış Zamanlamaları & Özel Ganimetler', zh: '致命技能前摇、躲避窗口与专属掉落表' },
+            desc: {
+              en: 'Open any Pinnacle Boss dossier in-game right before placing your Crisis Fragments. Review exact one-shot cues, elemental cap targets, and high-value unique drops.',
+              tr: 'Crisis Fragment\'ları yerleştirmeden hemen önce oyun içi Boss dosyasını açın. Tek atan mekanik uyarılarını, direnç hedeflerini ve değerli eşsiz düşüşleri kontrol edin.',
+              zh: '放入危机碎片开战前，直接在游戏内打开首领档案。速览一击必杀前摇提示、抗性防御门槛与高价值暗金掉落。'
+            },
+            bullets: {
+              en: [
+                'Phase-by-phase breakdown of lethal slams, beams, and arena hazards',
+                'Minimum resistance & defense checklist tailored to each boss',
+                'Explore all 9 Endgame Bosses interactively in the Boss Stage below'
+              ],
+              tr: [
+                'Ölümcül darbe, ışın ve arena tuzaklarının faz faz analizi',
+                'Her boss\'a özel minimum direnç ve savunma kontrol listesi',
+                'Aşağıdaki Boss Sahnesinde 9 Oyun Sonu Boss\'unu etkileşimli inceleyin'
+              ],
+              zh: [
+                '逐阶段拆解致命重击、激光与场地机制躲避法',
+                '针对每位首领量身定制的最低抗性与防御检查清单',
+                '立即在下方 9 首领专属舞台逐一交互查看'
+              ]
+            }
+          }
+        ],
+
+        craft_upgrade: [
+          {
+            id: 'demo_craft',
+            src: 'demos/demo_craft_upgrade.webp',
+            thumb: 'images/en/dashboard_upgrade.png',
+            badge: 'ANIM',
+            label: { en: 'Workflow Demo (Animated)', tr: 'İş Akışı Demo (Animasyon)', zh: '全流程演示 (WebP)' },
+            sub: { en: 'From Loot Drop to BiS Upgrade & Crafting', tr: 'Ganimet Düşüşünden BiS Yükseltmeye & Craft\'a', zh: '从掉落查价到毕业做装的完整闭环' },
+            desc: {
+              en: 'Experience the complete gear optimization cycle: price check drops, compare equipped slots against live Trade2 budgets, simulate Socketables & Anoints, and vet Waystones.',
+              tr: 'Tam ekipman optimizasyon döngüsünü görün: düşenleri fiyatlayın, takılı eşyaları canlı Trade2 bütçesiyle kıyaslayın, Soket & Anoint simüle edin ve Waystone analiz edin.',
+              zh: '一站体验完整装备成长闭环：掉落瞬时查价、对照全身装备寻找预算内最优提升、模拟镶嵌与涂油，并在进图前筛查危险词缀。'
+            },
+            bullets: {
+              en: [
+                'Character sync from poe.ninja, PoB2, or Client.txt for build-aware math',
+                'Real-time Exalted / Divine pricing across every studio tab',
+                'Built for both league-start budgets and endgame min-maxing'
+              ],
+              tr: [
+                'Build odaklı hesaplama için poe.ninja, PoB2 veya Client.txt karakter eşitleme',
+                'Tüm stüdyo sekmelerinde gerçek zamanlı Exalted / Divine fiyatları',
+                'Hem lig başı bütçeleri hem de endgame optimizasyonu için tasarlandı'
+              ],
+              zh: [
+                '支持从 poe.ninja、PoB2 或 Client.txt 同步角色，实现流派感知计算',
+                '全功能面板接入实时崇高石 / 神圣石市集价格',
+                '兼顾开荒低预算配装与大后期极限毕业提升'
+              ]
+            }
+          },
+          {
+            id: 'upgrade_finder',
+            src: 'images/en/dashboard_upgrade.png',
+            thumb: 'images/en/dashboard_upgrade.png',
+            label: { en: 'Budget Upgrade Finder', tr: 'Bütçe Yükseltme Bulucu', zh: '预算装备提升' },
+            sub: { en: 'Equipment Paperdoll & Cost-Per-Stat Upgrade Scanner', tr: 'Ekipman Paneli & Exalted Başına En İyi Yükseltme Tarayıcısı', zh: '角色装备面板与高性价比提升扫描器' },
+            desc: {
+              en: 'Inspect your equipped gear slots on an authentic PoE 2 paperdoll, set an Exalted Orb budget cap, and let the scanner pull live Trade2 upgrades ranked by real DPS & EHP gain.',
+              tr: 'Otantik PoE 2 ekipman panelinde tüm slotlarınızı inceleyin, Exalted bütçe sınırı belirleyin ve canlı Trade2\'den gerçek DPS / EHP artışına göre sıralı yükseltmeleri bulun.',
+              zh: '在原汁原味的 PoE 2 装备栏视图中设定崇高石预算上限，自动扫描 Trade2 实时市集并按真实 DPS 与有效生命提升排序推荐。'
+            },
+            bullets: {
+              en: [
+                'Per-slot stat delta comparison against your currently equipped item',
+                'Custom stat weights & budget slider in Exalted or Divine Orbs',
+                'Direct 1-click Trade2 query generation for instant purchasing'
+              ],
+              tr: [
+                'Mevcut eşyanıza göre slot bazlı stat farkı karşılaştırması',
+                'Exalted veya Divine cinsinden özel stat ağırlıkları ve bütçe kaydırıcısı',
+                'Hızlı satın alma için tek tıkla Trade2 sorgusu açma'
+              ],
+              zh: [
+                '逐槽位对比当前穿戴装备的精确属性差值',
+                '支持自定义词缀权重与崇高/神圣石预算滑块',
+                '一键生成 Trade2 精准搜索链接直达购买'
+              ]
+            }
+          },
+          {
+            id: 'craft_socketables',
+            src: 'images/showcase/craft_socketables_studio.png',
+            thumb: 'images/showcase/craft_socketables_studio.png',
+            label: { en: 'Craft & Socketables', tr: 'Craft & Soket Stüdyosu', zh: '做装与镶嵌物' },
+            sub: { en: 'Omen / Desecration Craft Planner & Rune / Soul Core Matrix', tr: 'Omen / Desecration Craft Planlayıcı & Rün / Soul Core Matrisi', zh: '预兆/亵渎做装规划与符文/灵魂核心矩阵' },
+            desc: {
+              en: 'Compare every Rune, Soul Core, and Idol by slot bonus and live market price, while following step-by-step PoE 2 crafting paths with Omen and Essence rules.',
+              tr: 'Her Rün, Soul Core ve Idol\'ü slot bonusu ve canlı piyasa fiyatıyla karşılaştırın; Omen ve Essence kurallarıyla adım adım PoE 2 craft planlayın.',
+              zh: '按部位加成与实时市集成本全面对比所有符文、灵魂核心与神像，并结合预兆与精华规则提供分步做装路线指导。'
+            },
+            bullets: {
+              en: [
+                'Live cost-efficiency ranking for Runes, Soul Cores & Idols per gear slot',
+                'Build-aware craft step guidance including Omens and Desecration rules',
+                'Instant affix tier pool lookup by item class and item level'
+              ],
+              tr: [
+                'Her ekipman slotu için Rün, Soul Core ve Idol fiyat/performans sıralaması',
+                'Omen ve Desecration kuralları dahil build odaklı craft adımları',
+                'Eşya türü ve item level\'a göre anlık stat tier havuzu sorgulama'
+              ],
+              zh: [
+                '按装备部位实时排行符文、灵魂核心与神像的性价比',
+                '结合流派需求的做装步骤指引，涵盖预兆与亵渎机制',
+                '按装备基底与物品等级瞬查完整词缀权重与等阶池'
+              ]
+            }
+          },
+          {
+            id: 'amulet_anoint',
+            src: 'images/showcase/amulet_anoint_tree_picker.png',
+            thumb: 'images/showcase/amulet_anoint_tree_picker.png',
+            label: { en: 'Amulet Anoint Tree', tr: 'Kolye Anoint Ağacı', zh: '项链涂油天赋图' },
+            sub: { en: 'Visual Passive Tree Amulet Anoint & Distilled Emotion Picker', tr: 'Görsel Pasif Ağaçtan Kolye Anoint & Distilled Emotion Seçici', zh: '可视化天赋树项链涂油与精炼情感配方器' },
+            desc: {
+              en: 'Browse the real PoE 2 passive tree map visually to discover high-impact notables, inspect their exact Distilled Emotion recipes, and see total anoint cost in Exalted Orbs.',
+              tr: 'Gerçek PoE 2 pasif ağaç haritasında gezinerek en güçlü notable\'ları bulun, tam Distilled Emotion reçetelerini ve toplam Exalted maliyetini anında görün.',
+              zh: '直接在可视化《流放之路 2》天赋树中点击挑选核心大点，瞬时显示精准的精炼情感配方与崇高石总成本。'
+            },
+            bullets: {
+              en: [
+                'Interactive zoom & pan passive tree canvas with keyword filtering',
+                'Exact 3-Emotion Distilled recipe with live currency cost totals',
+                'Highlights top value-per-Exalted anoints for your build archetype'
+              ],
+              tr: [
+                'Anahtar kelime filtreli etkileşimli yakınlaştırılabilir pasif ağaç tuvali',
+                'Canlı kur toplamlarıyla eksiksiz 3\'lü Distilled Emotion reçetesi',
+                'Build türünüz için en yüksek fiyat/performans anoint seçenekleri'
+              ],
+              zh: [
+                '支持缩放拖拽与关键词筛选的交互式天赋树画布',
+                '精确展示三联精炼情感配方及实时市集总造价',
+                '智能高亮契合您流派的高性价比涂油节点'
+              ]
+            }
+          },
+          {
+            id: 'waystone_analyzer',
+            src: 'images/en/overlay_waystone.png',
+            thumb: 'images/en/overlay_waystone.png',
+            label: { en: 'Waystone Analyzer', tr: 'Waystone Analizi', zh: '界门石危险分析' },
+            sub: { en: 'Lethal Map Mod Alerts, Rewards & Regex Builder', tr: 'Ölümcül Harita Mod Uyarıları, Ödül Skoru & Regex Oluşturucu', zh: '致命地图词缀预警、收益评估与正则生成器' },
+            desc: {
+              en: 'Press Ctrl+D on any Waystone before entering a 1-attempt map. Lethal modifiers glow immediately alongside Waystone drop chance, rarity/quantity totals, and live resale price.',
+              tr: 'Tek haklı haritaya girmeden önce Waystone üzerinde Ctrl+D\'ye basın. Ölümcül modlar, düşme şansı, nadirlik/miktar toplamları ve piyasa değeri anında öne çıkar.',
+              zh: '在进入一命机制地图前对界门石按下 Ctrl+D。立即标红致命词缀，同步统计掉落加成、物品稀有度/数量与实时转售价格。'
+            },
+            bullets: {
+              en: [
+                'Instant danger rating for bricking mods (Ele Penetration, No Regen, Crit)',
+                'Calculates Waystone sustain, pack size, and item rarity bonuses',
+                'Paired with built-in Stash Regex generator for bulk rolling'
+              ],
+              tr: [
+                'Build bozan modlar için anlık tehlike derecesi (Ele Pen, No Regen, Crit)',
+                'Waystone sürekliliği, canavar yoğunluğu ve nadirlik bonus hesabı',
+                'Toplu harita hazırlığı için yerleşik Kasa Regex oluşturucuyla uyumlu'
+              ],
+              zh: [
+                '即时标记破坏流派的致命词缀（元素穿透、无法回复、暴击等）',
+                '精确汇总界门石掉落率、怪物群大小与稀有度收益',
+                '搭配内置仓库正则表达式生成器，批量洗图更高效'
+              ]
+            }
+          },
+          {
+            id: 'merchant_shop',
+            src: 'images/en/dashboard_shop.png',
+            thumb: 'images/en/dashboard_shop.png',
+            label: { en: 'Merchant Shop', tr: 'Dükkan Takibi', zh: '市集商铺追踪' },
+            sub: { en: 'Merchant Shop Pricing & Stash Liquidity Monitor', tr: 'Dükkan Fiyatlandırma & Kasa Akışkanlık Takibi', zh: '个人商铺定价审计与滞销监测' },
+            desc: {
+              en: 'Audit your active Trade2 listings at a glance. Detect underpriced gems before snipers whisper you and re-price stale items automatically as the league market shifts.',
+              tr: 'Aktif Trade2 ilanlarınızı tek bakışta denetleyin. Değerinin altında kalan eşyaları hemen yakalayın ve lig piyasası değiştikçe bekleyen ilanları güncelleyin.',
+              zh: '一览您所有上架的 Trade2 商品。抢在低价被秒前发现标错价的极品，并在赛季物价波动时快速调整滞销商品定价。'
+            },
+            bullets: {
+              en: [
+                'Compares every listed item in your shop against live floor prices',
+                'Flags stale or overpriced listings to keep Exalted Orbs flowing',
+                'One-click in-game comparison overlay when sorting stash tabs'
+              ],
+              tr: [
+                'Dükkanınızdaki her ilanı canlı piyasa taban fiyatıyla kıyaslar',
+                'Exalted akışını hızlandırmak için bekleyen veya pahalı ilanları işaretler',
+                'Kasa düzenlerken tek tıkla oyun içi karşılaştırma penceresi'
+              ],
+              zh: [
+                '将商铺中每件上架物品与当前市集底价实时对比',
+                '自动标记滞销或溢价商品，加速崇高石回笼',
+                '整理仓库时支持一键呼出游戏内对比悬浮窗'
+              ]
+            }
+          },
+          {
+            id: 'font_studio',
+            src: 'images/endgame/font_studio.png',
+            thumb: 'images/endgame/font_studio.png',
+            label: { en: 'In-Game Font Studio', tr: 'Oyun Yazı Tipi Stüdyosu', zh: '游戏字体工作室' },
+            sub: { en: 'ToS-Safe Custom Font Preview & Windows Registry Manager', tr: 'GGG Uyumlu Özel Yazı Tipi Önizleme & Güvenli Kurulum', zh: '合规自定义游戏字体预览与一键管理' },
+            desc: {
+              en: 'Upgrade Path of Exile 2\'s in-game typography for ultra-sharp loot labels and Turkish/CJK glyph clarity using the official Windows FontSubstitutes method — zero game file edits.',
+              tr: 'Hiçbir oyun dosyasını değiştirmeden, resmi Windows FontSubstitutes yöntemiyle PoE 2\'deki ganimet yazılarını ve Türkçe/CJK karakter netliğini tek tıkla iyileştirin.',
+              zh: '零客户端文件修改，采用纯正 Windows 系统字体映射机制，一键提升《流放之路 2》掉落标签清晰度与中文字体观感。'
+            },
+            bullets: {
+              en: [
+                '100% ToS-safe Windows registry font substitution with 1-click revert',
+                'Live PoE 2 item tooltip preview before applying your chosen font',
+                'Curated crisp fonts tested for high-DPI 1440p & 4K monitors'
+              ],
+              tr: [
+                'Tek tıkla geri alınabilen %100 ToS uyumlu Windows kayıt defteri yöntemi',
+                'Uygulamadan önce canlı PoE 2 eşya ipucu önizlemesi',
+                '1440p ve 4K yüksek DPI ekranlar için test edilmiş keskin yazı tipleri'
+              ],
+              zh: [
+                '100% 合规的 Windows 注册表字体替换，支持一键无痕还原',
+                '应用前即可实时预览 PoE 2 装备悬浮框文字效果',
+                '精选多款针对 2K / 4K 高分屏优化的清晰字体方案'
+              ]
+            }
+          }
+        ]
+      };
+
+      /* ======================== 9 ENDGAME BOSSES (EN / TR / ZH) ======================== */
+      const BOSSES = [
+        {
+          id: 'arbiter_of_ash',
+          art: 'images/bosses/boss_arbiter_of_ash.png',
+          uiPreview: 'images/endgame/boss_arbiter_ui.png',
+          dmg: ['fire', 'physical'],
+          short: { en: 'Arbiter of Ash', tr: 'Arbiter of Ash', zh: '灰烬仲裁者' },
+          name: { en: 'The Arbiter of Ash', tr: 'The Arbiter of Ash', zh: '灰烬仲裁者' },
+          epithet: { en: 'Judgment Born of Cinder', tr: 'Yandığı Küllerden Doğan Hüküm', zh: '涅槃之审判' },
+          arena: { en: 'Peak of the Burning Monolith', tr: 'Burning Monolith Zirvesi', zh: '燃烧巨石之巅' },
+          entry: {
+            en: 'Ancient, Faded & Weathered Crisis Fragments (from Iron, Copper & Stone Citadels)',
+            tr: 'Ancient, Faded ve Weathered Crisis Fragment (Iron, Copper, Stone Citadel\'lerden düşer)',
+            zh: '远古、褪色与风化危机碎片（掉落自铁、铜、石城塞）'
+          },
+          lore: {
+            en: 'Born from the incinerated ambitions of the Precursor civilization\'s sun-worshipping emperor, this entity executes Wraeclast\'s primordial judgment in flame.',
+            tr: 'Precursor uygarlığının güneşe tapınan son imparatorunun küle dönen hırslarından doğan bu varlık, Wraeclast\'in ezeli adaletini ateşle infaz eder.',
+            zh: '由先驱文明崇拜太阳的末代皇帝被焚毁的野心所诞生，以烈焰执行瓦尔克拉斯的原始审判。'
+          },
+          tactic: {
+            en: 'Maximum Fire Resistance (80%+) and high Physical Damage Reduction (Armour / Endurance Charges) are critical. Watch the arena-wide safe circles during the Falling Flame Swords phase.',
+            tr: 'Maksimum Ateş Direnci (%80+) ve yüksek Fiziksel Hasar Azaltma (Armour / Endurance Charges) hayati önem taşır. Alev kılıcı yağmurunda güvenli çemberleri anında yakalayın.',
+            zh: '最大火抗（80%+）与高物理减伤（护甲/耐力球）至关重要。烈焰剑雨阶段务必第一时间冲入安全光圈。'
+          }
+        },
+        {
+          id: 'citadel_guardians',
+          art: 'images/bosses/boss_citadel_guardians.png',
+          dmg: ['physical', 'lightning', 'fire'],
+          short: { en: 'Citadel Guardians', tr: 'Citadel Muhafızları', zh: '城塞守卫' },
+          name: { en: 'Citadel Guardians (Geonor, Jamanra, Doryani)', tr: 'Citadel Muhafızları (Geonor, Jamanra, Doryani)', zh: '城塞守卫（吉奥诺、贾曼拉、多里亚尼）' },
+          epithet: { en: 'The Triad of Spires', tr: 'Üçlü Sürgün Muhafızları', zh: '尖塔三巨头' },
+          arena: { en: 'Iron, Copper & Stone Citadel Arenas', tr: 'Iron, Copper & Stone Citadel Arenaları', zh: '铁、铜、石城塞竞技场' },
+          entry: {
+            en: 'T15+ Citadel Map (1 Attempt — Drops Crisis Fragments)',
+            tr: 'T15+ Citadel Haritası (Tek Hak — Crisis Fragment Düşürür)',
+            zh: 'T15+ 城塞地图（1次机会 — 掉落危机碎片）'
+          },
+          lore: {
+            en: 'Guarding the gates of Precursor keeps, these three legendary figures fight to seal the continent since the fall of kingdoms.',
+            tr: 'Precursor kalelerinin kapılarını koruyan bu üç efsanevi figür, krallıkların düşüşünden bu yana kıtayı dış dünyadan yalıtmak için savaşır.',
+            zh: '守护先驱堡垒大门的这三位传奇人物，自王国陨落以来一直致力于将大陆与世隔绝。'
+          },
+          tactic: {
+            en: 'Each guardian specializes in a distinct elemental & physical kit; bring balanced capped resistances and avoid rolling lethal multi-proj or minus-max Waystone mods.',
+            tr: 'Her muhafız farklı bir element ve fiziksel saldırı setine odaklanır; dirençleri dengeli tutun ve ölümcül harita modlarıyla girmeyin.',
+            zh: '每位守卫侧重不同元素与物理攻势；请保持全元素抗性均衡满额，并避免携带减最大抗性等致命界门石词缀。'
+          }
+        },
+        {
+          id: 'kulemak',
+          art: 'images/bosses/boss_abyss_lich.png',
+          dmg: ['chaos', 'physical'],
+          short: { en: 'Vessel of Kulemak', tr: 'Vessel of Kulemak', zh: '库莱马克容器' },
+          name: { en: 'Vessel of Kulemak, Abyssal Sovereign', tr: 'Vessel of Kulemak, Abyssal Sovereign', zh: '深渊君王 库莱马克' },
+          epithet: { en: 'Sovereign of the Depths', tr: 'Yeraltının Hükümdarı', zh: '地心之主' },
+          arena: { en: 'Abyss of the Well of Souls', tr: 'Well of Souls Uçurumu', zh: '灵魂之井深渊' },
+          entry: {
+            en: 'Kulemak\'s Invitation (dropped in Lv79+ Abyssal Depths)',
+            tr: 'Kulemak\'s Invitation (Lv79+ Abyssal Depths\'ten düşer)',
+            zh: '库莱马克之邀（掉落自 79+ 级深渊地窟）'
+          },
+          lore: {
+            en: 'The absolute ruler of the Abyssal realm, built upon the bones of ancient kingdoms buried beneath the earth.',
+            tr: 'Yeryüzünün altındaki kadim krallıkların kemikleri üzerine kurulmuş olan Abyssal diyarın mutlak hakimi.',
+            zh: '建立在地下古国遗骨之上的深渊国度的绝对统治者。'
+          },
+          tactic: {
+            en: 'High Chaos Resistance (75%+) and Chaos Degeneration mitigation are mandatory. Stay mobile around bone spires and burst down abyssal fissure adds rapidly.',
+            tr: 'Yüksek Kaos Direnci (%75+) ve Kaos hasar azaltması şarttır. Kemik sütunları çevresinde hareketli kalın ve açılan yarık canavarlarını hızla temizleyin.',
+            zh: '高混沌抗性（75%+）与混沌持续伤害减免为必备条件。灵活绕开白骨尖塔并迅速清理深渊裂隙召唤物。'
+          }
+        },
+        {
+          id: 'xesht',
+          art: 'images/bosses/boss_xesht.png',
+          uiPreview: 'images/endgame/boss_xesht_ui.png',
+          dmg: ['cold', 'lightning', 'fire'],
+          short: { en: 'Xesht', tr: 'Xesht', zh: 'Xesht' },
+          name: { en: 'Xesht, We That Are One', tr: 'Xesht, We That Are One', zh: 'Xesht，万物归一' },
+          epithet: { en: 'The Unified Convergence', tr: 'Binlerce Elin Birleşimi', zh: '千手聚合体' },
+          arena: { en: 'Breach Stronghold Dimensional Rift', tr: 'Breach Stronghold Boyutsal Yırtığı', zh: '裂痕要塞维度裂隙' },
+          entry: {
+            en: 'Breachstone (300 Breach Splinters -> Twisted Domain)',
+            tr: 'Breachstone (300 Breach Splinter -> Twisted Domain)',
+            zh: '裂痕石（300 裂痕碎片 -> 扭曲领域）'
+          },
+          lore: {
+            en: 'A primordial trans-dimensional god formed by the fusion of Breach Lords from disparate realities into a single relentless consciousness.',
+            tr: 'Farklı gerçekliklerdeki Breach lordlarının tek bir bilinçte birleşmesiyle oluşan ilksel boyut ötesi tanrı.',
+            zh: '由不同现实裂痕领主融合成单一意识的原始跨维度神明。'
+          },
+          tactic: {
+            en: 'Cap all elemental resistances (80%+) and preserve dodge-roll charges for Xesht\'s sweeping dimensional hand slams and triple-elemental wave barrages.',
+            tr: 'Tüm element dirençlerini (%80+) yüksek tutun ve Xesht\'in boyutsal el darbeleri ile üçlü element dalgalarında kaçış hareketliliğini koruyun.',
+            zh: '将全元素抗性拉满（80%+），保留翻滚位移以躲避 Xesht 的维度巨掌拍击与三元素波状弹幕。'
+          }
+        },
+        {
+          id: 'kosis_omniphobia',
+          art: 'images/bosses/boss_kosis_omniphobia.png',
+          dmg: ['chaos', 'cold', 'physical'],
+          short: { en: 'Kosis & Omniphobia', tr: 'Kosis & Omniphobia', zh: '科西斯与全恐惧' },
+          name: { en: 'Kosis, The Revelation & Omniphobia', tr: 'Kosis, The Revelation & Omniphobia', zh: '启示者科西斯与恐惧化身全恐惧' },
+          epithet: { en: 'The Nightmare Duet', tr: 'Kabus İkilisi', zh: '噩梦双煞' },
+          arena: { en: 'The Simulacrum (Shattered Fog Realm)', tr: 'The Simulacrum (Parçalanmış Sis Diyarı)', zh: '幻象领域（破碎迷雾之境）' },
+          entry: {
+            en: 'Simulacrum (assembled from 300x Simulacrum Splinters)',
+            tr: 'Simulacrum (300x Simulacrum Splinter birleştirilerek açılır)',
+            zh: '幻象（由 300 个幻象裂片合成开启）'
+          },
+          lore: {
+            en: 'Rising from the darkest recesses of the psyche, these twin nightmares embody the reality-bending horror of the Simulacrum.',
+            tr: 'Zihnin en karanlık köşelerinden yükselen bu iki kabus, Simulacrum\'un gerçeklik ötesi dehşetini temsil eder.',
+            zh: '从心智最黑暗深处苏醒的这两大噩梦，象征着幻象领域超越现实的疯狂本质。'
+          },
+          tactic: {
+            en: 'Cap Chaos Resistance at 75%+ and stay relentlessly mobile to evade Kosis\'s pulsing ground orb detonations while managing late-wave arena pressure.',
+            tr: 'Kaos direncinizi %75+ tutun; Kosis\'in alan patlamalarından kaçınmak ve son dalga baskısını yönetmek için sürekli hareket halinde kalın.',
+            zh: '将混沌抗性堆至 75%+，保持高机动性远离科西斯的地面球体引爆，并掌控高波次战场节奏。'
+          }
+        },
+        {
+          id: 'olroth',
+          art: 'images/bosses/boss_olroth.png',
+          dmg: ['physical', 'cold', 'lightning'],
+          short: { en: 'Olroth', tr: 'Olroth', zh: '奥尔罗斯' },
+          name: { en: 'Olroth, Origin of the Fall', tr: 'Olroth, Origin of the Fall', zh: '陨落之源 奥尔罗斯' },
+          epithet: { en: 'The Fallen Kalguuran King', tr: 'Düşmüş Kalguuran Kralı', zh: '陨落的卡尔古恩之王' },
+          arena: { en: 'Underground Kalguuran Vault', tr: 'Yeraltı Kalguuran Mahzeni', zh: '地下卡尔古恩金库' },
+          entry: {
+            en: 'Expedition Logbook (Area Level 79+ Subterranean Boss Chamber)',
+            tr: 'Expedition Logbook (Seviye 79+ Yeraltı Boss Odası)',
+            zh: '探险日志（79+ 级地下首领密室）'
+          },
+          lore: {
+            en: 'The cursed warrior-king infused with runic power whose ambition brought down the ancient Kalguuran realm.',
+            tr: 'Kalguuran halkının görkemli krallığının çöküşüne liderlik eden, runik büyülerle lanetlenmiş efsanevi savaşçı kral.',
+            zh: '被符文之力诅咒的传奇王者，曾亲手引致辉煌卡尔古恩王国的崩塌。'
+          },
+          tactic: {
+            en: 'Bring strong Physical Mitigation and capped Cold/Lightning Resistances against Olroth\'s sweeping runic greatsword arcs, and destroy his ward-channeling relics immediately.',
+            tr: 'Olroth\'un devasa runik kılıç darbelerine karşı yüksek Fiziksel Hasar Azaltma ve tam Buz/Yıldırım Direnci sağlayın; koruma kalkanı veren kalıntıları hızla kırın.',
+            zh: '堆高物理减伤与满额冰霜/闪电抗性以抵御巨型符文剑横扫，并第一时间摧毁为其充能的符文遗物。'
+          }
+        },
+        {
+          id: 'king_in_the_mists',
+          art: 'images/bosses/boss_king_in_the_mists.png',
+          dmg: ['chaos', 'cold', 'physical'],
+          short: { en: 'King in the Mists', tr: 'King in the Mists', zh: '迷雾之王' },
+          name: { en: 'The King in the Mists', tr: 'The King in the Mists', zh: '迷雾之王' },
+          epithet: { en: 'Sovereign of the Cursed Wilds', tr: 'Lanetli Yabanın Hükümdarı', zh: '诅咒荒野的君主' },
+          arena: { en: 'Crux of Nothingness / Primordial Ritual Grove', tr: 'Crux of Nothingness / İlksel Ritüel Korusu', zh: '虚无核心 / 原始仪式密林' },
+          entry: {
+            en: 'An Audience with the King (obtained from Ritual Favor rewards)',
+            tr: 'An Audience with the King (Ritual Ödül Havuzundan düşer)',
+            zh: '谒见国王（从仪式贡品奖励池中获取）'
+          },
+          lore: {
+            en: 'The ancient, antlered sovereign of the cursed wilds — a mythic entity sustained by souls offered upon blood altars.',
+            tr: 'Lanetli ormanların kadim, geyik boynuzlu hükümdarı; ritüel sunaklarına adanan ruhlarla beslenen mistik bir varlık.',
+            zh: '诅咒密林中头戴鹿角的远古君主，以血腥祭坛献祭的灵魂为食的神秘存在。'
+          },
+          tactic: {
+            en: 'Stack Chaos Resistance and respect the Red vs. Purple Ritual debuffs (keep moving on Purple, stand still on Red) while following the Wisp trail through the maze phase.',
+            tr: 'Kaos Direncini yüksek tutun; Kırmızı/Mor ritüel lanet kurallarına (Morda hareket et, Kırmızıda dur) uyun ve labirent fazında Wisp ışığını takip edin.',
+            zh: '堆高混沌抗性，严守红紫仪式诅咒机制（紫圈保持移动，红圈原地静止），迷宫阶段紧跟幽魂光迹脱离。'
+          }
+        },
+        {
+          id: 'atziri',
+          art: 'images/bosses/boss_atziri.png',
+          dmg: ['fire', 'lightning', 'chaos', 'physical'],
+          short: { en: 'Atziri', tr: 'Atziri', zh: '阿兹里' },
+          name: { en: 'Atziri, Queen of the Vaal', tr: 'Atziri, Queen of the Vaal', zh: '瓦尔女王 阿兹里' },
+          epithet: { en: 'Queen of Blood and Eternal Youth', tr: 'Kan ve Ebedi Gençliğin Kraliçesi', zh: '鲜血与永恒青春女王' },
+          arena: { en: 'Atziri\'s Vault Throne Room', tr: 'Atziri\'s Vault Throne Room', zh: '阿兹里金库王座厅' },
+          entry: {
+            en: 'Royal Access Chamber (unlocked via iLvl 75+ Vaal Temple)',
+            tr: 'Royal Access Chamber (iLvl 75+ Vaal Temple ile açılır)',
+            zh: '皇家通道（在 75+ 级瓦尔神庙中解锁）'
+          },
+          lore: {
+            en: 'The tragic and magnificent queen of the Vaal empire who sacrificed her entire civilization\'s souls for eternal youth.',
+            tr: 'Ebedi gençlik uğruna tüm halkının ruhunu feda eden, Vaal imparatorluğunun trajik ve görkemli kraliçesi.',
+            zh: '为了永恒青春而牺牲整个文明灵魂的瓦尔帝国悲壮而宏伟的女王。'
+          },
+          tactic: {
+            en: 'Watch out for mirror-clone damage reflection during the Split Phase, cap Fire & Lightning resistances, and sidestep double Flameblasts before detonation.',
+            tr: 'Bölünme fazında ayna taşıyan klonun hasar yansıtmasına dikkat edin; Ateş ve Yıldırım dirençlerini yüksek tutup çift Flameblast patlamalarından çıkın.',
+            zh: '分身阶段切忌攻击持镜分身以防反伤，拉满火焰与闪电抗性，并及时躲离双烈焰爆破引爆范围。'
+          }
+        },
+        {
+          id: 'conquerors_castle',
+          art: 'images/bosses/boss_conquerors_castle.png',
+          dmg: ['physical', 'fire', 'lightning', 'cold'],
+          short: { en: 'Conquerors', tr: 'Fatihler', zh: '征服者' },
+          name: { en: 'Conquerors of Wraeclast', tr: 'Conquerors of Wraeclast (Kale Warlord\'ları)', zh: '瓦尔克拉斯征服者（终局城堡领主）' },
+          epithet: { en: 'Lords of the Fortified Citadels', tr: 'Hisarların ve Kalelerin Lordları', zh: '要塞与城堡之主' },
+          arena: { en: 'Fortified Endgame Castles', tr: 'Müstahkem Endgame Kaleleri', zh: '坚固终局城堡' },
+          entry: {
+            en: 'T15+ Conqueror / Citadel Fortress (1-Attempt Trial)',
+            tr: 'T15+ Conqueror / Citadel Kalesi (Tek Deneme Hakkı)',
+            zh: 'T15+ 征服者 / 城塞堡垒（一命试炼）'
+          },
+          lore: {
+            en: 'Mighty warlords who bind Atlas regions to their fortified castles, feeding upon the spoils of fallen kingdoms.',
+            tr: 'Wraeclast\'ın haritalarını kendi kalelerine hapseden, yıkılan krallıkların gücünden beslenen kudretli fatihler.',
+            zh: '将异界版图禁锢在各自堡垒之中的强大征服者，汲取陨落王国的力量统治终局。'
+          },
+          tactic: {
+            en: 'In a strict 1-attempt encounter, verify all elemental resistances (75%+) and Armour / Energy Shield mitigation layers before opening the castle gates.',
+            tr: 'Tek haklı bu savaşta kale kapısını açmadan önce tüm element dirençlerinizin (%75+) ve Armour / Energy Shield katmanlarınızın eksiksiz olduğundan emin olun.',
+            zh: '在一命机制试炼中，开启城堡大门前务必确认全元素抗性（75%+）与护甲/能量护盾防御层全部达标。'
+          }
+        }
+      ];
+
+      /* ======================== STATE & CROSSFADE ENGINE ======================== */
+      let currentLang = 'en';
+      const showcaseState = {
+        live_trade: { index: 0, activeLayer: 'a' },
+        endgame: { index: 0, activeLayer: 'a' },
+        craft_upgrade: { index: 0, activeLayer: 'a' }
+      };
+      const bossState = { index: 0, activeLayer: 'a' };
+
+      function crossfadeImage(imgA, imgB, stateObj, newSrc, newAlt) {
+        const currentEl = stateObj.activeLayer === 'a' ? imgA : imgB;
+        const nextEl = stateObj.activeLayer === 'a' ? imgB : imgA;
+        if (currentEl.getAttribute('src') === newSrc && currentEl.classList.contains('is-active')) {
+          currentEl.alt = newAlt || '';
+          return;
+        }
+        nextEl.src = newSrc;
+        nextEl.alt = newAlt || '';
+        nextEl.setAttribute('aria-hidden', 'false');
+        requestAnimationFrame(function () {
+          nextEl.classList.add('is-active');
+          currentEl.classList.remove('is-active');
+          currentEl.setAttribute('aria-hidden', 'true');
+          stateObj.activeLayer = stateObj.activeLayer === 'a' ? 'b' : 'a';
+        });
+      }
+
+      function renderShowcaseThumbs(key) {
+        const strip = document.getElementById('thumbs-' + key);
+        const items = SHOWCASES[key];
+        const activeIdx = showcaseState[key].index;
+        strip.innerHTML = '';
+        items.forEach(function (item, idx) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'thumb-card' + (idx === activeIdx ? ' active' : '');
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', idx === activeIdx ? 'true' : 'false');
+
+          const media = document.createElement('div');
+          media.className = 'thumb-media';
+          const im = document.createElement('img');
+          im.src = item.thumb;
+          im.alt = item.label[currentLang] || item.label.en;
+          im.loading = 'lazy';
+          media.appendChild(im);
+
+          if (item.badge) {
+            const b = document.createElement('span');
+            b.className = 'thumb-badge';
+            b.textContent = item.badge;
+            media.appendChild(b);
+          }
+
+          const lbl = document.createElement('span');
+          lbl.className = 'thumb-label';
+          lbl.textContent = item.label[currentLang] || item.label.en;
+
+          btn.appendChild(media);
+          btn.appendChild(lbl);
+          btn.addEventListener('click', function () {
+            selectShowcaseSlide(key, idx);
+          });
+          strip.appendChild(btn);
+        });
+      }
+
+      function selectShowcaseSlide(key, idx, instant) {
+        const items = SHOWCASES[key];
+        if (!items || !items[idx]) return;
+        showcaseState[key].index = idx;
+        const item = items[idx];
+
+        const activeBlock = document.getElementById('active-' + key);
+        const subEl = document.getElementById('sub-' + key);
+        const descEl = document.getElementById('desc-' + key);
+        const bulletsEl = document.getElementById('bullets-' + key);
+        const capEl = document.getElementById('cap-' + key);
+        const ambientEl = document.getElementById('ambient-' + key);
+        const imgA = document.getElementById('img-a-' + key);
+        const imgB = document.getElementById('img-b-' + key);
+
+        const updateCopy = function () {
+          subEl.textContent = item.sub[currentLang] || item.sub.en;
+          descEl.textContent = item.desc[currentLang] || item.desc.en;
+          bulletsEl.innerHTML = '';
+          (item.bullets[currentLang] || item.bullets.en).forEach(function (line) {
+            const li = document.createElement('li');
+            li.textContent = line;
+            bulletsEl.appendChild(li);
+          });
+          capEl.textContent = (item.label[currentLang] || item.label.en) + ' — ' + (item.sub[currentLang] || item.sub.en);
+          activeBlock.classList.remove('fading');
+        };
+
+        if (instant) {
+          updateCopy();
+        } else {
+          activeBlock.classList.add('fading');
+          setTimeout(updateCopy, 110);
+        }
+
+        if (ambientEl) ambientEl.src = item.thumb || item.src;
+        crossfadeImage(imgA, imgB, showcaseState[key], item.src, item.sub[currentLang] || item.sub.en);
+
+        const strip = document.getElementById('thumbs-' + key);
+        strip.querySelectorAll('.thumb-card').forEach(function (card, cIdx) {
+          const isAct = cIdx === idx;
+          card.classList.toggle('active', isAct);
+          card.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        });
+      }
+
+      /* ======================== 9-BOSS STAGE ENGINE ======================== */
+      function renderBossRail() {
+        const rail = document.getElementById('boss-portrait-rail');
+        rail.innerHTML = '';
+        BOSSES.forEach(function (boss, idx) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'boss-portrait-btn' + (idx === bossState.index ? ' active' : '');
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', idx === bossState.index ? 'true' : 'false');
+
+          const wrap = document.createElement('div');
+          wrap.className = 'boss-portrait-img-wrap';
+          const im = document.createElement('img');
+          im.src = boss.art;
+          im.alt = boss.name[currentLang] || boss.name.en;
+          im.loading = 'lazy';
+          wrap.appendChild(im);
+
+          const nm = document.createElement('span');
+          nm.className = 'boss-portrait-name';
+          nm.textContent = boss.short[currentLang] || boss.short.en;
+
+          btn.appendChild(wrap);
+          btn.appendChild(nm);
+          btn.addEventListener('click', function () {
+            selectBoss(idx);
+          });
+          rail.appendChild(btn);
+        });
+      }
+
+      function selectBoss(idx) {
+        const boss = BOSSES[idx];
+        if (!boss) return;
+        bossState.index = idx;
+
+        document.getElementById('boss-epithet').textContent = boss.epithet[currentLang] || boss.epithet.en;
+        document.getElementById('boss-name').textContent = boss.name[currentLang] || boss.name.en;
+        document.getElementById('boss-lore').textContent = boss.lore[currentLang] || boss.lore.en;
+        document.getElementById('boss-arena').textContent = boss.arena[currentLang] || boss.arena.en;
+        document.getElementById('boss-entry').textContent = boss.entry[currentLang] || boss.entry.en;
+        document.getElementById('boss-tactic-text').textContent = boss.tactic[currentLang] || boss.tactic.en;
+
+        const dmgRow = document.getElementById('boss-dmg-row');
+        dmgRow.innerHTML = '';
+        boss.dmg.forEach(function (dType) {
+          const pill = document.createElement('span');
+          pill.className = 'dmg-pill dmg-' + dType;
+          const dot = document.createElement('span');
+          dot.className = 'dmg-dot';
+          const txt = document.createElement('span');
+          txt.textContent = I18N[currentLang]['dmg_' + dType] || dType;
+          pill.appendChild(dot);
+          pill.appendChild(txt);
+          dmgRow.appendChild(pill);
+        });
+
+        const uiBtn = document.getElementById('boss-ui-btn');
+        if (boss.uiPreview) {
+          uiBtn.classList.add('visible');
+          uiBtn.dataset.previewSrc = boss.uiPreview;
+          uiBtn.dataset.previewAlt = (boss.name[currentLang] || boss.name.en) + ' — In-App Boss Guide';
+        } else {
+          uiBtn.classList.remove('visible');
+        }
+
+        crossfadeImage(
+          document.getElementById('boss-art-a'),
+          document.getElementById('boss-art-b'),
+          bossState,
+          boss.art,
+          boss.name[currentLang] || boss.name.en
+        );
+
+        document.querySelectorAll('#boss-portrait-rail .boss-portrait-btn').forEach(function (btn, bIdx) {
+          const isAct = bIdx === idx;
+          btn.classList.toggle('active', isAct);
+          btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        });
+      }
+
+      /* ======================== LANGUAGE SWITCHER (EN / TR / ZH) ======================== */
+      function applyLang(lang) {
+        currentLang = I18N[lang] ? lang : 'en';
+        document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : currentLang;
+
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          const key = el.getAttribute('data-i18n');
+          if (I18N[currentLang][key]) {
+            el.textContent = I18N[currentLang][key];
+          }
+        });
+
+        ['en', 'tr', 'zh'].forEach(function (code) {
+          const btn = document.getElementById('btn-lang-' + code);
+          if (btn) btn.classList.toggle('active', currentLang === code);
+        });
+
+        ['live_trade', 'endgame', 'craft_upgrade'].forEach(function (scKey) {
+          renderShowcaseThumbs(scKey);
+          selectShowcaseSlide(scKey, showcaseState[scKey].index, true);
+        });
+
+        renderBossRail();
+        selectBoss(bossState.index);
+      }
+
+      document.getElementById('btn-lang-en').addEventListener('click', function () { applyLang('en'); });
+      document.getElementById('btn-lang-tr').addEventListener('click', function () { applyLang('tr'); });
+      document.getElementById('btn-lang-zh').addEventListener('click', function () { applyLang('zh'); });
+
+      /* ======================== READY-TO-DROP VIDEO SLOTS ======================== */
+      const videoModal = document.getElementById('video-modal');
+      const videoWrap = document.getElementById('video-embed-wrap');
+      const videoTitle = document.getElementById('video-modal-title');
+      const videoClose = document.getElementById('video-close');
+
+      function toEmbedUrl(rawUrl) {
+        const trimmed = (rawUrl || '').trim();
+        if (!trimmed) return null;
+        if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(trimmed)) {
+          return { type: 'video', src: trimmed };
+        }
+        const ytWatch = trimmed.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
+        if (ytWatch && ytWatch[1]) {
+          return { type: 'iframe', src: 'https://www.youtube-nocookie.com/embed/' + ytWatch[1] + '?autoplay=1&rel=0' };
+        }
+        return { type: 'iframe', src: trimmed };
+      }
+
+      function openVideoModal(slotKey) {
+        const raw = VIDEO_SLOTS[slotKey];
+        const parsed = toEmbedUrl(raw);
+        if (!parsed) return;
+
+        const titleKeys = { live_trade: 'sc1_title', endgame: 'sc2_title', craft_upgrade: 'sc3_title' };
+        videoTitle.textContent = I18N[currentLang][titleKeys[slotKey]] || 'In-Game Video';
+        videoWrap.innerHTML = '';
+
+        if (parsed.type === 'video') {
+          const vid = document.createElement('video');
+          vid.src = parsed.src;
+          vid.controls = true;
+          vid.autoplay = true;
+          vid.playsInline = true;
+          videoWrap.appendChild(vid);
+        } else {
+          const ifr = document.createElement('iframe');
+          ifr.src = parsed.src;
+          ifr.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+          ifr.allowFullscreen = true;
+          videoWrap.appendChild(ifr);
+        }
+
+        videoModal.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeVideoModal() {
+        videoModal.classList.remove('open');
+        videoWrap.innerHTML = '';
+        document.body.style.overflow = '';
+      }
+
+      ['live_trade', 'endgame', 'craft_upgrade'].forEach(function (slotKey) {
+        const btn = document.getElementById('video-btn-' + slotKey);
+        if (!btn) return;
+        if (VIDEO_SLOTS[slotKey] && VIDEO_SLOTS[slotKey].trim()) {
+          btn.classList.add('visible');
+        }
+        btn.addEventListener('click', function () {
+          openVideoModal(slotKey);
+        });
+      });
+
+      videoClose.addEventListener('click', closeVideoModal);
+      videoModal.addEventListener('click', function (e) {
+        if (e.target === videoModal) closeVideoModal();
+      });
+
+      /* ======================== LIGHTBOX MODAL ======================== */
+      const lightbox = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lightbox-img');
+      const lbCap = document.getElementById('lightbox-caption');
+      const lbClose = document.getElementById('lightbox-close');
+
+      function openLightbox(src, alt) {
+        lbImg.src = src;
+        lbImg.alt = alt || '';
+        lbCap.textContent = alt || '';
+        lightbox.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove('open');
+        document.body.style.overflow = '';
+      }
+
+      document.getElementById('hero-zoom-trigger').addEventListener('click', function () {
+        openLightbox(this.getAttribute('data-lightbox-src'), this.getAttribute('data-lightbox-alt'));
+      });
+
+      document.querySelectorAll('[data-stage-zoom]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          const key = el.getAttribute('data-stage-zoom');
+          const item = SHOWCASES[key][showcaseState[key].index];
+          if (item) {
+            openLightbox(item.src, (item.label[currentLang] || item.label.en) + ' — ' + (item.sub[currentLang] || item.sub.en));
+          }
+        });
+      });
+
+      document.getElementById('boss-art-zoom').addEventListener('click', function () {
+        const boss = BOSSES[bossState.index];
+        if (boss) {
+          openLightbox(boss.art, (boss.name[currentLang] || boss.name.en) + ' · ' + (boss.epithet[currentLang] || boss.epithet.en));
+        }
+      });
+
+      document.getElementById('boss-ui-btn').addEventListener('click', function () {
+        if (this.dataset.previewSrc) {
+          openLightbox(this.dataset.previewSrc, this.dataset.previewAlt || '');
+        }
+      });
+
+      lbClose.addEventListener('click', closeLightbox);
+      lightbox.addEventListener('click', function (e) {
+        if (e.target === lightbox) closeLightbox();
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          if (lightbox.classList.contains('open')) closeLightbox();
+          if (videoModal.classList.contains('open')) closeVideoModal();
+        }
+      });
+
+      /* ======================== SHA-256 COPY BUTTON ======================== */
+      const copyBtn = document.getElementById('btn-copy-sha');
+      copyBtn.addEventListener('click', function () {
+        const text = document.getElementById('sha-command').textContent.trim();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            copyBtn.textContent = I18N[currentLang].btn_copied;
+            setTimeout(function () {
+              copyBtn.textContent = I18N[currentLang].btn_copy;
+            }, 1800);
+          });
+        }
+      });
+
+      /* ======================== LIVE GITHUB RELEASE & STARS ======================== */
+      function formatMB(bytes) {
+        if (!bytes || typeof bytes !== 'number') return '';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (rel) {
+          if (!rel || !rel.tag_name) return;
+
+          const verEl = document.getElementById('release-version');
+          if (verEl) verEl.textContent = rel.tag_name;
+
+          if (rel.published_at) {
+            const d = new Date(rel.published_at);
+            if (!isNaN(d.getTime())) {
+              const dateEl = document.getElementById('release-date');
+              const wrapEl = document.getElementById('release-date-wrap');
+              if (dateEl && wrapEl) {
+                dateEl.textContent = d.toISOString().slice(0, 10);
+                wrapEl.style.display = 'inline';
+              }
+            }
+          }
+
+          if (rel.html_url) {
+            const notesLink = document.getElementById('release-notes-link');
+            if (notesLink) notesLink.href = rel.html_url;
+          }
+
+          const assets = Array.isArray(rel.assets) ? rel.assets : [];
+          const setupAsset = assets.find(function (a) { return /Setup\.exe$/i.test(a.name); });
+          const portableAsset = assets.find(function (a) { return /Portable.*\.zip$/i.test(a.name); });
+          const shaAsset = assets.find(function (a) { return /SHA256SUMS\.txt$/i.test(a.name); });
+
+          if (setupAsset && setupAsset.browser_download_url) {
+            const btn = document.getElementById('btn-download-setup');
+            const meta = document.getElementById('setup-meta');
+            btn.href = setupAsset.browser_download_url;
+            meta.textContent = rel.tag_name + ' · ' + formatMB(setupAsset.size);
+          }
+
+          if (portableAsset && portableAsset.browser_download_url) {
+            const btn = document.getElementById('btn-download-portable');
+            const meta = document.getElementById('portable-meta');
+            btn.href = portableAsset.browser_download_url;
+            meta.textContent = formatMB(portableAsset.size);
+          }
+
+          if (shaAsset && shaAsset.browser_download_url) {
+            document.getElementById('sha256-link').href = shaAsset.browser_download_url;
+          }
+        })
+        .catch(function () {
+          // Graceful fallback: static /releases/latest/download/... links remain active
+        });
+
+      fetch(REPO_API, { headers: { Accept: 'application/vnd.github+json' } })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (repo) {
+          if (repo && typeof repo.stargazers_count === 'number') {
+            const starEl = document.getElementById('star-count');
+            if (starEl) starEl.textContent = repo.stargazers_count.toLocaleString();
+          }
+        })
+        .catch(function () {});
+
+      /* ======================== INITIALIZE ======================== */
+      applyLang('en');
+    })();
+  </script>
+</body>
+</html>

@@ -1655,3 +1655,1133 @@ def test_v150_saved_live_watches_store_restore_paused_and_manual_start(tmp_path)
     set_language("tr")
 
 
+def test_v1502_rate_limiter_account_rules_and_smart_fallback_poll() -> None:
+    import pytest
+    from poe2_exalt_overlay.i18n import t
+    from poe2_exalt_overlay.trade_client import (
+        RateLimiter,
+        RateLimitWaitError,
+        _format_http_error,
+        format_rate_wait_duration,
+    )
+    from poe2_exalt_overlay.ui.live_search_window import (
+        _GLOBAL_POLL_MIN_GAP_S,
+        _WATCH_FALLBACK_COOLDOWN_S,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+
+    # 1. Human-readable long duration formatting across TR/EN/ZH + HTTP 429 formatting
+    set_language("tr")
+    assert format_rate_wait_duration(3487) == "58 dk 7 sn"
+    assert format_rate_wait_duration(3660) == "1 sa 1 dk"
+    resp_429 = httpx.Response(429, headers={"Retry-After": "3487"})
+    err_tr = _format_http_error(resp_429, "trade.search_err")
+    assert "429" in err_tr and "58 dk 7 sn" in err_tr and "3487" not in err_tr
+
+    set_language("en")
+    assert format_rate_wait_duration(3487) == "58m 7s"
+    err_en = _format_http_error(resp_429, "trade.search_err")
+    assert "429" in err_en and "58m 7s" in err_en
+
+    set_language("zh")
+    assert format_rate_wait_duration(3487) == "58分7秒"
+    err_zh = _format_http_error(resp_429, "trade.search_err")
+    assert "429" in err_zh and "58分7秒" in err_zh
+
+    set_language("tr")
+
+    # 2. Multi-rule Ip + Account parsing with Retry-After + background 60% ceiling
+    lim_bg = RateLimiter()
+    lim_bg.update_from_headers(
+        "search",
+        httpx.Headers(
+            {
+                "X-Rate-Limit-Rules": "Ip,Account",
+                "X-Rate-Limit-Ip": "10:10:60",
+                "X-Rate-Limit-Ip-State": "1:10:0",
+                "X-Rate-Limit-Account": "60:300:1800,100:3600:3600",
+                "X-Rate-Limit-Account-State": "10:300:0,65:3600:0",
+            }
+        ),
+        status_code=200,
+    )
+    # Interactive allowed (65 < 99 and 10 < 59), background blocked (65 >= 60 ceiling)
+    lim_bg.check("search", background=False)
+    with pytest.raises(RateLimitWaitError):
+        lim_bg.check("search", background=True)
+
+    # Near-limit Account rule (59/60) blocks interactive calls too even though IP is 1/10
+    lim_acct = RateLimiter()
+    lim_acct.update_from_headers(
+        "search",
+        httpx.Headers(
+            {
+                "X-Rate-Limit-Rules": "Ip,Account",
+                "X-Rate-Limit-Ip": "10:10:60",
+                "X-Rate-Limit-Ip-State": "1:10:0",
+                "X-Rate-Limit-Account": "60:300:1800,100:3600:3600",
+                "X-Rate-Limit-Account-State": "59:300:0,65:3600:0",
+            }
+        ),
+        status_code=200,
+    )
+    with pytest.raises(RateLimitWaitError):
+        lim_acct.check("search", background=False)
+
+    # Retry-After: 3487 formats friendly Turkish duration
+    lim_ra = RateLimiter()
+    lim_ra.update_from_headers(
+        "search",
+        httpx.Headers({"Retry-After": "3487"}),
+        status_code=429,
+    )
+    with pytest.raises(RateLimitWaitError) as exc_info:
+        lim_ra.check("search", background=False)
+    msg_ra = str(exc_info.value)
+    assert "58 dk" in msg_ra and "3487" not in msg_ra
+
+    # in-flight reserve() prevents parallel burst past safety margin
+    lim_res = RateLimiter()
+    lim_res.update_from_headers(
+        "search",
+        httpx.Headers(
+            {
+                "X-Rate-Limit-Ip": "3:10:60",
+                "X-Rate-Limit-Ip-State": "1:10:0",
+            }
+        ),
+        status_code=200,
+    )
+    with lim_res.reserve("search", background=False):
+        with pytest.raises(RateLimitWaitError):
+            lim_res.check("search", background=False)
+    lim_res.check("search", background=False)
+
+    # 3. Smart Fallback Polling: skips healthy WS, round-robins degraded watches, pauses on cooldown
+    import time as _time
+
+    win = LiveSearchWindow()
+    poll_events: list[tuple[str, str, bool]] = []
+    win.poll_watch_requested.connect(lambda lg, qid, _pl, force: poll_events.append((lg, qid, force)))
+
+    p1 = {"query": {"name": "Agnar", "status": {"option": "available"}}}
+    p2 = {"query": {"name": "Painter's Servant", "status": {"option": "available"}}}
+    wid1 = win.add_or_update_watch(
+        "Conquerors", "Q1", "https://pathofexile2.com/trade/search/poe2/Conquerors/Q1/live",
+        "sess_1", label="Agnar 1", query_payload=p1, auto_open=False,
+    )
+    wid2 = win.add_or_update_watch(
+        "Conquerors", "Q2", "https://pathofexile2.com/trade/search/poe2/Conquerors/Q2/live",
+        "sess_1", label="Agnar 2", query_payload=p2, auto_open=False,
+    )
+    s1, s2 = win._watches[wid1], win._watches[wid2]
+
+    # Both watches authenticated & healthy -> 0 automatic polls
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid1)
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid2)
+    win._on_poll_timer_tick()
+    assert poll_events == []
+
+    # Manual trigger still works while WS is healthy
+    win.trigger_watch_poll(wid1, force_show=True)
+    assert len(poll_events) == 1 and poll_events[0] == ("Conquerors", "Q1", True)
+    poll_events.clear()
+    s1.poll_in_flight = False
+
+    # Both watches degraded (auth_ok=False, connected=False, reconnecting)
+    s1.connected = False
+    s1.auth_ok = False
+    s2.connected = False
+    s2.auth_ok = False
+    s1.status_text = t("live.status.reconnecting")
+    s2.status_text = t("live.status.reconnecting")
+    s1.registering = True
+    s2.registering = True
+    s1.last_poll_mono = 0.0
+    s2.last_poll_mono = 0.0
+    win._last_auto_poll_mono = 0.0
+
+    win._on_poll_timer_tick()
+    assert len(poll_events) == 1
+    first_qid = poll_events[0][1]
+    assert first_qid in ("Q1", "Q2")
+
+    # Calling immediately again within global gap emits 0 polls
+    win._on_poll_timer_tick()
+    assert len(poll_events) == 1
+
+    # After global gap elapses, round-robin picks the OTHER watch
+    win._last_auto_poll_mono = _time.monotonic() - (_GLOBAL_POLL_MIN_GAP_S + 2.0)
+    win._on_poll_timer_tick()
+    assert len(poll_events) == 2
+    assert poll_events[1][1] != first_qid
+
+    # Recording a long rate_limit_wait_s pauses auto-polling completely
+    poll_events.clear()
+    s1.poll_in_flight = False
+    s2.poll_in_flight = False
+    s1.last_poll_mono = _time.monotonic() - (_WATCH_FALLBACK_COOLDOWN_S + 5.0)
+    s2.last_poll_mono = _time.monotonic() - (_WATCH_FALLBACK_COOLDOWN_S + 5.0)
+    win._last_auto_poll_mono = _time.monotonic() - (_GLOBAL_POLL_MIN_GAP_S + 5.0)
+    win.add_polled_listings("Q1", [], error="HTTP 429", rate_limit_wait_s=3487.0)
+    win._on_poll_timer_tick()
+    assert poll_events == []
+
+    # External rate_limit_provider returning > 0 also blocks auto-polling
+    win._search_cooldown_until = 0.0
+    win.set_rate_limit_provider(lambda bucket, background=True: 120.0 if bucket == "search" else 0.0)
+    win._on_poll_timer_tick()
+    assert poll_events == []
+
+    # Client-initiated WS ping timer must not exist (browser-parity WebSocket behavior)
+    assert not hasattr(win, "_ws_ping_timer")
+
+    win.close()
+    set_language("tr")
+
+
+def test_v1503_tls_ssl_closed_auto_reconnects_and_401_does_not() -> None:
+    from PySide6.QtNetwork import QAbstractSocket
+    from poe2_exalt_overlay.i18n import t
+    from poe2_exalt_overlay.ui.live_search_window import (
+        _format_ws_error_code,
+        _is_transient_ws_error,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    # 1. Classifier + code label checks
+    assert _is_transient_ws_error("The TLS/SSL connection has been closed", 0) is True
+    assert _format_ws_error_code("The TLS/SSL connection has been closed", 0) == "Connection Closed"
+    assert (
+        _is_transient_ws_error("", 0, socket_error=QAbstractSocket.SocketError.RemoteHostClosedError)
+        is True
+    )
+    assert (
+        _is_transient_ws_error(
+            "HTTP 401 Unauthorized",
+            401,
+            socket_error=QAbstractSocket.SocketError.RemoteHostClosedError,
+        )
+        is False
+    )
+
+    # 2. LiveSearchWindow schedules auto-reconnect on TLS/SSL closed and recovers cleanly
+    class _TlsErrWS:
+        def __init__(self) -> None:
+            self.err_text = "The TLS/SSL connection has been closed"
+            self.open_calls = 0
+
+        def errorString(self) -> str:
+            return self.err_text
+
+        def state(self) -> QAbstractSocket.SocketState:
+            return QAbstractSocket.SocketState.UnconnectedState
+
+        def open(self, _req: object) -> None:
+            self.open_calls += 1
+
+        def close(self) -> None:
+            pass
+
+    win = LiveSearchWindow()
+    wid = win.add_or_update_watch(
+        "Conquerors",
+        "Q_TLS",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors/Q_TLS/live",
+        "sess_tls",
+        label="Agnar",
+        query_payload={"query": {"name": "Agnar", "status": {"option": "available"}}},
+        auto_open=False,
+    )
+    sess = win._watches[wid]
+    sess.ws = _TlsErrWS()  # type: ignore[assignment]
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid)
+    assert sess.auth_ok is True
+
+    # Emit Qt6 RemoteHostClosedError with Windows Schannel TLS close text
+    win._on_watch_error(wid, QAbstractSocket.SocketError.RemoteHostClosedError)
+    assert sess.reconnect_timer is not None and sess.reconnect_timer.isActive()
+    assert sess.status_text == t("live.status.reconnecting")
+    assert win.active_watch_count() == 1
+    assert "Connection Closed" in sess.last_ws_error
+    assert "TLS/SSL" not in win.banner_lbl.text()
+
+    # Subsequent disconnected signal keeps reconnect active
+    win._on_watch_disconnected(wid)
+    assert sess.reconnect_timer.isActive() is True
+    assert sess.status_text == t("live.status.reconnecting")
+
+    # Recovery clears error state & hides banner
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid)
+    assert sess.auth_ok is True
+    assert sess.reconnect_attempts == 0
+    assert sess.last_ws_error == ""
+    assert win.banner_frame.isHidden() is True
+
+    # 401 stays strictly fatal / non-retryable even with RemoteHostClosedError
+    sess.ws.err_text = "HTTP 401 Unauthorized"
+    win._on_watch_error(wid, QAbstractSocket.SocketError.RemoteHostClosedError)
+    assert sess.status_text == "HTTP 401"
+    assert sess.reconnect_timer.isActive() is False
+
+    win.close()
+    set_language("tr")
+
+
+def test_v1561_barya_ilvl_minmax_and_req_lvl_auto_protection() -> None:
+    """Djinn Barya / Ultimatum / Waystone / Tablet never emit req_filters.lvl; gear still does."""
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+    from poe2_exalt_overlay.ui.live_search_window import (
+        LiveSearchFilterSpec,
+        build_live_search_payload,
+        format_payload_conditions,
+        is_no_req_level_item,
+        sanitize_live_query_payload,
+    )
+
+    set_language("tr")
+    matcher = StatMatcher()
+
+    assert is_no_req_level_item(query_text="Djinn Barya") is True
+    assert is_no_req_level_item(query_text="Inscribed Ultimatum") is True
+    assert is_no_req_level_item(query_text="Waystone (Tier 15)") is True
+    assert is_no_req_level_item(query_text="Breach Tablet") is True
+    assert is_no_req_level_item(query_text="Painter's Servant") is False
+    assert is_no_req_level_item(item_class="Gloves") is False
+    assert is_no_req_level_item(item_class="Two Hand Swords") is False
+
+    # 1. Explicit iLvl min-max on Djinn Barya -> type_filters.ilvl {"min": 57, "max": 70}, no req_filters
+    barya_payload = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Djinn Barya",
+            min_ilvl=57,
+            max_ilvl=70,
+            instant_only=True,
+        ),
+        matcher,
+    )
+    bq = barya_payload["query"]
+    assert bq["type"] == "Djinn Barya"
+    assert bq["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in bq["filters"]
+
+    # 2. User accidentally enters 70 in max_req_level on Djinn Barya -> auto-routed to ilvl.max!
+    routed_payload = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Djinn Barya",
+            min_ilvl=57,
+            max_req_level=70,
+            instant_only=True,
+        ),
+        matcher,
+    )
+    rq = routed_payload["query"]
+    assert rq["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in rq["filters"]
+
+    # 3. Reversed iLvl bounds auto-swap cleanly
+    swapped_payload = build_live_search_payload(
+        LiveSearchFilterSpec(query_text="Djinn Barya", min_ilvl=74, max_ilvl=60),
+        matcher,
+    )
+    assert swapped_payload["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {
+        "min": 60,
+        "max": 74,
+    }
+
+    # 4. Normal gear STILL sends req_filters.lvl untouched
+    gear_payload = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Painter's Servant",
+            item_class="Gloves",
+            min_ilvl=57,
+            max_req_level=70,
+        ),
+        matcher,
+    )
+    assert gear_payload["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57}
+    assert gear_payload["query"]["filters"]["req_filters"]["filters"]["lvl"] == {"max": 70}
+
+    # 5. Range chip formatting keeps both min and max
+    chips_range = format_payload_conditions(barya_payload)
+    assert "iLvl 57–70" in chips_range
+    assert "Instant" in chips_range
+    assert not any(c.startswith("Lvl") for c in chips_range)
+
+    chips_min_only = format_payload_conditions(
+        {"query": {"filters": {"type_filters": {"filters": {"ilvl": {"min": 57}}}}}}
+    )
+    assert "iLvl ≥ 57" in chips_min_only
+    chips_max_only = format_payload_conditions(
+        {"query": {"filters": {"type_filters": {"filters": {"ilvl": {"max": 70}}}}}}
+    )
+    assert "iLvl ≤ 70" in chips_max_only
+
+    # 6. Sanitizer migrates broken payload without mutating original
+    broken = {
+        "query": {
+            "type": "Djinn Barya",
+            "filters": {
+                "type_filters": {"filters": {"ilvl": {"min": 57}}},
+                "req_filters": {"filters": {"lvl": {"max": 70}}},
+            },
+        },
+        "sort": {"price": "asc"},
+    }
+    cleaned, migrated = sanitize_live_query_payload(broken)
+    assert migrated is True
+    assert cleaned is not None
+    assert cleaned["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in cleaned["query"]["filters"]
+    assert "req_filters" in broken["query"]["filters"]
+
+
+def test_v1561_prefill_roundtrip_and_saved_watch_migration() -> None:
+    """Ascendancy trial ilvl.max survives Edit roundtrip; legacy saved Barya watch auto-migrates."""
+    from poe2_exalt_overlay.live_watches_store import SavedLiveWatch
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+    matcher = StatMatcher()
+
+    win = LiveSearchWindow()
+    win.set_catalog_provider(matcher)
+
+    # Ascendancy trial payload keeps min + max ilvl across prefill -> rebuild
+    trial_payload = matcher.build_trial_trade_query(
+        "barya",
+        min_area_level=60,
+        max_area_level=74,
+        instant_only=True,
+    )
+    win.prefill_from_payload(trial_payload, label="Djinn Barya")
+    assert win.flt_ilvl_spin.value() == 60
+    assert win.flt_ilvl_max_spin.value() == 74
+    rebuilt = win.build_current_payload()
+    assert rebuilt["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 60, "max": 74}
+
+    # Saved broken Barya watch auto-migrates on restore, clears dead query_id, emits watches_changed
+    changed_events: list[int] = []
+    win.watches_changed.connect(lambda: changed_events.append(1))
+    broken_saved = SavedLiveWatch(
+        watch_id="saved_barya_1",
+        league="Conquerors of Wraeclast",
+        query_id="DEAD_QID",
+        live_url="https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/DEAD_QID/live",
+        label="Djinn Barya",
+        payload={
+            "query": {
+                "type": "Djinn Barya",
+                "status": {"option": "securable"},
+                "filters": {
+                    "type_filters": {"filters": {"ilvl": {"min": 57}}},
+                    "req_filters": {"filters": {"lvl": {"max": 70}}},
+                },
+            },
+            "sort": {"price": "asc"},
+        },
+    )
+    restored = win.restore_saved_watches([broken_saved], poesessid="dummy_sess")
+    assert restored == 1
+    assert len(changed_events) == 1
+    sess = win._watches["saved_barya_1"]
+    assert sess.query_id == ""
+    assert sess.needs_registration is True
+    assert sess.payload is not None
+    assert sess.payload["query"]["filters"]["type_filters"]["filters"]["ilvl"] == {"min": 57, "max": 70}
+    assert "req_filters" not in sess.payload["query"]["filters"]
+    assert "iLvl 57–70" in sess.conditions
+    assert not any(c.startswith("Lvl") for c in sess.conditions)
+    win.close()
+
+
+def test_v1561_barya_smart_chips_req_lvl_disable_and_layout() -> None:
+    """Typing Djinn Barya disables Req Lvl, shows Ascendancy iLvl chips, and avoids overlaps."""
+    from pathlib import Path
+    from poe2_exalt_overlay.smart_search_presets import get_smart_presets
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    win = LiveSearchWindow()
+    win.set_catalog_provider(StatMatcher())
+    win.show()
+
+    # Check presets directly
+    barya_chips = get_smart_presets(unique_name="Djinn Barya")
+    assert [c.key for c in barya_chips] == ["barya_asc2", "barya_asc3_cheap", "barya_asc3", "barya_asc4"]
+    ult_chips = get_smart_presets(unique_name="Inscribed Ultimatum")
+    assert [c.key for c in ult_chips] == ["ult_asc2", "ult_asc3", "ult_asc4"]
+
+    # UI reacts to Djinn Barya -> disables flt_req_lvl_spin & populates chip click min/max
+    win.flt_name_edit.setText("Djinn Barya")
+    app.processEvents()
+    assert win.flt_req_lvl_spin.isEnabled() is False
+    chip_cheap = next(c for c in barya_chips if c.key == "barya_asc3_cheap")
+    win._on_smart_chip_clicked(chip_cheap)
+    assert win.flt_ilvl_spin.value() == 60
+    assert win.flt_ilvl_max_spin.value() == 69
+
+    # Switching back to normal gear re-enables flt_req_lvl_spin
+    win.flt_name_edit.setText("Painter's Servant")
+    app.processEvents()
+    assert win.flt_req_lvl_spin.isEnabled() is True
+
+    # Reset to Djinn Barya for layout overlap checks at both 920px and 780px
+    win.flt_name_edit.setText("Djinn Barya")
+    for w, h in ((920, 560), (780, 520)):
+        win.resize(w, h)
+        app.processEvents()
+        geos = [
+            win.flt_max_price_spin.geometry(),
+            win.flt_ilvl_spin.geometry(),
+            win.flt_ilvl_max_spin.geometry(),
+            win.flt_req_lvl_spin.geometry(),
+            win.flt_dps_spin.geometry(),
+        ]
+        for i in range(len(geos)):
+            for j in range(i + 1, len(geos)):
+                assert not geos[i].intersects(geos[j]), f"Overlap at {w}x{h}: {i} vs {j}"
+
+    out_dir = Path(
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
+        "ca523889-718d-48fe-929e-f06a9b1f1e25"
+    )
+    if out_dir.is_dir():
+        win.resize(920, 560)
+        app.processEvents()
+        win.grab().save(str(out_dir / "live_search_barya_fix_preview.png"))
+    win.close()
+
+
+def test_v1561_create_trade_search_detailed_and_zero_match_warning() -> None:
+    """create_trade_search_detailed surfaces initial total and watch cards warn on 0 matches."""
+    import httpx
+    from poe2_exalt_overlay.trade_client import Trade2Client
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"id": "QZERO", "total": 0, "result": []})
+
+    http_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    client = Trade2Client(http_client=http_client)
+    qid, live_url, err, total = client.create_trade_search_detailed(
+        "Conquerors of Wraeclast", {"query": {}}, live=True
+    )
+    assert qid == "QZERO"
+    assert live_url.endswith("/QZERO/live")
+    assert err == ""
+    assert total == 0
+
+    # Legacy 3-tuple API preserved unchanged
+    qid3, url3, err3 = client.create_trade_search(
+        "Conquerors of Wraeclast", {"query": {}}, live=True
+    )
+    assert (qid3, url3, err3) == (qid, live_url, err)
+    http_client.close()
+
+    # Watch card displays amber 0-match warning when initial_total == 0, normal Market count when > 0
+    win = LiveSearchWindow()
+    wid0 = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QZERO",
+        live_url,
+        "sess_1",
+        label="Djinn Barya",
+        query_payload={"query": {"type": "Djinn Barya", "status": {"option": "securable"}}},
+        auto_open=False,
+        initial_total=0,
+    )
+    sess0 = win._watches[wid0]
+    assert "0 eşleşme" in sess0.diag_lbl.text()
+    assert "#F3CA63" in sess0.diag_lbl.styleSheet()
+
+    wid_ok = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QOK",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/QOK/live",
+        "sess_1",
+        label="Djinn Barya",
+        query_payload={"query": {"type": "Djinn Barya", "status": {"option": "securable"}}},
+        auto_open=False,
+        initial_total=1406,
+    )
+    sess_ok = win._watches[wid_ok]
+    assert "Piyasa: 1406" in sess_ok.diag_lbl.text()
+    assert "0 eşleşme" not in sess_ok.diag_lbl.text()
+    win.close()
+
+
+def test_v1571_poe2_live_ws_result_count_protocol_and_burst_queue() -> None:
+    """PoE 2 1.0 Trade2 WS result/count schema, binary frames, 1012/1013 close codes, unrated currency, and burst fetch queue."""
+    from types import SimpleNamespace
+    from PySide6.QtNetwork import QAbstractSocket
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+    from poe2_exalt_overlay.ui.live_search_window import extract_ws_live_batches
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+
+    # 1. Pure extractor covers PoE 2 1.0 opaque string, list chunking, PoE 1 legacy `new`, and non-drop frames
+    assert extract_ws_live_batches({"result": "opaque_poe2_tok_abc-_", "count": 1}) == (
+        [["opaque_poe2_tok_abc-_"]],
+        1,
+    )
+    assert extract_ws_live_batches({"result": "opaque_poe2_batch", "count": 3}) == (
+        [["opaque_poe2_batch"]],
+        3,
+    )
+    assert extract_ws_live_batches({"result": ["id1", "id2"], "count": 2}) == (
+        [["id1", "id2"]],
+        2,
+    )
+    many_ids = [f"id_{i}" for i in range(13)]
+    assert extract_ws_live_batches({"result": many_ids, "count": 13}) == (
+        [many_ids[:10], many_ids[10:]],
+        13,
+    )
+    assert extract_ws_live_batches({"new": ["a", "b"]}) == ([["a", "b"]], 2)
+    assert extract_ws_live_batches({"new": "tok_new"}) == ([["tok_new"]], 1)
+    assert extract_ws_live_batches({"auth": True}) == ([], 0)
+    assert extract_ws_live_batches({"debug": True}) == ([], 0)
+    assert extract_ws_live_batches({"gone": ["x"]}) == ([], 0)
+    assert extract_ws_live_batches({"count": 0, "result": ""}) == ([], 0)
+
+    # 2. End-to-end LiveSearchWindow + Trade2Client with real PoE 2 1.0 {"result": tok, "count": 2}
+    seen_requests: list[tuple[str, str]] = []
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        seen_requests.append((req.url.path, req.headers.get("Cookie", "")))
+        assert req.url.path == "/api/trade/fetch/poe2_live_tok_99"
+        assert req.url.params.get("query") == "H4sI_BARYA"
+        assert req.url.params.get("realm") == "poe2"
+        return httpx.Response(
+            200,
+            json={
+                "result": [
+                    {
+                        "id": "barya_1",
+                        "listing": {
+                            "account": {"name": "SellerA#111"},
+                            "indexed": "2026-12-26T23:50:00Z",
+                            "price": {"amount": 22, "currency": "exalted"},
+                            "fee": 1250,
+                            "method": "securable",
+                            "hideout_token": "ht_b1",
+                        },
+                        "item": {
+                            "typeLine": "Djinn Barya",
+                            "ilvl": 66,
+                        },
+                    },
+                    {
+                        "id": "barya_2",
+                        "listing": {
+                            "account": {"name": "SellerB#222"},
+                            "indexed": "2026-12-26T23:50:01Z",
+                            "price": {"amount": 1, "currency": "chance"},
+                            "fee": 1250,
+                            "method": "securable",
+                            "hideout_token": "ht_b2",
+                        },
+                        "item": {
+                            "typeLine": "Djinn Barya",
+                            "ilvl": 69,
+                        },
+                    },
+                ]
+            },
+        )
+
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        currency_to_exalted={"exalted": 1.0, "divine": 200.0, "chaos": 10.0},
+        exalted_per_divine=200.0,
+        exalted_per_chaos=10.0,
+    )
+    http_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    client = Trade2Client(poesessid="sess_poe2", http_client=http_client)
+
+    win = LiveSearchWindow()
+    win.set_rates(rates)
+    emitted: list[tuple[str, str, list[str]]] = []
+    win.new_ids_received.connect(lambda lg, qid, ids: emitted.append((lg, qid, ids)))
+
+    wid = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "H4sI_BARYA",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sI_BARYA/live",
+        "sess_poe2",
+        label="Djinn Barya",
+        query_payload={
+            "query": {
+                "type": "Djinn Barya",
+                "status": {"option": "securable"},
+                "filters": {
+                    "type_filters": {"filters": {"ilvl": {"min": 60, "max": 69}}},
+                    "trade_filters": {"filters": {"price": {"min": 1, "option": "exalted"}}},
+                },
+            }
+        },
+        hide_above_cap=True,
+        auto_open=False,
+        initial_total=1399,
+    )
+    sess = win._watches[wid]
+    sess.min_exalted = 1.0
+    sess.hide_above_cap = True
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=wid)
+    assert sess.auth_ok is True
+
+    # Debug frame ignored silently without incrementing count
+    win._on_ws_message(json.dumps({"debug": True}), watch_id=wid)
+    assert sess.ws_ids_received == 0
+    assert emitted == []
+
+    # PoE 2 1.0 real live push
+    win._on_ws_message(json.dumps({"result": "poe2_live_tok_99", "count": 2}), watch_id=wid)
+    assert sess.ws_ids_received == 2
+    assert "ID: 2" in sess.diag_lbl.text()
+    assert emitted == [("Conquerors of Wraeclast", "H4sI_BARYA", ["poe2_live_tok_99"])]
+
+    fetched, fetch_err = client.fetch_listings_by_ids_detailed(
+        "Conquerors of Wraeclast", "H4sI_BARYA", emitted[0][2], rates
+    )
+    http_client.close()
+    assert fetch_err == ""
+    assert seen_requests == [("/api/trade/fetch/poe2_live_tok_99", "POESESSID=sess_poe2")]
+    assert len(fetched) == 2
+    assert {lst.original_currency for lst in fetched} == {"exalted", "chance"}
+
+    win.add_listings_for_query("H4sI_BARYA", fetched)
+    assert sess.table.rowCount() == 2
+    assert sess.unread_count == 2
+    assert win.quick_snipe_bar.isHidden() is False
+
+    # 3. Binary WS frame (UTF-8 JSON)
+    emitted.clear()
+    win._on_ws_binary_message(
+        json.dumps({"result": "bin_tok_1", "count": 1}).encode("utf-8"),
+        watch_id=wid,
+    )
+    assert emitted == [("Conquerors of Wraeclast", "H4sI_BARYA", ["bin_tok_1"])]
+    assert sess.ws_ids_received == 3
+
+    # 4. Close codes 1013 (rate limit -> no retry) & 1012 (server restart -> 30s backoff)
+    class _CloseCodeWS:
+        def __init__(self, code: int) -> None:
+            self._code = code
+
+        def closeCode(self) -> int:
+            return self._code
+
+        def state(self) -> QAbstractSocket.SocketState:
+            return QAbstractSocket.SocketState.UnconnectedState
+
+        def close(self) -> None:
+            pass
+
+    sess.ws = _CloseCodeWS(1013)  # type: ignore[assignment]
+    sess.connected = True
+    sess.auth_ok = True
+    win._on_watch_disconnected(wid)
+    assert sess.status_text == "HTTP 429"
+    assert sess.last_ws_error == "WS 1013 (Rate Limit)"
+    assert sess.ws_error_is_retry is False
+    assert sess.reconnect_timer is None or sess.reconnect_timer.isActive() is False
+    assert win.banner_frame.isHidden() is False
+
+    sess.ws = _CloseCodeWS(1012)  # type: ignore[assignment]
+    sess.connected = True
+    sess.auth_ok = True
+    sess.reconnect_attempts = 0
+    win._on_watch_disconnected(wid)
+    assert sess.reconnect_timer is not None and sess.reconnect_timer.isActive() is True
+    assert sess.reconnect_next_sec == 30
+    assert "WS 1012" in sess.last_ws_error
+
+    # Browser-parity constraint: no unsolicited client ping timer
+    assert not hasattr(win, "_ws_ping_timer")
+    win.close()
+
+    # 5. PoE2OverlayController serialized burst fetch queue (0ms first dispatch, dedup, short wait retry)
+    ctrl = PoE2OverlayController.__new__(PoE2OverlayController)
+    from PySide6.QtCore import QObject
+
+    QObject.__init__(ctrl)
+    ctrl._shutting_down = False
+    ctrl._shop_rates = rates
+    ctrl.config = SimpleNamespace(account_name="")
+    ctrl.economy = SimpleNamespace(get_rates=lambda _lg: rates)
+    added_batches: list[tuple[str, list[str]]] = []
+    ctrl.live_search_win = SimpleNamespace(
+        watch_payload=lambda _qid: None,
+        active_query_payload=None,
+        add_listings_for_query=lambda qid, lsts: added_batches.append((qid, [x.listing_id for x in lsts])),
+        report_fetch_error=lambda _qid, _err: None,
+    )
+    pending_tasks: list[tuple[object, object, object]] = []
+    ctrl._spawn = lambda task, done, err: pending_tasks.append((task, done, err))
+
+    fake_wait = [0.0]
+    fetch_calls: list[list[str]] = []
+
+    def _fake_fetch(*, league: str, query_id: str, item_ids: list[str], **_kw):
+        fetch_calls.append(list(item_ids))
+        return (
+            [
+                TradeListing(
+                    listing_id=item_ids[0],
+                    seller="S#1",
+                    indexed="",
+                    age_text="1s",
+                    original_amount=1.0,
+                    original_currency="exalted",
+                    exalted_value=1.0,
+                    divine_value=0.01,
+                    item_name="Djinn Barya",
+                )
+            ],
+            "",
+        )
+
+    ctrl.trade = SimpleNamespace(
+        limiter=SimpleNamespace(remaining_wait=lambda _b, background=False: fake_wait[0]),
+        fetch_listings_by_ids_detailed=_fake_fetch,
+    )
+
+    # First batch dispatches immediately; second + duplicate queued cleanly
+    ctrl._fetch_live_search_ids("Conquerors", "Q1", ["tok_1"])
+    ctrl._fetch_live_search_ids("Conquerors", "Q1", ["tok_2"])
+    ctrl._fetch_live_search_ids("Conquerors", "Q1", ["tok_2"])  # duplicate ignored
+    assert len(pending_tasks) == 1
+    assert len(ctrl._live_fetch_queue) == 1
+
+    # Complete first batch -> schedules timer for second batch
+    task1, done1, _err1 = pending_tasks.pop(0)
+    out1 = task1()
+    assert fetch_calls == [["tok_1"]]
+    done1(out1)
+    assert added_batches == [("Q1", ["tok_1"])]
+    assert ctrl._live_fetch_timer.isActive() is True
+    ctrl._live_fetch_timer.stop()
+
+    # Short rate-limit wait (<= 12s) retries once instead of dropping second batch
+    fake_wait[0] = 2.0
+    ctrl._drain_live_fetch_queue()
+    task2, done2, _err2 = pending_tasks.pop(0)
+    out2 = task2()
+    assert out2 == ([], "", 2.0)
+    assert fetch_calls == [["tok_1"]]
+    done2(out2)
+    assert ctrl._live_fetch_timer.isActive() is True
+    assert len(ctrl._live_fetch_queue) == 1
+    ctrl._live_fetch_timer.stop()
+
+    # Retry succeeds once wait clears
+    fake_wait[0] = 0.0
+    ctrl._drain_live_fetch_queue()
+    task2r, done2r, _err2r = pending_tasks.pop(0)
+    out2r = task2r()
+    done2r(out2r)
+    assert fetch_calls == [["tok_1"], ["tok_2"]]
+    assert added_batches == [("Q1", ["tok_1"]), ("Q1", ["tok_2"])]
+    set_language("tr")
+
+
+def test_v1581_exalted_eq_currency_and_price_cap_diagnostic() -> None:
+    """Default Ex (Eq.) omits price.option (catching Chaos/Chance equivalents), roundtrips prefill, and shows price-cap 0-match status."""
+    from poe2_exalt_overlay.i18n import t
+    from poe2_exalt_overlay.stat_matcher import StatMatcher
+    from poe2_exalt_overlay.ui.live_search_window import (
+        LiveSearchFilterSpec,
+        build_live_search_payload,
+        format_payload_conditions,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+    matcher = StatMatcher()
+
+    # 1. Default LiveSearchFilterSpec uses exalted_eq -> omits "option" in trade_filters.filters.price
+    default_barya = build_live_search_payload(
+        LiveSearchFilterSpec(
+            query_text="Djinn Barya",
+            max_price=25.0,
+            min_ilvl=60,
+            max_ilvl=69,
+            instant_only=True,
+        ),
+        matcher,
+    )
+    price_flt = default_barya["query"]["filters"]["trade_filters"]["filters"]["price"]
+    assert price_flt == {"max": 25.0}
+    assert "option" not in price_flt
+    assert "≤ 25 ex≈" in format_payload_conditions(default_barya)
+
+    # 2. Explicit "exalted" and "exalted_divine" send exact GGG option IDs
+    exact_ex = build_live_search_payload(
+        LiveSearchFilterSpec(query_text="Djinn Barya", max_price=25.0, price_currency="exalted"),
+        matcher,
+    )
+    assert exact_ex["query"]["filters"]["trade_filters"]["filters"]["price"] == {
+        "max": 25.0,
+        "option": "exalted",
+    }
+    assert "≤ 25 exalted" in format_payload_conditions(exact_ex)
+
+    ex_div = build_live_search_payload(
+        LiveSearchFilterSpec(query_text="Djinn Barya", max_price=25.0, price_currency="exalted_divine"),
+        matcher,
+    )
+    assert ex_div["query"]["filters"]["trade_filters"]["filters"]["price"] == {
+        "max": 25.0,
+        "option": "exalted_divine",
+    }
+    assert "≤ 25 ex/div" in format_payload_conditions(ex_div)
+
+    # 3. Prefill round-trip preserves option=None -> exalted_eq AND option="exalted" -> exalted
+    win = LiveSearchWindow()
+    win.set_catalog_provider(matcher)
+    assert win.flt_currency_combo.currentData() == "exalted_eq"
+
+    win.prefill_from_payload(default_barya, label="Djinn Barya")
+    assert win.flt_currency_combo.currentData() == "exalted_eq"
+    assert win.build_current_payload()["query"]["filters"]["trade_filters"]["filters"]["price"] == {"max": 25.0}
+
+    win.prefill_from_payload(exact_ex, label="Djinn Barya")
+    assert win.flt_currency_combo.currentData() == "exalted"
+    assert win.build_current_payload()["query"]["filters"]["trade_filters"]["filters"]["price"] == {
+        "max": 25.0,
+        "option": "exalted",
+    }
+
+    # 4. Layout overlap check across locales (including Thai & Russian) at 780x520
+    win.show()
+    for lang in ("tr", "en", "ru", "th"):
+        set_language(lang)
+        win.retranslate_ui()
+        win.resize(780, 520)
+        app.processEvents()
+        geos = [
+            win.flt_max_price_spin.geometry(),
+            win.flt_currency_combo.geometry(),
+            win.flt_ilvl_spin.geometry(),
+            win.flt_ilvl_max_spin.geometry(),
+        ]
+        for i in range(len(geos)):
+            for j in range(i + 1, len(geos)):
+                assert not geos[i].intersects(geos[j]), f"Overlap in {lang} at 780x520: {i} vs {j}"
+    set_language("tr")
+    win.retranslate_ui()
+
+    # 5. Price-capped 0-match watch shows calm cyan live.diag.zero_at_price; uncapped shows amber live.diag.zero_matches
+    wid_cap = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QCAP0",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/QCAP0/live",
+        "sess_1",
+        label="Djinn Barya",
+        query_payload=default_barya,
+        auto_open=False,
+        initial_total=0,
+    )
+    sess_cap = win._watches[wid_cap]
+    assert t("live.diag.zero_at_price") in sess_cap.diag_lbl.text()
+    assert "#88E3FF" in sess_cap.diag_lbl.styleSheet()
+
+    wid_broken = win.add_or_update_watch(
+        "Conquerors of Wraeclast",
+        "QBRK0",
+        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/QBRK0/live",
+        "sess_1",
+        label="Broken",
+        query_payload={"query": {"type": "Djinn Barya"}},
+        auto_open=False,
+        initial_total=0,
+    )
+    sess_brk = win._watches[wid_broken]
+    assert t("live.diag.zero_matches") in sess_brk.diag_lbl.text()
+    assert "#F3CA63" in sess_brk.diag_lbl.styleSheet()
+    win.close()
+
+
+def test_v1581_silent_ws_hybrid_poll_t0_baseline_and_delta_skip(monkeypatch) -> None:
+    """When GGG WS sends auth:true then stays silent (ID: 0), hybrid poll skips /fetch on unchanged IDs and immediately alerts on the very first new drop."""
+    import time as _time
+    from types import SimpleNamespace
+    import httpx
+
+    from poe2_exalt_overlay.trade_client import Trade2Client
+    from poe2_exalt_overlay.ui import live_search_window as lsw_mod
+    from poe2_exalt_overlay.ui.app import PoE2OverlayController
+    from poe2_exalt_overlay.ui.live_search_window import (
+        _GLOBAL_POLL_MIN_GAP_S,
+        _WATCH_SILENT_POLL_COOLDOWN_S,
+        _WS_SILENT_POLL_GRACE_S,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    set_language("tr")
+    monkeypatch.setattr(lsw_mod, "stop_live_drop_alert", lambda: None)
+
+    search_posts: list[dict] = []
+    fetch_urls: list[str] = []
+    server_result_ids: list[str] = ["old_1", "old_2"]
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        url_s = str(request.url)
+        if "/api/trade/search/poe2/" in url_s:
+            body = json.loads(request.content.decode("utf-8"))
+            search_posts.append(body)
+            return httpx.Response(
+                200,
+                json={
+                    "id": "QBARYA",
+                    "total": len(server_result_ids),
+                    "result": list(server_result_ids),
+                },
+            )
+        if "/api/trade/fetch/" in url_s:
+            fetch_urls.append(url_s)
+            return httpx.Response(
+                200,
+                json={
+                    "result": [
+                        {
+                            "id": "new_barya_chance",
+                            "item": {
+                                "typeLine": "Djinn Barya",
+                                "baseType": "Djinn Barya",
+                                "ilvl": 66,
+                            },
+                            "listing": {
+                                "indexed": "2026-12-27T02:55:00Z",
+                                "account": {"name": "FastSniper#1234"},
+                                "price": {"type": "~b/o", "amount": 1, "currency": "chance"},
+                                "hideout_token": "ho_barya_1",
+                            },
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    http_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    trade = Trade2Client(poesessid="sess_live", http_client=http_client)
+    rates = CurrencyRates(
+        league="Conquerors of Wraeclast",
+        exalted_per_divine=300.0,
+        exalted_per_chaos=24.0,
+        currency_to_exalted={"exalted": 1.0, "chaos": 24.0, "divine": 300.0},
+    )
+
+    win = LiveSearchWindow()
+    win.set_rates(rates)
+    # Prevent actual network socket dial / audio thread during unit test
+    monkeypatch.setattr(win, "_open_watch_socket", lambda sess, reset_attempts=True: None)
+    monkeypatch.setattr(win, "_trigger_live_drop_alert", lambda _lst=None: None)
+
+    ctrl = PoE2OverlayController.__new__(PoE2OverlayController)
+    ctrl.trade = trade
+    ctrl.economy = SimpleNamespace(
+        resolve_league=lambda lg: lg,
+        get_rates=lambda _lg: rates,
+    )
+    ctrl.config = SimpleNamespace(
+        league="Conquerors of Wraeclast",
+        poesessid="sess_live",
+        account_name="MyOwnAcc#0001",
+    )
+    ctrl._shop_rates = rates
+    ctrl.live_search_win = win
+    ctrl._present_live_search_window = lambda: None
+    ctrl._maybe_flag_api_maintenance = lambda _m: None
+    ctrl._clear_api_503_notice = lambda: None
+    ctrl._spawn = lambda task_fn, done_fn, _err_fn=None: done_fn(task_fn())
+
+    win.poll_watch_requested.connect(ctrl._poll_live_search_watch)
+
+    payload = {
+        "query": {
+            "type": "Djinn Barya",
+            "status": {"option": "securable"},
+            "filters": {
+                "type_filters": {"filters": {"ilvl": {"min": 60, "max": 69}}},
+                "trade_filters": {"filters": {"price": {"max": 25.0}}},
+            },
+        }
+    }
+
+    # 1. Starting live query posts with sort={"indexed": "desc"} and seeds T=0 baseline IDs!
+    ctrl._open_live_query_url("Conquerors of Wraeclast", payload, label="Djinn Barya", prefill=False)
+    assert len(search_posts) == 1
+    assert search_posts[0]["sort"] == {"indexed": "desc"}
+    sess = next(iter(win._watches.values()))
+    assert sess.poll_initialized is True
+    assert sess.poll_baseline_ids == {"old_1", "old_2"}
+
+    # 2. GGG WS sends {"auth": true} and then goes completely silent (ID: 0)
+    win._on_ws_message(json.dumps({"auth": True}), watch_id=sess.watch_id)
+    assert sess.auth_ok is True
+
+    # Within 40s grace -> 0 automatic HTTP polls
+    win._on_poll_timer_tick()
+    assert len(search_posts) == 1
+
+    # 3. After 40s of WS silence -> hybrid poll runs; since IDs are still ["old_1", "old_2"], 0 /fetch hits!
+    sess.ws_auth_mono = _time.monotonic() - (_WS_SILENT_POLL_GRACE_S + 2.0)
+    sess.ws_connected_mono = 0.0
+    win._on_poll_timer_tick()
+    assert len(search_posts) == 2
+    assert fetch_urls == []
+    assert len(sess.listings) == 0
+
+    # 4. A new 1-Chance Djinn Barya drops while WS is still silent at ID: 0!
+    server_result_ids.insert(0, "new_barya_chance")
+    win._last_auto_poll_mono = _time.monotonic() - (_GLOBAL_POLL_MIN_GAP_S + 2.0)
+    sess.last_poll_mono = _time.monotonic() - (_WATCH_SILENT_POLL_COOLDOWN_S + 2.0)
+    win._on_poll_timer_tick()
+
+    assert len(search_posts) == 3
+    # Only the 1 new delta ID ("new_barya_chance") was fetched — NOT old_1 / old_2!
+    assert len(fetch_urls) == 1
+    assert "/api/trade/fetch/new_barya_chance?" in fetch_urls[0]
+    assert "old_1" not in fetch_urls[0]
+    # Caught immediately on the very first drop (NOT swallowed into baseline!), even in unrated Orb of Chance!
+    assert len(sess.listings) == 1
+    assert sess.listings[0].listing_id == "new_barya_chance"
+    assert sess.listings[0].original_currency == "chance"
+    assert sess.unread_count == 1
+    assert sess.poll_drops_received == 1
+    assert "(+1 HTTP)" in sess.diag_lbl.text()
+    assert win.quick_snipe_bar.isHidden() is False
+
+    # 5. If WS suddenly wakes up and delivers a real frame, last_ws_drop_mono suppresses HTTP polling for 40s
+    win._on_ws_message(json.dumps({"result": "ws_live_tok", "count": 1}), watch_id=sess.watch_id)
+    win._last_auto_poll_mono = _time.monotonic() - (_GLOBAL_POLL_MIN_GAP_S + 2.0)
+    sess.last_poll_mono = _time.monotonic() - (_WATCH_SILENT_POLL_COOLDOWN_S + 2.0)
+    win._on_poll_timer_tick()
+    assert len(search_posts) == 3
+
+    http_client.close()
+    win.close()
+
+
+
+

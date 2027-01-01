@@ -7,6 +7,7 @@ from PyInstaller.utils.hooks import collect_submodules
 ROOT = Path(SPECPATH).resolve().parent
 ICON_PATH = ROOT / "packaging" / "app_icon.ico"
 VERSION_PATH = ROOT / "packaging" / "version_info.txt"
+MANIFEST_PATH = ROOT / "packaging" / "PoE2-Exalt-Overlay.manifest"
 
 hiddenimports = collect_submodules("poe2_exalt_overlay") + [
     "PySide6.QtNetwork",
@@ -52,6 +53,7 @@ a = Analysis(
     binaries=[],
     datas=[
         (str(ROOT / "poe2_exalt_overlay" / "data"), "poe2_exalt_overlay/data"),
+        (str(ROOT / "poe2_exalt_overlay" / "assets"), "poe2_exalt_overlay/assets"),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -82,6 +84,7 @@ exe = EXE(
     entitlements_file=None,
     icon=str(ICON_PATH) if ICON_PATH.exists() else None,
     version=str(VERSION_PATH) if VERSION_PATH.exists() else None,
+    manifest=str(MANIFEST_PATH) if MANIFEST_PATH.exists() else None,
 )
 
 coll = COLLECT(

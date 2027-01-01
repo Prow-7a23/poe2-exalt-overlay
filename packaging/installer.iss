@@ -2,7 +2,7 @@
 ; Per-user install (%LOCALAPPDATA%\Programs\PoE2 Exalt Overlay): no UAC prompt, preserves %APPDATA% user settings.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.50.0"
+  #define MyAppVersion "1.69.1"
 #endif
 
 #define MyAppName "PoE2 Exalt Overlay"
@@ -65,6 +65,7 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autoprograms}\{#MyAppName} (Safe Mode)"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--safe-mode --dashboard"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]

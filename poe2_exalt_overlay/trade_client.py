@@ -4,19 +4,26 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from statistics import median
-from typing import Any
+from typing import Any, Callable, Iterator
 from urllib.parse import quote
 
 import httpx
 
 from . import __version__
 from .config import get_trade_host
-from .i18n import format_duration_short, t
+from .i18n import format_duration_short, get_language, t
 from .item_parser import normalize_currency_alias, parse_trade_api_item
 from .models import CurrencyRates, TradeActionResult, TradeListing, TradeSearchResult
-from .stat_matcher import build_seller_trade_url, build_trade_site_url, localize_trade_query_for_host
+from .stat_matcher import (
+    build_seller_trade_url,
+    build_trade_site_url,
+    localize_trade_query_for_host,
+)
 
 
 class Trade2Error(RuntimeError):
@@ -42,11 +49,102 @@ def _safe_json_dict(resp: httpx.Response) -> dict[str, Any]:
     return data
 
 
+_WAIT_UNITS: dict[str, tuple[str, str, str, str]] = {
+    # lang: (sec, min, hour, sep)
+    "tr": (" sn", " dk", " sa", " "),
+    "en": ("s", "m", "h", " "),
+    "fr": (" s", " min", " h", " "),
+    "de": (" s", " Min.", " Std.", " "),
+    "pt": ("s", " min", " h", " "),
+    "ru": (" с", " мин", " ч", " "),
+    "th": (" วิ", " นาที", " ชม.", " "),
+    "zh-tw": ("秒", "分", "小時", ""),
+    "zh": ("秒", "分", "小时", ""),
+    "es": (" s", " min", " h", " "),
+    "ko": ("초", "분", "시간", " "),
+    "ja": ("秒", "分", "時間", ""),
+}
+
+
+def format_rate_wait_duration(seconds: float) -> str:
+    """Format a rate-limit wait duration in human-readable form for the active locale."""
+    total_sec = max(1, int(round(seconds)))
+    lang = get_language()
+    s_u, m_u, h_u, sep = _WAIT_UNITS.get(lang, _WAIT_UNITS["en"])
+    if total_sec < 60:
+        return f"{total_sec}{s_u}"
+    if total_sec < 3600:
+        mins, secs = divmod(total_sec, 60)
+        return f"{mins}{m_u}{sep}{secs}{s_u}" if secs else f"{mins}{m_u}"
+    hours, rem = divmod(total_sec, 3600)
+    mins = rem // 60
+    return f"{hours}{h_u}{sep}{mins}{m_u}" if mins else f"{hours}{h_u}"
+
+
+def _format_rate_wait_active_message(wait_seconds: float) -> str:
+    if wait_seconds < 60.0:
+        return t("trade.rate_wait_active", sec=f"{max(1, int(round(wait_seconds)))}")
+    return t("trade.rate_wait_active_dur", dur=format_rate_wait_duration(wait_seconds))
+
+
+def _iter_rate_limit_rule_names(headers: httpx.Headers) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    raw_rules = headers.get("X-Rate-Limit-Rules") or ""
+    candidates = [part.strip() for part in raw_rules.split(",") if part.strip()]
+    candidates.extend(("Ip", "Account", "Client"))
+    for name in candidates:
+        low = name.lower()
+        if low not in seen:
+            seen.add(low)
+            names.append(name)
+    return names
+
+
+def _parse_rate_limit_triples(header_val: str | None) -> list[tuple[int, int, int]]:
+    if not header_val:
+        return []
+    triples: list[tuple[int, int, int]] = []
+    for part in header_val.split(","):
+        piece = part.strip()
+        if not piece:
+            continue
+        fields = piece.split(":")
+        if len(fields) != 3:
+            continue
+        try:
+            triples.append((int(fields[0].strip()), int(fields[1].strip()), int(fields[2].strip())))
+        except ValueError:
+            continue
+    return triples
+
+
+def _extract_429_wait_seconds(headers: httpx.Headers) -> float:
+    best = 0.0
+    retry_after = headers.get("Retry-After")
+    if retry_after:
+        try:
+            sec = float(retry_after.strip())
+            if sec > best:
+                best = sec
+        except ValueError:
+            pass
+    for rule_name in _iter_rate_limit_rule_names(headers):
+        state_hdr = headers.get(f"X-Rate-Limit-{rule_name}-State")
+        for _cur, _period, active_penalty in _parse_rate_limit_triples(state_hdr):
+            if active_penalty > best:
+                best = float(active_penalty)
+    return best
+
+
 def _format_http_error(resp: httpx.Response, fallback_key: str, *, is_shop: bool = False) -> str:
     """HTTP 403/429 ve JSON error.message detaylarını tutarlı biçimde biçimlendirir."""
     if resp.status_code == 403:
         return t("trade.shop_403") if is_shop else t("trade.http_403")
     if resp.status_code == 429:
+        wait_s = _extract_429_wait_seconds(resp.headers)
+        if wait_s >= 1.0:
+            return t("trade.http_429_wait", dur=format_rate_wait_duration(wait_s))
         return t("trade.http_429")
     detail = ""
     try:
@@ -115,61 +213,178 @@ class RateLimitWaitError(RuntimeError):
         super().__init__(message or t("trade.rate_wait", sec=int(round(self.wait_seconds))))
 
 
+@dataclass
+class _RuleState:
+    max_hits: int
+    period: int
+    penalty: int
+    cur_hits: int
+    active_penalty: int
+    updated_at: float
+
+
 class RateLimiter:
-    """X-Rate-Limit-Ip ve X-Rate-Limit-Ip-State başlıklarını takip eder."""
+    """X-Rate-Limit-Rules ve Ip/Account/Client başlıklarını takip eder."""
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._rules: dict[str, list[tuple[int, int, int]]] = {}
         self._blocked_until: dict[str, float] = {}
+        self._rule_states: dict[str, dict[tuple[str, int], _RuleState]] = {}
+        self._bucket_timestamps: dict[str, deque[float]] = {}
+        self._in_flight: dict[str, int] = {}
 
-    def check(self, bucket: str) -> None:
+    def _check_locked(self, bucket: str, *, background: bool = False) -> None:
         now = time.monotonic()
-        with self._lock:
-            until = self._blocked_until.get(bucket, 0.0)
+        until = self._blocked_until.get(bucket, 0.0)
         if now < until:
             wait = until - now
-            raise RateLimitWaitError(
-                wait,
-                t("trade.rate_wait_active", sec=f"{wait:.0f}"),
-            )
+            raise RateLimitWaitError(wait, _format_rate_wait_active_message(wait))
+
+        rules = self._rule_states.get(bucket)
+        if not rules:
+            return
+
+        ts_dq = self._bucket_timestamps.get(bucket)
+        in_flight = self._in_flight.get(bucket, 0)
+        for st in rules.values():
+            if st.max_hits <= 0 or st.period <= 0:
+                continue
+            window_ts = [ts for ts in ts_dq if (now - ts) < st.period] if ts_dq else []
+            new_since = sum(1 for ts in window_ts if ts > st.updated_at)
+            if (now - st.updated_at) >= st.period:
+                est_hits = len(window_ts)
+            else:
+                est_hits = max(len(window_ts), st.cur_hits + new_since)
+            projected = est_hits + in_flight
+
+            if background:
+                if st.max_hits >= 3:
+                    bg_cap = max(1, min(st.max_hits - 2, int(st.max_hits * 0.6)))
+                elif st.max_hits == 2:
+                    bg_cap = 1
+                else:
+                    bg_cap = 0
+                if projected >= bg_cap:
+                    if len(window_ts) >= est_hits and window_ts:
+                        wait = max(2.0, min(float(st.period) + 1.0, (window_ts[0] + float(st.period)) - now + 1.0))
+                    else:
+                        wait = max(15.0, min(float(st.period), (float(st.period) / max(1, st.max_hits)) * 2.0))
+                    raise RateLimitWaitError(wait, _format_rate_wait_active_message(wait))
+            else:
+                if in_flight > 0 and st.max_hits >= 2 and projected >= (st.max_hits - 1):
+                    wait = max(2.0, min(float(st.period), 15.0))
+                    raise RateLimitWaitError(wait, _format_rate_wait_active_message(wait))
+
+    def check(self, bucket: str, *, background: bool = False) -> None:
+        with self._lock:
+            self._check_locked(bucket, background=background)
+
+    def remaining_wait(self, bucket: str, *, background: bool = False) -> float:
+        with self._lock:
+            try:
+                self._check_locked(bucket, background=background)
+                return 0.0
+            except RateLimitWaitError as exc:
+                return exc.wait_seconds
+
+    @contextmanager
+    def reserve(self, bucket: str, *, background: bool = False) -> Iterator[None]:
+        with self._lock:
+            self._check_locked(bucket, background=background)
+            self._in_flight[bucket] = self._in_flight.get(bucket, 0) + 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._in_flight[bucket] = max(0, self._in_flight.get(bucket, 0) - 1)
 
     def update_from_headers(self, bucket: str, headers: httpx.Headers, status_code: int = 200) -> None:
         now = time.monotonic()
         with self._lock:
+            ts_dq = self._bucket_timestamps.setdefault(bucket, deque(maxlen=2000))
+            ts_dq.append(now)
+
             retry_after = headers.get("Retry-After")
             if retry_after:
                 try:
-                    sec = float(retry_after)
-                    self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + sec)
+                    sec = float(retry_after.strip())
+                    if sec > 0:
+                        self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + sec + 0.5)
                 except ValueError:
                     pass
 
-            limit_hdr = headers.get("X-Rate-Limit-Ip")
-            state_hdr = headers.get("X-Rate-Limit-Ip-State")
-            if not limit_hdr or not state_hdr:
-                if status_code == 429:
-                    self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + 15.0)
-                return
-
-            limit_parts = limit_hdr.split(",")
-            state_parts = state_hdr.split(",")
-            for lim_str, st_str in zip(limit_parts, state_parts):
-                try:
-                    max_hits, period, penalty = (int(x) for x in lim_str.strip().split(":"))
-                    cur_hits, _st_period, active_penalty = (int(x) for x in st_str.strip().split(":"))
-                except ValueError:
+            bucket_rules = self._rule_states.setdefault(bucket, {})
+            for rule_name in _iter_rate_limit_rule_names(headers):
+                limit_hdr = headers.get(f"X-Rate-Limit-{rule_name}")
+                state_hdr = headers.get(f"X-Rate-Limit-{rule_name}-State")
+                if not limit_hdr or not state_hdr:
+                    continue
+                limit_tuples = _parse_rate_limit_triples(limit_hdr)
+                state_tuples = _parse_rate_limit_triples(state_hdr)
+                if not limit_tuples or not state_tuples:
                     continue
 
-                if active_penalty > 0:
-                    self._blocked_until[bucket] = max(
-                        self._blocked_until.get(bucket, 0.0),
-                        now + float(active_penalty),
+                used_idx: set[int] = set()
+                by_period: dict[int, deque[tuple[int, tuple[int, int, int]]]] = {}
+                for s_idx, st_tup in enumerate(state_tuples):
+                    by_period.setdefault(st_tup[1], deque()).append((s_idx, st_tup))
+
+                rule_key_prefix = rule_name.lower()
+                for l_idx, lim_tup in enumerate(limit_tuples):
+                    max_hits, period, penalty = lim_tup
+                    q = by_period.get(period)
+                    if q:
+                        s_idx, st_tup = q.popleft()
+                        used_idx.add(s_idx)
+                    elif l_idx < len(state_tuples) and l_idx not in used_idx:
+                        used_idx.add(l_idx)
+                        st_tup = state_tuples[l_idx]
+                    else:
+                        continue
+                    cur_hits, _st_period, active_penalty = st_tup
+                    if period <= 0:
+                        continue
+
+                    bucket_rules[(rule_key_prefix, period)] = _RuleState(
+                        max_hits=max_hits,
+                        period=period,
+                        penalty=penalty,
+                        cur_hits=cur_hits,
+                        active_penalty=active_penalty,
+                        updated_at=now,
                     )
-                elif max_hits >= 2 and cur_hits >= (max_hits - 1):
-                    # 1 istek güvenlik payı bırakılır
-                    wait = max(2.0, min(float(period), 15.0))
-                    self._blocked_until[bucket] = max(self._blocked_until.get(bucket, 0.0), now + wait)
+
+                    if active_penalty > 0:
+                        self._blocked_until[bucket] = max(
+                            self._blocked_until.get(bucket, 0.0),
+                            now + float(active_penalty) + 1.0,
+                        )
+                    elif max_hits >= 1:
+                        safe_cap = (max_hits - 1) if max_hits >= 2 else 1
+                        if cur_hits >= safe_cap:
+                            excess = (cur_hits - safe_cap) + 1
+                            window_ts = [ts for ts in ts_dq if (now - ts) < period]
+                            if len(window_ts) >= cur_hits and excess <= len(window_ts):
+                                oldest_to_expire = window_ts[excess - 1]
+                                wait = max(
+                                    2.0,
+                                    min(float(period) + 1.0, (oldest_to_expire + float(period)) - now + 1.0),
+                                )
+                            else:
+                                wait = max(
+                                    2.0,
+                                    min(
+                                        float(period),
+                                        max(15.0, (float(period) / max(1, max_hits)) * float(excess)),
+                                    ),
+                                )
+                            self._blocked_until[bucket] = max(
+                                self._blocked_until.get(bucket, 0.0),
+                                now + wait,
+                            )
+
+            if status_code == 429 and now >= self._blocked_until.get(bucket, 0.0):
+                self._blocked_until[bucket] = now + 15.0
 
 
 def parse_age_hours(iso_ts: str) -> float | None:
@@ -232,6 +447,35 @@ def build_account_shop_query(account_name: str, status: str = "any") -> dict[str
     }
 
 
+_SESSION_CACHE_TTL_S = 600.0
+
+
+def _is_invalid_poesessid_format(sess: str) -> bool:
+    if len(sess) < 16:
+        return True
+    for ch in sess:
+        if ch == ";" or ch.isspace() or ord(ch) < 32 or ord(ch) == 127:
+            return True
+    return False
+
+
+@dataclass
+class PoeSessionCheckResult:
+    state: str  # "valid" | "expired" | "missing" | "rate_limited" | "network_error"
+    account_name: str = ""
+    checked_at: float = 0.0
+    http_status: int = 0
+    detail: str = ""
+
+    @property
+    def is_valid(self) -> bool:
+        return self.state == "valid"
+
+    @property
+    def needs_renewal(self) -> bool:
+        return self.state == "expired"
+
+
 class Trade2Client:
     """PoE 2 /api/trade2/search ve /api/trade2/fetch istemcisi."""
 
@@ -242,6 +486,8 @@ class Trade2Client:
     ) -> None:
         self._lock = threading.RLock()
         self.poesessid = poesessid.strip()
+        self._last_session_check: tuple[str, PoeSessionCheckResult] | None = None
+        self.on_auth_expired: Callable[[PoeSessionCheckResult], None] | None = None
         self.limiter = RateLimiter()
         self._owns_client = http_client is None
         self.http = http_client or httpx.Client(
@@ -253,20 +499,314 @@ class Trade2Client:
             },
             follow_redirects=True,
         )
+        self._clear_jar()
 
-    def set_poesessid(self, poesessid: str) -> None:
-        with self._lock:
-            self.poesessid = poesessid.strip()
+    def _clear_jar(self) -> None:
         try:
             self.http.cookies.clear()
         except Exception:
             pass
+
+    def set_poesessid(self, poesessid: str) -> None:
+        clean = (poesessid or "").strip()
+        with self._lock:
+            if clean != self.poesessid:
+                self._last_session_check = None
+            self.poesessid = clean
+        self._clear_jar()
+
+    def last_poesessid_result(self) -> PoeSessionCheckResult | None:
+        with self._lock:
+            cur = (self.poesessid or "").strip()
+            cached = self._last_session_check
+        if cached is not None and bool(cur) and cached[0] == cur:
+            return cached[1]
+        return None
+
+    def mark_poesessid_expired(
+        self,
+        reason: str = "",
+        http_status: int = 401,
+    ) -> PoeSessionCheckResult:
+        now = time.time()
+        with self._lock:
+            cur = (self.poesessid or "").strip()
+            if not cur:
+                return PoeSessionCheckResult(
+                    state="missing",
+                    checked_at=now,
+                    http_status=http_status,
+                    detail=reason,
+                )
+            res = PoeSessionCheckResult(
+                state="expired",
+                checked_at=now,
+                http_status=http_status,
+                detail=reason,
+            )
+            self._last_session_check = (cur, res)
+            cb = self.on_auth_expired
+        if cb is not None:
+            try:
+                cb(res)
+            except Exception:
+                pass
+        return res
+
+    def _finalize_session_check(
+        self,
+        sess: str,
+        result: PoeSessionCheckResult,
+    ) -> PoeSessionCheckResult:
+        cb: Callable[[PoeSessionCheckResult], None] | None = None
+        with self._lock:
+            cur = (self.poesessid or "").strip()
+            if sess and sess == cur:
+                self._last_session_check = (sess, result)
+                if result.state == "expired":
+                    cb = self.on_auth_expired
+        if cb is not None:
+            try:
+                cb(result)
+            except Exception:
+                pass
+        return result
+
+    def verify_poesessid(
+        self,
+        poesessid: str | None = None,
+        *,
+        force: bool = False,
+    ) -> PoeSessionCheckResult:
+        with self._lock:
+            cur_sess = (self.poesessid or "").strip()
+            cached = self._last_session_check
+        sess = cur_sess if poesessid is None else (poesessid or "").strip()
+        now = time.time()
+        if not sess:
+            return PoeSessionCheckResult(state="missing", checked_at=now)
+
+        if _is_invalid_poesessid_format(sess):
+            if not force and cached is not None:
+                cached_sess, cached_res = cached
+                if (
+                    cached_sess == sess
+                    and cached_res.state == "expired"
+                    and (now - cached_res.checked_at) < _SESSION_CACHE_TTL_S
+                ):
+                    return cached_res
+            return self._finalize_session_check(
+                sess,
+                PoeSessionCheckResult(
+                    state="expired",
+                    checked_at=now,
+                    detail="invalid_format",
+                ),
+            )
+
+        if not force and cached is not None:
+            cached_sess, cached_res = cached
+            if (
+                cached_sess == sess
+                and cached_res.state in ("valid", "expired")
+                and (now - cached_res.checked_at) < _SESSION_CACHE_TTL_S
+            ):
+                return cached_res
+
+        host = get_trade_host()
+        probe_headers = {
+            "Cookie": f"POESESSID={sess}",
+            "Origin": f"https://{host}",
+            "Referer": f"https://{host}/trade",
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+        result: PoeSessionCheckResult
+
+        try:
+            with self.limiter.reserve("session_check"):
+                self._clear_jar()
+                req = self.http.build_request(
+                    "POST",
+                    f"https://{host}/api/trade/whisper",
+                    json={"token": "poe2_session_check"},
+                    headers=probe_headers,
+                )
+                resp = self.http.send(req, follow_redirects=False)
+                self.limiter.update_from_headers("session_check", resp.headers, resp.status_code)
+                self._clear_jar()
+
+                try:
+                    data = resp.json()
+                except Exception:
+                    data = None
+
+                err_code: Any = None
+                err_msg = ""
+                if isinstance(data, dict) and isinstance(data.get("error"), dict):
+                    err_obj = data["error"]
+                    err_code = err_obj.get("code")
+                    err_msg = str(err_obj.get("message") or "").strip()
+
+                code = resp.status_code
+                checked_now = time.time()
+                if code == 401:
+                    rotated = any(
+                        "poesessid=" in sc.lower() for sc in resp.headers.get_list("set-cookie")
+                    )
+                    detail = "anonymous_or_expired" if rotated else (err_msg or "HTTP 401")
+                    result = PoeSessionCheckResult(
+                        state="expired",
+                        checked_at=checked_now,
+                        http_status=401,
+                        detail=detail,
+                    )
+                elif code in (400, 404, 422):
+                    if isinstance(data, dict) and isinstance(data.get("error"), dict):
+                        err_low = err_msg.lower()
+                        if (
+                            err_code == 8
+                            or "unauthorized" in err_low
+                            or "not logged in" in err_low
+                            or "must be logged in" in err_low
+                        ):
+                            result = PoeSessionCheckResult(
+                                state="expired",
+                                checked_at=checked_now,
+                                http_status=code,
+                                detail=err_msg or f"HTTP {code}",
+                            )
+                        else:
+                            result = PoeSessionCheckResult(
+                                state="valid",
+                                checked_at=checked_now,
+                                http_status=code,
+                                detail="trade2_whisper_auth_ok",
+                            )
+                    else:
+                        result = PoeSessionCheckResult(
+                            state="network_error",
+                            checked_at=checked_now,
+                            http_status=code,
+                            detail=f"HTTP {code}",
+                        )
+                elif code == 200:
+                    if isinstance(data, dict):
+                        raw_acct = data.get("accountName")
+                        if isinstance(raw_acct, str) and raw_acct.strip():
+                            result = PoeSessionCheckResult(
+                                state="valid",
+                                account_name=raw_acct.strip(),
+                                checked_at=checked_now,
+                                http_status=200,
+                            )
+                        elif raw_acct is False:
+                            result = PoeSessionCheckResult(
+                                state="expired",
+                                checked_at=checked_now,
+                                http_status=200,
+                                detail="account_name_false",
+                            )
+                        elif isinstance(data.get("error"), dict):
+                            if err_code == 8 or "unauthorized" in err_msg.lower():
+                                result = PoeSessionCheckResult(
+                                    state="expired",
+                                    checked_at=checked_now,
+                                    http_status=200,
+                                    detail=err_msg or "Unauthorized",
+                                )
+                            else:
+                                result = PoeSessionCheckResult(
+                                    state="valid",
+                                    checked_at=checked_now,
+                                    http_status=200,
+                                )
+                        else:
+                            result = PoeSessionCheckResult(
+                                state="valid",
+                                checked_at=checked_now,
+                                http_status=200,
+                            )
+                    else:
+                        result = PoeSessionCheckResult(
+                            state="network_error",
+                            checked_at=checked_now,
+                            http_status=200,
+                            detail="unexpected_non_json",
+                        )
+                elif code == 403:
+                    if (
+                        isinstance(data, dict)
+                        and isinstance(data.get("error"), dict)
+                        and (err_code == 8 or "unauthorized" in err_msg.lower())
+                    ):
+                        result = PoeSessionCheckResult(
+                            state="expired",
+                            checked_at=checked_now,
+                            http_status=403,
+                            detail=err_msg or "HTTP 403",
+                        )
+                    else:
+                        result = PoeSessionCheckResult(
+                            state="network_error",
+                            checked_at=checked_now,
+                            http_status=403,
+                            detail="HTTP 403 (Cloudflare / WAF)",
+                        )
+                elif code == 429:
+                    result = PoeSessionCheckResult(
+                        state="rate_limited",
+                        checked_at=checked_now,
+                        http_status=429,
+                        detail="HTTP 429",
+                    )
+                elif code in (301, 302, 303, 307, 308):
+                    loc = (resp.headers.get("Location") or "").strip()
+                    if "login" in loc.lower():
+                        result = PoeSessionCheckResult(
+                            state="expired",
+                            checked_at=checked_now,
+                            http_status=code,
+                            detail=f"redirect:{loc}",
+                        )
+                    else:
+                        result = PoeSessionCheckResult(
+                            state="network_error",
+                            checked_at=checked_now,
+                            http_status=code,
+                            detail=f"redirect:{loc}",
+                        )
+                else:
+                    result = PoeSessionCheckResult(
+                        state="network_error",
+                        checked_at=checked_now,
+                        http_status=code,
+                        detail=f"HTTP {code}",
+                    )
+        except RateLimitWaitError as exc:
+            result = PoeSessionCheckResult(
+                state="rate_limited",
+                checked_at=time.time(),
+                detail=str(exc),
+            )
+        except Exception as exc:
+            result = PoeSessionCheckResult(
+                state="network_error",
+                checked_at=time.time(),
+                detail=str(exc),
+            )
+        finally:
+            self._clear_jar()
+
+        return self._finalize_session_check(sess, result)
 
     def close(self) -> None:
         if self._owns_client:
             self.http.close()
 
     def _request_headers(self) -> dict[str, str]:
+        self._clear_jar()
         headers: dict[str, str] = {}
         with self._lock:
             sess = self.poesessid
@@ -274,6 +814,68 @@ class Trade2Client:
         if sess:
             headers["Cookie"] = f"POESESSID={sess}"
         return headers
+
+    def create_trade_search_with_ids(
+        self,
+        league: str,
+        query_payload: dict[str, Any],
+        *,
+        live: bool = False,
+    ) -> tuple[str, str, str, int | None, list[str]]:
+        """Sorguyu Trade2'ye kaydedip (query_id, url, error, total, result_ids) beşlisini döndürür."""
+        from .stat_matcher import to_live_trade_url
+
+        fallback = build_trade_site_url(league, query_payload)
+        if live:
+            fallback = to_live_trade_url(fallback)
+        post_payload = dict(query_payload or {})
+        if live:
+            post_payload["sort"] = {"indexed": "desc"}
+        encoded_league = quote(league, safe="")
+        host = get_trade_host()
+        search_url = f"https://{host}/api/trade/search/poe2/{encoded_league}"
+        try:
+            with self.limiter.reserve("search"):
+                resp = self.http.post(
+                    search_url,
+                    json=localize_trade_query_for_host(post_payload),
+                    headers=self._request_headers(),
+                )
+                self.limiter.update_from_headers("search", resp.headers, resp.status_code)
+                self._clear_jar()
+            if resp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
+            if resp.status_code == 200:
+                body = resp.json()
+                query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
+                total = _safe_int(body.get("total")) if isinstance(body, dict) else None
+                raw_res = body.get("result") if isinstance(body, dict) else None
+                result_ids = [
+                    str(x).strip()
+                    for x in (raw_res if isinstance(raw_res, list) else [])
+                    if str(x).strip()
+                ]
+                if query_id:
+                    base = f"https://{host}/trade/search/poe2/{encoded_league}/{query_id}"
+                    return query_id, (f"{base}/live" if live else base), "", total, result_ids
+            return "", fallback, _format_http_error(resp, "trade.search_err"), None, []
+        except RateLimitWaitError as exc:
+            return "", fallback, str(exc), None, []
+        except Exception as exc:
+            return "", fallback, t("trade.conn_err", err=exc), None, []
+
+    def create_trade_search_detailed(
+        self,
+        league: str,
+        query_payload: dict[str, Any],
+        *,
+        live: bool = False,
+    ) -> tuple[str, str, str, int | None]:
+        """Sorguyu Trade2'ye kaydedip (query_id, url, error, total) dörtlüsünü döndürür."""
+        qid, url, err, total, _ids = self.create_trade_search_with_ids(
+            league, query_payload, live=live
+        )
+        return qid, url, err, total
 
     def create_trade_search(
         self,
@@ -283,34 +885,10 @@ class Trade2Client:
         live: bool = False,
     ) -> tuple[str, str, str]:
         """Sorguyu Trade2'ye kaydedip (query_id, url, error) üçlüsünü döndürür."""
-        from .stat_matcher import to_live_trade_url
-
-        fallback = build_trade_site_url(league, query_payload)
-        if live:
-            fallback = to_live_trade_url(fallback)
-        try:
-            self.limiter.check("search")
-        except RateLimitWaitError as exc:
-            return "", fallback, str(exc)
-
-        encoded_league = quote(league, safe="")
-        search_url = f"https://{get_trade_host()}/api/trade/search/poe2/{encoded_league}"
-        try:
-            resp = self.http.post(
-                search_url,
-                json=localize_trade_query_for_host(query_payload),
-                headers=self._request_headers(),
-            )
-            self.limiter.update_from_headers("search", resp.headers, resp.status_code)
-            if resp.status_code == 200:
-                body = resp.json()
-                query_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
-                if query_id:
-                    base = f"https://{get_trade_host()}/trade/search/poe2/{encoded_league}/{query_id}"
-                    return query_id, (f"{base}/live" if live else base), ""
-            return "", fallback, _format_http_error(resp, "trade.search_err")
-        except Exception as exc:
-            return "", fallback, t("trade.conn_err", err=exc)
+        qid, url, err, _total = self.create_trade_search_detailed(
+            league, query_payload, live=live
+        )
+        return qid, url, err
 
     def create_trade_search_url(
         self,
@@ -331,11 +909,25 @@ class Trade2Client:
         max_listings: int = 10,
         exclude_account: str = "",
         sort_by_price: bool = True,
+        background: bool = False,
+        *,
+        known_ids: set[str] | frozenset[str] | None = None,
+        keep_unrated: bool = False,
     ) -> TradeSearchResult:
         trade_url = build_trade_site_url(league, query_payload)
 
+        encoded_league = quote(league, safe="")
+        host = get_trade_host()
+        search_url = f"https://{host}/api/trade/search/poe2/{encoded_league}"
         try:
-            self.limiter.check("search")
+            with self.limiter.reserve("search", background=background):
+                resp = self.http.post(
+                    search_url,
+                    json=localize_trade_query_for_host(query_payload),
+                    headers=self._request_headers(),
+                )
+                self.limiter.update_from_headers("search", resp.headers, resp.status_code)
+                self._clear_jar()
         except RateLimitWaitError as exc:
             return TradeSearchResult(
                 query_id="",
@@ -343,16 +935,6 @@ class Trade2Client:
                 trade_url=trade_url,
                 error=str(exc),
             )
-
-        encoded_league = quote(league, safe="")
-        search_url = f"https://{get_trade_host()}/api/trade/search/poe2/{encoded_league}"
-        try:
-            resp = self.http.post(
-                search_url,
-                json=localize_trade_query_for_host(query_payload),
-                headers=self._request_headers(),
-            )
-            self.limiter.update_from_headers("search", resp.headers, resp.status_code)
         except Exception as exc:
             return TradeSearchResult(
                 query_id="",
@@ -361,6 +943,8 @@ class Trade2Client:
                 error=t("trade.conn_err", err=exc),
             )
 
+        if resp.status_code == 401 and (self.poesessid or "").strip():
+            self.mark_poesessid_expired("HTTP 401", http_status=401)
         if resp.status_code >= 400:
             return TradeSearchResult(
                 query_id="",
@@ -387,8 +971,20 @@ class Trade2Client:
             for x in (raw_result if isinstance(raw_result, list) else [])
             if str(x).strip()
         ]
-        result_ids = all_result_ids[:max_listings]
-        direct_url = f"https://{get_trade_host()}/trade/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
+        top_ids = all_result_ids[:max_listings]
+        direct_url = f"https://{host}/trade/search/poe2/{encoded_league}/{query_id}" if query_id else trade_url
+
+        if known_ids is not None:
+            result_ids = [lid for lid in top_ids if lid not in known_ids]
+            if top_ids and not result_ids:
+                return TradeSearchResult(
+                    query_id=query_id,
+                    total=total,
+                    trade_url=direct_url,
+                    all_result_ids=all_result_ids,
+                )
+        else:
+            result_ids = top_ids
 
         if not result_ids:
             warn_msg = (
@@ -408,8 +1004,12 @@ class Trade2Client:
         chunk_warn: str | None = None
         for start in range(0, len(result_ids), 10):
             chunk = result_ids[start : start + 10]
+            fetch_url = f"https://{host}/api/trade/fetch/{','.join(chunk)}?query={quote(query_id, safe='')}&realm=poe2"
             try:
-                self.limiter.check("fetch")
+                with self.limiter.reserve("fetch", background=background):
+                    fresp = self.http.get(fetch_url, headers=self._request_headers())
+                    self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+                    self._clear_jar()
             except RateLimitWaitError as exc:
                 if raw_entries:
                     chunk_warn = t("trade.partial_rate", count=len(raw_entries))
@@ -420,11 +1020,6 @@ class Trade2Client:
                     trade_url=direct_url,
                     error=str(exc),
                 )
-
-            fetch_url = f"https://{get_trade_host()}/api/trade/fetch/{','.join(chunk)}?query={quote(query_id, safe='')}&realm=poe2"
-            try:
-                fresp = self.http.get(fetch_url, headers=self._request_headers())
-                self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
             except Exception as exc:
                 if raw_entries:
                     chunk_warn = t("trade.partial_fetch_err", count=len(raw_entries), err=exc)
@@ -436,6 +1031,8 @@ class Trade2Client:
                     error=t("trade.fetch_err", err=exc),
                 )
 
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 if raw_entries:
                     chunk_warn = t("trade.partial_fetch_http", code=fresp.status_code)
@@ -473,6 +1070,7 @@ class Trade2Client:
             exclude_account=exclude_account,
             query_id=query_id,
             unconverted_out=unconverted,
+            keep_unrated=keep_unrated,
         )
 
         if sort_by_price:
@@ -529,6 +1127,8 @@ class Trade2Client:
         exclude_account: str = "",
         query_id: str = "",
         unconverted_out: list[str] | None = None,
+        *,
+        keep_unrated: bool = False,
     ) -> tuple[list[TradeListing], int]:
         listings: list[TradeListing] = []
         exclude_norm = exclude_account.strip().lower()
@@ -550,7 +1150,9 @@ class Trade2Client:
             if ex_val <= 0:
                 if unconverted_out is not None:
                     unconverted_out.append(currency)
-                continue
+                if not keep_unrated:
+                    continue
+                ex_val = 0.0
             div_val = round(ex_val / rates.exalted_per_divine, 2) if rates.exalted_per_divine > 0 else 0.0
 
             account = listing_obj.get("account") or {}
@@ -640,20 +1242,23 @@ class Trade2Client:
         clean_ids = [str(x).strip() for x in item_ids if str(x).strip()][:10]
         if not clean_ids or not query_id:
             return [], ""
-        try:
-            self.limiter.check("fetch")
-        except RateLimitWaitError as exc:
-            return [], str(exc)
+        encoded_ids = [quote(tok, safe="-_~.:,") for tok in clean_ids]
         fetch_url = (
-            f"https://{get_trade_host()}/api/trade/fetch/{','.join(clean_ids)}"
+            f"https://{get_trade_host()}/api/trade/fetch/{','.join(encoded_ids)}"
             f"?query={quote(query_id, safe='')}&realm=poe2"
         )
         try:
-            fresp = self.http.get(fetch_url, headers=self._request_headers())
-            self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+            with self.limiter.reserve("fetch"):
+                fresp = self.http.get(fetch_url, headers=self._request_headers())
+                self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+                self._clear_jar()
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 return [], _format_http_error(fresp, "trade.fetch_http")
             fetch_data = _safe_json_dict(fresp)
+        except RateLimitWaitError as exc:
+            return [], str(exc)
         except Exception as exc:
             return [], t("trade.fetch_err", err=exc)
         raw_entries = [e for e in (fetch_data.get("result") or []) if isinstance(e, dict)]
@@ -664,6 +1269,7 @@ class Trade2Client:
             rates=rates,
             exclude_account=exclude_account,
             query_id=query_id,
+            keep_unrated=True,
         )
         return listings, ""
 
@@ -696,6 +1302,7 @@ class Trade2Client:
         *,
         query_payload: dict[str, Any] | None = None,
         exclude_account: str = "",
+        background: bool = False,
     ) -> tuple[dict[str, TradeListing], set[str], str]:
         """Listedeki ilanların hâlâ yayında olup olmadığını kontrol eder; hata durumunda asla pasif işaretlemez."""
         seen: set[str] = set()
@@ -716,40 +1323,42 @@ class Trade2Client:
 
         for start in range(0, len(clean_ids), 10):
             chunk = clean_ids[start : start + 10]
-            try:
-                self.limiter.check("fetch")
-            except RateLimitWaitError as exc:
-                return alive_by_id, expired_ids, str(exc)
-
             used_qid = qid
+            host = get_trade_host()
             if used_qid:
                 fetch_url = (
-                    f"https://{get_trade_host()}/api/trade/fetch/{','.join(chunk)}"
+                    f"https://{host}/api/trade/fetch/{','.join(chunk)}"
                     f"?query={quote(used_qid, safe='')}&realm=poe2"
                 )
             else:
-                fetch_url = f"https://{get_trade_host()}/api/trade/fetch/{','.join(chunk)}?realm=poe2"
+                fetch_url = f"https://{host}/api/trade/fetch/{','.join(chunk)}?realm=poe2"
 
             try:
-                fresp = self.http.get(fetch_url, headers=self._request_headers())
-                self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+                with self.limiter.reserve("fetch", background=background):
+                    fresp = self.http.get(fetch_url, headers=self._request_headers())
+                    self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+                    self._clear_jar()
+            except RateLimitWaitError as exc:
+                return alive_by_id, expired_ids, str(exc)
             except Exception as exc:
                 return alive_by_id, expired_ids, t("trade.fetch_err", err=exc)
 
             # Eski query_id süresi dolmuşsa ?query= olmadan bir kez yeniden dene
             if fresp.status_code == 400 and used_qid:
+                used_qid = ""
+                retry_url = f"https://{host}/api/trade/fetch/{','.join(chunk)}?realm=poe2"
                 try:
-                    self.limiter.check("fetch")
+                    with self.limiter.reserve("fetch", background=background):
+                        fresp = self.http.get(retry_url, headers=self._request_headers())
+                        self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+                        self._clear_jar()
                 except RateLimitWaitError as exc:
                     return alive_by_id, expired_ids, str(exc)
-                used_qid = ""
-                retry_url = f"https://{get_trade_host()}/api/trade/fetch/{','.join(chunk)}?realm=poe2"
-                try:
-                    fresp = self.http.get(retry_url, headers=self._request_headers())
-                    self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
                 except Exception as exc:
                     return alive_by_id, expired_ids, t("trade.fetch_err", err=exc)
 
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 return alive_by_id, expired_ids, _format_http_error(fresp, "trade.fetch_http")
 
@@ -777,6 +1386,7 @@ class Trade2Client:
                     rates=rates,
                     exclude_account=exclude_account,
                     query_id=used_qid,
+                    keep_unrated=True,
                 )
                 for lst in parsed_listings:
                     if lst.listing_id:
@@ -796,6 +1406,9 @@ class Trade2Client:
         *,
         max_listings: int = 10,
         exclude_account: str = "",
+        background: bool = False,
+        known_ids: set[str] | frozenset[str] | None = None,
+        keep_unrated: bool = True,
     ) -> TradeSearchResult:
         """WebSocket sessiz düşme durumuna karşı en yeni (indexed desc) ilanları güvenli şekilde kontrol eder."""
         poll_payload = dict(query_payload or {})
@@ -807,10 +1420,18 @@ class Trade2Client:
             max_listings=max_listings,
             exclude_account=exclude_account,
             sort_by_price=False,
+            background=background,
+            known_ids=known_ids,
+            keep_unrated=keep_unrated,
         )
 
-    def travel_to_hideout(self, listing: TradeListing) -> TradeActionResult:
-        """Satıcının Hideout'una git / whisper gönder isteğini yürütür (tek atış, auto-retry yok)."""
+    def travel_to_hideout(
+        self,
+        listing: TradeListing,
+        *,
+        auto_confirm_in_demand: bool = False,
+    ) -> TradeActionResult:
+        """Satıcının Hideout'una git / whisper gönder isteğini yürütür (auto_confirm_in_demand=True ise en fazla 1 onay isteği gönderir)."""
         token = listing.hideout_token or listing.whisper_token
         has_sess = bool(self.poesessid and self.poesessid.strip())
         if not has_sess:
@@ -843,16 +1464,6 @@ class Trade2Client:
                 whisper_text=listing.whisper_text,
             )
 
-        try:
-            self.limiter.check("whisper")
-        except RateLimitWaitError as exc:
-            return TradeActionResult(
-                status="error",
-                message=str(exc),
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-            )
-
         host = get_trade_host()
         headers = self._request_headers()
         headers["Origin"] = f"https://{host}"
@@ -861,100 +1472,132 @@ class Trade2Client:
         headers["Accept"] = "application/json, text/plain, */*"
         headers["Content-Type"] = "application/json"
 
+        had_continue_on_entry = bool(listing.continue_token)
         payload: dict[str, Any] = {"token": token}
         if listing.continue_token:
             payload["continue"] = listing.continue_token
 
-        try:
-            resp = self.http.post(
-                f"https://{host}/api/trade/whisper",
-                json=payload,
-                headers=headers,
-            )
-            self.limiter.update_from_headers("whisper", resp.headers, resp.status_code)
-        except Exception as exc:
-            return TradeActionResult(
-                status="error",
-                message=str(exc),
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-            )
+        def _post_and_parse(req_payload: dict[str, Any]) -> tuple[int, TradeActionResult]:
+            try:
+                with self.limiter.reserve("whisper"):
+                    resp = self.http.post(
+                        f"https://{host}/api/trade/whisper",
+                        json=req_payload,
+                        headers=headers,
+                    )
+                    self.limiter.update_from_headers("whisper", resp.headers, resp.status_code)
+                    self._clear_jar()
+            except RateLimitWaitError as exc:
+                return 0, TradeActionResult(
+                    status="error",
+                    message=str(exc),
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                )
+            except Exception as exc:
+                return 0, TradeActionResult(
+                    status="error",
+                    message=str(exc),
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                )
 
-        try:
-            body = resp.json()
-        except Exception:
-            body = {}
+            try:
+                body = resp.json()
+            except Exception:
+                body = {}
 
-        if resp.status_code in (401, 403):
-            listing.continue_token = ""
-            reason = (
-                f"POESESSID invalid, expired, or from wrong domain ({host} required)."
-                if resp.status_code == 401
-                else "Request blocked by server/Cloudflare (HTTP 403)."
-            )
-            return TradeActionResult(
-                status="auth_required",
-                message=f"HTTP {resp.status_code}: {reason}",
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=resp.status_code,
-            )
-
-        if isinstance(body, dict) and isinstance(body.get("error"), dict):
-            err = body["error"]
-            err_code = err.get("code")
-            err_msg = str(err.get("message") or f"HTTP {resp.status_code}")
-            if err_code in (2, 6, 8):
+            if resp.status_code in (401, 403):
                 listing.continue_token = ""
-                return TradeActionResult(
-                    status="token_expired",
+                is_auth_expired = resp.status_code == 401 or (
+                    isinstance(body, dict)
+                    and isinstance(body.get("error"), dict)
+                    and body["error"].get("code") == 8
+                )
+                reason = (
+                    f"POESESSID invalid, expired, or from wrong domain ({host} required)."
+                    if is_auth_expired
+                    else "Request blocked by server/Cloudflare (HTTP 403)."
+                )
+                if is_auth_expired and (self.poesessid or "").strip():
+                    self.mark_poesessid_expired(reason, http_status=resp.status_code)
+                return resp.status_code, TradeActionResult(
+                    status="auth_required",
+                    message=f"HTTP {resp.status_code}: {reason}",
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                    http_status=resp.status_code,
+                )
+
+            if isinstance(body, dict) and isinstance(body.get("error"), dict):
+                err = body["error"]
+                err_code = err.get("code")
+                err_msg = str(err.get("message") or f"HTTP {resp.status_code}")
+                if err_code in (2, 6, 8):
+                    listing.continue_token = ""
+                    return resp.status_code, TradeActionResult(
+                        status="token_expired",
+                        message=err_msg,
+                        seller_url=listing.seller_url,
+                        whisper_text=listing.whisper_text,
+                        http_status=resp.status_code,
+                    )
+                return resp.status_code, TradeActionResult(
+                    status="error",
                     message=err_msg,
                     seller_url=listing.seller_url,
                     whisper_text=listing.whisper_text,
                     http_status=resp.status_code,
                 )
-            return TradeActionResult(
-                status="error",
-                message=err_msg,
+
+            if resp.status_code == 429:
+                return resp.status_code, TradeActionResult(
+                    status="error",
+                    message=t("trade.http_429"),
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                    http_status=429,
+                )
+
+            if resp.status_code >= 400:
+                return resp.status_code, TradeActionResult(
+                    status="error",
+                    message=f"HTTP {resp.status_code}",
+                    seller_url=listing.seller_url,
+                    whisper_text=listing.whisper_text,
+                    http_status=resp.status_code,
+                )
+
+            if isinstance(body, dict) and body.get("continue"):
+                cont = str(body["continue"])
+                listing.continue_token = cont
+                return resp.status_code, TradeActionResult(
+                    status="in_demand",
+                    message="High demand item; click Hideout again to confirm.",
+                    continue_token=cont,
+                    seller_url=listing.seller_url,
+                )
+
+            listing.continue_token = ""
+            return resp.status_code, TradeActionResult(
+                status="success",
+                message=f"Travel request sent for {listing.seller}.",
                 seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=resp.status_code,
             )
 
-        if resp.status_code == 429:
-            return TradeActionResult(
-                status="error",
-                message=t("trade.http_429"),
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=429,
-            )
-
-        if resp.status_code >= 400:
-            return TradeActionResult(
-                status="error",
-                message=f"HTTP {resp.status_code}",
-                seller_url=listing.seller_url,
-                whisper_text=listing.whisper_text,
-                http_status=resp.status_code,
-            )
-
-        if isinstance(body, dict) and body.get("continue"):
-            cont = str(body["continue"])
-            listing.continue_token = cont
-            return TradeActionResult(
-                status="in_demand",
-                message="High demand item; click Hideout again to confirm.",
-                continue_token=cont,
-                seller_url=listing.seller_url,
-            )
-
-        listing.continue_token = ""
-        return TradeActionResult(
-            status="success",
-            message=f"Travel request sent for {listing.seller}.",
-            seller_url=listing.seller_url,
-        )
+        code1, res1 = _post_and_parse(payload)
+        if (
+            auto_confirm_in_demand
+            and not had_continue_on_entry
+            and code1 == 200
+            and res1.status == "in_demand"
+        ):
+            cont = res1.continue_token.strip()
+            if cont:
+                listing.continue_token = cont
+                _code2, res2 = _post_and_parse({"token": token, "continue": cont})
+                return res2
+        return res1
 
     def fetch_account_listings(
         self,
@@ -977,8 +1620,18 @@ class Trade2Client:
         payload = build_account_shop_query(acct, status="any")
         shop_trade_url = build_trade_site_url(league, payload)
 
+        encoded_league = quote(league, safe="")
+        host = get_trade_host()
+        search_url = f"https://{host}/api/trade/search/poe2/{encoded_league}"
         try:
-            self.limiter.check("search")
+            with self.limiter.reserve("search"):
+                resp = self.http.post(
+                    search_url,
+                    json=localize_trade_query_for_host(payload),
+                    headers=self._request_headers(),
+                )
+                self.limiter.update_from_headers("search", resp.headers, resp.status_code)
+                self._clear_jar()
         except RateLimitWaitError as exc:
             return {
                 "total": 0,
@@ -987,16 +1640,6 @@ class Trade2Client:
                 "error": str(exc),
                 "warning": None,
             }
-
-        encoded_league = quote(league, safe="")
-        search_url = f"https://{get_trade_host()}/api/trade/search/poe2/{encoded_league}"
-        try:
-            resp = self.http.post(
-                search_url,
-                json=localize_trade_query_for_host(payload),
-                headers=self._request_headers(),
-            )
-            self.limiter.update_from_headers("search", resp.headers, resp.status_code)
         except Exception as exc:
             return {
                 "total": 0,
@@ -1006,6 +1649,8 @@ class Trade2Client:
                 "warning": None,
             }
 
+        if resp.status_code == 401 and (self.poesessid or "").strip():
+            self.mark_poesessid_expired("HTTP 401", http_status=401)
         if resp.status_code >= 400:
             return {
                 "total": 0,
@@ -1031,7 +1676,7 @@ class Trade2Client:
         raw_result = search_data.get("result")
         result_ids = [str(x) for x in (raw_result if isinstance(raw_result, list) else [])[:max_items]]
         direct_url = (
-            f"https://{get_trade_host()}/trade/search/poe2/{encoded_league}/{query_id}"
+            f"https://{host}/trade/search/poe2/{encoded_league}/{query_id}"
             if query_id
             else shop_trade_url
         )
@@ -1049,8 +1694,15 @@ class Trade2Client:
         warning: str | None = None
         for start in range(0, len(result_ids), 10):
             chunk = result_ids[start : start + 10]
+            fetch_url = (
+                f"https://{host}/api/trade/fetch/{','.join(chunk)}"
+                f"?query={quote(query_id, safe='')}&realm=poe2"
+            )
             try:
-                self.limiter.check("fetch")
+                with self.limiter.reserve("fetch"):
+                    fresp = self.http.get(fetch_url, headers=self._request_headers())
+                    self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
+                    self._clear_jar()
             except RateLimitWaitError as exc:
                 if raw_entries:
                     warning = t("trade.shop_partial_rate", count=len(raw_entries), total=len(result_ids))
@@ -1062,14 +1714,6 @@ class Trade2Client:
                     "error": str(exc),
                     "warning": None,
                 }
-
-            fetch_url = (
-                f"https://{get_trade_host()}/api/trade/fetch/{','.join(chunk)}"
-                f"?query={quote(query_id, safe='')}&realm=poe2"
-            )
-            try:
-                fresp = self.http.get(fetch_url, headers=self._request_headers())
-                self.limiter.update_from_headers("fetch", fresp.headers, fresp.status_code)
             except Exception as exc:
                 if raw_entries:
                     warning = t("trade.shop_partial_err", count=len(raw_entries), err=exc)
@@ -1082,6 +1726,8 @@ class Trade2Client:
                     "warning": None,
                 }
 
+            if fresp.status_code == 401 and (self.poesessid or "").strip():
+                self.mark_poesessid_expired("HTTP 401", http_status=401)
             if fresp.status_code != 200:
                 if raw_entries:
                     warning = t("trade.shop_partial_http", code=fresp.status_code)

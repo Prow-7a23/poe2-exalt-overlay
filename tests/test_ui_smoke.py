@@ -48,7 +48,8 @@ def _get_app() -> QApplication:
     app = QApplication.instance()
     if app is None:
         app = QApplication([])
-    app.setStyleSheet(DARK_QSS)
+    if app.styleSheet() != DARK_QSS:
+        app.setStyleSheet(DARK_QSS)
     return app
 
 
@@ -701,9 +702,8 @@ def test_dashboard_layout_resize_persist_and_reset(tmp_path: Path) -> None:
     app.processEvents()
 
     assert reset_events and reset_events[-1] == {}
-    hint2 = dash2.minimumSizeHint()
-    expected_def_w = max(DashboardWindow._DEFAULT_WINDOW_SIZE[0], hint2.width())
-    expected_def_h = max(DashboardWindow._DEFAULT_WINDOW_SIZE[1], hint2.height())
+    expected_def_w = max(DashboardWindow._DEFAULT_WINDOW_SIZE[0], dash2.minimumWidth())
+    expected_def_h = max(DashboardWindow._DEFAULT_WINDOW_SIZE[1], dash2.minimumHeight())
     assert (dash2.width(), dash2.height()) == (expected_def_w, expected_def_h)
     assert dash2.upg_results_table.columnWidth(2) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][2]
     assert dash2.upg_results_table.columnWidth(4) == DashboardWindow._DEFAULT_TABLE_WIDTHS["upg_results"][4]
@@ -896,13 +896,19 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         dash.language_changed.connect(emitted_langs.append)
 
         # Verify initial Turkish
-        assert dash.tabs.count() == 11
-        assert dash.tabs.tabText(0) == "Piyasa Gezgini"
-        assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(5) == "Oturum"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
-        assert dash.tabs.tabText(10) == "Ayarlar"
+        assert dash.tabs.count() == 6
+        assert dash.tabs.tabText(0) == "Piyasa · Dükkan"
+        assert dash.tabs.tabText(1) == "Karakter · Yükseltme"
+        assert dash.tabs.tabText(2) == "Craft Önerisi"
+        assert dash.tabs.tabText(3) == "Oyun Sonu · Ascendancy"
+        assert dash.tabs.tabText(4) == "Araçlar · Geçmiş"
+        assert dash.tabs.tabText(5) == "Ayarlar"
+        assert dash._mkt_shop_btns["market"].text() == "Piyasa Gezgini"
+        assert dash._tools_hist_btns["regex"].text() == "RegEx"
+        assert dash._tools_hist_btns["session"].text() == "Oturum"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Oyun Sonu"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
 
@@ -916,12 +922,17 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         app.processEvents()
 
         assert emitted_langs[-1] == "en"
-        assert dash.tabs.tabText(0) == "Market Explorer"
-        assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(5) == "Session"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
-        assert dash.tabs.tabText(10) == "Settings"
+        assert dash.tabs.tabText(0) == "Market · Shop"
+        assert dash.tabs.tabText(1) == "Character · Upgrade"
+        assert dash.tabs.tabText(3) == "Endgame · Ascendancy"
+        assert dash.tabs.tabText(4) == "Tools · History"
+        assert dash.tabs.tabText(5) == "Settings"
+        assert dash._mkt_shop_btns["market"].text() == "Market Explorer"
+        assert dash._tools_hist_btns["regex"].text() == "RegEx"
+        assert dash._tools_hist_btns["session"].text() == "Session"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Endgame"
         assert dash.gear_list_table.item(0, 0).text() == "Weapon (Main)"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "Market"
@@ -929,7 +940,7 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         assert overlay.tab_price_btn.text() == "Price"
         assert overlay.tab_quick_btn.text() == "Quick Search"
 
-        dash.tabs.setCurrentIndex(10)
+        dash.tabs.setCurrentIndex(5)
         dash.show()
         dock.show()
         dock.position_default()
@@ -948,12 +959,17 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         app.processEvents()
 
         assert emitted_langs[-1] == "zh"
-        assert dash.tabs.tabText(0) == "市集浏览"
-        assert dash.tabs.tabText(4) == "正则"
-        assert dash.tabs.tabText(5) == "会话"
-        assert dash.tabs.tabText(6) == "构筑"
-        assert dash.tabs.tabText(7) == "升华"
-        assert dash.tabs.tabText(10) == "设置"
+        assert dash.tabs.tabText(0) == "市集 · 商店"
+        assert dash.tabs.tabText(1) == "角色 · 升级"
+        assert dash.tabs.tabText(3) == "终局 · 升华"
+        assert dash.tabs.tabText(4) == "工具 · 历史"
+        assert dash.tabs.tabText(5) == "设置"
+        assert dash._mkt_shop_btns["market"].text() == "市集浏览"
+        assert dash._tools_hist_btns["regex"].text() == "正则"
+        assert dash._tools_hist_btns["session"].text() == "会话"
+        assert dash._char_upg_btns["build"].text() == "构筑"
+        assert dash._end_asc_btns["ascendancy"].text() == "升华"
+        assert dash._end_asc_btns["endgame"].text() == "终局"
         assert dash.gear_list_table.item(0, 0).text() == "主手武器"
         assert dash.gear_list_table.item(0, 0).data(Qt.ItemDataRole.UserRole) == "Silah (Ana El)"
         assert dock.btn_market.text() == "市集"
@@ -970,12 +986,14 @@ def test_ui_live_language_switching_tr_en_zh(tmp_path: Path) -> None:
         overlay.retranslate_ui()
         dock.retranslate_ui()
         app.processEvents()
-        assert dash.tabs.tabText(0) == "Piyasa Gezgini"
-        assert dash.tabs.tabText(4) == "RegEx"
-        assert dash.tabs.tabText(5) == "Oturum"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
-        assert dash.tabs.tabText(10) == "Ayarlar"
+        assert dash.tabs.tabText(0) == "Piyasa · Dükkan"
+        assert dash._mkt_shop_btns["market"].text() == "Piyasa Gezgini"
+        assert dash._tools_hist_btns["regex"].text() == "RegEx"
+        assert dash._tools_hist_btns["session"].text() == "Oturum"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Oyun Sonu"
+        assert dash.tabs.tabText(5) == "Ayarlar"
         assert dock.btn_market.text() == "Piyasa"
         assert overlay.tab_price_btn.text() == "Fiyat"
     finally:
@@ -2217,12 +2235,13 @@ def test_faz2_integration_smoke(tmp_path: Path) -> None:
         assert bad_loaded.shop_max_sold_history == 50
         assert bad_loaded.session_hud_enabled is False
 
-        # 2. Dashboard mounts Session (5), Build (6), Ascendancy (7), and Shop Ledger sub-tab
+        # 2. Dashboard mounts consolidated 6 tabs with Session, Build, Ascendancy, Endgame & Shop Ledger sub-tabs
         dash = DashboardWindow(loaded)
-        assert dash.tabs.count() == 11
-        assert dash.tabs.tabText(5) == "Session"
-        assert dash.tabs.tabText(6) == "Build"
-        assert dash.tabs.tabText(7) == "Ascendancy"
+        assert dash.tabs.count() == 6
+        assert dash._tools_hist_btns["session"].text() == "Session"
+        assert dash._char_upg_btns["build"].text() == "Build"
+        assert dash._end_asc_btns["ascendancy"].text() == "Ascendancy"
+        assert dash._end_asc_btns["endgame"].text() == "Endgame"
         assert dash.shop_sub_stack.count() == 3
         dash.shop_sub_ledger_btn.click()
         app.processEvents()
@@ -2342,9 +2361,9 @@ def test_faz3_integration_and_rich_dock_hud(tmp_path: Path) -> None:
         clamp_path.write_text('{"watcher_interval_s": 999}', encoding="utf-8")
         assert AppConfig.load(clamp_path).watcher_interval_s == 300
 
-        # 2. Dashboard keeps 11 top-level tabs with clean sub-tabs & '?' button
+        # 2. Dashboard keeps 6 ultra-compact top-level tabs with clean sub-tabs & '?' button
         dash = DashboardWindow(AppConfig(language="tr"))
-        assert dash.tabs.count() == 11
+        assert dash.tabs.count() == 6
         assert dash.market_sub_stack.count() == 2
         assert dash.shop_sub_stack.count() == 3
         assert dash.regex_sub_stack.count() == 2
@@ -2364,7 +2383,8 @@ def test_faz3_integration_and_rich_dock_hud(tmp_path: Path) -> None:
         assert dash.regex_sub_stack.currentIndex() == 1
         dash.open_watcher_tab()
         app.processEvents()
-        assert dash.tabs.currentIndex() == 1
+        assert dash.tabs.currentIndex() == 0
+        assert dash._mkt_shop_stack.currentIndex() == 1
         assert dash.shop_sub_stack.currentIndex() == 2
         dash.close()
 
@@ -2471,5 +2491,220 @@ def test_faz3_integration_and_rich_dock_hud(tmp_path: Path) -> None:
     finally:
         set_language("tr")
 
+
+def test_item_preview_popup_poe2_1_0_revealed_desecrated() -> None:
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QLabel
+
+    from poe2_exalt_overlay.i18n import set_language, t
+    from poe2_exalt_overlay.models import TradeListing
+    from poe2_exalt_overlay.ui.item_preview_popup import ItemPreviewPopup
+
+    app = QApplication.instance() or QApplication([])
+    set_language("tr")
+    parsed = parse_trade_api_item(
+        {
+            "name": "Pain Barb",
+            "typeLine": "Twilight Longsword",
+            "frameType": 2,
+            "ilvl": 55,
+            "desecrated": True,
+            "explicitMods": [
+                {
+                    "description": "Generate 1 Glory when you kill an enemy",
+                    "flags": {"fractured": True},
+                    "domain": "fractured",
+                },
+                {"description": "95% increased Physical Damage"},
+                {"description": "Adds 13 to 17 Cold Damage"},
+                {"description": "Leeches 8.25% of Physical Damage as Life"},
+                {"description": "+2 to Level of all Melee Skills"},
+                {
+                    "description": "Adds 5 to 136 Lightning Damage",
+                    "flags": {"desecrated": True},
+                    "domain": "desecrated",
+                },
+            ],
+            "extended": {
+                "mods": {
+                    "explicit": [
+                        {"name": "of Glory", "tier": "S2"},
+                        {"name": "Cruel", "tier": "P5"},
+                        {"name": "Frosted", "tier": "P8"},
+                        {"name": "of the Leech", "tier": "S2"},
+                        {"name": "of Combat", "tier": "S4"},
+                        {"name": "Crackling", "tier": "P4"},
+                    ],
+                },
+                "hashes": {
+                    "explicit": [
+                        ["explicit.stat_glory", [0]],
+                        ["explicit.stat_phys", [1]],
+                        ["explicit.stat_cold", [2]],
+                        ["explicit.stat_leech", [3]],
+                        ["explicit.stat_melee", [4]],
+                        ["explicit.stat_light", [5]],
+                    ],
+                },
+            },
+        }
+    )
+    listing = TradeListing(
+        listing_id="lst_pain_barb",
+        seller="MindZnype#9509",
+        indexed="2026-12-26T12:00:00Z",
+        age_text="50m",
+        original_amount=10,
+        original_currency="exalted",
+        exalted_value=10.0,
+        divine_value=0.05,
+        sale_type="securable",
+        gold_fee=28295,
+        item_name="Pain Barb (Twilight Longsword)",
+        item_level=55,
+        seller_url="https://www.pathofexile.com/trade2/search/poe2/Conquerors/q1",
+        parsed_item=parsed,
+    )
+    popup = ItemPreviewPopup()
+    popup.setStyleSheet(DARK_QSS)
+    try:
+        popup.show_for_listing(listing, QRect(120, 120, 580, 32))
+        app.processEvents()
+        labels = popup.findChildren(QLabel)
+        desec_lbls = [lbl for lbl in labels if "[DESEC] Adds 5 to 136 Lightning Damage" in lbl.text()]
+        assert len(desec_lbls) == 1
+        assert "#5CE09A" in desec_lbls[0].styleSheet()
+
+        glory_lbls = [lbl for lbl in labels if "Generate 1 Glory when you kill an enemy" in lbl.text()]
+        assert len(glory_lbls) == 1
+        assert "#A8935B" in glory_lbls[0].styleSheet()
+
+        all_txt = " ".join(lbl.text() for lbl in labels)
+        assert t("dash.craft.unrev_row") not in all_txt
+        assert "Açılmamış Desecrated Modifier" not in all_txt
+    finally:
+        popup.close()
+
+
+def test_ui_all_12_languages_switch_and_open_settings(tmp_path: Path) -> None:
+    """Switches UI live across all 12 languages, verifying open_settings_tab and compact height."""
+    from poe2_exalt_overlay.i18n import SUPPORTED_LANGUAGES, set_language, t
+    from poe2_exalt_overlay.ui.live_search_window import LiveSearchWindow
+
+    app = _get_app()
+    out_dir = ARTIFACT_DIR if ARTIFACT_DIR.is_dir() else tmp_path
+    cfg = AppConfig(language="tr")
+    set_language("tr")
+    dash = DashboardWindow(cfg)
+    overlay = OverlayWindow()
+    dock = IngameDockWidget(hotkey_label="F9")
+    live = LiveSearchWindow()
+    try:
+        assert dash.lang_combo.count() == 12
+        for code, _label in SUPPORTED_LANGUAGES:
+            idx = dash.lang_combo.findData(code)
+            assert idx >= 0, f"Missing language in lang_combo: {code}"
+            dash.lang_combo.setCurrentIndex(idx)
+            overlay.retranslate_ui()
+            dock.retranslate_ui()
+            live.retranslate_ui()
+            app.processEvents()
+
+            assert dash.tabs.tabText(0) == t("dash.tab.market_shop", lang=code)
+            dash.tabs.setCurrentIndex(0)
+            dash.open_settings_tab()
+            assert dash.tabs.currentIndex() == 5, f"open_settings_tab failed for {code}"
+            assert dash.tabs.tabText(5) == t("dash.tab.settings", lang=code)
+            assert dash.minimumSizeHint().height() <= 660, (
+                f"Dashboard minimum height overflow in {code}: {dash.minimumSizeHint().height()}"
+            )
+
+            if code in ("ja", "de") and ARTIFACT_DIR.is_dir():
+                dash.resize(1100, 680)
+                dash.show()
+                app.processEvents()
+                dash.grab().save(str(out_dir / f"dashboard_{code}_preview.png"))
+    finally:
+        dash.close()
+        overlay.close()
+        dock.close()
+        live.close()
+        set_language("tr")
+
+
+def test_dashboard_responsive_reflow_wide_and_narrow() -> None:
+    """Shrinking DashboardWindow reflows Settings to 1 column, wraps header, and flips splitters without clipping."""
+    from PySide6.QtCore import QSize, Qt
+    from PySide6.QtWidgets import QBoxLayout, QScrollArea
+
+    app = _get_app()
+    saved_qss = app.styleSheet()
+    app.setStyleSheet("")
+    app.setStyle("Windows")
+    app.setProperty("_poe2_fusion_applied", False)
+    assert app.style().objectName().lower() == "windows"
+    dash = DashboardWindow(AppConfig(language="tr"))
+    try:
+        assert app.style().objectName().lower() == "fusion"
+        assert bool(app.property("_poe2_fusion_applied")) is True
+        app.setStyleSheet(saved_qss)
+        assert dash.minimumSize() == QSize(680, 480)
+        assert "&&" in dash.market_sub_exchange_btn.text()
+
+        # 1. Wide layout: 2-column Settings, 1-row header, horizontal splitters, zero horizontal overflow
+        wide_w = max(
+            1360,
+            dash._settings_left_host.minimumSizeHint().width()
+            + dash._settings_right_host.minimumSizeHint().width()
+            + 80,
+        )
+        dash.resize(wide_w, 820)
+        dash.show()
+        dash.open_settings_tab()
+        app.processEvents()
+
+        settings_scroll = dash.tabs.widget(5).findChild(QScrollArea)
+        assert settings_scroll is not None
+        settings_inner = settings_scroll.widget()
+        assert settings_inner is not None
+
+        assert dash._hdr_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash._settings_cols_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash.market_detail_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.upg_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.craft_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert settings_inner.minimumSizeHint().width() <= settings_scroll.viewport().width()
+
+        # 2. Narrow layout (720x600): 1-column Settings, 2-row header, vertical splitters, zero horizontal overflow
+        dash.resize(720, 600)
+        app.processEvents()
+
+        assert dash._hdr_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash._settings_cols_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash.market_detail_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.upg_h_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.craft_h_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.exchange_tab._top_split_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash.endgame_tab._endgame_hdr_box.direction() == QBoxLayout.Direction.TopToBottom
+        assert dash.endgame_tab.atlas_splitter.orientation() == Qt.Orientation.Vertical
+        assert dash.ascendancy_tab.main_splitter.orientation() == Qt.Orientation.Vertical
+        assert settings_inner.minimumSizeHint().width() <= settings_scroll.viewport().width()
+
+        # 3. Restoring wide layout switches everything back cleanly
+        dash.resize(wide_w, 820)
+        app.processEvents()
+
+        assert dash._hdr_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash._settings_cols_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash.market_detail_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.upg_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.craft_h_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.exchange_tab._top_split_box.direction() == QBoxLayout.Direction.LeftToRight
+        assert dash.endgame_tab.atlas_splitter.orientation() == Qt.Orientation.Horizontal
+        assert dash.ascendancy_tab.main_splitter.orientation() == Qt.Orientation.Horizontal
+    finally:
+        if saved_qss and app.styleSheet() != saved_qss:
+            app.setStyleSheet(saved_qss)
+        dash.close()
 
 

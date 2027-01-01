@@ -11,6 +11,7 @@ from poe2_exalt_overlay.config import AppConfig
 from poe2_exalt_overlay.craft_advisor import CraftAdvisor
 from poe2_exalt_overlay.economy_client import get_category_label
 from poe2_exalt_overlay.i18n import (
+    SUPPORTED_LANGUAGES,
     get_language,
     normalize_language,
     set_language,
@@ -19,7 +20,7 @@ from poe2_exalt_overlay.i18n import (
     t,
 )
 from poe2_exalt_overlay.item_parser import parse_item_text
-from poe2_exalt_overlay.locales import en, ko, tr, zh
+from poe2_exalt_overlay.locales import LOCALES, en
 from poe2_exalt_overlay.models import CurrencyRates, EconomyQuote, TradeListing
 from poe2_exalt_overlay.samples import (
     SAMPLE_DESECRATED_SWORD,
@@ -32,59 +33,136 @@ from poe2_exalt_overlay.upgrade_finder import SLOT_ORDER, UpgradeFinder
 
 _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)(?:[:!][^}]*)?\}")
 
+ALL_UI_LANGS = ("tr", "en", "fr", "de", "pt", "ru", "th", "zh-tw", "zh", "es", "ko", "ja")
+
 
 def test_locale_catalogs_have_exact_parity_and_placeholders() -> None:
-    tr_keys = set(tr.STRINGS)
+    expected_labels = [
+        ("tr", "Türkçe"),
+        ("en", "English"),
+        ("fr", "Français"),
+        ("de", "Deutsch"),
+        ("pt", "Português (Brasil)"),
+        ("ru", "Русский"),
+        ("th", "ไทย"),
+        ("zh-tw", "繁體中文"),
+        ("zh", "简体中文"),
+        ("es", "Español"),
+        ("ko", "한국어"),
+        ("ja", "日本語"),
+    ]
+    assert list(SUPPORTED_LANGUAGES) == expected_labels
+    assert set(LOCALES) == set(ALL_UI_LANGS)
+
     en_keys = set(en.STRINGS)
-    zh_keys = set(zh.STRINGS)
-    ko_keys = set(ko.STRINGS)
+    assert len(en_keys) >= 1800
 
-    assert tr_keys == en_keys, f"TR vs EN mismatch: {tr_keys ^ en_keys}"
-    assert tr_keys == zh_keys, f"TR vs ZH mismatch: {tr_keys ^ zh_keys}"
-    assert tr_keys == ko_keys, f"TR vs KO mismatch: {tr_keys ^ ko_keys}"
-    assert len(tr_keys) >= 700
-
-    for key in sorted(tr_keys):
-        for lang_name, cat in (("tr", tr.STRINGS), ("en", en.STRINGS), ("zh", zh.STRINGS), ("ko", ko.STRINGS)):
+    for lang_code in ALL_UI_LANGS:
+        cat = LOCALES[lang_code]
+        cat_keys = set(cat)
+        assert cat_keys == en_keys, f"EN vs {lang_code} mismatch: missing={sorted(en_keys - cat_keys)[:10]} extra={sorted(cat_keys - en_keys)[:10]}"
+        for key in sorted(en_keys):
             val = cat[key]
-            assert isinstance(val, str) and val.strip(), f"Empty string {lang_name}.{key}"
-        ph_tr = set(_PLACEHOLDER_RE.findall(tr.STRINGS[key]))
-        ph_en = set(_PLACEHOLDER_RE.findall(en.STRINGS[key]))
-        ph_zh = set(_PLACEHOLDER_RE.findall(zh.STRINGS[key]))
-        ph_ko = set(_PLACEHOLDER_RE.findall(ko.STRINGS[key]))
-        assert ph_tr == ph_en == ph_zh == ph_ko, f"Placeholder mismatch for {key}: {ph_tr} vs {ph_en} vs {ph_zh} vs {ph_ko}"
+            assert isinstance(val, str) and val.strip(), f"Empty string {lang_code}.{key}"
+            ph_en = set(_PLACEHOLDER_RE.findall(en.STRINGS[key]))
+            ph_cur = set(_PLACEHOLDER_RE.findall(val))
+            assert ph_en == ph_cur, f"Placeholder mismatch for {lang_code}.{key}: {ph_cur} vs {ph_en}"
 
 
 def test_config_language_default_normalization_and_roundtrip(tmp_path: Path) -> None:
     assert AppConfig().language == "tr"
     assert normalize_language("TR-tr") == "tr"
     assert normalize_language("en_US") == "en"
+    assert normalize_language("us") == "en"
+    assert normalize_language("fr-FR") == "fr"
+    assert normalize_language("de_DE") == "de"
+    assert normalize_language("pt-BR") == "pt"
+    assert normalize_language("ru-RU") == "ru"
+    assert normalize_language("th-TH") == "th"
+    assert normalize_language("zh-TW") == "zh-tw"
+    assert normalize_language("zh_Hant") == "zh-tw"
+    assert normalize_language("zh-HK") == "zh-tw"
+    assert normalize_language("tw") == "zh-tw"
     assert normalize_language("zh-CN") == "zh"
     assert normalize_language("zh_Hans") == "zh"
     assert normalize_language("zh") == "zh"
-    assert normalize_language("ko") == "ko"
+    assert normalize_language("es-ES") == "es"
+    assert normalize_language("sp") == "es"
     assert normalize_language("ko-KR") == "ko"
     assert normalize_language("kr") == "ko"
-    assert normalize_language("fr") == "tr"
+    assert normalize_language("ja-JP") == "ja"
+    assert normalize_language("jp") == "ja"
+    assert normalize_language("xx-unknown") == "tr"
     assert normalize_language("") == "tr"
 
-    for lang in ("tr", "en", "zh", "ko"):
+    for lang in ALL_UI_LANGS:
         p = tmp_path / f"cfg_{lang}.json"
         AppConfig(language=lang).save(p)
         loaded = AppConfig.load(p)
         assert loaded.language == lang
 
-    raw_ko = tmp_path / "cfg_ko_kr.json"
-    raw_ko.write_text('{"language": "ko-KR"}', encoding="utf-8")
-    assert AppConfig.load(raw_ko).language == "ko"
-
     raw_zh = tmp_path / "cfg_zh_cn.json"
     raw_zh.write_text('{"language": "zh-CN"}', encoding="utf-8")
     assert AppConfig.load(raw_zh).language == "zh"
 
+    raw_tw = tmp_path / "cfg_zh_tw.json"
+    raw_tw.write_text('{"language": "zh-TW"}', encoding="utf-8")
+    assert AppConfig.load(raw_tw).language == "zh-tw"
+
     raw_bad = tmp_path / "cfg_bad.json"
-    raw_bad.write_text('{"language": "de"}', encoding="utf-8")
+    raw_bad.write_text('{"language": "zz"}', encoding="utf-8")
     assert AppConfig.load(raw_bad).language == "tr"
+
+
+def test_multilang_wait_changelog_and_stat_search(tmp_path: Path) -> None:
+    from poe2_exalt_overlay.changelog import CHANGELOG_ENTRIES, render_entry_html
+    from poe2_exalt_overlay.trade_client import format_rate_wait_duration
+
+    prev = get_language()
+    try:
+        durations = {}
+        for lang in ALL_UI_LANGS:
+            set_language(lang)
+            durations[lang] = format_rate_wait_duration(125)
+            assert durations[lang]
+        assert "sn" in durations["tr"]
+        assert "m" in durations["en"]
+        assert "Min." in durations["de"]
+        assert "분" in durations["ko"]
+        assert "分" in durations["ja"]
+        assert "นาที" in durations["th"]
+        assert "мин" in durations["ru"]
+
+        # Changelog must not fall back to Turkish headers for non-TR/EN/ZH languages
+        entry = CHANGELOG_ENTRIES[0]
+        assert "Nouveautés" in render_entry_html(entry, lang="fr")
+        assert "Neue Funktionen" in render_entry_html(entry, lang="de")
+        assert "新機能" in render_entry_html(entry, lang="ja")
+        assert "Yenilikler" not in render_entry_html(entry, lang="fr")
+        assert "Yenilikler" not in render_entry_html(entry, lang="de")
+        assert "Yenilikler" not in render_entry_html(entry, lang="ja")
+
+        # Multilingual stat search finds Fire Resistance across all new scripts
+        matcher = StatMatcher(cache_dir=tmp_path)
+        entries = matcher.catalog_entries_for_class("Rings")
+        for query in (
+            "résistance au feu",
+            "feuerwiderstand",
+            "resistência a fogo",
+            "сопротивление огню",
+            "ต้านทานไฟ",
+            "火焰抗性",
+            "resistencia al fuego",
+            "화염 저항",
+            "火耐性",
+        ):
+            assert any(
+                query in str(e.get("search_text") or "")
+                and "fire resistance" in str(e.get("ref") or "").lower()
+                for e in entries
+            ), f"Stat search alias missing for: {query!r}"
+    finally:
+        set_language(prev)
 
 
 def test_backend_engines_localize_in_tr_en_zh_and_preserve_canonical_keys(tmp_path: Path) -> None:

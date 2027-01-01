@@ -88,11 +88,177 @@ _FALLBACK_TR_MODS: dict[str, str] = {
 
 SUPPORTED_CLIENT_LANGS: tuple[str, ...] = ("en", "tr", "fr", "de", "pt", "ru", "th", "tw", "es", "kr", "jp")
 
+_TR_VOWEL_DROP_STEMS: dict[str, str] = {
+    "göğsü": "göğüs",
+    "boynu": "boyun",
+    "omzu": "omuz",
+    "alnı": "alın",
+    "burnu": "burun",
+    "mührü": "mühür",
+    "ağzı": "ağız",
+    "zehri": "zehir",
+}
+
+_TR_NK_SOFTENING_MAP: tuple[tuple[str, str], ...] = (
+    ("ngı", "nk"),
+    ("ngi", "nk"),
+    ("ngu", "nk"),
+    ("ngü", "nk"),
+)
+
+_TR_SOFTENING_MAP: tuple[tuple[str, str], ...] = (
+    ("ğı", "k"),
+    ("ği", "k"),
+    ("ğu", "k"),
+    ("ğü", "k"),
+    ("cı", "ç"),
+    ("ci", "ç"),
+    ("cu", "ç"),
+    ("cü", "ç"),
+    ("bı", "p"),
+    ("bi", "p"),
+    ("bu", "p"),
+    ("bü", "p"),
+    ("dı", "t"),
+    ("di", "t"),
+    ("du", "t"),
+    ("dü", "t"),
+)
+
+_TR_S_BUFFER_SUFFIXES: tuple[str, ...] = ("sı", "si", "su", "sü")
+_TR_APOS_S_BUFFER_SUFFIXES: tuple[str, ...] = ("'sı", "'si", "'su", "'sü")
+_TR_APOS_VOWEL_SUFFIXES: tuple[str, ...] = ("'ı", "'i", "'u", "'ü")
+_TR_BARE_POSS_SUFFIXES: tuple[str, ...] = ("ı", "i", "u", "ü")
+
+_TR_QUALITY_STRIP_PREFIXES: tuple[str, ...] = (
+    "üstün ",
+    "olağanüstü ",
+    "kaliteli ",
+)
+
+_TR_TIER_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("rün işlemeli ", "Runeforged "),
+    ("ründövümlü ", "Runeforged "),
+    ("rün ustalıklı ", "Runemastered "),
+    ("rün ustalığı ", "Runemastered "),
+    ("zenginleştirilmiş ", "Enriched "),
+    ("gelişmiş ", "Advanced "),
+    ("uzman ", "Expert "),
+)
+
+_TR_PLURAL_CLASSES: dict[str, str] = {
+    "yüzükler": "Rings",
+    "başlıklar": "Helmets",
+    "kasklar": "Helmets",
+    "miğfer": "Helmets",
+    "miğferler": "Helmets",
+    "eldivenler": "Gloves",
+    "çizme": "Boots",
+    "çizmeler": "Boots",
+    "ayakkabılar": "Boots",
+    "gövde zırhları": "Body Armours",
+    "zırh": "Body Armours",
+    "zırhlar": "Body Armours",
+    "kolyeler": "Amulets",
+    "kemerler": "Belts",
+    "tek elli kılıçlar": "One Hand Swords",
+    "çift elli kılıçlar": "Two Hand Swords",
+    "iki elli kılıçlar": "Two Hand Swords",
+    "tek elli baltalar": "One Hand Axes",
+    "çift elli baltalar": "Two Hand Axes",
+    "iki elli baltalar": "Two Hand Axes",
+    "tek elli topuzlar": "One Hand Maces",
+    "çift elli topuzlar": "Two Hand Maces",
+    "iki elli topuzlar": "Two Hand Maces",
+    "mızraklar": "Spears",
+    "yaylar": "Bows",
+    "arbaletler": "Crossbows",
+    "asalar": "Staves",
+    "değnekler": "Wands",
+    "dövüş sopaları": "Quarterstaves",
+    "septerler": "Sceptres",
+    "hançerler": "Daggers",
+    "pençeler": "Claws",
+    "gürzler": "Flails",
+    "kalkan": "Shields",
+    "kalkanlar": "Shields",
+    "kule kalkanları": "Shields",
+    "armalı kalkanlar": "Shields",
+    "küçük kalkanlar": "Bucklers",
+    "targeler": "Targes",
+    "odaklar": "Foci",
+    "sadaklar": "Quivers",
+    "can şişeleri": "Life Flasks",
+    "mana şişeleri": "Mana Flasks",
+    "tılsımlar": "Charms",
+    "mücevherler": "Jewels",
+    "yoltaşları": "Waystones",
+    "talismanlar": "Talismans",
+    "tuzaklar": "Traps",
+    "yadigârlar": "Relics",
+    "yadigar": "Relics",
+    "yadigarlar": "Relics",
+    "alametler": "Omen",
+}
+
 
 def lang_lower(text: str, lang: str) -> str:
     if lang == "tr":
         return text.replace("İ", "i").replace("I", "ı").lower()
     return text.lower()
+
+
+def _tr_nominative_variants(phrase_low: str) -> list[str]:
+    """Türkçe 3. tekil iyelik ekli taban adını yalın (nominatif) adaylara dönüştürür."""
+    cleaned = phrase_low.strip()
+    if not cleaned:
+        return []
+    parts = cleaned.split(" ")
+    last = parts[-1]
+    prefix = " ".join(parts[:-1])
+    stem_cands: list[str] = []
+
+    def _add(cand: str) -> None:
+        if cand and cand != last and cand not in stem_cands:
+            stem_cands.append(cand)
+
+    # Irregular vowel-drop stems (e.g. göğsü -> göğüs, mührü -> mühür)
+    for irreg, repl in _TR_VOWEL_DROP_STEMS.items():
+        if last.endswith(irreg):
+            _add(last[: -len(irreg)] + repl)
+
+    # Apostrophe possessive on loanword bases (e.g. claymore'u -> claymore, cinquedea'sı -> cinquedea)
+    if len(last) >= 5 and last.endswith(_TR_APOS_S_BUFFER_SUFFIXES):
+        _add(last[:-3])
+    elif len(last) >= 4 and last.endswith(_TR_APOS_VOWEL_SUFFIXES):
+        _add(last[:-2])
+
+    # Vowel-stem -s- buffer (e.g. maskesi -> maske, çizmesi -> çizme, kolyesi -> kolye)
+    if len(last) >= 5 and last.endswith(_TR_S_BUFFER_SUFFIXES):
+        _add(last[:-2])
+
+    # Consonant-softening reversal (nk/ng and ğ/c/b/d -> k/ç/p/t)
+    if len(last) >= 5:
+        for suf, repl in _TR_NK_SOFTENING_MAP:
+            if last.endswith(suf):
+                _add(last[:-3] + repl)
+                break
+
+    if len(last) >= 4:
+        for suf, repl in _TR_SOFTENING_MAP:
+            if last.endswith(suf):
+                _add(last[:-2] + repl)
+                break
+        # Bare 3rd-person possessive vowel drop (e.g. kalkanı -> kalkan, eldiveni -> eldiven)
+        if last.endswith(_TR_BARE_POSS_SUFFIXES):
+            _add(last[:-1])
+
+    out: list[str] = []
+    for stem in stem_cands:
+        full = f"{prefix} {stem}" if prefix else stem
+        if full not in out:
+            out.append(full)
+    return out
 
 
 def _client_maps_dir() -> Path:
@@ -153,9 +319,38 @@ def load_client_lang_map(lang: str) -> dict[str, Any]:
 
     classes = dict(raw.get("classes") or {})
     classes_low = {lang_lower(k, lang): v for k, v in classes.items()}
+    classes_low_ifold: dict[str, str] = {}
+    if lang == "tr":
+        exact_classes = list(classes_low.items())
+        for plural_k, en_cls in _TR_PLURAL_CLASSES.items():
+            classes_low.setdefault(plural_k, en_cls)
+        for cls_low, en_cls in exact_classes:
+            stems = [cls_low] + _tr_nominative_variants(cls_low)
+            for stem in stems:
+                classes_low.setdefault(stem, en_cls)
+                if not stem.endswith(("lar", "ler", "ları", "leri")):
+                    for suf in ("lar", "ler", "ları", "leri"):
+                        classes_low.setdefault(stem + suf, en_cls)
+        for cls_low, en_cls in classes_low.items():
+            classes_low_ifold.setdefault(cls_low.replace("ı", "i"), en_cls)
 
-    bases = dict(raw.get("bases") or {})
+    lang_prefix = f"/{lang}/"
+    bases: dict[str, str] = {}
+    for k, v in (raw.get("bases") or {}).items():
+        v_str = str(v)
+        if v_str.startswith(lang_prefix):
+            v_str = v_str.split("/", 2)[-1].strip()
+        bases[str(k)] = v_str
     bases_low = {lang_lower(k, lang): v for k, v in bases.items()}
+    bases_low_ifold: dict[str, str] = {}
+    if lang == "tr":
+        exact_bases = list(bases_low.items())
+        for loc_low, en_val in exact_bases:
+            for variant in _tr_nominative_variants(loc_low):
+                bases_low.setdefault(variant, en_val)
+        for loc_low, en_val in bases_low.items():
+            bases_low_ifold.setdefault(loc_low.replace("ı", "i"), en_val)
+    en_bases_low = {v.lower(): v for v in bases.values()}
     bases_sorted = sorted(bases_low.items(), key=lambda kv: len(kv[0]), reverse=True)
 
     uniques = dict(raw.get("uniques") or {})
@@ -191,8 +386,11 @@ def load_client_lang_map(lang: str) -> dict[str, Any]:
         "req_tokens": req_tokens,
         "classes": classes,
         "classes_low": classes_low,
+        "classes_low_ifold": classes_low_ifold,
         "bases": bases,
         "bases_low": bases_low,
+        "bases_low_ifold": bases_low_ifold,
+        "en_bases_low": en_bases_low,
         "bases_sorted": bases_sorted,
         "uniques": uniques,
         "uniques_low": uniques_low,
@@ -243,28 +441,98 @@ def _translate_class(value: str, data: dict[str, Any]) -> str:
     cleaned = value.strip()
     if cleaned in data["classes"]:
         return data["classes"][cleaned]
-    return data["classes_low"].get(lang_lower(cleaned, data["lang"]), cleaned)
+    lang = data["lang"]
+    low = lang_lower(cleaned, lang)
+    hit = data["classes_low"].get(low)
+    if hit is not None:
+        return hit
+    if lang == "tr":
+        ifold_map = data.get("classes_low_ifold") or {}
+        hit = ifold_map.get(low.replace("ı", "i"))
+        if hit is not None:
+            return hit
+    return cleaned
+
+
+def _lookup_base(cand_low: str, lang: str, data: dict[str, Any]) -> str | None:
+    hit = data["bases_low"].get(cand_low)
+    if hit is not None:
+        return hit
+    if lang == "tr":
+        ifold_map = data.get("bases_low_ifold") or {}
+        return ifold_map.get(cand_low.replace("ı", "i"))
+    return None
 
 
 def _translate_base_or_magic_name(line: str, rarity: str, data: dict[str, Any]) -> str:
     cleaned = line.strip()
     lang = data["lang"]
     low = lang_lower(cleaned, lang)
-    if low in data["bases_low"]:
-        return data["bases_low"][low]
+    hit = _lookup_base(low, lang, data)
+    if hit is not None:
+        return hit
+
+    work_low = low
+    if lang == "tr":
+        en_bases_low = data.get("en_bases_low") or {}
+        work_ifold = work_low.replace("ı", "i")
+        for q_pref in _TR_QUALITY_STRIP_PREFIXES:
+            if work_low.startswith(q_pref) or work_ifold.startswith(q_pref.replace("ı", "i")):
+                rest = work_low[len(q_pref) :].strip()
+                if rest:
+                    hit = _lookup_base(rest, lang, data)
+                    if hit is not None:
+                        return hit
+                    work_low = rest
+                    work_ifold = work_low.replace("ı", "i")
+                break
+
+        for tr_pref, en_pref in _TR_TIER_PREFIXES:
+            if work_low.startswith(tr_pref) or work_ifold.startswith(tr_pref.replace("ı", "i")):
+                rest = work_low[len(tr_pref) :].strip()
+                if rest:
+                    en_base = _lookup_base(rest, lang, data)
+                    if en_base is not None:
+                        full_cand = f"{en_pref}{en_base}"
+                        return en_bases_low.get(full_cand.lower(), full_cand)
+                break
+
     if rarity == "Magic":
         is_cjk = data["cjk"]
         min_len = 2 if is_cjk else 4
+        en_bases_low = data.get("en_bases_low") or {}
         for loc_base_low, en_base in data["bases_sorted"]:
             if len(loc_base_low) < min_len:
                 continue
-            if low == loc_base_low:
+            if work_low == loc_base_low:
                 return en_base
             if is_cjk:
-                if low.endswith(loc_base_low):
+                if work_low.endswith(loc_base_low):
                     return en_base
             else:
-                if low.endswith(" " + loc_base_low):
+                if work_low.endswith(" " + loc_base_low):
+                    if lang == "tr":
+                        lead = work_low[: -(len(loc_base_low) + 1)].strip()
+                        lead_ifold = lead.replace("ı", "i")
+                        for tr_pref, en_pref in _TR_TIER_PREFIXES:
+                            tp = tr_pref.strip()
+                            tp_ifold = tp.replace("ı", "i")
+                            if (
+                                lead == tp
+                                or lead.endswith(" " + tp)
+                                or lead_ifold == tp_ifold
+                                or lead_ifold.endswith(" " + tp_ifold)
+                            ):
+                                full_cand = f"{en_pref}{en_base}"
+                                return en_bases_low.get(full_cand.lower(), full_cand)
+                    return en_base
+        if lang == "tr" and not is_cjk:
+            work_ifold = work_low.replace("ı", "i")
+            for loc_base_low, en_base in data["bases_sorted"]:
+                if len(loc_base_low) < min_len:
+                    continue
+                loc_ifold = loc_base_low.replace("ı", "i")
+                if work_ifold == loc_ifold or work_ifold.endswith(" " + loc_ifold):
                     return en_base
     return cleaned
 
@@ -328,6 +596,14 @@ def _translate_stat_line(line: str, data: dict[str, Any]) -> str:
         if mapped_tag:
             tag_suffix = f" ({mapped_tag})"
             body = stripped[: m_tag.start()].strip()
+
+    # Translate localized amulet anoint lines (e.g., "Fırtına Yüklü dağıtır (efsun)") before numeric templates
+    if lang == "tr" and ("dağıtır" in lang_lower(body, lang) or lang_lower(body, lang).startswith("allocates ")):
+        from .notable_passives import resolve_notable_from_text
+
+        anoint_hit = resolve_notable_from_text(body)
+        if anoint_hit is not None:
+            return f"Allocates {anoint_hit.name}{tag_suffix}"
 
     # Extract numbers (keeping inline roll ranges like 74(68-79))
     values: list[str] = []

@@ -99,6 +99,9 @@ class ParsedItem:
     socket_icons: list[str] = field(default_factory=list)
     display_properties: list[tuple[str, list[tuple[str, int]]]] = field(default_factory=list)
     note: str = ""
+    sec_descr_text: str = ""
+    descr_text: str = ""
+    flavour_text: list[str] = field(default_factory=list)
     grid_w: int = 1
     grid_h: int = 1
 
@@ -152,6 +155,8 @@ class TradeFilterRow:
     note: str = ""
     is_key_mod: bool = False
     is_low_value: bool = False
+    option_id: int | None = None
+    option_text: str = ""
 
 
 @dataclass

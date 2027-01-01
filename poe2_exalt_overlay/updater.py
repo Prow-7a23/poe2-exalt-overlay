@@ -21,6 +21,10 @@ GITHUB_REPO = "akinba/poe2-exalt-overlay"
 LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
 
+FORK_GITHUB_REPO = "Prow-7a23/poe2-exalt-overlay"
+FORK_LATEST_RELEASE_API = f"https://api.github.com/repos/{FORK_GITHUB_REPO}/releases/latest"
+FORK_RELEASES_PAGE_URL = f"https://github.com/{FORK_GITHUB_REPO}/releases"
+
 AssetKind = Literal["setup", "portable_zip", "legacy_exe", "none"]
 CheckStatus = Literal["up_to_date", "update_available", "skipped", "error"]
 
@@ -200,9 +204,11 @@ class AppUpdater:
         http_client: httpx.Client | None = None,
         updates_dir: Path | None = None,
         api_url: str = LATEST_RELEASE_API,
+        releases_page_url: str = RELEASES_PAGE_URL,
     ) -> None:
         self._owns_client = http_client is None
         self.api_url = api_url
+        self.releases_page_url = releases_page_url
         self.updates_dir = updates_dir or get_updates_dir()
         self.http = http_client or httpx.Client(
             timeout=httpx.Timeout(connect=8.0, read=60.0, write=15.0, pool=8.0),
@@ -294,7 +300,7 @@ class AppUpdater:
             title=str(data.get("name") or f"PoE2 Exalt Overlay v{latest_ver}"),
             notes_markdown=str(data.get("body") or ""),
             published_at=str(data.get("published_at") or "")[:10],
-            release_url=str(data.get("html_url") or RELEASES_PAGE_URL),
+            release_url=str(data.get("html_url") or self.releases_page_url),
             asset_name=asset_name,
             asset_url=asset_url,
             asset_size=asset_size,

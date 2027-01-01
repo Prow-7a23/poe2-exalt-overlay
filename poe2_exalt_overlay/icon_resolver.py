@@ -91,6 +91,79 @@ def _is_generic_base(name: str) -> bool:
 
 _BUNDLED_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "base_icons.json"
 
+_BASE_PREFIXES: tuple[str, ...] = (
+    "superior ",
+    "exceptional ",
+    "advanced ",
+    "expert ",
+    "runeforged ",
+    "runemastered ",
+    "runefathers ",
+    "enriched ",
+    "refined ",
+    "corrupted ",
+    "vaal ",
+)
+
+_CLASS_FALLBACK_BASES: dict[str, tuple[str, ...]] = {
+    "two hand swords": ("balanced longsword", "greatsword", "bastard sword"),
+    "one hand swords": ("broadsword", "shortsword", "commander sword"),
+    "helmets": ("hooded mask", "hunter hood", "soldier helm"),
+    "body armours": ("leather vest", "colosseum plate", "arcane raiment"),
+    "gloves": ("suede bracers", "titan mitts", "ancient gauntlets"),
+    "boots": ("rawhide boots", "iron greaves", "bound boots"),
+    "rings": ("topaz ring", "iron ring", "sapphire ring"),
+    "amulets": ("crimson amulet", "gold amulet"),
+    "belts": ("rawhide belt", "heavy belt"),
+    "spears": ("hardwood spear", "winged spear"),
+    "bows": ("shortbow", "dualstring bow"),
+    "crossbows": ("makeshift crossbow", "dyad crossbow"),
+    "quarterstaves": ("wrapped quarterstaff", "gothic quarterstaff"),
+    "warstaves": ("wrapped quarterstaff", "gothic quarterstaff"),
+    "staves": ("ashen staff", "gelid staff"),
+    "wands": ("withered wand", "bone wand"),
+    "sceptres": ("rattling sceptre", "omen sceptre"),
+    "daggers": ("glass shank", "crescent dagger", "obsidian dagger"),
+    "claws": ("forked claw", "crude claw", "arced claw"),
+    "flails": ("slender flail", "iron flail", "chain flail"),
+    "one hand maces": ("wooden club", "smithing hammer"),
+    "two hand maces": ("felled greatclub", "oak greathammer"),
+    "one hand axes": ("dull hatchet", "battle axe", "bearded axe"),
+    "two hand axes": ("splitting greataxe", "savage greataxe", "jagged greataxe"),
+    "shields": ("splintered tower shield", "blazon crest shield", "baroque targe"),
+    "tower shields": ("splintered tower shield", "blacksteel tower shield", "aged tower shield"),
+    "crest shields": ("blazon crest shield", "blacksteel crest shield", "deified crest shield"),
+    "targes": ("baroque targe", "aureate targe", "avian targe"),
+    "bucklers": ("wooden buckler", "leather buckler"),
+    "foci": ("twig focus", "woven focus", "crystal focus"),
+    "focus": ("twig focus", "woven focus", "crystal focus"),
+    "quivers": ("broadhead quiver", "volant quiver"),
+    "life flasks": ("lesser life flask", "ultimate life flask"),
+    "mana flasks": ("lesser mana flask", "ultimate mana flask"),
+    "charms": ("thawing charm", "topaz charm"),
+    "jewels": ("sapphire", "emerald", "ruby"),
+    "talismans": ("voltfang talisman", "alpha talisman", "fang talisman"),
+}
+
+
+def _iter_stripped_base_keys(nk_base: str) -> list[str]:
+    """Iteratively peel known PoE 2 quality/tier/runeforged prefixes from a normalized base key."""
+    results: list[str] = []
+    cur = nk_base
+    while cur:
+        stripped = ""
+        for prefix in _BASE_PREFIXES:
+            if cur.startswith(prefix):
+                candidate = cur[len(prefix) :].strip()
+                if candidate and candidate != cur:
+                    stripped = candidate
+                    break
+        if not stripped:
+            break
+        results.append(stripped)
+        cur = stripped
+    return results
+
 
 class BaseIconResolver:
     """Thread-safe persistent mapping from item identity to PoECDN / poe2db icon URL."""
@@ -108,6 +181,7 @@ class BaseIconResolver:
         self._classes: dict[str, str] = {}
         self._bundled_uniques: dict[str, str] = {}
         self._bundled_bases: dict[str, str] = {}
+        self._bundled_classes: dict[str, str] = {}
         self._dirty = False
         self._last_flush = 0.0
         self._loaded = False
@@ -140,6 +214,13 @@ class BaseIconResolver:
                         nv = normalize_icon_url(str(v))
                         if nk and nv:
                             target[nk] = nv
+            self._bundled_classes.clear()
+            for cls_key, candidates in _CLASS_FALLBACK_BASES.items():
+                for cand in candidates:
+                    url = self._bundled_bases.get(cand)
+                    if url:
+                        self._bundled_classes[cls_key] = url
+                        break
         except (OSError, ValueError, TypeError):
             pass
 
@@ -319,9 +400,14 @@ class BaseIconResolver:
                 hit = self._bundled_uniques.get(nk_base) if rarity_low == "unique" else None
                 if hit:
                     return hit
-            # 3. Optional class fallback
+                # 2b. PoE 2 1.0 base-type prefix fallback (e.g. "Runemastered Shaded Mask" -> "Shaded Mask")
+                for stripped in _iter_stripped_base_keys(nk_base):
+                    hit = self._bases.get(stripped) or self._bundled_bases.get(stripped)
+                    if hit:
+                        return hit
+            # 3. Optional class fallback (dynamic observed first, then bundled per-class artwork)
             if allow_class_fallback and nk_cls:
-                hit = self._classes.get(nk_cls)
+                hit = self._classes.get(nk_cls) or self._bundled_classes.get(nk_cls)
                 if hit:
                     return hit
         return ""
@@ -368,6 +454,7 @@ class BaseIconResolver:
                 "classes": len(self._classes),
                 "bundled_uniques": len(self._bundled_uniques),
                 "bundled_bases": len(self._bundled_bases),
+                "bundled_classes": len(self._bundled_classes),
             }
 
 

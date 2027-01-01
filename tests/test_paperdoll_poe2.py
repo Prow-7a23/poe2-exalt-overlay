@@ -448,3 +448,56 @@ def test_paperdoll_weapon_set_three_tabs_and_selection() -> None:
     app.processEvents()
     pm3 = w.grab()
     assert not pm3.isNull()
+
+
+def test_ritualist_third_ring_and_six_charm_slots() -> None:
+    from poe2_exalt_overlay.poe_oauth import _EQUIP_SLOT_MAP, _POB_SLOT_MAP, _map_pob_slot_name
+    from poe2_exalt_overlay.upgrade_finder import infer_gear_slot, is_slot_compatible
+
+    app = _get_app()
+    w = EquipmentPaperdollWidget()
+    w.resize(400, 440)
+
+    # Paperdoll exposes Ring 3 directly above Ring 1 + 6 Charm slots (3x2 grid)
+    r3 = w.slot_rect("Yüzük 3")
+    r1 = w.slot_rect("Yüzük 1")
+    amu = w.slot_rect("Kolye")
+    assert r3.isValid() and r1.isValid() and amu.isValid()
+    assert r3.y() == amu.y() and r3.y() < r1.y()
+    assert r3.x() == r1.x()
+
+    charm_rects = [w.slot_rect(f"Tılsım {i}") for i in range(1, 7)]
+    assert all(rc.isValid() for rc in charm_rects)
+    # 3x2 grid: top row (1..3) above bottom row (4..6) with no overlap
+    assert charm_rects[0].y() == charm_rects[1].y() == charm_rects[2].y()
+    assert charm_rects[3].y() == charm_rects[4].y() == charm_rects[5].y()
+    assert charm_rects[0].bottom() < charm_rects[3].top()
+
+    # Slot compatibility and inference for 3rd Ring & 4th..6th Charms
+    ring_item = ParsedItem(raw_text="", item_class="Rings", rarity="Unique", name="Dream Fragments", base_type="Sapphire Ring")
+    assert is_slot_compatible(ring_item, "Yüzük 3")
+    existing_rings = {
+        "Yüzük 1": ParsedItem(raw_text="", item_class="Rings", name="Ring A", base_type="Ruby Ring"),
+        "Yüzük 2": ParsedItem(raw_text="", item_class="Rings", name="Ring B", base_type="Topaz Ring"),
+    }
+    assert infer_gear_slot(ring_item, existing_rings) == "Yüzük 3"
+
+    charm_item = ParsedItem(raw_text="", item_class="Charms", rarity="Unique", name="Golden Charm", base_type="Golden Charm")
+    existing_charms = {
+        f"Tılsım {i}": ParsedItem(raw_text="", item_class="Charms", name=f"Charm {i}", base_type="Thawing Charm")
+        for i in range(1, 6)
+    }
+    assert is_slot_compatible(charm_item, "Tılsım 6")
+    assert infer_gear_slot(charm_item, existing_charms) == "Tılsım 6"
+
+    # GGG OAuth & PoB2 slot mappings
+    assert _EQUIP_SLOT_MAP["Ring3"] == "Yüzük 3"
+    assert _POB_SLOT_MAP["ring 3"] == "Yüzük 3"
+    assert _map_pob_slot_name("Charm 4") == "Tılsım 4"
+    assert _map_pob_slot_name("Charm 5") == "Tılsım 5"
+    assert _map_pob_slot_name("Charm 6") == "Tılsım 6"
+
+    w.set_equipped_items({**existing_rings, "Yüzük 3": ring_item, **existing_charms, "Tılsım 6": charm_item})
+    app.processEvents()
+    assert not w.grab().isNull()
+

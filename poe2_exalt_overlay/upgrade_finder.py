@@ -49,6 +49,7 @@ SLOT_ORDER: tuple[str, ...] = (
     "Kemer",
     "Yüzük 1",
     "Yüzük 2",
+    "Yüzük 3",
     "Mücevher",
     "Diğer Ekipman",
     "Silah II (Ana El)",
@@ -60,6 +61,9 @@ SLOT_ORDER: tuple[str, ...] = (
     "Tılsım 1",
     "Tılsım 2",
     "Tılsım 3",
+    "Tılsım 4",
+    "Tılsım 5",
+    "Tılsım 6",
 )
 
 _CLASS_TO_SLOT: dict[str, str] = {
@@ -141,12 +145,16 @@ SLOT_ITEM_CLASSES: dict[str, tuple[str, ...]] = {
     "Kolye": ("Amulets",),
     "Yüzük 1": ("Rings",),
     "Yüzük 2": ("Rings",),
+    "Yüzük 3": ("Rings",),
     "Kemer": ("Belts",),
     "Can Şişesi": ("Life Flasks",),
     "Mana Şişesi": ("Mana Flasks",),
     "Tılsım 1": ("Charms",),
     "Tılsım 2": ("Charms",),
     "Tılsım 3": ("Charms",),
+    "Tılsım 4": ("Charms",),
+    "Tılsım 5": ("Charms",),
+    "Tılsım 6": ("Charms",),
     "Mücevher": ("Jewels",),
     "Diğer Ekipman": ("All Weapons", "All Armour", "All Accessories", "Jewels", "Flasks"),
 }
@@ -156,6 +164,7 @@ _SKILL_LEVEL_RE = re.compile(r"\+?(\d+)\s+to\s+Level\s+of\s+all.*Skills", re.IGN
 _SPELL_DMG_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Spell\s+Damage", re.IGNORECASE)
 _CAST_SPD_RE = re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Cast\s+Speed", re.IGNORECASE)
 _CHAOS_RES_RE = re.compile(r"([+-]?\d+(?:\.\d+)?)%\s+to\s+Chaos\s+Resistance", re.IGNORECASE)
+_SPIRIT_RE = re.compile(r"^\s*\+?(\d+(?:\.\d+)?)\s+to\s+Spirit\b", re.IGNORECASE)
 
 
 def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
@@ -167,9 +176,9 @@ def is_slot_compatible(item: ParsedItem, slot: str) -> bool:
         return cls in WEAPON_CLASSES
     if slot in ("İkinci El", "İkinci El II", "İkinci El III"):
         return cls in _OFFHAND_CLASSES or cls in (WEAPON_CLASSES - _OFFHAND_EXCLUDED_WEAPONS)
-    if slot in ("Yüzük 1", "Yüzük 2"):
+    if slot in ("Yüzük 1", "Yüzük 2", "Yüzük 3"):
         return cls == "Rings"
-    if slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3"):
+    if slot in ("Tılsım 1", "Tılsım 2", "Tılsım 3", "Tılsım 4", "Tılsım 5", "Tılsım 6"):
         return cls == "Charms"
     allowed = SLOT_ITEM_CLASSES.get(slot, ())
     return cls in allowed or slot == "Diğer Ekipman"
@@ -221,9 +230,13 @@ def infer_gear_slot(
         }
         return _pick_ordered_slot(item, existing_slots, by_set.get(preferred_weapon_set, by_set[1]))
     if cls == "Rings":
-        return _pick_ordered_slot(item, existing_slots, ("Yüzük 1", "Yüzük 2"))
+        return _pick_ordered_slot(item, existing_slots, ("Yüzük 1", "Yüzük 2", "Yüzük 3"))
     if cls == "Charms":
-        return _pick_ordered_slot(item, existing_slots, ("Tılsım 1", "Tılsım 2", "Tılsım 3"))
+        return _pick_ordered_slot(
+            item,
+            existing_slots,
+            ("Tılsım 1", "Tılsım 2", "Tılsım 3", "Tılsım 4", "Tılsım 5", "Tılsım 6"),
+        )
     return _CLASS_TO_SLOT.get(cls, "Diğer Ekipman")
 
 
@@ -253,22 +266,46 @@ def summarize_equipped_item(item: ParsedItem) -> str:
     return " · ".join(parts[:3]) or item.rarity or item.item_class
 
 
+_GEAR_SCHEMA_VERSION = 2
+_DEFAULT_GEAR_CHAR_KEY = "_default"
+
+
+def _norm_gear_char_key(name: str) -> str:
+    """Karakter adını/kimliğini tutarlı ekipman deposu anahtarına normalleştirir."""
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    low = raw.lower()
+    if low.startswith("ninja:"):
+        raw = raw.split(":", 2)[-1].strip()
+    elif low.startswith("client:"):
+        raw = raw.split(":", 1)[-1].strip()
+    elif low.startswith("local:"):
+        raw = raw.split(":", 1)[-1].strip()
+        if raw:
+            raw = Path(raw.replace("\\", "/")).stem.strip()
+    raw = raw.replace("\u0130", "i").replace("I", "i").replace("\u0131", "i")
+    raw = raw.lower().replace("\u0307", "").strip()
+    return raw
+
+
 class EquippedGearStore:
-    """Kullanıcının kendi giydiği ekipman metinlerini yerel diskte saklar."""
+    """Kullanıcının kendi giydiği ekipman metinlerini yerel diskte karakter bazlı saklar."""
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or (get_config_dir() / "equipped_gear.json")
+        self._active_character: str = ""
 
-    def _read_raw(self) -> dict[str, dict[str, Any]]:
-        if not self.path.exists():
-            return {}
+    def _read_file(self) -> dict[str, Any]:
         try:
+            if not self.path.exists():
+                return {}
             data = json.loads(self.path.read_text(encoding="utf-8"))
             return data if isinstance(data, dict) else {}
         except Exception:
             return {}
 
-    def _write_raw(self, payload: dict[str, dict[str, Any]]) -> None:
+    def _write_file(self, payload: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path: str | None = None
         try:
@@ -291,8 +328,8 @@ class EquippedGearStore:
                 except OSError:
                     pass
 
-    def load_all(self) -> dict[str, ParsedItem]:
-        raw = self._read_raw()
+    @staticmethod
+    def _parse_slots_dict(raw: dict[str, Any]) -> dict[str, ParsedItem]:
         out: dict[str, ParsedItem] = {}
         ordered_keys = [s for s in SLOT_ORDER if s in raw] + [k for k in raw if k not in SLOT_ORDER]
         for slot in ordered_keys:
@@ -300,10 +337,144 @@ class EquippedGearStore:
             if not isinstance(rec, dict) or not rec.get("raw_text"):
                 continue
             try:
-                out[slot] = parse_item_text(str(rec["raw_text"]))
+                parsed = parse_item_text(str(rec["raw_text"]))
+                if rec.get("icon_url") and not parsed.icon_url:
+                    parsed.icon_url = str(rec["icon_url"])
+                out[slot] = parsed
             except Exception:
                 continue
         return out
+
+    def is_legacy_unmigrated(self) -> bool:
+        data = self._read_file()
+        return bool(data) and data.get("_schema") != _GEAR_SCHEMA_VERSION
+
+    def legacy_max_req_level(self) -> int:
+        data = self._read_file()
+        if not data or data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            return 0
+        items = self._parse_slots_dict(data)
+        return max(((it.req_level or 0) for it in items.values()), default=0)
+
+    def active_character(self) -> str:
+        return self._active_character
+
+    def set_active_character(self, char_name: str, *, legacy_owner: str = "") -> str:
+        key = _norm_gear_char_key(char_name) or _DEFAULT_GEAR_CHAR_KEY
+        data = self._read_file()
+        if data and data.get("_schema") != _GEAR_SCHEMA_VERSION:
+            owner = _norm_gear_char_key(legacy_owner) or key
+            legacy_slots = {k: v for k, v in data.items() if isinstance(v, dict)}
+            characters: dict[str, dict[str, Any]] = {owner: legacy_slots}
+            characters.setdefault(key, {})
+            payload: dict[str, Any] = {
+                "_schema": _GEAR_SCHEMA_VERSION,
+                "active_character": key,
+                "characters": characters,
+            }
+            self._active_character = key
+            self._write_file(payload)
+        elif data and data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            self._active_character = key
+            chars_raw = data.get("characters")
+            changed = not isinstance(chars_raw, dict)
+            chars: dict[str, dict[str, Any]] = (
+                {str(k): dict(v) for k, v in chars_raw.items() if isinstance(v, dict)}
+                if isinstance(chars_raw, dict)
+                else {}
+            )
+            if key not in chars:
+                chars[key] = {}
+                changed = True
+            if data.get("active_character") != key:
+                changed = True
+            if changed:
+                payload = {
+                    "_schema": _GEAR_SCHEMA_VERSION,
+                    "active_character": key,
+                    "characters": chars,
+                }
+                self._write_file(payload)
+        else:
+            self._active_character = key
+        return self._active_character
+
+    def character_item_counts(self) -> dict[str, int]:
+        data = self._read_file()
+        if not data:
+            return {}
+        if data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            chars = data.get("characters")
+            if not isinstance(chars, dict):
+                return {}
+            return {
+                str(char_key): len(slots) if isinstance(slots, dict) else 0
+                for char_key, slots in chars.items()
+            }
+        return {_DEFAULT_GEAR_CHAR_KEY: sum(1 for v in data.values() if isinstance(v, dict))}
+
+    def _resolve_target_key(self, data: dict[str, Any], character: str | None = None) -> str:
+        if character is not None:
+            return _norm_gear_char_key(character) or _DEFAULT_GEAR_CHAR_KEY
+        if self._active_character:
+            return self._active_character
+        if data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            return _norm_gear_char_key(str(data.get("active_character") or "")) or _DEFAULT_GEAR_CHAR_KEY
+        return ""
+
+    def _read_raw(self, character: str | None = None) -> dict[str, dict[str, Any]]:
+        data = self._read_file()
+        if not data:
+            return {}
+        if data.get("_schema") == _GEAR_SCHEMA_VERSION:
+            chars = data.get("characters")
+            if not isinstance(chars, dict):
+                return {}
+            key = self._resolve_target_key(data, character=character)
+            bucket = chars.get(key)
+            return dict(bucket) if isinstance(bucket, dict) else {}
+        if character is not None:
+            key = _norm_gear_char_key(character) or _DEFAULT_GEAR_CHAR_KEY
+            if key != _DEFAULT_GEAR_CHAR_KEY:
+                return {}
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
+
+    def _write_raw(self, payload: dict[str, dict[str, Any]]) -> None:
+        existing = self._read_file()
+        is_existing_v2 = existing.get("_schema") == _GEAR_SCHEMA_VERSION
+        if self._active_character or is_existing_v2:
+            if is_existing_v2:
+                chars_raw = existing.get("characters")
+                chars: dict[str, dict[str, Any]] = (
+                    {str(k): dict(v) for k, v in chars_raw.items() if isinstance(v, dict)}
+                    if isinstance(chars_raw, dict)
+                    else {}
+                )
+                key = (
+                    self._active_character
+                    or _norm_gear_char_key(str(existing.get("active_character") or ""))
+                    or _DEFAULT_GEAR_CHAR_KEY
+                )
+            else:
+                chars = {}
+                if existing:
+                    legacy_slots = {k: v for k, v in existing.items() if isinstance(v, dict)}
+                    if legacy_slots:
+                        chars[_DEFAULT_GEAR_CHAR_KEY] = legacy_slots
+                key = self._active_character
+            chars[key] = dict(payload)
+            v2_doc: dict[str, Any] = {
+                "_schema": _GEAR_SCHEMA_VERSION,
+                "active_character": key,
+                "characters": chars,
+            }
+            self._write_file(v2_doc)
+        else:
+            self._write_file(payload)
+
+    def load_all(self, character: str | None = None) -> dict[str, ParsedItem]:
+        raw = self._read_raw(character=character)
+        return self._parse_slots_dict(raw)
 
     def save_item(
         self,
@@ -323,10 +494,27 @@ class EquippedGearStore:
             "title": item.display_title,
             "item_class": item.item_class,
             "raw_text": item.raw_text,
+            "icon_url": item.icon_url or "",
             "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
         self._write_raw(raw)
         return target_slot
+
+    def replace_all(self, items_by_slot: dict[str, ParsedItem]) -> None:
+        """Atomically replace all equipped slots from an OAuth-synced character."""
+        now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        raw: dict[str, dict[str, Any]] = {}
+        for slot, item in (items_by_slot or {}).items():
+            if not slot or item is None or not item.raw_text:
+                continue
+            raw[slot] = {
+                "title": item.display_title,
+                "item_class": item.item_class,
+                "raw_text": item.raw_text,
+                "icon_url": item.icon_url or "",
+                "updated_at": now_iso,
+            }
+        self._write_raw(raw)
 
     def remove_slot(self, slot: str) -> None:
         raw = self._read_raw()
@@ -348,6 +536,7 @@ def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
     spell_dmg = 0.0
     cast_spd = 0.0
     chaos_res = 0.0
+    mod_spirit = 0.0
     for mod in item.mods:
         txt = mod.clean_text
         m_ms = _MOVEMENT_SPEED_RE.search(txt)
@@ -365,10 +554,14 @@ def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
         m_cr = _CHAOS_RES_RE.search(txt)
         if m_cr:
             chaos_res += float(m_cr.group(1))
+        m_sp = _SPIRIT_RE.search(txt)
+        if m_sp:
+            mod_spirit += float(m_sp.group(1))
 
     if "total_chaos_res" in item.pseudo_totals:
         chaos_res = float(item.pseudo_totals["total_chaos_res"])
 
+    header_spirit = float(a.spirit) if a else 0.0
     return {
         "dps": float(w.total_dps) if w else 0.0,
         "pdps": float(w.phys_dps) if w else 0.0,
@@ -380,7 +573,7 @@ def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
         "energy_shield": es,
         "total_def": round(armour + evasion + (es * 2.5), 1),
         "block": float(a.block_chance) if a else 0.0,
-        "spirit": float(a.spirit) if a else 0.0,
+        "spirit": max(header_spirit, mod_spirit),
         "life": float(item.pseudo_totals.get("total_life", 0.0)),
         "ele_res": float(item.pseudo_totals.get("total_ele_res", 0.0)),
         "all_res": float(item.pseudo_totals.get("total_all_res", 0.0)),
@@ -578,6 +771,11 @@ class UpgradeFinder:
                 rows.append(row)
                 continue
 
+            if row.option_id is not None:
+                row.enabled = False
+                rows.append(row)
+                continue
+
             # Takılar / Büyücü silahlarında önemli modları koru (direnç ve life pseudo ile kapsanıyorsa açma)
             if not is_armour and row.is_key_mod and row.stat_id and not re.search(r"to (Fire|Cold|Lightning) Resistance|to maximum Life", row.label, re.I):
                 if row.value and ("skill" in tmpl_low or "spirit" in tmpl_low):
@@ -645,8 +843,9 @@ class UpgradeFinder:
     }
 
     @staticmethod
-    def _resolve_sort_order(sort_mode: str, target_class: str) -> dict[str, str]:
+    def _resolve_sort_order(sort_mode: str, target_class: str, *, max_budget: float | None = None) -> dict[str, str]:
         """Map UI sort_mode to a guaranteed-valid PoE 2 Trade2 API sort object."""
+        is_unlimited = max_budget is not None and max_budget <= 0
         direct_map: dict[str, dict[str, str]] = {
             "price_asc": {"price": "asc"},
             "cheapest_upgrade": {"price": "asc"},
@@ -654,7 +853,7 @@ class UpgradeFinder:
             "ilvl_desc": {"price": "asc"},
             "req_lvl_asc": {"price": "asc"},
             "price_desc": {"price": "desc"},
-            "best_in_budget": {"price": "desc"},
+            "best_in_budget": {"price": "asc" if is_unlimited else "desc"},
             "power_desc": {"price": "desc"},
             "newest": {"indexed": "desc"},
             "dps_desc": {"dps": "desc"},
@@ -669,7 +868,7 @@ class UpgradeFinder:
             return dict(direct_map[sort_mode])
         # Metric sorts (life/res/def/ar/ev/es/move/spirit/aps/crit/spell/etc.):
         # pull the highest-value items inside the user's budget first, then rank locally.
-        return {"price": "desc"}
+        return {"price": "asc" if is_unlimited else "desc"}
 
     @classmethod
     def _sort_candidates(
@@ -747,7 +946,7 @@ class UpgradeFinder:
     ) -> dict[str, Any]:
         price_cur = None if options.budget_currency == "exalted_eq" else options.budget_currency
         target_cls = options.item_class_override or item.item_class
-        sort_order = self._resolve_sort_order(options.sort_mode, target_cls)
+        sort_order = self._resolve_sort_order(options.sort_mode, target_cls, max_budget=options.max_budget)
         target_item = item
         if options.item_class_override and options.item_class_override != item.item_class:
             target_item = replace(item, item_class=options.item_class_override)
@@ -775,7 +974,7 @@ class UpgradeFinder:
         """Seçilen slot/sınıf ve özel affix/suffix filtreleriyle Trade2 sorgu JSON'u oluşturur."""
         price_cur = None if options.budget_currency == "exalted_eq" else options.budget_currency
         target_cls = options.item_class_override or item_class or "All Weapons"
-        sort_order = self._resolve_sort_order(options.sort_mode, target_cls)
+        sort_order = self._resolve_sort_order(options.sort_mode, target_cls, max_budget=options.max_budget)
         placeholder = ParsedItem(
             raw_text="",
             item_class=target_cls,
@@ -1041,14 +1240,29 @@ class UpgradeFinder:
             stat_deltas.append(UpgradeStatDelta(label=t("upg.stat.ele_res"), current_val=0.0, candidate_val=m["ele_res"], delta=m["ele_res"], unit="%"))
         if m["chaos_res"] > 0:
             stat_deltas.append(UpgradeStatDelta(label="Chaos Res", current_val=0.0, candidate_val=m["chaos_res"], delta=m["chaos_res"], unit="%"))
+        if m["spirit"] > 0:
+            stat_deltas.append(UpgradeStatDelta(label="Spirit", current_val=0.0, candidate_val=m["spirit"], delta=m["spirit"]))
         if m["move_speed"] > 0:
             stat_deltas.append(UpgradeStatDelta(label="Move", current_val=0.0, candidate_val=m["move_speed"], delta=m["move_speed"], unit="%"))
 
-        key_mods = [
-            mod.clean_text
-            for mod in cand.mods
-            if mod.origin != ModOrigin.RUNE
-        ]
+        anoint_mods: list[str] = []
+        other_mods: list[str] = []
+        for mod in cand.mods:
+            if mod.origin == ModOrigin.RUNE:
+                continue
+            txt = mod.clean_text.strip()
+            if mod.origin == ModOrigin.ENCHANT and txt.lower().startswith("allocates "):
+                from .i18n import get_language
+                from .notable_passives import format_notable_display, resolve_notable_from_text
+
+                nb = resolve_notable_from_text(txt)
+                if nb is not None:
+                    anoint_mods.append(f"✦ Allocates {format_notable_display(nb, get_language())}")
+                else:
+                    anoint_mods.append(f"✦ {txt}")
+            else:
+                other_mods.append(mod.clean_text)
+        key_mods = anoint_mods + other_mods
         score = round(_composite_power_score(m) + cand_p, 1)
         return UpgradeCandidate(
             listing=listing,

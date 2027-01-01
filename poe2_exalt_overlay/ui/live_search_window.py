@@ -10,13 +10,17 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
+
+logger = logging.getLogger(__name__)
 
 from PySide6.QtCore import QEvent, QStringListModel, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QBrush, QCloseEvent, QColor, QMouseEvent, QShowEvent
@@ -51,13 +55,14 @@ from ..config import get_trade_host
 from ..i18n import t
 from ..live_watches_store import SavedLiveWatch
 from ..models import CurrencyRates, TradeListing
+from ..notable_passives import ANOINTS_ENCHANT_STAT_ID, get_notable_by_id
 from ..smart_search_presets import (
     ItemSuggestion,
     SmartPresetChip,
     format_human_query_summary,
     strip_suggestion_suffix,
 )
-from ..stat_matcher import CATEGORIES, build_trade_site_url, to_live_trade_url
+from ..stat_matcher import CATEGORIES, WEIGHTED_SPIRIT_STAT_ID, build_trade_site_url, to_live_trade_url
 from ..win_hook import flash_window_taskbar
 from .search_studio import (
     SharedCorruptToggle,
@@ -66,7 +71,7 @@ from .search_studio import (
     SharedStatChipsBar,
     SharedStatFilterRow,
 )
-from .theme import DARK_QSS, DarkDoubleSpinBox, DarkSpinBox, format_exalted
+from .theme import DARK_QSS, DarkDoubleSpinBox, DarkSpinBox, enable_selectable_labels, format_exalted
 
 _COL_TIME = 0
 _COL_ITEM = 1
@@ -77,8 +82,13 @@ _MAX_WATCH_ROWS = 25
 _MAX_VISIBLE_TABLE_ROWS = 8
 _ROW_HEIGHT_PX = 30
 _TABLE_HDR_HEIGHT_PX = 25
-_POLL_INTERVAL_MS = 45_000
-_EXPIRY_CHECK_INTERVAL_MS = 60_000
+_POLL_INTERVAL_MS = 15_000
+_WATCH_FALLBACK_COOLDOWN_S = 45.0
+_WS_SILENT_POLL_GRACE_S = 40.0
+_WATCH_SILENT_POLL_COOLDOWN_S = 45.0
+_GLOBAL_POLL_MIN_GAP_S = 35.0
+_EXPIRY_CHECK_INTERVAL_MS = 90_000
+_WATCH_EXPIRY_COOLDOWN_S = 120.0
 _WS_RECONNECT_DELAYS_MS: tuple[int, ...] = (5_000, 10_000, 20_000, 30_000, 60_000)
 _WS_RATE_LIMIT_DELAYS_MS: tuple[int, ...] = (15_000, 30_000, 60_000)
 _WS_HTTP_STATUS_RE = re.compile(
@@ -94,10 +104,30 @@ _WS_TRANSIENT_MARKERS: tuple[str, ...] = (
     "remote host closed",
     "connection refused",
     "connection reset",
+    "tls/ssl connection has been closed",
+    "connection has been closed",
+    "connection closed",
+    "ssl connection",
+    "broken pipe",
+    "host not found",
+    "operation timed out",
     "network",
     "temporary failure",
     "proxy",
     "ssl handshake failed",
+)
+_WS_TRANSIENT_SOCKET_ERRORS: tuple[QAbstractSocket.SocketError, ...] = (
+    QAbstractSocket.SocketError.RemoteHostClosedError,
+    QAbstractSocket.SocketError.ConnectionRefusedError,
+    QAbstractSocket.SocketError.HostNotFoundError,
+    QAbstractSocket.SocketError.SocketTimeoutError,
+    QAbstractSocket.SocketError.NetworkError,
+    QAbstractSocket.SocketError.SslHandshakeFailedError,
+    QAbstractSocket.SocketError.ProxyConnectionRefusedError,
+    QAbstractSocket.SocketError.ProxyConnectionClosedError,
+    QAbstractSocket.SocketError.ProxyConnectionTimeoutError,
+    QAbstractSocket.SocketError.SslInternalError,
+    QAbstractSocket.SocketError.TemporaryError,
 )
 
 
@@ -117,19 +147,23 @@ def _parse_ws_http_status(err_txt: str) -> int:
     return 0
 
 
-def _is_transient_ws_error(err_txt: str, http_status: int) -> bool:
+def _is_transient_ws_error(err_txt: str, http_status: int, socket_error: Any = None) -> bool:
     """Geçici sunucu/ağ kaynaklı ve otomatik yeniden bağlanılabilir WS hatası mı?"""
     if http_status in (401, 403):
+        return False
+    low = (err_txt or "").lower()
+    if "unauthorized" in low or "forbidden" in low or "www-authenticate" in low:
         return False
     if http_status == 429 or http_status in (408, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526):
         return True
     if 500 <= http_status < 600:
         return True
-    low = (err_txt or "").lower()
+    if socket_error in _WS_TRANSIENT_SOCKET_ERRORS:
+        return True
     return any(marker in low for marker in _WS_TRANSIENT_MARKERS)
 
 
-def _format_ws_error_code(err_txt: str, http_status: int) -> str:
+def _format_ws_error_code(err_txt: str, http_status: int, socket_error: Any = None) -> str:
     """Ham Qt QWebSocketPrivate mesajını sızdırmadan kısa ve anlaşılır kod etiketi üretir."""
     if http_status > 0:
         reasons = {
@@ -148,12 +182,33 @@ def _format_ws_error_code(err_txt: str, http_status: int) -> str:
         reason = reasons.get(http_status, "")
         return f"HTTP {http_status} ({reason})" if reason else f"HTTP {http_status}"
     low = (err_txt or "").lower()
-    if "timed out" in low or "timeout" in low:
+    if "timed out" in low or "timeout" in low or socket_error in (
+        QAbstractSocket.SocketError.SocketTimeoutError,
+        QAbstractSocket.SocketError.ProxyConnectionTimeoutError,
+    ):
         return "Timeout"
-    if "remote host closed" in low or "connection reset" in low:
+    if (
+        "remote host closed" in low
+        or "connection reset" in low
+        or "tls/ssl connection has been closed" in low
+        or "connection has been closed" in low
+        or "connection closed" in low
+        or socket_error in (
+            QAbstractSocket.SocketError.RemoteHostClosedError,
+            QAbstractSocket.SocketError.ProxyConnectionClosedError,
+        )
+    ):
         return "Connection Closed"
-    if "connection refused" in low:
+    if "connection refused" in low or socket_error in (
+        QAbstractSocket.SocketError.ConnectionRefusedError,
+        QAbstractSocket.SocketError.ProxyConnectionRefusedError,
+    ):
         return "Connection Refused"
+    if "ssl" in low or "tls" in low or socket_error in (
+        QAbstractSocket.SocketError.SslHandshakeFailedError,
+        QAbstractSocket.SocketError.SslInternalError,
+    ):
+        return "TLS/SSL Error"
     return "Network Error"
 
 _LIVE_CATEGORY_ITEMS: tuple[tuple[str, str], ...] = (
@@ -250,10 +305,15 @@ class LiveStatFilterSpec:
     min_val: float | None = None
     max_val: float | None = None
     display: str = ""
+    option_id: int | None = None
+    option_text: str = ""
+    invert: bool = False
 
 
 _LIVE_PRICE_CURRENCIES: tuple[tuple[str, str], ...] = (
+    ("Ex (Eq.)", "exalted_eq"),
     ("Exalted", "exalted"),
+    ("Ex/Div", "exalted_divine"),
     ("Chaos", "chaos"),
     ("Divine", "divine"),
     ("Chance", "chance"),
@@ -271,15 +331,17 @@ class LiveSearchFilterSpec:
     rarity: str = "any"
     min_price: float = 0.0
     max_price: float = 0.0
-    price_currency: str = "exalted"  # exalted | chaos | divine | chance | alch | regal | vaal
+    price_currency: str = "exalted_eq"  # exalted_eq | exalted | exalted_divine | chaos | divine | chance | alch | regal | vaal
     instant_only: bool = False
     hide_above_cap: bool = False
     min_ilvl: int = 0
+    max_ilvl: int = 0
     max_req_level: int = 0
     min_dps: float = 0.0
     corrupt_state: str = ""  # "" | "true" | "false"
     stats: list[LiveStatFilterSpec] = field(default_factory=list)
     preserved_filters: dict[str, Any] = field(default_factory=dict)
+    auto_hideout: bool = False
 
 
 @dataclass
@@ -301,6 +363,7 @@ class LiveWatchSession:
     min_exalted: float = 0.0
     cap_exalted: float = 0.0
     hide_above_cap: bool = False
+    auto_hideout: bool = False
     connected: bool = False
     auth_ok: bool = False
     expanded: bool = True
@@ -312,6 +375,7 @@ class LiveWatchSession:
     listing_ids: set[str] = field(default_factory=set)
     unread_ids: set[str] = field(default_factory=set)
     ws_ids_received: int = 0
+    poll_drops_received: int = 0
     fetch_errors: int = 0
     last_fetch_error: str = ""
     last_ws_event: str = ""
@@ -332,15 +396,21 @@ class LiveWatchSession:
     ws_error_is_retry: bool = False
     needs_registration: bool = False
     registering: bool = False
+    last_poll_mono: float = 0.0
+    last_expiry_mono: float = 0.0
+    ws_connected_mono: float = 0.0
+    ws_auth_mono: float = 0.0
+    last_ws_drop_mono: float = 0.0
 
     # Kart UI referansları (bir kez oluşturulur, yerinde güncellenir)
     card_frame: QFrame | None = None
-    collapse_btn: QPushButton | None = None
+    collapse_btn: QLabel | QPushButton | None = None
     status_lbl: QLabel | None = None
     label_lbl: QLabel | None = None
     chips_lay: QHBoxLayout | None = None
     unread_btn: QPushButton | None = None
     clear_expired_btn: QPushButton | None = None
+    auto_ho_btn: QPushButton | None = None
     check_btn: QPushButton | None = None
     toggle_btn: QPushButton | None = None
     trade_btn: QPushButton | None = None
@@ -357,11 +427,56 @@ def build_live_ws_url(league: str, query_id: str) -> str:
     return f"wss://{get_trade_host()}/api/trade/live/poe2/{quote(league.strip(), safe='')}/{quote(query_id.strip(), safe='')}"
 
 
+_WS_RESTART_DELAYS_MS: tuple[int, ...] = (30_000, 30_000, 60_000)
+_MAX_WS_IDS_PER_FRAME = 20
+_MAX_FETCH_BATCH_SIZE = 10
+
+
+def _extract_ws_batches_from_field(raw_val: Any, count: int) -> tuple[list[list[str]], int]:
+    if isinstance(raw_val, str):
+        tok = raw_val.strip()
+        if tok:
+            return [[tok]], max(1, count)
+        return [], 0
+    if isinstance(raw_val, list):
+        clean = [
+            str(x).strip()
+            for x in raw_val
+            if isinstance(x, (str, int)) and not isinstance(x, bool) and str(x).strip()
+        ][:_MAX_WS_IDS_PER_FRAME]
+        if clean:
+            batches = [
+                clean[i : i + _MAX_FETCH_BATCH_SIZE]
+                for i in range(0, len(clean), _MAX_FETCH_BATCH_SIZE)
+            ]
+            return batches, max(len(clean), count)
+    return [], 0
+
+
+def extract_ws_live_batches(data: dict[str, Any]) -> tuple[list[list[str]], int]:
+    """PoE 2 1.0 (result + count) ve PoE 1 (new) canlı WS karelerinden fetch gruplarını çıkarır."""
+    raw_cnt = data.get("count")
+    cnt = (
+        raw_cnt
+        if isinstance(raw_cnt, int) and not isinstance(raw_cnt, bool) and raw_cnt > 0
+        else 0
+    )
+    if "result" in data:
+        batches, reported = _extract_ws_batches_from_field(data.get("result"), cnt)
+        if batches:
+            return batches, reported
+    if "new" in data:
+        batches, reported = _extract_ws_batches_from_field(data.get("new"), cnt)
+        if batches:
+            return batches, reported
+    return [], 0
+
+
 def _convert_price_to_exalted(amount: float, currency: str, rates: CurrencyRates | None) -> float:
     if amount <= 0:
         return 0.0
-    cur = (currency or "exalted").strip().lower()
-    if cur in ("exalted", "exalt", "exa"):
+    cur = (currency or "exalted_eq").strip().lower()
+    if cur in ("exalted_eq", "exalted_divine", "exalted", "exalt", "exa", ""):
         return amount
     if rates is None:
         return amount
@@ -383,7 +498,7 @@ def _extract_price_bounds(payload: dict[str, Any] | None, rates: CurrencyRates |
     price = trf.get("price")
     if not isinstance(price, dict):
         return 0.0, 0.0
-    cur = str(price.get("option") or "exalted")
+    cur = str(price.get("option") or "exalted_eq")
     min_ex = 0.0
     max_ex = 0.0
     if price.get("min") is not None:
@@ -401,6 +516,19 @@ def _extract_price_bounds(payload: dict[str, Any] | None, rates: CurrencyRates |
     return min_ex, max_ex
 
 
+def _has_price_filter(payload: dict[str, Any] | None) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    q_obj = payload.get("query") or {}
+    if not isinstance(q_obj, dict):
+        return False
+    trf = (((q_obj.get("filters") or {}).get("trade_filters") or {}).get("filters")) or {}
+    price = trf.get("price")
+    if not isinstance(price, dict):
+        return False
+    return price.get("min") is not None or price.get("max") is not None
+
+
 def _extract_price_cap(payload: dict[str, Any] | None, rates: CurrencyRates | None) -> float:
     return _extract_price_bounds(payload, rates)[1]
 
@@ -413,6 +541,44 @@ def _fmt_num(val: Any) -> str:
     if f.is_integer():
         return str(int(f))
     return f"{f:g}"
+
+
+def _extract_watch_price_hint(
+    payload: dict[str, Any] | None,
+    cap_exalted: float = 0.0,
+    min_exalted: float = 0.0,
+) -> str:
+    """Dikey minibar takip satırı için kısa fiyat ipucu üretir (örn. '≤5 Ex', '1–5 Div')."""
+    if isinstance(payload, dict):
+        q_obj = payload.get("query") or {}
+        if isinstance(q_obj, dict):
+            trf = (((q_obj.get("filters") or {}).get("trade_filters") or {}).get("filters")) or {}
+            price = trf.get("price")
+            if isinstance(price, dict):
+                raw_opt = str(price.get("option") or "").strip().lower()
+                cur_map = {
+                    "": "Ex",
+                    "exalted_eq": "Ex",
+                    "exalted": "Ex",
+                    "exalted_divine": "Ex/Div",
+                    "divine": "Div",
+                    "chaos": "Chaos",
+                }
+                cur = cur_map.get(raw_opt, raw_opt.capitalize())
+                p_min, p_max = price.get("min"), price.get("max")
+                if p_min is not None and p_max is not None:
+                    return f"{_fmt_num(p_min)}–{_fmt_num(p_max)} {cur}"
+                if p_max is not None:
+                    return f"≤{_fmt_num(p_max)} {cur}"
+                if p_min is not None:
+                    return f"≥{_fmt_num(p_min)} {cur}"
+    if min_exalted > 0 and cap_exalted > 0:
+        return f"{_fmt_num(min_exalted)}–{_fmt_num(cap_exalted)} Ex"
+    if cap_exalted > 0:
+        return f"≤{_fmt_num(cap_exalted)} Ex"
+    if min_exalted > 0:
+        return f"≥{_fmt_num(min_exalted)} Ex"
+    return ""
 
 
 def _shorten_stat_label(stat_id: str, stat_labels: dict[str, str] | None = None) -> str:
@@ -431,6 +597,147 @@ def _shorten_stat_label(stat_id: str, stat_labels: dict[str, str] | None = None)
     if tail.startswith("stat_"):
         return f"stat {tail[5:11]}"
     return tail[:18]
+
+
+_NO_REQ_LEVEL_CLASSES: frozenset[str] = frozenset({
+    "Maps",
+    "Waystones",
+    "Precursor Tablets",
+    "Pinnacle Keys",
+    "Sanctum Relics",
+})
+
+_NO_REQ_LEVEL_CATEGORIES: frozenset[str] = frozenset({
+    "map",
+    "map.waystone",
+    "map.tablet",
+    "map.barya",
+    "map.ultimatum",
+    "map.fragment",
+    "map.logbook",
+    "map.bosskey",
+    "sanctum.relic",
+})
+
+_NO_REQ_LEVEL_TOKENS: tuple[str, ...] = (
+    "djinn barya",
+    "barya",
+    "inscribed ultimatum",
+    "waystone",
+    "precursor tablet",
+    "expedition logbook",
+    "simulacrum",
+    "breachstone",
+    "audience with the king",
+    "kulemak's invitation",
+    "crisis fragment",
+)
+
+
+def _matches_no_req_level_text(text: str) -> bool:
+    low = (text or "").strip().lower()
+    if not low:
+        return False
+    if any(tok in low for tok in _NO_REQ_LEVEL_TOKENS):
+        return True
+    if low == "tablet" or low.endswith(" tablet"):
+        return True
+    if low == "relic" or low.endswith(" relic"):
+        return True
+    return False
+
+
+def is_no_req_level_item(
+    *,
+    query_text: str = "",
+    item_class: str = "",
+    payload: dict[str, Any] | None = None,
+) -> bool:
+    """PoE 2'de karakter seviye gereksinimi (Requires Level) olmayan trial/map/relic eşyası mı?"""
+    if (item_class or "").strip() in _NO_REQ_LEVEL_CLASSES:
+        return True
+    if _matches_no_req_level_text(query_text):
+        return True
+    if isinstance(payload, dict):
+        q_obj = payload.get("query") or {}
+        if isinstance(q_obj, dict):
+            tf = (((q_obj.get("filters") or {}).get("type_filters") or {}).get("filters")) or {}
+            cat_opt = ""
+            if isinstance(tf.get("category"), dict):
+                cat_opt = str(tf["category"].get("option") or "").strip().lower()
+            if cat_opt in _NO_REQ_LEVEL_CATEGORIES:
+                return True
+            for key in ("type", "term", "name"):
+                if _matches_no_req_level_text(str(q_obj.get(key) or "")):
+                    return True
+    return False
+
+
+def sanitize_live_query_payload(
+    payload: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, bool]:
+    """Barya/Ultimatum/Waystone/Tablet sorgularındaki hatalı req_filters.lvl'yi type_filters.ilvl'ye taşır."""
+    if not isinstance(payload, dict):
+        return payload, False
+    out = copy.deepcopy(payload)
+    if not is_no_req_level_item(payload=out):
+        return out, False
+    q_obj = out.get("query")
+    if not isinstance(q_obj, dict):
+        return out, False
+    q_filters = q_obj.get("filters")
+    if not isinstance(q_filters, dict):
+        return out, False
+    rf_wrap = q_filters.get("req_filters")
+    rf = rf_wrap.get("filters") if isinstance(rf_wrap, dict) else None
+    if not isinstance(rf, dict) or not isinstance(rf.get("lvl"), dict):
+        return out, False
+
+    lvl_obj = rf["lvl"]
+    lvl_min = lvl_obj.get("min")
+    lvl_max = lvl_obj.get("max")
+    if lvl_min is None and lvl_max is None:
+        return out, False
+
+    tf_wrap = q_filters.setdefault("type_filters", {})
+    if not isinstance(tf_wrap, dict):
+        tf_wrap = {}
+        q_filters["type_filters"] = tf_wrap
+    tf = tf_wrap.setdefault("filters", {})
+    if not isinstance(tf, dict):
+        tf = {}
+        tf_wrap["filters"] = tf
+    mf_filters = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
+    existing_ilvl = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf_filters.get("ilvl") if isinstance(mf_filters.get("ilvl"), dict) else {})
+    ilvl_obj: dict[str, Any] = dict(existing_ilvl) if isinstance(existing_ilvl, dict) else {}
+
+    if lvl_min is not None and ilvl_obj.get("min") is None:
+        try:
+            v = int(lvl_min)
+            if v > 0:
+                ilvl_obj["min"] = v
+        except (TypeError, ValueError):
+            pass
+    if lvl_max is not None and ilvl_obj.get("max") is None:
+        try:
+            v = int(lvl_max)
+            if v > 0:
+                ilvl_obj["max"] = v
+        except (TypeError, ValueError):
+            pass
+    if ilvl_obj.get("min") is not None and ilvl_obj.get("max") is not None:
+        try:
+            if int(ilvl_obj["min"]) > int(ilvl_obj["max"]):
+                ilvl_obj["min"], ilvl_obj["max"] = ilvl_obj["max"], ilvl_obj["min"]
+        except (TypeError, ValueError):
+            pass
+    if ilvl_obj:
+        tf["ilvl"] = ilvl_obj
+
+    rf.pop("lvl", None)
+    if not rf:
+        q_filters.pop("req_filters", None)
+    return out, True
 
 
 def format_payload_conditions(
@@ -464,7 +771,13 @@ def format_payload_conditions(
     trf = ((q_filters.get("trade_filters") or {}).get("filters")) or {}
     if isinstance(trf.get("price"), dict):
         p = trf["price"]
-        cur = str(p.get("option") or "exalted").strip().lower()
+        raw_opt = str(p.get("option") or "").strip().lower()
+        if not raw_opt or raw_opt == "exalted_eq":
+            cur = "ex≈"
+        elif raw_opt == "exalted_divine":
+            cur = "ex/div"
+        else:
+            cur = raw_opt
         p_min, p_max = p.get("min"), p.get("max")
         if p_min is not None and p_max is not None:
             chips.append(f"{_fmt_num(p_min)}–{_fmt_num(p_max)} {cur}")
@@ -477,18 +790,24 @@ def format_payload_conditions(
     mf = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
     ilvl = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf.get("ilvl") if isinstance(mf.get("ilvl"), dict) else None)
     if isinstance(ilvl, dict):
-        if ilvl.get("min") is not None:
-            chips.append(f"iLvl ≥ {_fmt_num(ilvl['min'])}")
-        elif ilvl.get("max") is not None:
-            chips.append(f"iLvl ≤ {_fmt_num(ilvl['max'])}")
+        i_min, i_max = ilvl.get("min"), ilvl.get("max")
+        if i_min is not None and i_max is not None:
+            chips.append(f"iLvl {_fmt_num(i_min)}–{_fmt_num(i_max)}")
+        elif i_min is not None:
+            chips.append(f"iLvl ≥ {_fmt_num(i_min)}")
+        elif i_max is not None:
+            chips.append(f"iLvl ≤ {_fmt_num(i_max)}")
 
     rf = ((q_filters.get("req_filters") or {}).get("filters")) or {}
     if isinstance(rf.get("lvl"), dict):
         lvl = rf["lvl"]
-        if lvl.get("max") is not None:
-            chips.append(f"Lvl ≤ {_fmt_num(lvl['max'])}")
-        elif lvl.get("min") is not None:
-            chips.append(f"Lvl ≥ {_fmt_num(lvl['min'])}")
+        l_min, l_max = lvl.get("min"), lvl.get("max")
+        if l_min is not None and l_max is not None:
+            chips.append(f"Lvl {_fmt_num(l_min)}–{_fmt_num(l_max)}")
+        elif l_max is not None:
+            chips.append(f"Lvl ≤ {_fmt_num(l_max)}")
+        elif l_min is not None:
+            chips.append(f"Lvl ≥ {_fmt_num(l_min)}")
 
     ef = ((q_filters.get("equipment_filters") or {}).get("filters")) or {}
     if isinstance(ef.get("dps"), dict):
@@ -506,11 +825,37 @@ def format_payload_conditions(
     for grp in q_obj.get("stats") or []:
         if not isinstance(grp, dict):
             continue
-        for flt in grp.get("filters") or []:
+        grp_type = str(grp.get("type") or "and").strip().lower()
+        grp_filters = grp.get("filters") or []
+        if grp_type == "weight" and any("stat_3981240776" in str(f.get("id") or "") for f in grp_filters if isinstance(f, dict)):
+            gv = grp.get("value") if isinstance(grp.get("value"), dict) else {}
+            v_min, v_max = gv.get("min"), gv.get("max")
+            if v_min is not None and v_max is not None:
+                stat_entries.append(f"Spirit (All) {_fmt_num(v_min)}–{_fmt_num(v_max)}")
+            elif v_min is not None:
+                stat_entries.append(f"Spirit (All) ≥ {_fmt_num(v_min)}")
+            elif v_max is not None:
+                stat_entries.append(f"Spirit (All) ≤ {_fmt_num(v_max)}")
+            else:
+                stat_entries.append("Spirit (All)")
+            continue
+        for flt in grp_filters:
             if not isinstance(flt, dict) or not flt.get("id"):
                 continue
             sid = str(flt["id"])
             val = flt.get("value") if isinstance(flt.get("value"), dict) else {}
+            if sid.endswith(".stat_2954116742"):
+                if "option" in val:
+                    from ..notable_passives import get_notable_by_id
+
+                    try:
+                        nb = get_notable_by_id(int(val["option"]))
+                    except (ValueError, TypeError):
+                        nb = None
+                    stat_entries.append(f"Allocates: {nb.name if nb else val['option']}")
+                else:
+                    stat_entries.append(t("dash.upg.anoint_any_chip"))
+                continue
             s_lbl = _shorten_stat_label(sid, stat_labels)
             v_min, v_max = val.get("min"), val.get("max")
             if v_min is not None and v_max is not None:
@@ -599,26 +944,47 @@ def build_live_search_payload(
         if not (q_obj.get("name") and rarity != "unique"):
             type_filters["rarity"] = {"option": rarity}
 
-    # Fiyat aralığı filtresi (Min / Maks — exalted / chaos / divine / chance / alch / regal / vaal)
+    # Fiyat aralığı filtresi (Min / Maks — exalted_eq [option=null] / exalted / exalted_divine / chaos / divine / chance / alch / regal / vaal)
     price_obj: dict[str, Any] = copy.deepcopy(preserved.get("trade_filters_price") or {})
     has_min = bool(spec.min_price and spec.min_price > 0)
     has_max = bool(spec.max_price and spec.max_price > 0)
     if has_min or has_max:
-        cur = (spec.price_currency or "exalted").strip().lower()
+        cur = (spec.price_currency or "exalted_eq").strip().lower()
         if cur not in _ALLOWED_PRICE_CURRENCIES:
-            cur = "exalted"
+            cur = "exalted_eq"
         if has_min:
             price_obj["min"] = float(spec.min_price)
         if has_max:
             price_obj["max"] = float(spec.max_price)
-        price_obj["option"] = cur
+        if cur == "exalted_eq":
+            price_obj.pop("option", None)
+        else:
+            price_obj["option"] = cur
     if price_obj:
         trade_filters["price"] = price_obj
 
+    ilvl_obj: dict[str, int] = {}
     if spec.min_ilvl and spec.min_ilvl > 0:
-        type_filters["ilvl"] = {"min": int(spec.min_ilvl)}
-    if spec.max_req_level and spec.max_req_level > 0:
+        ilvl_obj["min"] = int(spec.min_ilvl)
+    if spec.max_ilvl and spec.max_ilvl > 0:
+        ilvl_obj["max"] = int(spec.max_ilvl)
+
+    no_req = is_no_req_level_item(
+        query_text=raw_name,
+        item_class=cls,
+        payload={"query": {**q_obj, "filters": {"type_filters": {"filters": type_filters}}}},
+    )
+    if no_req:
+        if spec.max_req_level and spec.max_req_level > 0 and "max" not in ilvl_obj:
+            ilvl_obj["max"] = int(spec.max_req_level)
+        req_filters.pop("lvl", None)
+    elif spec.max_req_level and spec.max_req_level > 0:
         req_filters["lvl"] = {"max": int(spec.max_req_level)}
+
+    if "min" in ilvl_obj and "max" in ilvl_obj and ilvl_obj["min"] > ilvl_obj["max"]:
+        ilvl_obj["min"], ilvl_obj["max"] = ilvl_obj["max"], ilvl_obj["min"]
+    if ilvl_obj:
+        type_filters["ilvl"] = ilvl_obj
     if spec.min_dps and spec.min_dps > 0:
         equip_filters["dps"] = {"min": float(spec.min_dps)}
     corr_opt = (spec.corrupt_state or "").strip().lower()
@@ -643,15 +1009,45 @@ def build_live_search_payload(
         q_obj["filters"] = filters
 
     stat_filters: list[dict[str, Any]] = []
+    weight_groups: list[dict[str, Any]] = []
     for st in spec.stats:
         sid = (st.stat_id or "").strip()
         if not sid:
             continue
+        if sid == WEIGHTED_SPIRIT_STAT_ID:
+            w_val: dict[str, float] = {}
+            lo, hi = st.min_val, st.max_val
+            if st.invert:
+                lo, hi = (-hi if hi is not None else None), (-lo if lo is not None else None)
+            if lo is not None:
+                w_val["min"] = float(lo)
+            if hi is not None:
+                w_val["max"] = float(hi)
+            w_grp: dict[str, Any] = {
+                "type": "weight",
+                "filters": [
+                    {"id": f"{orig}.stat_3981240776", "value": {"weight": 1}}
+                    for orig in ("explicit", "implicit", "fractured", "desecrated", "enchant")
+                ],
+            }
+            if w_val:
+                w_grp["value"] = w_val
+            weight_groups.append(w_grp)
+            continue
+        if st.option_id is not None:
+            stat_filters.append({"id": sid, "value": {"option": int(st.option_id)}})
+            continue
+        if sid.endswith(".stat_2954116742"):
+            stat_filters.append({"id": sid})
+            continue
         val_obj: dict[str, float] = {}
-        if st.min_val is not None:
-            val_obj["min"] = float(st.min_val)
-        if st.max_val is not None:
-            val_obj["max"] = float(st.max_val)
+        lo, hi = st.min_val, st.max_val
+        if st.invert:
+            lo, hi = (-hi if hi is not None else None), (-lo if lo is not None else None)
+        if lo is not None:
+            val_obj["min"] = float(lo)
+        if hi is not None:
+            val_obj["max"] = float(hi)
         entry: dict[str, Any] = {"id": sid}
         if val_obj:
             entry["value"] = val_obj
@@ -659,13 +1055,16 @@ def build_live_search_payload(
 
     grp_type = str(preserved.get("stats_group_type") or "and").strip().lower()
     grp_val = preserved.get("stats_group_value")
+    stats_out: list[dict[str, Any]] = []
     if stat_filters and grp_type and grp_type != "and":
         stat_group: dict[str, Any] = {"type": grp_type, "filters": stat_filters}
         if isinstance(grp_val, dict) and grp_val:
             stat_group["value"] = copy.deepcopy(grp_val)
-        q_obj["stats"] = [stat_group]
-    else:
-        q_obj["stats"] = [{"type": "and", "filters": stat_filters}]
+        stats_out.append(stat_group)
+    elif stat_filters or not weight_groups:
+        stats_out.append({"type": "and", "filters": stat_filters})
+    stats_out.extend(weight_groups)
+    q_obj["stats"] = stats_out
     return {"query": q_obj, "sort": {"price": "asc"}}
 
 
@@ -710,6 +1109,8 @@ class _LiveStatFilterRow(SharedStatFilterRow):
         stat_id: str = "",
         min_val: float | None = None,
         max_val: float | None = None,
+        option_id: int | None = None,
+        option_text: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(
@@ -717,6 +1118,8 @@ class _LiveStatFilterRow(SharedStatFilterRow):
             stat_id=stat_id,
             min_val=min_val,
             max_val=max_val,
+            option_id=option_id,
+            option_text=option_text,
             parent=parent,
         )
 
@@ -729,6 +1132,9 @@ class _LiveStatFilterRow(SharedStatFilterRow):
             min_val=uni.min_val,
             max_val=uni.max_val,
             display=uni.display,
+            option_id=uni.option_id,
+            option_text=uni.option_text,
+            invert=uni.invert,
         )
 
 
@@ -747,6 +1153,14 @@ class LiveSearchWindow(QDialog):
     ws_error_occurred = Signal(str, int)  # error_message, http_status
     watches_changed = Signal()
     watch_start_requested = Signal(str, str, object, str)  # watch_id, league, payload, label
+    drop_received = Signal(object, str, str, str)  # listing, watch_label, watch_id, live_url
+    listing_passive_marked = Signal(str, str)  # listing_id, reason ("sold" | "expired")
+    sound_state_changed = Signal(bool)
+    unread_cleared = Signal()
+    auth_expired_detected = Signal(int, str)  # http_status, reason
+    minimize_to_vertical_dock_requested = Signal()
+    auto_hideout_state_changed = Signal(bool, int)  # any_armed, armed_count
+    auto_hideout_requested = Signal(object, str)  # listing: TradeListing, watch_id: str
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -782,9 +1196,13 @@ class LiveSearchWindow(QDialog):
         self._min_exalted: float = 0.0
         self._cap_exalted: float = 0.0
         self._hide_above_cap: bool = False
+        self._poesessid_expired_banner_active: bool = False
 
-        # Çoklu takip durumu
+        # Çoklu takip durumu & thread-safe Auto-Hideout hızlı önbelleği
         self._watches: dict[str, LiveWatchSession] = {}
+        self._auto_ho_snapshot_lock = threading.RLock()
+        self._auto_ho_by_qid: dict[str, tuple[bool, float, float, str]] = {}
+        self._last_emitted_auto_ho_state: tuple[bool, int] | None = None
         self._primary_watch_id: str = ""
         self._editing_watch_id: str = ""
         self._has_external_watch_starter: bool = False
@@ -807,6 +1225,13 @@ class LiveSearchWindow(QDialog):
         self._empty_feed_table.hide()
         self.feed_table: QTableWidget = self._empty_feed_table
 
+        # Hız limiti farkındalıklı yedek yoklama durumu
+        self._rate_limit_provider: Any = None
+        self._search_cooldown_until: float = 0.0
+        self._fetch_cooldown_until: float = 0.0
+        self._last_auto_poll_mono: float = 0.0
+        self._last_auto_expiry_mono: float = 0.0
+
         # GGG WebSocket sessiz düşme durumuna karşı güvenli yedek kontrol zamanlayıcısı
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(_POLL_INTERVAL_MS)
@@ -821,28 +1246,71 @@ class LiveSearchWindow(QDialog):
         self.retranslate_ui()
         self._apply_toggle_button_styles()
         self._update_empty_state()
+        enable_selectable_labels(self)
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
 
-        # Header card
+        # Header card (2-row responsive header so 780px width never overflows in long locales)
         hdr = QFrame()
         hdr.setObjectName("SurfaceCard")
-        hdr_lay = QHBoxLayout(hdr)
-        hdr_lay.setContentsMargins(10, 7, 10, 7)
-        hdr_lay.setSpacing(6)
+        hdr_vbox = QVBoxLayout(hdr)
+        hdr_vbox.setContentsMargins(10, 7, 10, 7)
+        hdr_vbox.setSpacing(5)
+
+        hdr_top = QHBoxLayout()
+        hdr_top.setContentsMargins(0, 0, 0, 0)
+        hdr_top.setSpacing(6)
 
         self.title_lbl = QLabel()
         self.title_lbl.setStyleSheet("color:#F0CF7F;font-size:13px;font-weight:700;background:transparent;")
-        hdr_lay.addWidget(self.title_lbl)
+        hdr_top.addWidget(self.title_lbl)
 
         self.status_pill = QLabel()
         self.status_pill.setObjectName("BadgePill")
-        hdr_lay.addWidget(self.status_pill)
+        hdr_top.addWidget(self.status_pill)
 
-        hdr_lay.addStretch(1)
+        hdr_top.addStretch(1)
+
+        self.vertical_dock_btn = QPushButton(t("live.top.to_vertical_dock"))
+        self.vertical_dock_btn.setObjectName("GoldOutlineBtn")
+        self.vertical_dock_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.vertical_dock_btn.setToolTip(t("live.top.to_vertical_dock_tip"))
+        self.vertical_dock_btn.setStyleSheet(
+            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; font-weight: 700; }"
+        )
+        self.vertical_dock_btn.clicked.connect(self.minimize_to_vertical_dock_requested.emit)
+        hdr_top.addWidget(self.vertical_dock_btn)
+
+        self.clear_btn = QPushButton()
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.setStyleSheet("QPushButton { padding: 3px 9px; font-size: 11px; }")
+        self.clear_btn.clicked.connect(self.clear_feed)
+        hdr_top.addWidget(self.clear_btn)
+
+        self.browser_btn = QPushButton()
+        self.browser_btn.setObjectName("GoldOutlineBtn")
+        self.browser_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.browser_btn.setStyleSheet(
+            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; }"
+        )
+        self.browser_btn.clicked.connect(self._on_open_browser)
+        hdr_top.addWidget(self.browser_btn)
+
+        self.toggle_btn = QPushButton()
+        self.toggle_btn.setObjectName("GoldButton")
+        self.toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.toggle_btn.setStyleSheet("QPushButton#GoldButton { padding: 3px 11px; font-size: 11px; font-weight: 700; }")
+        self.toggle_btn.clicked.connect(self._on_toggle_clicked)
+        hdr_top.addWidget(self.toggle_btn)
+
+        hdr_vbox.addLayout(hdr_top)
+
+        hdr_lay = QHBoxLayout()
+        hdr_lay.setContentsMargins(0, 0, 0, 0)
+        hdr_lay.setSpacing(6)
 
         self.filter_toggle_btn = QPushButton()
         self.filter_toggle_btn.setCheckable(True)
@@ -864,6 +1332,12 @@ class LiveSearchWindow(QDialog):
         self.sound_btn.toggled.connect(self._on_sound_toggled)
         hdr_lay.addWidget(self.sound_btn)
 
+        self.auto_ho_master_btn = QPushButton()
+        self.auto_ho_master_btn.setCheckable(True)
+        self.auto_ho_master_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.auto_ho_master_btn.clicked.connect(self.toggle_all_auto_hideout)
+        hdr_lay.addWidget(self.auto_ho_master_btn)
+
         self.poll_btn = QPushButton()
         self.poll_btn.setCheckable(True)
         self.poll_btn.setChecked(True)
@@ -871,27 +1345,8 @@ class LiveSearchWindow(QDialog):
         self.poll_btn.toggled.connect(self._on_poll_toggled)
         hdr_lay.addWidget(self.poll_btn)
 
-        self.clear_btn = QPushButton()
-        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.clear_btn.setStyleSheet("QPushButton { padding: 3px 9px; font-size: 11px; }")
-        self.clear_btn.clicked.connect(self.clear_feed)
-        hdr_lay.addWidget(self.clear_btn)
-
-        self.browser_btn = QPushButton()
-        self.browser_btn.setObjectName("GoldOutlineBtn")
-        self.browser_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.browser_btn.setStyleSheet(
-            "QPushButton#GoldOutlineBtn { padding: 3px 9px; font-size: 11px; }"
-        )
-        self.browser_btn.clicked.connect(self._on_open_browser)
-        hdr_lay.addWidget(self.browser_btn)
-
-        self.toggle_btn = QPushButton()
-        self.toggle_btn.setObjectName("GoldButton")
-        self.toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.toggle_btn.setStyleSheet("QPushButton#GoldButton { padding: 3px 11px; font-size: 11px; font-weight: 700; }")
-        self.toggle_btn.clicked.connect(self._on_toggle_clicked)
-        hdr_lay.addWidget(self.toggle_btn)
+        hdr_lay.addStretch(1)
+        hdr_vbox.addLayout(hdr_lay)
 
         root.addWidget(hdr)
 
@@ -936,7 +1391,7 @@ class LiveSearchWindow(QDialog):
         row1.addWidget(self.flt_rarity_combo)
         fc_lay.addLayout(row1)
 
-        # Row 2: Buyout Price (Min – Max + Currency) & Item/Req/DPS bounds
+        # Row 2: Buyout Price (Min – Max + Currency) & iLvl / Area Level (Min – Max)
         row2 = QHBoxLayout()
         row2.setSpacing(6)
         self.flt_max_price_lbl = QLabel()
@@ -947,7 +1402,7 @@ class LiveSearchWindow(QDialog):
         self.flt_min_price_spin.setRange(0.0, 99999.0)
         self.flt_min_price_spin.setDecimals(1)
         self.flt_min_price_spin.setSingleStep(5.0)
-        self.flt_min_price_spin.setFixedSize(96, 26)
+        self.flt_min_price_spin.setFixedSize(86, 26)
         self.flt_min_price_spin.valueChanged.connect(lambda _v: (self._sync_cap_exalted(), self._refresh_query_preview()))
         row2.addWidget(self.flt_min_price_spin)
 
@@ -959,7 +1414,7 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_spin.setRange(0.0, 99999.0)
         self.flt_max_price_spin.setDecimals(1)
         self.flt_max_price_spin.setSingleStep(5.0)
-        self.flt_max_price_spin.setFixedSize(96, 26)
+        self.flt_max_price_spin.setFixedSize(86, 26)
         self.flt_max_price_spin.valueChanged.connect(lambda _v: (self._sync_cap_exalted(), self._refresh_query_preview()))
         row2.addWidget(self.flt_max_price_spin)
 
@@ -977,49 +1432,74 @@ class LiveSearchWindow(QDialog):
         row2.addWidget(self.flt_ilvl_lbl)
         self.flt_ilvl_spin = DarkSpinBox()
         self.flt_ilvl_spin.setRange(0, 100)
-        self.flt_ilvl_spin.setFixedSize(80, 26)
+        self.flt_ilvl_spin.setFixedSize(72, 26)
         self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
         row2.addWidget(self.flt_ilvl_spin)
 
+        ilvl_sep = QLabel("–")
+        ilvl_sep.setStyleSheet("color:#7D879E;font-size:12px;font-weight:700;background:transparent;")
+        row2.addWidget(ilvl_sep)
+
+        self.flt_ilvl_max_spin = DarkSpinBox()
+        self.flt_ilvl_max_spin.setRange(0, 100)
+        self.flt_ilvl_max_spin.setFixedSize(72, 26)
+        self.flt_ilvl_max_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
+        row2.addWidget(self.flt_ilvl_max_spin)
+        row2.addStretch(1)
+        fc_lay.addLayout(row2)
+
+        # Row 2b: Req Lvl / DPS + Corrupt toggle
+        row2b = QHBoxLayout()
+        row2b.setSpacing(8)
         self.flt_req_lvl_lbl = QLabel()
         self.flt_req_lvl_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
-        row2.addWidget(self.flt_req_lvl_lbl)
+        row2b.addWidget(self.flt_req_lvl_lbl)
         self.flt_req_lvl_spin = DarkSpinBox()
         self.flt_req_lvl_spin.setRange(0, 100)
-        self.flt_req_lvl_spin.setFixedSize(80, 26)
+        self.flt_req_lvl_spin.setFixedSize(70, 26)
         self.flt_req_lvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
-        row2.addWidget(self.flt_req_lvl_spin)
+        row2b.addWidget(self.flt_req_lvl_spin)
 
         self.flt_dps_lbl = QLabel()
         self.flt_dps_lbl.setStyleSheet("color:#9DA7BE;font-size:10px;background:transparent;")
-        row2.addWidget(self.flt_dps_lbl)
+        row2b.addWidget(self.flt_dps_lbl)
         self.flt_dps_spin = DarkDoubleSpinBox()
         self.flt_dps_spin.setRange(0.0, 9999.0)
         self.flt_dps_spin.setDecimals(0)
         self.flt_dps_spin.setSingleStep(25.0)
-        self.flt_dps_spin.setFixedSize(86, 26)
+        self.flt_dps_spin.setFixedSize(78, 26)
         self.flt_dps_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
-        row2.addWidget(self.flt_dps_spin)
-        row2.addStretch(1)
-        fc_lay.addLayout(row2)
+        row2b.addWidget(self.flt_dps_spin)
 
-        # Row 3: Corrupt / Instant / Hide Outside Range toggles (clean breathing room at 900px)
-        row2b = QHBoxLayout()
-        row2b.setSpacing(10)
         self.corrupt_toggle = SharedCorruptToggle()
         self.corrupt_toggle.state_changed.connect(lambda _s: self._refresh_query_preview())
         row2b.addWidget(self.corrupt_toggle)
+        row2b.addStretch(1)
+        fc_lay.addLayout(row2b)
+
+        # Row 2c: Filter Studio checkboxes row (Instant / Hide Outside Range / Auto-Hideout on drop)
+        row2c = QHBoxLayout()
+        row2c.setContentsMargins(0, 0, 0, 0)
+        row2c.setSpacing(12)
 
         self.flt_instant_chk = QCheckBox()
         self.flt_instant_chk.toggled.connect(lambda _c: self._refresh_query_preview())
-        row2b.addWidget(self.flt_instant_chk)
+        row2c.addWidget(self.flt_instant_chk)
 
         self.flt_hide_over_chk = QCheckBox()
         self.flt_hide_over_chk.toggled.connect(lambda _c: self._sync_cap_exalted())
-        row2b.addWidget(self.flt_hide_over_chk)
+        row2c.addWidget(self.flt_hide_over_chk)
 
-        row2b.addStretch(1)
-        fc_lay.addLayout(row2b)
+        self.flt_auto_ho_chk = QCheckBox(t("live.auto_ho.flt_chk"))
+        self.flt_auto_ho_chk.setToolTip(t("live.auto_ho.flt_tip"))
+        self.flt_auto_ho_chk.setStyleSheet(
+            "QCheckBox { color: #F5D78E; font-weight: 700; }"
+            "QCheckBox::indicator:checked { background: #FFB830; border: 1px solid #FFF0B3; border-radius: 3px; }"
+        )
+        row2c.addWidget(self.flt_auto_ho_chk)
+
+        row2c.addStretch(1)
+        fc_lay.addLayout(row2c)
 
         # Smart 1-click chips bar (Unique / Magic / Rare / Vaal Hunt)
         self.smart_chips_bar = SharedStatChipsBar()
@@ -1236,11 +1716,276 @@ class LiveSearchWindow(QDialog):
     def watch_count(self) -> int:
         return len(self._watches)
 
+    def auto_hideout_watch_count(self) -> int:
+        return sum(1 for w in self._watches.values() if bool(w.auto_hideout))
+
+    def _is_watch_eligible_for_auto_hideout(self, sess: LiveWatchSession) -> bool:
+        if not sess.auto_hideout or not (sess.query_id or "").strip():
+            return False
+        if self._is_watch_active(sess):
+            return True
+        # Offscreen/headless callers with auto_open=False have manual_stop=False and no fatal WS error
+        return (not sess.manual_stop) and (not sess.last_ws_error)
+
+    def _rebuild_auto_hideout_snapshot(self, *, force_emit: bool = False) -> None:
+        snap: dict[str, tuple[bool, float, float, str]] = {}
+        for sess in self._watches.values():
+            qid = (sess.query_id or "").strip()
+            if not qid:
+                continue
+            armed = self._is_watch_eligible_for_auto_hideout(sess)
+            entry = (armed, float(sess.min_exalted or 0.0), float(sess.cap_exalted or 0.0), sess.watch_id)
+            prev = snap.get(qid)
+            if prev is None or (armed and not prev[0]):
+                snap[qid] = entry
+        with self._auto_ho_snapshot_lock:
+            self._auto_ho_by_qid = snap
+
+        armed_cnt = self.auto_hideout_watch_count()
+        state_pair = (armed_cnt > 0, armed_cnt)
+        if force_emit or state_pair != self._last_emitted_auto_ho_state:
+            self._last_emitted_auto_ho_state = state_pair
+            self.auto_hideout_state_changed.emit(state_pair[0], state_pair[1])
+
+    def get_auto_hideout_spec_for_query(self, query_id: str) -> tuple[bool, float, float, str]:
+        """Arka plan /fetch iş parçacığından Qt bileşenlerine dokunmadan 0ms'de Auto-Hideout durumunu döndürür."""
+        qid = (query_id or "").strip()
+        if not qid:
+            return False, 0.0, 0.0, ""
+        with self._auto_ho_snapshot_lock:
+            return self._auto_ho_by_qid.get(qid, (False, 0.0, 0.0, ""))
+
+    def set_watch_auto_hideout(
+        self,
+        watch_id: str,
+        enabled: bool,
+        *,
+        announce: bool = False,
+    ) -> bool:
+        """Tek bir takibin Otomatik Hideout modunu günceller ve kalıcı olarak kaydeder."""
+        sess = self._watches.get((watch_id or "").strip())
+        if sess is None:
+            return False
+        new_val = bool(enabled)
+        changed = bool(sess.auto_hideout) != new_val
+        sess.auto_hideout = new_val
+        self._refresh_watch_header(sess)
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot(force_emit=changed)
+        if changed and not self._suppress_watch_persist:
+            self.watches_changed.emit()
+        if announce:
+            armed_cnt = self.auto_hideout_watch_count()
+            if new_val:
+                self.show_action_feedback(
+                    t("live.auto_ho.armed_feedback", count=max(1, armed_cnt)),
+                    kind="success",
+                )
+            elif armed_cnt == 0:
+                self.show_action_feedback(t("live.auto_ho.disarmed_feedback"), kind="info")
+            else:
+                self.show_action_feedback(
+                    t("live.auto_ho.armed_feedback", count=armed_cnt),
+                    kind="info",
+                )
+        return True
+
+    def toggle_all_auto_hideout(self, _checked: Any = None) -> int:
+        """Üst çubuk veya dikey minibar ana şalterinden tüm takiplerde Otomatik Hideout'u açar/kapatır."""
+        del _checked
+        armed_cnt = self.auto_hideout_watch_count()
+        if armed_cnt > 0:
+            for sess in self._watches.values():
+                if sess.auto_hideout:
+                    sess.auto_hideout = False
+                    self._refresh_watch_header(sess)
+            self._apply_toggle_button_styles()
+            self._rebuild_auto_hideout_snapshot(force_emit=True)
+            if not self._suppress_watch_persist:
+                self.watches_changed.emit()
+            self.show_action_feedback(t("live.auto_ho.disarmed_feedback"), kind="info")
+            return 0
+
+        if not self._watches:
+            if hasattr(self, "flt_auto_ho_chk"):
+                if self.flt_auto_ho_chk.isChecked():
+                    self.flt_auto_ho_chk.setChecked(False)
+                    self._apply_toggle_button_styles()
+                    self._rebuild_auto_hideout_snapshot(force_emit=True)
+                    self.show_action_feedback(t("live.auto_ho.disarmed_feedback"), kind="info")
+                    return 0
+                self.flt_auto_ho_chk.setChecked(True)
+            self._apply_toggle_button_styles()
+            self._rebuild_auto_hideout_snapshot(force_emit=True)
+            self.show_action_feedback(t("live.auto_ho.armed_feedback", count=0), kind="info")
+            return 0
+
+        active_watches = [w for w in self._watches.values() if self._is_watch_active(w)]
+        targets = active_watches if active_watches else list(self._watches.values())
+        for sess in targets:
+            sess.auto_hideout = True
+            self._refresh_watch_header(sess)
+        new_count = self.auto_hideout_watch_count()
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot(force_emit=True)
+        if not self._suppress_watch_persist:
+            self.watches_changed.emit()
+        self.show_action_feedback(
+            t("live.auto_ho.armed_feedback", count=new_count),
+            kind="success",
+        )
+        return new_count
+
+    def watches_summary_for_dock(self) -> tuple[list[dict[str, Any]], int, int]:
+        """Dikey minibar için (watches_list, active_count, total_count) özetini üretir."""
+        watches_list: list[dict[str, Any]] = []
+        for sess in reversed(list(self._watches.values())):
+            is_act = self._is_watch_active(sess)
+            is_conn = bool(sess.auth_ok or sess.connected)
+            watches_list.append(
+                {
+                    "watch_id": sess.watch_id,
+                    "label": sess.label or sess.query_id or sess.league or "Live Watch",
+                    "active": is_act,
+                    "connected": is_conn,
+                    "auto_hideout": bool(sess.auto_hideout),
+                    "price_hint": _extract_watch_price_hint(
+                        sess.payload, sess.cap_exalted, sess.min_exalted
+                    ),
+                    "unread": int(sess.unread_count or 0),
+                }
+            )
+        active_cnt = sum(1 for w in watches_list if w["active"])
+        return watches_list, active_cnt, len(watches_list)
+
+    def set_poesessid_expired_banner(self, expired: bool, detail: str = "") -> None:
+        """POESESSID süresi dolduğunda veya yenilendiğinde üst uyarı çubuğunu günceller."""
+        del detail
+        if expired:
+            self._poesessid_expired_banner_active = True
+            self._show_banner(t("poesessid.expired_banner"), kind="error", show_settings=True)
+            self.settings_btn.setText(t("poesessid.renew_btn"))
+            enable_selectable_labels(self.banner_frame)
+            return
+
+        was_expired = self._poesessid_expired_banner_active
+        self._poesessid_expired_banner_active = False
+        self.settings_btn.setText(t("live.btn.settings"))
+        for w in self._watches.values():
+            if w.last_ws_error in ("HTTP 401", "HTTP 403"):
+                w.last_ws_error = ""
+        if was_expired and not any(w.last_ws_error for w in self._watches.values()):
+            self._hide_banner()
+
+    def _notify_auth_expired(self, http_status: int, reason: str = "") -> None:
+        if not self._poesessid or int(http_status) != 401:
+            return
+        self.set_poesessid_expired_banner(True, detail=reason)
+        self.auth_expired_detected.emit(int(http_status), str(reason or f"HTTP {http_status}"))
+
+    def toggle_all_watches_from_dock(self) -> None:
+        """Dikey minibar üzerinden aktif takipleri duraklatır veya kayıtlı takipleri başlatır."""
+        if self.active_watch_count() > 0:
+            self.stop_session()
+            return
+        if not self._poesessid:
+            self._last_explicit_status = (t("live.status.no_sess"), "#F3CA63")
+            self._set_status(t("live.status.no_sess"), "#F3CA63")
+            self._show_banner(t("live.err.no_sess"), kind="warning", show_settings=True)
+            self._sync_global_state()
+            return
+        if self._watches:
+            self._hide_banner()
+            for wid in list(self._watches.keys())[:8]:
+                self.start_watch(wid)
+        else:
+            self._sync_global_state()
+
+    def focus_watch(self, watch_id: str) -> None:
+        """Dikey minibardan seçilen takip kartına kaydırır ve vurgular."""
+        wid = (watch_id or "").strip()
+        sess = self._watches.get(wid)
+        if sess is None:
+            return
+        self._set_primary_watch(wid)
+        if not sess.expanded:
+            sess.expanded = True
+        had_unread = bool(sess.unread_count > 0 or sess.unread_ids)
+        if had_unread:
+            sess.unread_count = 0
+            sess.unread_ids.clear()
+            if self.total_unread_count() == 0:
+                self.stop_drop_alert_feedback()
+                self.unread_cleared.emit()
+        self._refresh_watch_header(sess)
+        self._sync_global_state()
+        if sess.card_frame is not None and hasattr(self, "watch_scroll"):
+            self.watch_scroll.ensureWidgetVisible(sess.card_frame, 0, 24)
+            sess.card_frame.setStyleSheet(
+                "QFrame#WatchCard { background: #1D2536; border: 1.5px solid #F3CA63; border-radius: 7px; }"
+            )
+            QTimer.singleShot(
+                1100,
+                lambda s=sess: self._refresh_watch_header(s) if s.watch_id in self._watches else None,
+            )
+
+    def set_sound_enabled(self, enabled: bool, *, emit_signal: bool = False) -> None:
+        """Sesli düşüş uyarısını sinyal döngüsü oluşturmadan günceller."""
+        self._sound_enabled = bool(enabled)
+        if not self._sound_enabled:
+            stop_live_drop_alert()
+        self.sound_btn.blockSignals(True)
+        self.sound_btn.setChecked(self._sound_enabled)
+        self.sound_btn.blockSignals(False)
+        self._apply_toggle_button_styles()
+        if emit_signal:
+            self.sound_state_changed.emit(self._sound_enabled)
+
     def set_poesessid(self, poesessid: str) -> None:
-        self._poesessid = (poesessid or "").strip()
+        clean = (poesessid or "").strip()
+        changed = clean != self._poesessid
+        self._poesessid = clean
+        if changed:
+            self._poesessid_expired_banner_active = False
+            self.settings_btn.setText(t("live.btn.settings"))
+            no_sess_txt = t("live.status.no_sess")
+            for w in self._watches.values():
+                if w.status_text in ("HTTP 401", "HTTP 403", no_sess_txt) or w.last_ws_error in (
+                    "HTTP 401",
+                    "HTTP 403",
+                    "WS auth:false",
+                ):
+                    w.last_ws_error = ""
+                    w.ws_error_is_retry = False
+                    if not w.connected:
+                        w.status_text = t("live.status.stopped") if clean else no_sess_txt
+                        w.status_color = "#8E97AD" if clean else "#F3CA63"
+                    self._refresh_watch_header(w)
+            if self._last_explicit_status[0] in ("HTTP 401", "HTTP 403", no_sess_txt):
+                self._last_explicit_status = (t("live.status.stopped"), "#8E97AD")
+            if not any(w.last_ws_error for w in self._watches.values()):
+                self._hide_banner()
+            self._sync_global_state()
 
     def set_external_watch_starter(self, enabled: bool) -> None:
         self._has_external_watch_starter = bool(enabled)
+
+    def set_rate_limit_provider(self, provider: Any) -> None:
+        self._rate_limit_provider = provider
+
+    def _rate_limit_remaining(self, bucket: str, *, background: bool = True) -> float:
+        now = time.monotonic()
+        local_until = self._search_cooldown_until if bucket == "search" else self._fetch_cooldown_until
+        best = max(0.0, local_until - now)
+        provider = self._rate_limit_provider
+        if callable(provider):
+            try:
+                ext = float(provider(bucket, background=background))
+                if ext > best:
+                    best = ext
+            except Exception:
+                pass
+        return best
 
     def _normalized_watch_live_url(
         self,
@@ -1268,6 +2013,7 @@ class LiveSearchWindow(QDialog):
                     payload=copy.deepcopy(sess.payload) if isinstance(sess.payload, dict) else None,
                     hide_above_cap=bool(sess.hide_above_cap),
                     expanded=bool(sess.expanded),
+                    auto_hideout=bool(sess.auto_hideout),
                 )
             )
         return items
@@ -1282,6 +2028,7 @@ class LiveSearchWindow(QDialog):
         if poesessid is not None:
             self.set_poesessid(poesessid)
         restored = 0
+        any_migrated = False
         self._suppress_watch_persist = True
         try:
             for item in saved or []:
@@ -1292,18 +2039,26 @@ class LiveSearchWindow(QDialog):
                 has_payload = isinstance(item.payload, dict)
                 if not has_payload and not (item.league and item.query_id):
                     continue
-                norm_url = self._normalized_watch_live_url(item.league, item.live_url, item.payload)
+                clean_payload = None
+                migrated = False
+                if has_payload:
+                    clean_payload, migrated = sanitize_live_query_payload(item.payload)
+                effective_qid = "" if migrated else item.query_id
+                effective_url = "" if migrated else item.live_url
+                if migrated:
+                    any_migrated = True
+                norm_url = self._normalized_watch_live_url(item.league, effective_url, clean_payload)
                 label = (item.label or "").strip() or _derive_watch_label(
-                    item.payload,
-                    fallback=item.query_id or item.league,
+                    clean_payload,
+                    fallback=effective_qid or item.league,
                 )
                 conditions = (
-                    format_payload_conditions(item.payload, stat_labels=self._stat_label_map)
+                    format_payload_conditions(clean_payload, stat_labels=self._stat_label_map)
                     if has_payload
                     else []
                 )
                 min_ex, cap_ex = (
-                    _extract_price_bounds(item.payload, self._rates)
+                    _extract_price_bounds(clean_payload, self._rates)
                     if has_payload
                     else (0.0, 0.0)
                 )
@@ -1311,14 +2066,15 @@ class LiveSearchWindow(QDialog):
                 sess = LiveWatchSession(
                     watch_id=item.watch_id,
                     league=item.league,
-                    query_id=item.query_id,
+                    query_id=effective_qid,
                     live_url=norm_url,
-                    payload=copy.deepcopy(item.payload) if has_payload else None,
+                    payload=clean_payload if has_payload else None,
                     label=label,
                     conditions=conditions,
                     min_exalted=min_ex,
                     cap_exalted=cap_ex,
                     hide_above_cap=bool(item.hide_above_cap),
+                    auto_hideout=bool(getattr(item, "auto_hideout", False)),
                     expanded=bool(item.expanded),
                     status_text=t("live.status.stopped"),
                     status_color="#8E97AD",
@@ -1334,6 +2090,11 @@ class LiveSearchWindow(QDialog):
         finally:
             self._suppress_watch_persist = False
 
+        if any_migrated:
+            self.watches_changed.emit()
+
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot(force_emit=(restored > 0))
         if restored > 0:
             self._update_empty_state()
             prim = self._primary_watch()
@@ -1341,6 +2102,23 @@ class LiveSearchWindow(QDialog):
             self._sync_global_state()
             self.show_action_feedback(t("live.saved.restored", count=restored), kind="info")
         return restored
+
+    def _seed_watch_poll_baseline(
+        self,
+        sess: LiveWatchSession,
+        *,
+        initial_total: int | None,
+        initial_result_ids: list[str] | None,
+    ) -> None:
+        """Kayıt anındaki (T=0) en yeni ilan ID'lerini baseline'a tohumlar; böylece ilk otomatik yoklama yeni düşen ilanı yutmaz."""
+        if initial_result_ids is not None:
+            sess.poll_baseline_ids = {
+                str(x).strip() for x in initial_result_ids if str(x).strip()
+            }
+            sess.poll_initialized = True
+        elif initial_total == 0:
+            sess.poll_baseline_ids.clear()
+            sess.poll_initialized = True
 
     def complete_watch_registration(
         self,
@@ -1351,6 +2129,8 @@ class LiveSearchWindow(QDialog):
         live_url: str,
         poesessid: str,
         error: str = "",
+        initial_total: int | None = None,
+        initial_result_ids: list[str] | None = None,
     ) -> None:
         """Geri yüklenen bir takibin taze query_id kaydı tamamlandığında çağrılır."""
         sess = self._watches.get(watch_id)
@@ -1372,6 +2152,12 @@ class LiveSearchWindow(QDialog):
         sess.league = (league or "").strip() or sess.league
         sess.query_id = (query_id or "").strip()
         sess.live_url = (live_url or "").strip() or sess.live_url
+        sess.poll_total = int(initial_total) if initial_total is not None else None
+        self._seed_watch_poll_baseline(
+            sess,
+            initial_total=initial_total,
+            initial_result_ids=initial_result_ids,
+        )
         sess.needs_registration = False
         sess.last_ws_error = ""
         sess.ws_error_is_retry = False
@@ -1403,6 +2189,16 @@ class LiveSearchWindow(QDialog):
     def total_unread_count(self) -> int:
         return sum(w.unread_count for w in self._watches.values())
 
+    def known_poll_ids(self, query_id: str) -> set[str] | None:
+        """Bilinen baseline/aktif/silinen ID kümesini döndürür; yeni ID yoksa /api/trade/fetch atlanır."""
+        qid = (query_id or "").strip()
+        for w in self._watches.values():
+            if qid and w.query_id == qid:
+                if not w.poll_initialized:
+                    return None
+                return set(w.poll_baseline_ids) | set(w.listing_ids) | set(w.dismissed_ids)
+        return None
+
     def watch_payload(self, query_id: str) -> dict[str, Any] | None:
         qid = (query_id or "").strip()
         for w in self._watches.values():
@@ -1422,6 +2218,9 @@ class LiveSearchWindow(QDialog):
                         self._stat_label_map[sid] = disp
             except Exception:
                 pass
+        self._stat_label_map.setdefault(WEIGHTED_SPIRIT_STAT_ID, "+# total to Spirit (Explicit + Implicit)")
+        self._stat_label_map.setdefault(ANOINTS_ENCHANT_STAT_ID, "Allocates #")
+        self._stat_label_map.setdefault("explicit.stat_3981240776", "# to Spirit")
         entries = self._current_catalog_entries()
         for row in self._stat_rows:
             row.set_entries(entries)
@@ -1433,13 +2232,17 @@ class LiveSearchWindow(QDialog):
     def set_rates(self, rates: CurrencyRates | None) -> None:
         self._rates = rates
         self._sync_cap_exalted()
+        bounds_changed = False
         for sess in self._watches.values():
             if sess.payload:
                 new_min, new_cap = _extract_price_bounds(sess.payload, self._rates)
                 if new_min != sess.min_exalted or new_cap != sess.cap_exalted:
                     sess.min_exalted = new_min
                     sess.cap_exalted = new_cap
+                    bounds_changed = True
                     self._render_watch_feed(sess)
+        if bounds_changed:
+            self._rebuild_auto_hideout_snapshot()
 
     def set_filters_visible(self, visible: bool) -> None:
         self.filter_toggle_btn.setChecked(visible)
@@ -1458,15 +2261,17 @@ class LiveSearchWindow(QDialog):
             rarity=str(self.flt_rarity_combo.currentData() or "any"),
             min_price=float(self.flt_min_price_spin.value()),
             max_price=float(self.flt_max_price_spin.value()),
-            price_currency=str(self.flt_currency_combo.currentData() or "exalted"),
+            price_currency=str(self.flt_currency_combo.currentData() or "exalted_eq"),
             instant_only=self.flt_instant_chk.isChecked(),
             hide_above_cap=self.flt_hide_over_chk.isChecked(),
             min_ilvl=int(self.flt_ilvl_spin.value()),
+            max_ilvl=int(self.flt_ilvl_max_spin.value()),
             max_req_level=int(self.flt_req_lvl_spin.value()),
             min_dps=float(self.flt_dps_spin.value()),
             corrupt_state=self.corrupt_toggle.corrupt_state(),
             stats=stat_specs,
             preserved_filters=copy.deepcopy(self._preserved_filters),
+            auto_hideout=self.flt_auto_ho_chk.isChecked(),
         )
 
     def build_current_payload(self) -> dict[str, Any]:
@@ -1480,11 +2285,14 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_spin.setValue(0.0)
         self.flt_currency_combo.setCurrentIndex(0)
         self.flt_ilvl_spin.setValue(0)
+        self.flt_ilvl_max_spin.setValue(0)
         self.flt_req_lvl_spin.setValue(0)
         self.flt_dps_spin.setValue(0.0)
         self.corrupt_toggle.set_corrupt_state("")
         self.flt_instant_chk.setChecked(False)
         self.flt_hide_over_chk.setChecked(False)
+        if hasattr(self, "flt_auto_ho_chk"):
+            self.flt_auto_ho_chk.setChecked(False)
         for row in list(self._stat_rows):
             self._remove_stat_row(row)
         self._preserved_filters = {}
@@ -1499,6 +2307,9 @@ class LiveSearchWindow(QDialog):
 
     def prefill_from_payload(self, payload: dict[str, Any] | None, *, label: str = "") -> None:
         """Mevcut Trade2 sorgusunu Filtre Stüdyosu alanlarına yükler."""
+        if not isinstance(payload, dict):
+            return
+        payload, _migrated = sanitize_live_query_payload(payload)
         if not isinstance(payload, dict):
             return
         q_obj = payload.get("query") or {}
@@ -1540,7 +2351,8 @@ class LiveSearchWindow(QDialog):
         if isinstance(trf.get("price"), dict):
             p_min = trf["price"].get("min")
             p_max = trf["price"].get("max")
-            p_opt = str(trf["price"].get("option") or "exalted").lower()
+            raw_opt = trf["price"].get("option")
+            p_opt = str(raw_opt).strip().lower() if raw_opt else "exalted_eq"
             if p_min is not None:
                 try:
                     self.flt_min_price_spin.setValue(float(p_min))
@@ -1560,11 +2372,17 @@ class LiveSearchWindow(QDialog):
 
         mf = ((q_filters.get("misc_filters") or {}).get("filters")) or {}
         ilvl_obj = tf.get("ilvl") if isinstance(tf.get("ilvl"), dict) else (mf.get("ilvl") if isinstance(mf.get("ilvl"), dict) else None)
-        if isinstance(ilvl_obj, dict) and ilvl_obj.get("min") is not None:
-            try:
-                self.flt_ilvl_spin.setValue(int(ilvl_obj["min"]))
-            except (TypeError, ValueError):
-                pass
+        if isinstance(ilvl_obj, dict):
+            if ilvl_obj.get("min") is not None:
+                try:
+                    self.flt_ilvl_spin.setValue(int(ilvl_obj["min"]))
+                except (TypeError, ValueError):
+                    pass
+            if ilvl_obj.get("max") is not None:
+                try:
+                    self.flt_ilvl_max_spin.setValue(int(ilvl_obj["max"]))
+                except (TypeError, ValueError):
+                    pass
         if isinstance(mf.get("corrupted"), dict):
             corr_opt = str(mf["corrupted"].get("option") or "").lower()
             self.corrupt_toggle.set_corrupt_state(corr_opt)
@@ -1597,18 +2415,39 @@ class LiveSearchWindow(QDialog):
             preserved["map_filters"] = copy.deepcopy(map_f)
 
         stat_groups = [g for g in (q_obj.get("stats") or []) if isinstance(g, dict)]
-        if stat_groups:
-            first_grp = stat_groups[0]
-            grp_type = str(first_grp.get("type") or "and").strip().lower()
-            if grp_type and grp_type != "and":
-                preserved["stats_group_type"] = grp_type
-                if isinstance(first_grp.get("value"), dict):
-                    preserved["stats_group_value"] = copy.deepcopy(first_grp["value"])
+        preserved_group = False
         for grp in stat_groups:
-            for flt in grp.get("filters") or []:
-                if not isinstance(flt, dict) or not flt.get("id"):
-                    continue
-                val = flt.get("value") or {}
+            grp_type = str(grp.get("type") or "and").strip().lower()
+            grp_filters = [f for f in (grp.get("filters") or []) if isinstance(f, dict) and f.get("id")]
+            if grp_type == "weight" and grp_filters and all("stat_3981240776" in str(f.get("id") or "") for f in grp_filters):
+                gv = grp.get("value") if isinstance(grp.get("value"), dict) else {}
+                self._add_stat_row(
+                    stat_id=WEIGHTED_SPIRIT_STAT_ID,
+                    min_val=float(gv["min"]) if gv.get("min") is not None else None,
+                    max_val=float(gv["max"]) if gv.get("max") is not None else None,
+                )
+                continue
+            if not preserved_group and grp_type and grp_type != "and":
+                preserved["stats_group_type"] = grp_type
+                if isinstance(grp.get("value"), dict):
+                    preserved["stats_group_value"] = copy.deepcopy(grp["value"])
+                preserved_group = True
+            for flt in grp_filters:
+                val = flt.get("value") if isinstance(flt.get("value"), dict) else {}
+                opt_raw = val.get("option") if isinstance(val, dict) else None
+                if opt_raw is not None:
+                    try:
+                        opt_id = int(opt_raw)
+                    except (TypeError, ValueError):
+                        opt_id = None
+                    if opt_id is not None:
+                        nb = get_notable_by_id(opt_id)
+                        self._add_stat_row(
+                            stat_id=str(flt["id"]),
+                            option_id=opt_id,
+                            option_text=nb.name if nb is not None else str(opt_id),
+                        )
+                        continue
                 self._add_stat_row(
                     stat_id=str(flt["id"]),
                     min_val=float(val["min"]) if isinstance(val, dict) and val.get("min") is not None else None,
@@ -1628,12 +2467,17 @@ class LiveSearchWindow(QDialog):
         query_payload: dict[str, Any] | None = None,
         watch_id: str | None = None,
         hide_above_cap: bool = False,
+        auto_hideout: bool | None = None,
         auto_open: bool = True,
+        initial_total: int | None = None,
+        initial_result_ids: list[str] | None = None,
     ) -> str:
         """Yeni bir eşzamanlı canlı takip ekler veya mevcut olanı günceller."""
         lg = (league or "").strip()
         qid = (query_id or "").strip()
         url = (live_url or "").strip()
+        if isinstance(query_payload, dict):
+            query_payload, _migrated = sanitize_live_query_payload(query_payload)
         self._poesessid = (poesessid or "").strip()
         self._sync_cap_exalted()
 
@@ -1663,6 +2507,11 @@ class LiveSearchWindow(QDialog):
 
         sess = self._watches.get(target_id)
         if sess is None:
+            effective_auto_ho = (
+                bool(self.flt_auto_ho_chk.isChecked())
+                if (auto_hideout is None and hasattr(self, "flt_auto_ho_chk"))
+                else bool(auto_hideout)
+            )
             ws = self._create_watch_socket(target_id)
             sess = LiveWatchSession(
                 watch_id=target_id,
@@ -1675,11 +2524,18 @@ class LiveSearchWindow(QDialog):
                 min_exalted=min_ex,
                 cap_exalted=cap_ex,
                 hide_above_cap=bool(hide_above_cap),
+                auto_hideout=effective_auto_ho,
                 status_text=t("live.status.stopped"),
                 status_color="#8E97AD",
                 ws=ws,
+                poll_total=int(initial_total) if initial_total is not None else None,
                 needs_registration=not bool(qid),
                 registering=False,
+            )
+            self._seed_watch_poll_baseline(
+                sess,
+                initial_total=initial_total,
+                initial_result_ids=initial_result_ids,
             )
             self._watches[target_id] = sess
             self._build_watch_card(sess)
@@ -1699,6 +2555,14 @@ class LiveSearchWindow(QDialog):
             if label or (editing_in_place and query_payload is not None):
                 sess.label = effective_label
             sess.hide_above_cap = bool(hide_above_cap)
+            if auto_hideout is not None:
+                sess.auto_hideout = bool(auto_hideout)
+            elif editing_in_place and hasattr(self, "flt_auto_ho_chk"):
+                sess.auto_hideout = bool(self.flt_auto_ho_chk.isChecked())
+            if initial_total is not None:
+                sess.poll_total = int(initial_total)
+            elif needs_reconnect:
+                sess.poll_total = None
             if needs_reconnect:
                 self._stop_watch_socket(sess)
                 sess.listings.clear()
@@ -1708,11 +2572,24 @@ class LiveSearchWindow(QDialog):
                 sess.dismissed_ids.clear()
                 sess.unread_ids.clear()
                 sess.unread_count = 0
+                sess.poll_initialized = False
+                sess.poll_baseline_ids.clear()
+                sess.poll_drops_received = 0
+                sess.ws_ids_received = 0
+                sess.ws_auth_mono = 0.0
+                sess.last_ws_drop_mono = 0.0
                 self._render_watch_feed(sess)
+            self._seed_watch_poll_baseline(
+                sess,
+                initial_total=initial_total,
+                initial_result_ids=initial_result_ids,
+            )
 
         self._set_primary_watch(target_id)
         self._update_empty_state()
         self._update_window_title(effective_label if len(self._watches) == 1 else "")
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot()
         if not self._suppress_watch_persist:
             self.watches_changed.emit()
 
@@ -1756,6 +2633,7 @@ class LiveSearchWindow(QDialog):
         self._sync_cap_exalted()
         target_id = self._primary_watch_id if self._primary_watch_id in self._watches else "default"
         existing = self._watches.get(target_id)
+        keep_auto_ho = bool(existing.auto_hideout) if existing is not None else False
         if existing is not None:
             self._stop_watch_socket(existing)
             existing.listings.clear()
@@ -1767,6 +2645,7 @@ class LiveSearchWindow(QDialog):
             existing.unread_count = 0
             self._render_watch_feed(existing)
         self.action_lbl.setText("")
+        flt_auto = bool(self.flt_auto_ho_chk.isChecked()) if hasattr(self, "flt_auto_ho_chk") else False
         self.add_or_update_watch(
             league,
             query_id,
@@ -1776,6 +2655,7 @@ class LiveSearchWindow(QDialog):
             query_payload=query_payload,
             watch_id=target_id,
             hide_above_cap=self.flt_hide_over_chk.isChecked(),
+            auto_hideout=bool(keep_auto_ho or flt_auto),
             auto_open=True,
         )
 
@@ -1984,30 +2864,83 @@ class LiveSearchWindow(QDialog):
     def _on_poll_timer_tick(self) -> None:
         if not self._poll_enabled or not self._poesessid:
             return
+        if self._rate_limit_remaining("search", background=True) > 0.0:
+            return
+        now = time.monotonic()
+        if self._last_auto_poll_mono > 0.0 and (now - self._last_auto_poll_mono) < _GLOBAL_POLL_MIN_GAP_S:
+            return
+        eligible: list[tuple[float, str]] = []
         for wid, sess in list(self._watches.items()):
             if not self._is_watch_active(sess):
                 continue
             if sess.poll_in_flight or not isinstance(sess.payload, dict):
                 continue
-            if sess.status_text in ("HTTP 401", "HTTP 403"):
+            if sess.status_text in ("HTTP 401", "HTTP 403", "HTTP 429"):
                 continue
-            self.trigger_watch_poll(wid, force_show=False)
+            if sess.auth_ok:
+                # PoE 2 1.0 sessiz WebSocket koruması: auth:true sonrası veya son WS drop'tan itibaren
+                # 40sn sessizlik olduysa hız-limiti dostu hibrit HTTP kontrolü devreye girer
+                last_ws_live = max(sess.ws_auth_mono, sess.last_ws_drop_mono, sess.ws_connected_mono)
+                if last_ws_live > 0.0 and (now - last_ws_live) < _WS_SILENT_POLL_GRACE_S:
+                    continue
+                if sess.last_poll_mono > 0.0 and (now - sess.last_poll_mono) < _WATCH_SILENT_POLL_COOLDOWN_S:
+                    continue
+            else:
+                # Yeni açılan WS bağlantısına doğrulama için kısa süre tanı
+                if (
+                    sess.connected
+                    and sess.ws_connected_mono > 0.0
+                    and (now - sess.ws_connected_mono) < 20.0
+                ):
+                    continue
+                if sess.last_poll_mono > 0.0 and (now - sess.last_poll_mono) < _WATCH_FALLBACK_COOLDOWN_S:
+                    continue
+            eligible.append((sess.last_poll_mono, wid))
+        if not eligible:
+            return
+        eligible.sort(key=lambda pair: pair[0])
+        _ts, chosen_wid = eligible[0]
+        chosen = self._watches.get(chosen_wid)
+        if chosen is None:
+            return
+        self._last_auto_poll_mono = now
+        chosen.last_poll_mono = now
+        self.trigger_watch_poll(chosen_wid, force_show=False)
 
     def _on_expiry_timer_tick(self) -> None:
         if not self._poesessid:
             return
+        if self._rate_limit_remaining("fetch", background=True) > 0.0:
+            return
+        now = time.monotonic()
+        eligible: list[tuple[float, str]] = []
         for wid, sess in list(self._watches.items()):
             if not self._is_watch_active(sess):
                 continue
             if sess.poll_in_flight or sess.expiry_check_in_flight:
                 continue
-            if sess.status_text in ("HTTP 401", "HTTP 403"):
+            if sess.status_text in ("HTTP 401", "HTTP 403", "HTTP 429"):
                 continue
-            # Yedek yoklama bu takibi zaten kapsıyorsa çift istek atma
-            if self._poll_enabled and isinstance(sess.payload, dict):
+            # Yedek yoklama bu takibi zaten kapsıyorsa veya az önce yoklandıysa çift istek atma
+            if self._poll_enabled and isinstance(sess.payload, dict) and not sess.auth_ok:
                 continue
-            if self._active_listing_ids(sess):
-                self.check_watch_listings_expiry(wid, manual=False)
+            if sess.last_poll_mono > 0.0 and (now - sess.last_poll_mono) < 60.0:
+                continue
+            if not self._active_listing_ids(sess):
+                continue
+            if sess.last_expiry_mono > 0.0 and (now - sess.last_expiry_mono) < _WATCH_EXPIRY_COOLDOWN_S:
+                continue
+            eligible.append((sess.last_expiry_mono, wid))
+        if not eligible:
+            return
+        eligible.sort(key=lambda pair: pair[0])
+        _ts, chosen_wid = eligible[0]
+        chosen = self._watches.get(chosen_wid)
+        if chosen is None:
+            return
+        self._last_auto_expiry_mono = now
+        chosen.last_expiry_mono = now
+        self.check_watch_listings_expiry(chosen_wid, manual=False)
 
     def _on_poll_toggled(self, checked: bool) -> None:
         self._poll_enabled = bool(checked)
@@ -2025,7 +2958,7 @@ class LiveSearchWindow(QDialog):
         need_expiry_timer = bool(self._poesessid) and any(
             self._is_watch_active(w)
             and bool(self._active_listing_ids(w))
-            and (not self._poll_enabled or not isinstance(w.payload, dict))
+            and (w.auth_ok or not self._poll_enabled or not isinstance(w.payload, dict))
             for w in self._watches.values()
         )
         if need_expiry_timer:
@@ -2044,6 +2977,7 @@ class LiveSearchWindow(QDialog):
         force_show: bool = False,
         all_result_ids: list[str] | None = None,
         fresh_query_id: str = "",
+        rate_limit_wait_s: float = 0.0,
     ) -> int:
         """Yedek HTTP kontrolünden dönen en yeni ilanları işler; aktif ilanların süresini de uzlaştırır."""
         qid = (query_id or "").strip()
@@ -2055,13 +2989,29 @@ class LiveSearchWindow(QDialog):
         if target is None:
             return 0
 
+        now_mono = time.monotonic()
         target.poll_in_flight = False
+        target.last_poll_mono = now_mono
         target.last_poll_time = datetime.now().strftime("%H:%M:%S")
+        if rate_limit_wait_s > 0.0:
+            self._search_cooldown_until = max(
+                self._search_cooldown_until,
+                now_mono + float(rate_limit_wait_s),
+            )
         if error:
-            target.poll_error = error.strip()
+            err_clean = error.strip()
+            target.poll_error = err_clean
+            err_low = err_clean.lower()
+            poll_http = _parse_ws_http_status(err_clean)
+            if poll_http == 401 and self._poesessid:
+                self._notify_auth_expired(poll_http, err_clean)
+            if rate_limit_wait_s <= 0.0 and any(
+                tok in err_low for tok in ("429", "hız", "rate limit", "限流")
+            ):
+                self._search_cooldown_until = max(self._search_cooldown_until, now_mono + 60.0)
             self._refresh_watch_header(target)
             if force_show:
-                self.show_action_feedback(error.strip(), kind="error")
+                self.show_action_feedback(err_clean, kind="error")
             return 0
 
         target.poll_error = ""
@@ -2085,6 +3035,11 @@ class LiveSearchWindow(QDialog):
         added_count = 0
         if not target.poll_initialized:
             target.poll_initialized = True
+            if all_result_ids:
+                for raw_lid in all_result_ids:
+                    lid = str(raw_lid or "").strip()
+                    if lid:
+                        target.poll_baseline_ids.add(lid)
             for lst in listings:
                 lid = (lst.listing_id or "").strip()
                 if lid:
@@ -2114,6 +3069,7 @@ class LiveSearchWindow(QDialog):
                 new_items.append(lst)
 
             if new_items:
+                target.poll_drops_received += len(new_items)
                 self._add_listings_to_watch(target, new_items, mark_unread=True, beep=True)
                 added_count = len(new_items)
             elif force_show and not target.listings and listings:
@@ -2165,6 +3121,7 @@ class LiveSearchWindow(QDialog):
             else list(self._watches.values())
         )
         any_changed = False
+        emitted_sold: list[str] = []
         for sess in targets:
             changed = False
             for g in clean:
@@ -2174,6 +3131,8 @@ class LiveSearchWindow(QDialog):
                     if g in sess.unread_ids:
                         sess.unread_ids.discard(g)
                         sess.unread_count = max(0, sess.unread_count - 1)
+                    if g not in emitted_sold:
+                        emitted_sold.append(g)
                     changed = True
             if changed:
                 any_changed = True
@@ -2181,6 +3140,8 @@ class LiveSearchWindow(QDialog):
                 self._refresh_watch_header(sess)
         if any_changed:
             self._sync_global_state()
+            for g in emitted_sold:
+                self.listing_passive_marked.emit(g, "sold")
 
     def mark_expired(self, expired_ids: list[str] | set[str], *, watch_id: str | None = None) -> int:
         clean = [str(e).strip() for e in expired_ids if str(e).strip()]
@@ -2193,6 +3154,7 @@ class LiveSearchWindow(QDialog):
         )
         newly_marked = 0
         any_changed = False
+        emitted_expired: list[str] = []
         for sess in targets:
             changed = False
             for eid in clean:
@@ -2203,6 +3165,8 @@ class LiveSearchWindow(QDialog):
                     if eid in sess.unread_ids:
                         sess.unread_ids.discard(eid)
                         sess.unread_count = max(0, sess.unread_count - 1)
+                    if eid not in emitted_expired:
+                        emitted_expired.append(eid)
                     changed = True
                     newly_marked += 1
             if changed:
@@ -2211,6 +3175,8 @@ class LiveSearchWindow(QDialog):
                 self._refresh_watch_header(sess)
         if any_changed:
             self._sync_global_state()
+            for eid in emitted_expired:
+                self.listing_passive_marked.emit(eid, "expired")
         return newly_marked
 
     def check_watch_listings_expiry(self, watch_id: str, *, manual: bool = True) -> bool:
@@ -2255,6 +3221,7 @@ class LiveSearchWindow(QDialog):
         error: str = "",
         manual: bool = False,
         watch_id: str | None = None,
+        rate_limit_wait_s: float = 0.0,
     ) -> int:
         sess: LiveWatchSession | None = None
         if watch_id and watch_id in self._watches:
@@ -2270,10 +3237,22 @@ class LiveSearchWindow(QDialog):
         if sess is None:
             return 0
 
+        now_mono = time.monotonic()
         sess.expiry_check_in_flight = False
+        sess.last_expiry_mono = now_mono
         sess.last_expiry_check_time = datetime.now().strftime("%H:%M:%S")
+        if rate_limit_wait_s > 0.0:
+            self._fetch_cooldown_until = max(
+                self._fetch_cooldown_until,
+                now_mono + float(rate_limit_wait_s),
+            )
 
         if error:
+            err_low = error.lower()
+            if rate_limit_wait_s <= 0.0 and any(
+                tok in err_low for tok in ("429", "hız", "rate limit", "限流")
+            ):
+                self._fetch_cooldown_until = max(self._fetch_cooldown_until, now_mono + 60.0)
             self._refresh_watch_header(sess)
             if manual:
                 self.show_action_feedback(error.strip(), kind="error")
@@ -2294,6 +3273,7 @@ class LiveSearchWindow(QDialog):
                 changed = True
 
         newly_expired = 0
+        emitted_expired: list[str] = []
         for raw_eid in expired_ids:
             eid = str(raw_eid or "").strip()
             if not eid or eid in sess.sold_ids or eid in sess.expired_ids:
@@ -2304,12 +3284,15 @@ class LiveSearchWindow(QDialog):
                     sess.unread_ids.discard(eid)
                     sess.unread_count = max(0, sess.unread_count - 1)
                 newly_expired += 1
+                emitted_expired.append(eid)
                 changed = True
 
         if changed:
             self._render_watch_feed(sess)
         self._refresh_watch_header(sess)
         self._sync_global_state()
+        for eid in emitted_expired:
+            self.listing_passive_marked.emit(eid, "expired")
 
         if manual:
             if newly_expired > 0:
@@ -2488,6 +3471,10 @@ class LiveSearchWindow(QDialog):
                 self._refresh_watch_header(sess)
         self.stop_drop_alert_feedback()
         self._sync_global_state()
+        self.unread_cleared.emit()
+
+    _mark_all_watches_read = mark_all_read
+    _clear_unread_alert = mark_all_read
 
     def clear_feed(self) -> None:
         for sess in self._watches.values():
@@ -2502,12 +3489,14 @@ class LiveSearchWindow(QDialog):
             self._refresh_watch_header(sess)
         self.stop_drop_alert_feedback()
         self._sync_global_state()
+        self.unread_cleared.emit()
 
     def show_action_feedback(self, message: str, kind: str = "info") -> None:
         colors = {"success": "#6EE7A8", "warning": "#F3CA63", "error": "#F48B8B"}
         col = colors.get(kind, "#CFD6E6")
         self.action_lbl.setStyleSheet(f"color:{col};font-size:11px;font-weight:600;background:transparent;")
         self.action_lbl.setText(message)
+        enable_selectable_labels(self.action_lbl)
 
     def show_error_banner(self, message: str, *, show_settings: bool = False) -> None:
         self._show_banner(message, kind="error", show_settings=show_settings)
@@ -2516,7 +3505,14 @@ class LiveSearchWindow(QDialog):
         self._update_window_title("")
         self.clear_btn.setText(t("live.btn.clear"))
         self.browser_btn.setText(t("live.btn.browser"))
-        self.settings_btn.setText(t("live.btn.settings"))
+        if hasattr(self, "vertical_dock_btn"):
+            self.vertical_dock_btn.setText(t("live.top.to_vertical_dock"))
+            self.vertical_dock_btn.setToolTip(t("live.top.to_vertical_dock_tip"))
+        if self._poesessid_expired_banner_active:
+            self.banner_lbl.setText(t("poesessid.expired_banner"))
+            self.settings_btn.setText(t("poesessid.renew_btn"))
+        else:
+            self.settings_btn.setText(t("live.btn.settings"))
         self.empty_state_lbl.setText(
             _tr(
                 "live.empty_watches",
@@ -2543,12 +3539,27 @@ class LiveSearchWindow(QDialog):
         self.flt_max_price_lbl.setText(t("live.flt.price_lbl"))
         self.flt_min_price_spin.setToolTip(t("live.flt.min_price_tip"))
         self.flt_max_price_spin.setToolTip(t("live.flt.max_price_tip"))
-        self.flt_ilvl_lbl.setText(t("live.flt.ilvl_min"))
+        cur_i18n = {
+            "exalted_eq": t("dash.asc.cur.ex_eq"),
+            "exalted": t("dash.asc.cur.ex_only"),
+        }
+        for c_idx in range(self.flt_currency_combo.count()):
+            c_code = str(self.flt_currency_combo.itemData(c_idx) or "")
+            if c_code in cur_i18n:
+                self.flt_currency_combo.setItemText(c_idx, cur_i18n[c_code])
+        self.flt_ilvl_lbl.setText(t("live.flt.ilvl_lbl"))
+        self.flt_ilvl_spin.setToolTip(t("live.flt.ilvl_min_tip"))
+        self.flt_ilvl_max_spin.setToolTip(t("live.flt.ilvl_max_tip"))
         self.flt_req_lvl_lbl.setText(t("live.flt.req_lvl_max"))
+        self.flt_req_lvl_lbl.setToolTip(t("live.flt.req_lvl_max_tip"))
+        self.flt_req_lvl_spin.setToolTip(t("live.flt.req_lvl_max_tip"))
         self.flt_dps_lbl.setText(t("live.flt.dps_min"))
         self.flt_instant_chk.setText(t("live.flt.instant"))
         self.flt_hide_over_chk.setText(t("live.flt.hide_over"))
         self.flt_hide_over_chk.setToolTip(t("live.flt.hide_over_tip"))
+        if hasattr(self, "flt_auto_ho_chk"):
+            self.flt_auto_ho_chk.setText(t("live.auto_ho.flt_chk"))
+            self.flt_auto_ho_chk.setToolTip(t("live.auto_ho.flt_tip"))
         self.flt_add_stat_btn.setText(t("live.flt.add_stat"))
         self.flt_clear_btn.setText(t("live.flt.clear_flt"))
         self.flt_apply_btn.setText(t("live.flt.apply"))
@@ -2571,6 +3582,7 @@ class LiveSearchWindow(QDialog):
 
         self._apply_toggle_button_styles()
         self._sync_global_state()
+        enable_selectable_labels(self)
 
     # --- Internal Toggle Button Styling ---
 
@@ -2631,6 +3643,30 @@ class LiveSearchWindow(QDialog):
                 "QPushButton:hover { border-color: #4A5670; color: #A6B0C6; }"
             )
 
+        # Auto-Hideout master button — Electric Amber/Gold active / Slate inactive
+        if hasattr(self, "auto_ho_master_btn"):
+            armed_cnt = self.auto_hideout_watch_count()
+            auto_on = armed_cnt > 0
+            self.auto_ho_master_btn.blockSignals(True)
+            self.auto_ho_master_btn.setChecked(auto_on)
+            self.auto_ho_master_btn.blockSignals(False)
+            if auto_on:
+                self.auto_ho_master_btn.setText(f"● {t('live.auto_ho.top_on', count=armed_cnt)}")
+                self.auto_ho_master_btn.setToolTip(t("live.auto_ho.top_tip_on", count=armed_cnt))
+                self.auto_ho_master_btn.setStyleSheet(
+                    "QPushButton { background: #3B280C; border: 1.5px solid #FFB830; border-radius: 5px; "
+                    "color: #FFE58F; font-size: 11px; font-weight: 800; padding: 3px 9px; }"
+                    "QPushButton:hover { border-color: #FFF0B3; background: #4C3410; color: #FFFFFF; }"
+                )
+            else:
+                self.auto_ho_master_btn.setText(f"○ {t('live.auto_ho.top_off')}")
+                self.auto_ho_master_btn.setToolTip(t("live.auto_ho.top_tip_off"))
+                self.auto_ho_master_btn.setStyleSheet(
+                    "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 5px; "
+                    "color: #6E788E; font-size: 11px; font-weight: 500; padding: 3px 9px; }"
+                    "QPushButton:hover { border-color: #FFB830; color: #FFE58F; }"
+                )
+
         # Fallback Poll button — Cyan active / Slate inactive
         poll_on = self.poll_btn.isChecked()
         poll_lbl = _tr("live.btn.poll", "Yedek Kontrol")
@@ -2638,7 +3674,7 @@ class LiveSearchWindow(QDialog):
         self.poll_btn.setToolTip(
             _tr(
                 "live.btn.poll_tip",
-                "WebSocket sessiz kalırsa her 45sn'de bir yeni ilan kontrolü yapar: {state}",
+                "Akıllı Yedek Kontrol (hız limiti dostu): WebSocket koptuğunda veya yanıt vermediğinde otomatik HTTP kontrolü yapar; WebSocket bağlıyken gereksiz API isteği atmaz ({state})",
                 state=(on_txt if poll_on else off_txt),
             )
         )
@@ -2694,8 +3730,9 @@ class LiveSearchWindow(QDialog):
     def _on_smart_chip_clicked(self, chip: SmartPresetChip) -> None:
         if chip.kind == "corrupt":
             self.corrupt_toggle.set_corrupt_state(chip.corrupt_opt)
-        elif chip.kind == "ilvl" and chip.min_val is not None:
-            self.flt_ilvl_spin.setValue(int(chip.min_val))
+        elif chip.kind == "ilvl":
+            self.flt_ilvl_spin.setValue(int(chip.min_val) if chip.min_val is not None else 0)
+            self.flt_ilvl_max_spin.setValue(int(chip.max_val) if chip.max_val is not None else 0)
         elif chip.kind == "quality" and chip.min_val is not None:
             tf_extra = dict(self._preserved_filters.get("type_filters") or {})
             tf_extra["quality"] = {"min": int(chip.min_val)}
@@ -2732,6 +3769,15 @@ class LiveSearchWindow(QDialog):
         cls = str(self.flt_cat_combo.currentData() or "")
         rar = str(self.flt_rarity_combo.currentData() or "any")
         raw_name = self.flt_name_edit.text().strip()
+        if hasattr(self, "flt_req_lvl_spin"):
+            no_req = is_no_req_level_item(
+                query_text=strip_suggestion_suffix(raw_name),
+                item_class=cls,
+            )
+            self.flt_req_lvl_spin.setEnabled(not no_req)
+            tip = t("live.flt.req_lvl_disabled_tip") if no_req else t("live.flt.req_lvl_max_tip")
+            self.flt_req_lvl_spin.setToolTip(tip)
+            self.flt_req_lvl_lbl.setToolTip(tip)
         if hasattr(self, "flt_name_edit"):
             self.flt_name_edit.set_scope(cls, rar)
         if hasattr(self, "smart_chips_bar"):
@@ -2775,12 +3821,16 @@ class LiveSearchWindow(QDialog):
         stat_id: str = "",
         min_val: float | None = None,
         max_val: float | None = None,
+        option_id: int | None = None,
+        option_text: str = "",
     ) -> _LiveStatFilterRow:
         row = _LiveStatFilterRow(
             self._current_catalog_entries(),
             stat_id=stat_id,
             min_val=min_val,
             max_val=max_val,
+            option_id=option_id,
+            option_text=option_text,
             parent=self.filter_card,
         )
         row.removed.connect(self._remove_stat_row)
@@ -2946,6 +3996,18 @@ class LiveSearchWindow(QDialog):
         clear_expired_btn.hide()
         hdr.addWidget(clear_expired_btn)
 
+        auto_ho_btn = QPushButton()
+        auto_ho_btn.setCheckable(True)
+        auto_ho_btn.setChecked(bool(sess.auto_hideout))
+        auto_ho_btn.setFixedHeight(23)
+        auto_ho_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        auto_ho_btn.clicked.connect(
+            lambda checked=False, wid=sess.watch_id: self.set_watch_auto_hideout(
+                wid, bool(checked), announce=True
+            )
+        )
+        hdr.addWidget(auto_ho_btn)
+
         check_btn = QPushButton("↻")
         check_btn.setFixedSize(26, 23)
         check_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -3034,6 +4096,7 @@ class LiveSearchWindow(QDialog):
         sess.chips_lay = chips_lay
         sess.unread_btn = unread_btn
         sess.clear_expired_btn = clear_expired_btn
+        sess.auto_ho_btn = auto_ho_btn
         sess.check_btn = check_btn
         sess.toggle_btn = toggle_btn
         sess.trade_btn = trade_btn
@@ -3134,6 +4197,28 @@ class LiveSearchWindow(QDialog):
             else:
                 sess.clear_expired_btn.hide()
 
+        if sess.auto_ho_btn is not None:
+            auto_lbl = t("live.auto_ho.watch_btn")
+            is_armed = bool(sess.auto_hideout)
+            sess.auto_ho_btn.blockSignals(True)
+            sess.auto_ho_btn.setChecked(is_armed)
+            sess.auto_ho_btn.blockSignals(False)
+            sess.auto_ho_btn.setText(f"{'●' if is_armed else '○'} {auto_lbl}")
+            if is_armed:
+                sess.auto_ho_btn.setToolTip(t("live.auto_ho.watch_tip_on"))
+                sess.auto_ho_btn.setStyleSheet(
+                    "QPushButton { background: #3B280C; border: 1.5px solid #FFB830; border-radius: 4px; "
+                    "color: #FFE58F; font-size: 10px; font-weight: 800; padding: 0 7px; }"
+                    "QPushButton:hover { border-color: #FFF0B3; background: #4C3410; color: #FFFFFF; }"
+                )
+            else:
+                sess.auto_ho_btn.setToolTip(t("live.auto_ho.watch_tip_off"))
+                sess.auto_ho_btn.setStyleSheet(
+                    "QPushButton { background: #141821; border: 1px solid #30384A; border-radius: 4px; "
+                    "color: #6E788E; font-size: 10px; font-weight: 600; padding: 0 7px; }"
+                    "QPushButton:hover { border-color: #FFB830; color: #FFE58F; background: #221B10; }"
+                )
+
         if sess.check_btn is not None:
             can_check = (not sess.poll_in_flight and not sess.expiry_check_in_flight) and (
                 isinstance(sess.payload, dict) or bool(self._active_listing_ids(sess))
@@ -3199,14 +4284,39 @@ class LiveSearchWindow(QDialog):
                 parts.append(_tr("live.diag.connecting", "WS: bağlanıyor…"))
             else:
                 parts.append(_tr("live.diag.offline", "WS: kapalı"))
-            parts.append(f"ID: {sess.ws_ids_received}")
+            if sess.poll_drops_received > 0:
+                parts.append(f"ID: {sess.ws_ids_received} (+{sess.poll_drops_received} HTTP)")
+            else:
+                parts.append(f"ID: {sess.ws_ids_received}")
             if sess.last_ws_event:
                 parts.append(sess.last_ws_event)
+            is_zero_match = (
+                sess.poll_total == 0
+                and sess.ws_ids_received == 0
+                and sess.poll_drops_received == 0
+                and not sess.listings
+            )
+            has_price_cap = _has_price_filter(sess.payload)
+            zero_txt = (
+                _tr(
+                    "live.diag.zero_at_price",
+                    "⏳ 0 eşleşme — şu an bu fiyat sınırında bekleyen ilan yok (yeni düşüş bekleniyor)",
+                )
+                if has_price_cap
+                else t("live.diag.zero_matches")
+            )
             if sess.poll_in_flight or sess.expiry_check_in_flight:
                 parts.append(_tr("live.diag.polling", "Kontrol ediliyor…"))
             elif sess.last_poll_time:
                 tot_txt = f" · {sess.poll_total}" if sess.poll_total is not None else ""
                 parts.append(_tr("live.diag.last_poll", "Yedek: {ts}{tot}", ts=sess.last_poll_time, tot=tot_txt))
+                if is_zero_match:
+                    parts.append(zero_txt)
+            elif sess.poll_total is not None:
+                if is_zero_match:
+                    parts.append(zero_txt)
+                else:
+                    parts.append(t("live.diag.market_total", total=sess.poll_total))
             if sess.last_fetch_error:
                 parts.append(f"⚠ {sess.last_fetch_error}")
                 sess.diag_lbl.setStyleSheet("color:#F48B8B;font-size:10px;padding:0px 8px;background:transparent;")
@@ -3217,9 +4327,13 @@ class LiveSearchWindow(QDialog):
             elif sess.poll_error:
                 parts.append(f"⚠ {sess.poll_error}")
                 sess.diag_lbl.setStyleSheet("color:#F3CA63;font-size:10px;padding:0px 8px;background:transparent;")
+            elif is_zero_match:
+                z_col = "#88E3FF" if has_price_cap else "#F3CA63"
+                sess.diag_lbl.setStyleSheet(f"color:{z_col};font-size:10px;padding:0px 8px;background:transparent;")
             else:
                 sess.diag_lbl.setStyleSheet("color:#7D88A1;font-size:10px;padding:0px 8px;background:transparent;")
             sess.diag_lbl.setText("  ·  ".join(parts))
+        enable_selectable_labels(sess.card_frame)
 
     def _cleanup_table_widgets(self, tbl: QTableWidget) -> None:
         for r in range(tbl.rowCount()):
@@ -3403,21 +4517,31 @@ class LiveSearchWindow(QDialog):
         sess = self._watches.get(watch_id)
         if sess is None:
             return
+        had_unread = bool(sess.unread_count > 0 or sess.unread_ids)
         sess.unread_count = 0
         sess.unread_ids.clear()
         stop_live_drop_alert()
         self._refresh_watch_header(sess)
         self._sync_global_state()
+        if had_unread and self.total_unread_count() == 0:
+            self.stop_drop_alert_feedback()
+            self.unread_cleared.emit()
 
     def _edit_watch(self, watch_id: str) -> None:
         sess = self._watches.get(watch_id)
         if sess is None:
             return
         self._set_primary_watch(watch_id)
+        saved_hide_over = bool(sess.hide_above_cap)
+        saved_auto_ho = bool(sess.auto_hideout)
         if sess.payload:
             self.prefill_from_payload(sess.payload, label=sess.label)
         else:
+            self.clear_filters()
             self.flt_name_edit.setText(sess.label)
+        self.flt_hide_over_chk.setChecked(saved_hide_over)
+        if hasattr(self, "flt_auto_ho_chk"):
+            self.flt_auto_ho_chk.setChecked(saved_auto_ho)
         self._editing_watch_id = watch_id
         self.set_filters_visible(True)
         self.flt_name_edit.setFocus()
@@ -3439,6 +4563,9 @@ class LiveSearchWindow(QDialog):
             sess.unread_count = max(0, sess.unread_count - 1)
             self._refresh_watch_header(sess)
             self._sync_global_state()
+            if self.total_unread_count() == 0:
+                self.stop_drop_alert_feedback()
+                self.unread_cleared.emit()
         self.hideout_requested.emit(lst)
 
     def _add_listings_to_watch(
@@ -3452,11 +4579,12 @@ class LiveSearchWindow(QDialog):
         added = 0
         unread_added = 0
         latest_added: TradeListing | None = None
+        unread_drops: list[TradeListing] = []
         for lst in reversed(listings):
             lid = (lst.listing_id or "").strip()
             if lid and (lid in sess.listing_ids or lid in sess.dismissed_ids):
                 continue
-            if sess.hide_above_cap:
+            if sess.hide_above_cap and lst.exalted_value > 0:
                 if sess.min_exalted > 0 and lst.exalted_value < sess.min_exalted:
                     continue
                 if sess.cap_exalted > 0 and lst.exalted_value > sess.cap_exalted:
@@ -3469,9 +4597,11 @@ class LiveSearchWindow(QDialog):
                     sess.unread_ids.add(lid)
                     sess.unread_count += 1
                     unread_added += 1
+                    unread_drops.append(lst)
             elif mark_unread:
                 sess.unread_count += 1
                 unread_added += 1
+                unread_drops.append(lst)
             while len(sess.listings) > _MAX_WATCH_ROWS:
                 dropped = sess.listings.pop()
                 did = (dropped.listing_id or "").strip()
@@ -3487,6 +4617,32 @@ class LiveSearchWindow(QDialog):
             self._render_watch_feed(sess)
             self._refresh_watch_header(sess)
             self._sync_global_state()
+            if unread_drops:
+                w_lbl = sess.label or sess.query_id or sess.league or ""
+                w_url = self._normalized_watch_live_url(sess.league, sess.live_url, sess.payload)
+                for drop_lst in unread_drops:
+                    self.drop_received.emit(drop_lst, w_lbl, sess.watch_id, w_url)
+                if mark_unread and sess.auto_hideout:
+                    eligible_auto = [
+                        cand
+                        for cand in unread_drops
+                        if bool(cand.hideout_token or cand.whisper_token)
+                        and (
+                            sess.min_exalted <= 0
+                            or cand.exalted_value <= 0
+                            or cand.exalted_value >= sess.min_exalted
+                        )
+                        and (
+                            sess.cap_exalted <= 0
+                            or cand.exalted_value <= 0
+                            or cand.exalted_value <= sess.cap_exalted
+                        )
+                    ]
+                    if eligible_auto:
+                        eligible_auto.sort(
+                            key=lambda c: (c.exalted_value if c.exalted_value > 0 else float("inf"))
+                        )
+                        self.auto_hideout_requested.emit(eligible_auto[0], sess.watch_id)
             if beep and unread_added > 0:
                 self._trigger_live_drop_alert(latest_added)
 
@@ -3497,8 +4653,19 @@ class LiveSearchWindow(QDialog):
         ws.connected.connect(lambda wid=watch_id: self._on_watch_connected(wid))
         ws.disconnected.connect(lambda wid=watch_id: self._on_watch_disconnected(wid))
         ws.textMessageReceived.connect(lambda msg, wid=watch_id: self._on_ws_message(msg, watch_id=wid))
+        ws.binaryMessageReceived.connect(
+            lambda raw, wid=watch_id: self._on_ws_binary_message(raw, watch_id=wid)
+        )
         ws.errorOccurred.connect(lambda err, wid=watch_id: self._on_watch_error(wid, err))
         return ws
+
+    def _on_ws_binary_message(self, raw: Any, *, watch_id: str | None = None) -> None:
+        try:
+            msg = bytes(raw).decode("utf-8", "ignore").strip()
+        except Exception:
+            return
+        if msg:
+            self._on_ws_message(msg, watch_id=watch_id)
 
     def _cancel_watch_reconnect(self, sess: LiveWatchSession) -> None:
         if sess.reconnect_timer is not None:
@@ -3588,6 +4755,12 @@ class LiveSearchWindow(QDialog):
         sess.status_color = "#F3CA63"
         self._last_explicit_status = (sess.status_text, sess.status_color)
         self._refresh_watch_header(sess)
+        if isinstance(sess.ws, QWebSocket):
+            try:
+                if sess.ws.state() != QAbstractSocket.SocketState.UnconnectedState:
+                    sess.ws.abort()
+            except Exception:
+                pass
         sess.ws.open(req)
         self._sync_global_state()
 
@@ -3616,6 +4789,7 @@ class LiveSearchWindow(QDialog):
         self._cancel_watch_reconnect(sess)
         sess.connected = True
         sess.auth_ok = False
+        sess.ws_connected_mono = time.monotonic()
         sess.status_text = _tr("live.status.authenticating", "DOĞRULANIYOR…")
         sess.status_color = "#F3CA63"
         sess.last_ws_event = datetime.now().strftime("%H:%M:%S")
@@ -3631,9 +4805,34 @@ class LiveSearchWindow(QDialog):
         was_live = sess.connected
         sess.connected = False
         sess.auth_ok = False
+        close_code = 0
+        if sess.ws is not None and hasattr(sess.ws, "closeCode"):
+            try:
+                raw_code = sess.ws.closeCode()
+                close_code = int(raw_code.value if hasattr(raw_code, "value") else raw_code)
+            except Exception:
+                close_code = 0
         if was_live:
             if not sess.manual_stop and self._poesessid:
-                if not (sess.reconnect_timer is not None and sess.reconnect_timer.isActive()):
+                if close_code == 1013:
+                    self._cancel_watch_reconnect(sess)
+                    sess.status_text = "HTTP 429"
+                    sess.status_color = "#F48B8B"
+                    sess.last_ws_error = "WS 1013 (Rate Limit)"
+                    sess.ws_error_is_retry = False
+                    self._last_explicit_status = (sess.status_text, sess.status_color)
+                    self._show_banner(t("live.err.http_429"), kind="error", show_settings=False)
+                elif close_code == 1012:
+                    if not (sess.reconnect_timer is not None and sess.reconnect_timer.isActive()):
+                        if not self._schedule_watch_reconnect(
+                            sess,
+                            delays_ms=_WS_RESTART_DELAYS_MS,
+                            code_label="WS 1012 (Server Restart)",
+                            is_rate_limit=False,
+                        ):
+                            sess.status_text = t("live.status.stopped")
+                            sess.status_color = "#8E97AD"
+                elif not (sess.reconnect_timer is not None and sess.reconnect_timer.isActive()):
                     if not self._schedule_watch_reconnect(
                         sess,
                         delays_ms=_WS_RECONNECT_DELAYS_MS,
@@ -3648,7 +4847,7 @@ class LiveSearchWindow(QDialog):
         self._refresh_watch_header(sess)
         self._sync_global_state()
 
-    def _on_watch_error(self, watch_id: str, _err: Any) -> None:
+    def _on_watch_error(self, watch_id: str, err: Any = None) -> None:
         sess = self._watches.get(watch_id)
         if sess is None or sess.manual_stop:
             return
@@ -3663,7 +4862,10 @@ class LiveSearchWindow(QDialog):
             sess.status_color = "#F48B8B"
             sess.last_ws_error = "HTTP 401"
             sess.ws_error_is_retry = False
-            self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
+            if self._poesessid:
+                self._notify_auth_expired(401, err_txt or "HTTP 401")
+            else:
+                self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
         elif http_status == 403 or "forbidden" in low:
             self._cancel_watch_reconnect(sess)
             sess.status_text = "HTTP 403"
@@ -3672,7 +4874,7 @@ class LiveSearchWindow(QDialog):
             sess.ws_error_is_retry = False
             self._show_banner(t("live.err.http_403"), kind="error", show_settings=False)
         elif http_status == 429:
-            code_label = _format_ws_error_code(err_txt, http_status)
+            code_label = _format_ws_error_code(err_txt, http_status, socket_error=err)
             if not self._schedule_watch_reconnect(
                 sess,
                 delays_ms=_WS_RATE_LIMIT_DELAYS_MS,
@@ -3684,8 +4886,8 @@ class LiveSearchWindow(QDialog):
                 sess.last_ws_error = code_label
                 sess.ws_error_is_retry = False
                 self._show_banner(t("live.err.http_429"), kind="error", show_settings=False)
-        elif _is_transient_ws_error(err_txt, http_status):
-            code_label = _format_ws_error_code(err_txt, http_status)
+        elif _is_transient_ws_error(err_txt, http_status, socket_error=err):
+            code_label = _format_ws_error_code(err_txt, http_status, socket_error=err)
             if not self._schedule_watch_reconnect(
                 sess,
                 delays_ms=_WS_RECONNECT_DELAYS_MS,
@@ -3746,6 +4948,7 @@ class LiveSearchWindow(QDialog):
             sess.ws_error_is_retry = False
             sess.auth_ok = True
             sess.connected = True
+            sess.ws_auth_mono = time.monotonic()
             sess.status_text = t("live.status.live")
             sess.status_color = "#6EE7A8"
             if not any(w.last_ws_error for w in self._watches.values()):
@@ -3759,7 +4962,10 @@ class LiveSearchWindow(QDialog):
             sess.status_color = "#F48B8B"
             sess.last_ws_error = "HTTP 401"
             sess.ws_error_is_retry = False
-            self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
+            if self._poesessid:
+                self._notify_auth_expired(401, "WS auth:false")
+            else:
+                self._show_banner(t("live.err.http_401"), kind="error", show_settings=True)
             self._refresh_watch_header(sess)
             self._sync_global_state()
 
@@ -3769,17 +4975,24 @@ class LiveSearchWindow(QDialog):
             self._show_banner(t("live.err.generic", err=err_msg), kind="error", show_settings=False)
             self._refresh_watch_header(sess)
 
-        new_ids = data.get("new")
-        if isinstance(new_ids, list) and new_ids:
-            clean = [str(x).strip() for x in new_ids if str(x).strip()][:10]
-            if clean:
-                sess.ws_ids_received += len(clean)
-                self._refresh_watch_header(sess)
-                self.new_ids_received.emit(sess.league, sess.query_id, clean)
+        if data.get("debug"):
+            return
+
+        batches, reported_count = extract_ws_live_batches(data)
+        if batches:
+            sess.last_ws_drop_mono = time.monotonic()
+            sess.ws_ids_received += reported_count
+            self._rebuild_auto_hideout_snapshot()
+            for batch in batches:
+                self.new_ids_received.emit(sess.league, sess.query_id, batch)
+            self._refresh_watch_header(sess)
 
         gone_ids = data.get("gone")
         if isinstance(gone_ids, list) and gone_ids:
             self.mark_gone([str(x) for x in gone_ids], watch_id=sess.watch_id if watch_id else None)
+
+        if not any(k in data for k in ("auth", "debug", "error", "result", "count", "new", "gone")):
+            logger.debug("Unrecognized Trade2 WS frame keys: %s", sorted(data.keys()))
 
     # --- Internal Helpers & Global Sync ---
 
@@ -3810,6 +5023,7 @@ class LiveSearchWindow(QDialog):
             min_exalted=self._min_exalted,
             cap_exalted=self._cap_exalted,
             hide_above_cap=self._hide_above_cap,
+            auto_hideout=bool(self.flt_auto_ho_chk.isChecked()) if hasattr(self, "flt_auto_ho_chk") else False,
             status_text=t("live.status.stopped"),
             status_color="#8E97AD",
             ws=ws,
@@ -3818,6 +5032,8 @@ class LiveSearchWindow(QDialog):
         self._build_watch_card(sess)
         self._set_primary_watch(wid)
         self._update_empty_state()
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot()
         return sess
 
     def _set_primary_watch(self, watch_id: str) -> None:
@@ -3999,6 +5215,8 @@ class LiveSearchWindow(QDialog):
             else:
                 self.clear_expired_btn.hide()
 
+        self._apply_toggle_button_styles()
+        self._rebuild_auto_hideout_snapshot()
         self._sync_poll_timer()
         total_unread = self.total_unread_count()
         latest_lst, _latest_wid, latest_url = self._latest_unsold_listing()
@@ -4021,6 +5239,9 @@ class LiveSearchWindow(QDialog):
         )
 
     def _show_banner(self, text: str, *, kind: str = "warning", show_settings: bool = False) -> None:
+        if text != t("poesessid.expired_banner"):
+            self._poesessid_expired_banner_active = False
+            self.settings_btn.setText(t("live.btn.settings"))
         is_err = kind == "error"
         self.banner_frame.setObjectName("ErrorBanner" if is_err else "WarningBanner")
         self.banner_lbl.setStyleSheet(
@@ -4032,8 +5253,11 @@ class LiveSearchWindow(QDialog):
         self.banner_frame.style().unpolish(self.banner_frame)
         self.banner_frame.style().polish(self.banner_frame)
         self.banner_frame.show()
+        enable_selectable_labels(self.banner_frame)
 
     def _hide_banner(self) -> None:
+        self._poesessid_expired_banner_active = False
+        self.settings_btn.setText(t("live.btn.settings"))
         self.typo_fix_btn.hide()
         self.banner_frame.hide()
 
@@ -4069,6 +5293,7 @@ class LiveSearchWindow(QDialog):
         if not self._sound_enabled:
             stop_live_drop_alert()
         self._apply_toggle_button_styles()
+        self.sound_state_changed.emit(self._sound_enabled)
 
     def _on_open_browser(self) -> None:
         sess = self._primary_watch()

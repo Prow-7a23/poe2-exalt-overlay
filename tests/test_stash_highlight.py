@@ -173,7 +173,7 @@ def test_dashboard_shop_selection_emits_highlight_and_retranslates() -> None:
         stash_y=0,
     )
     scan = ShopScanResult(account_name="akinba#0985", league="Conquerors of Wraeclast", items=[belt], tabs=["thx"])
-    dash.tabs.setCurrentWidget(dash._shop_tab)
+    dash.open_shop_tab()
     dash.show()
     dash.set_shop_result(scan)
     app.processEvents()
@@ -185,8 +185,8 @@ def test_dashboard_shop_selection_emits_highlight_and_retranslates() -> None:
     assert emitted_audits and emitted_audits[-1] is not None
     assert emitted_audits[-1].listing_id == "belt-1"
 
-    # Switching away from Shop tab disables highlight context
-    dash.tabs.setCurrentIndex(0)
+    # Switching away from Shop sub-view disables highlight context
+    dash.open_market_tab()
     app.processEvents()
     assert emitted_ctx[-1] is False
 

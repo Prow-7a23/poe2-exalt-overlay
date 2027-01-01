@@ -84,6 +84,7 @@ PAPERDOLL_SLOTS: tuple[SlotSpec, ...] = (
     SlotSpec("mainhand", "sword_2h", 0.15, 0.54, 2.15, 4.32),
     SlotSpec("Kask", "helmet", 3.85, 0.14, 2.10, 2.10),
     SlotSpec("Zırh", "body", 3.75, 2.46, 2.30, 3.35),
+    SlotSpec("Yüzük 3", "ring", 2.45, 2.10, 1.05, 1.12),
     SlotSpec("Kolye", "amulet", 6.30, 2.10, 1.05, 1.12),
     SlotSpec("offhand", "shield_kite", 7.50, 0.54, 2.15, 4.32),
     SlotSpec("Yüzük 1", "ring", 2.45, 3.55, 1.05, 1.12),
@@ -92,9 +93,12 @@ PAPERDOLL_SLOTS: tuple[SlotSpec, ...] = (
     SlotSpec("Kemer", "belt", 3.75, 6.14, 2.30, 1.04),
     SlotSpec("Çizme", "boots", 6.30, 5.18, 1.85, 1.96),
     SlotSpec("Can Şişesi", "life_flask", 1.88, 7.52, 1.38, 2.86),
-    SlotSpec("Tılsım 1", "charm", 3.46, 8.22, 0.88, 1.56),
-    SlotSpec("Tılsım 2", "charm", 4.46, 8.22, 0.88, 1.56),
-    SlotSpec("Tılsım 3", "charm", 5.46, 8.22, 0.88, 1.56),
+    SlotSpec("Tılsım 1", "charm", 3.46, 7.66, 0.88, 1.22),
+    SlotSpec("Tılsım 2", "charm", 4.46, 7.66, 0.88, 1.22),
+    SlotSpec("Tılsım 3", "charm", 5.46, 7.66, 0.88, 1.22),
+    SlotSpec("Tılsım 4", "charm", 3.46, 9.02, 0.88, 1.22),
+    SlotSpec("Tılsım 5", "charm", 4.46, 9.02, 0.88, 1.22),
+    SlotSpec("Tılsım 6", "charm", 5.46, 9.02, 0.88, 1.22),
     SlotSpec("Mana Şişesi", "mana_flask", 6.54, 7.52, 1.38, 2.86),
 )
 
@@ -325,10 +329,9 @@ def _item_effective_rarity_accent(item: ParsedItem | None) -> str:
 
 
 def _charm_index_from_key(slot_key: str) -> int:
-    if "2" in slot_key:
-        return 2
-    if "3" in slot_key:
-        return 3
+    for ch in ("6", "5", "4", "3", "2", "1"):
+        if ch in slot_key:
+            return ((int(ch) - 1) % 3) + 1
     return 1
 
 
@@ -406,7 +409,7 @@ class EquipmentPaperdollWidget(QWidget):
         self._resolved_icons.clear()
         resolver = get_icon_resolver()
         for slot_key, item in self._items.items():
-            url = item.icon_url or resolver.resolve(item)
+            url = item.icon_url or resolver.resolve(item, allow_class_fallback=True)
             if url:
                 self._resolved_icons[slot_key] = url
                 self._icon_fetcher.fetch_async(url)

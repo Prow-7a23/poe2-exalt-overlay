@@ -21,6 +21,1183 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.69.1",
+        date="2026-12-31",
+        title={
+            "tr": "OAuth Beta Koruması, Gerçek Oyun İçi Boss/Atlas Medyası, Benzersiz Eşya Soketlenebilir Düzeltmesi ve Tam Sürüm Web Sitesi",
+            "en": "OAuth Beta Guard, Real In-Game Boss & Atlas Media, Unique Socketables Fix & Full Release Website",
+            "zh": "OAuth Beta 保护、真实游戏内首领与异界实景、暗金镶嵌修复与正式版风格交互官网",
+        },
+        features={
+            "tr": [
+                "**Gömülü `poe2exaltoverlay` OAuth İstemcisi, `BETA · GGG Onayı Bekleniyor` Rozeti ve `poe.ninja` / `PoB2` Yönlendirme Koruması (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Varsayılan `poe2exaltoverlay` OAuth `client_id` değeri uygulamaya gömüldü; GGG resmi onayı tamamlanana kadar görünür `BETA · Pending GGG Approval` rozeti ile kullanıcıları sıfır yapılandırmalı `poe.ninja` / `Path of Building 2 (PoB2)` içe aktarma akışına yönlendiren koruyucu uyarı eklendi.",
+                "**19 Gerçek PoE 2 1.0 Oyun İçi Atlas Harita ve Boss Savaşı Ekran Görüntüsü, Abyss Ara Bossları (`Tasgul` & `Vandroth`) ve YouTube Boss Savaşı Videoları (`assets/endgame_bosses/*.png`, `assets/endgame_atlas_maps/*.png`, `data/endgame_mechanics_pedia.json`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Endgame Boss Vitrini ve Atlas Erişim Haritası 19 gerçek PoE 2 1.0 oyun içi ekran görüntüsüyle yenilendi; yeni Abyss ara bossları **Tasgul** ve **Vandroth** ile her boss kartı için doğrudan YouTube Boss Fight video bağlantıları eklendi.",
+                "**PoE 2 Tam Sürüm Tarzı Etkileşimli Web Sitesi (`docs/index.html`, `docs/demos/*.webp`, `docs/images/bosses/*.png`, `docs/images/endgame/*.png`)**: GitHub Pages tanıtım sitesi; hareketli özellik demoları, oyun içi boss/endgame vitrini ve PoE 2 Tam Sürüm estetiğinde etkileşimli bir deneyimle baştan yenilendi.",
+            ],
+            "en": [
+                "**Embedded `poe2exaltoverlay` OAuth Client, `BETA · Pending GGG Approval` Badge & `poe.ninja` / `PoB2` Redirect Guard (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Embedded the default `poe2exaltoverlay` OAuth `client_id` and added a visible `BETA · Pending GGG Approval` badge with a protective redirect guard guiding players to the zero-setup `poe.ninja` / `Path of Building 2 (PoB2)` import flow while GGG approval is pending.",
+                "**19 Real PoE 2 1.0 In-Game Atlas Map & Boss Fight Screenshots, Abyss Mid-Bosses (`Tasgul` & `Vandroth`) & YouTube Boss Fight Links (`assets/endgame_bosses/*.png`, `assets/endgame_atlas_maps/*.png`, `data/endgame_mechanics_pedia.json`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Upgraded the Endgame Boss Showcase and Visual Atlas Access Map with 19 authentic PoE 2 1.0 in-game screenshots, added the Abyss mid-bosses **Tasgul** and **Vandroth**, and wired direct YouTube Boss Fight video links into boss cards.",
+                "**PoE 2 Full Release-Style Interactive Website (`docs/index.html`, `docs/demos/*.webp`, `docs/images/bosses/*.png`, `docs/images/endgame/*.png`)**: Redesigned the GitHub Pages showcase with a PoE 2 Full Release aesthetic featuring animated feature demos and real in-game Boss & Endgame galleries.",
+            ],
+            "zh": [
+                "**内置 `poe2exaltoverlay` OAuth 客户端、`BETA · 等待 GGG 审批` 徽章与 `poe.ninja` / `PoB2` 引导保护（`poe_oauth.py`、`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：内置默认 `poe2exaltoverlay` OAuth `client_id`，并在等待 GGG 官方审批期间新增醒目的 `BETA · Pending GGG Approval` 徽章及保护性引导提示，帮助玩家直接改用零配置的 `poe.ninja` / `Path of Building 2 (PoB2)` 角色导入流程。",
+                "**19 张真实 PoE 2 1.0 游戏内异界地图与首领战截图、深渊中阶首领（`Tasgul` 与 `Vandroth`）及 YouTube 首领战视频链接（`assets/endgame_bosses/*.png`、`assets/endgame_atlas_maps/*.png`、`data/endgame_mechanics_pedia.json`、`ui/endgame_visual_widgets.py`、`ui/tabs/endgame_tab.py`）**：使用 19 张真实 PoE 2 1.0 游戏内实景截图全面升级终局首领展示与异界路线图，新增深渊中阶首领 **Tasgul** 与 **Vandroth**，并为首领卡片接入 YouTube 实战视频直链。",
+                "**PoE 2 正式版风格交互式官网（`docs/index.html`、`docs/demos/*.webp`、`docs/images/bosses/*.png`、`docs/images/endgame/*.png`）**：以 PoE 2 正式版视觉美学重构 GitHub Pages 展示站点，集成动态功能演示与真实游戏内首领/终局画廊。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Benzersiz Eşyalar (Unique) için Soketlenebilir (Socketables) ve Zanaat Simülatörü Düzeltmesi (`craft_advisor.py`)**: Benzersiz eşyalarda Rune / Soul Core / Talisman soketlenebilir önerilerinin ve Build yönlendirmesinin eksiksiz hesaplanıp simülatörde gösterilmesi sağlandı.",
+            ],
+            "en": [
+                "**Unique Items Socketables & Craft Simulator Fix (`craft_advisor.py`)**: Fixed Unique items so Rune / Soul Core / Talisman socketable options and build-direction recommendations are properly populated and selectable in the simulator.",
+            ],
+            "zh": [
+                "**修复暗金（Unique）装备镶嵌物（Socketables）与工艺模拟器显示（`craft_advisor.py`）**：修复暗金装备未能完整生成符文 / 灵魂核心 / 护身符镶嵌选项与流派方向建议的问题，确保可在模拟器中正常查看与选择。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.69.0",
+        date="2026-12-31",
+        title={
+            "tr": "Endgame Boss Vitrini, Lore & Nasıl Çalışır Derin Rehberi, Görsel Atlas Erişim Haritası ve Usta Dosyaları",
+            "en": "Endgame Boss Showcase, Activity Lore & Mechanics Deep Dives, Visual Atlas Access Map & Master Dossiers",
+            "zh": "终局首领展示、玩法背景与机制深度指南、可视化异界路线图与大师档案",
+        },
+        features={
+            "tr": [
+                "**Endgame Etkinlik Lore & Nasıl Çalışır Derin Rehberi ve Etkileşimli Görsel Atlas Erişim Haritası (`data/endgame_mechanics_pedia.json`, `endgame_pedia.py`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Tüm Endgame mekanikleri için derinlemesine Lore hikâyeleri ve adım adım çalışma mantığı rehberleri eklendi. Harita aşamalarından Pinnacle karşılaşmalarına kadar uzanan ilerleyişi düğüm düğüm görselleştiren etkileşimli Görsel Atlas Erişim Haritası ile her etkinliğe nasıl erişileceği tek bakışta izlenebilir.",
+                "**Özel Bosslar & Savaş Vitrini — 9 Özel Dark-Fantasy Boss Görseli, Telgraf/Kaçış Taktikleri ve Tek Tıkla Piyasa Ganimetleri (`assets/endgame_bosses/*.png`, `ui/tabs/endgame_tab.py`)**: 9 özgün dark-fantasy boss çizimiyle zenginleştirilmiş yeni Bosslar & Savaş Vitrini eklendi; her boss için ölümcül yetenek telgrafları, kaçış/konumlanma taktikleri ve imza ganimetlerini tek tıkla canlı piyasada aratma düğmeleri sunar.",
+                "**Gelişmiş Atlas Ustaları Dosyası — Lore, Harita Konumu ve Oyuncu Kazanımları (`endgame_pedia.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Atlas Ustaları bölümü her ustanın arka plan hikâyesi, Atlas haritasında nasıl/nerede bulunacağı ve oyuncuya sağladığı kalıcı faydaları kapsayan ayrıntılı dosyalarla genişletildi ve 12 dilin tamamında yerelleştirildi.",
+            ],
+            "en": [
+                "**Endgame Activity Lore & How-It-Works Deep Dives + Interactive Visual Atlas Access Map (`data/endgame_mechanics_pedia.json`, `endgame_pedia.py`, `ui/endgame_visual_widgets.py`, `ui/tabs/endgame_tab.py`)**: Added rich lore backgrounds and step-by-step mechanics deep dives for every Endgame activity, paired with an interactive Visual Atlas Access Map that traces the progression path from map entry to Pinnacle encounters at a glance.",
+                "**Dedicated Bosses & Combat Showcase — 9 Custom Dark-Fantasy Boss Artworks, Telegraph/Dodge Tactics & 1-Click Market Drops (`assets/endgame_bosses/*.png`, `ui/tabs/endgame_tab.py`)**: Introduced a dedicated Bosses & Combat Showcase featuring 9 custom dark-fantasy boss illustrations, deadly ability telegraph & dodge tactics, and 1-click live market lookup buttons for signature boss drops.",
+                "**Enhanced Atlas Masters Dossiers — Lore, Map Location & Player Benefits (`endgame_pedia.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Expanded the Atlas Masters section with full lore dossiers, clear map-location encounter guides, and concise player benefit breakdowns, localized across all 12 supported languages.",
+            ],
+            "zh": [
+                "**终局玩法背景与机制深度指南及交互式可视化异界路线图（`data/endgame_mechanics_pedia.json`、`endgame_pedia.py`、`ui/endgame_visual_widgets.py`、`ui/tabs/endgame_tab.py`）**：为各项终局机制新增详尽的背景故事与分步运作解析，并配以交互式可视化异界路线图，一目了然地呈现从地图入口到巅峰首领的完整解锁路径。",
+                "**专属首领与战斗展示——9 幅定制暗黑奇幻首领立绘、技能预警/闪避战术与一键查价掉落（`assets/endgame_bosses/*.png`、`ui/tabs/endgame_tab.py`）**：新增首领与战斗展示模块，内置 9 幅定制暗黑奇幻首领插画、关键技能前摇预警与走位闪避战术，并支持一键查询首领标志性掉落的实时市集价格。",
+                "**增强版异界大师档案——背景故事、地图位置与玩家收益（`endgame_pedia.py`、`ui/tabs/endgame_tab.py`、`locales/*.py`）**：全面扩充异界大师模块，补充每位大师的背景档案、异界地图遭遇位置指南与核心玩家收益汇总，并在全部 12 种支持语言中完成本地化。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.68.0",
+        date="2026-12-31",
+        title={
+            "tr": "PoE 2 Oyun İçi Yazı Tipi Stüdyosu, Canlı Önizleme ve Güvenli .reg / UAC Rehberi",
+            "en": "PoE 2 In-Game Font Studio, Live Preview & Safe .reg / UAC Guide",
+            "zh": "PoE 2 游戏内字体工作室、实时预览与安全 .reg / UAC 指南",
+        },
+        features={
+            "tr": [
+                "**PoE 2 Oyun İçi Yazı Tipi Stüdyosu ve Canlı Önizleme (`Araçlar · Geçmiş → Oyun Yazı Tipi`, `font_guide.py`, `ui/tabs/font_tab.py`)**: Oyun dosyalarına sıfır müdahale ile GGG ToS uyumlu Windows `FontSubstitutes` (`Fontin` ve `Fontin SmallCaps`) yöntemini kullanan etkileşimli yeni sekme eklendi. Canlı Windows Kayıt Defteri durum algılama, 10 özenle seçilmiş okunabilir hazır yazı tipi (`Bahnschrift`, `Segoe UI`, `Helvetica`, `Arial`, `Calibri`, `Verdana`, `Tahoma`, `Consolas`, `Inter`, `Roboto`) + aranabilir sistem yazı tipi seçici, Türkçe karakter kontrolü ve varsayılan serif karşılaştırmasıyla gerçek zamanlı PoE 2 nadir eşya ipucu ve `DIVINE ORB` / `EXALTED ORB` ganimet etiketi önizlemesi sunar.",
+                "**Tek Tıkla UAC Uygulama/Geri Yükleme, Şeffaf UTF-16LE `.reg` Dışa Aktarma ve 12 Dilde 4 Adımlı Manuel Regedit Rehberi (`font_guide.py`, `ui/tabs/font_tab.py`, `locales/*.py`)**: Yönetici (UAC) onayıyla tek tıkla uygulama ve varsayılana geri yükleme, inceleyip çift tıklayarak uygulayabileceğiniz şeffaf UTF-16LE `.reg` dosyası oluşturma ve 12 dilin tamamında tek tıkla Kopyala düğmeleri içeren 4 adımlı manuel Regedit rehberi eklendi.",
+            ],
+            "en": [
+                "**PoE 2 In-Game Font Guide & Live Preview (`Tools · History → Game Font`, `font_guide.py`, `ui/tabs/font_tab.py`)**: Added an interactive tab built around the GGG ToS-safe Windows `FontSubstitutes` method (`Fontin` & `Fontin SmallCaps`, zero game file modifications) with live Windows Registry status detection, 10 curated readable presets (`Bahnschrift`, `Segoe UI`, `Helvetica`, `Arial`, `Calibri`, `Verdana`, `Tahoma`, `Consolas`, `Inter`, `Roboto`) + a searchable system font picker, and a real-time PoE 2 rare item tooltip & `DIVINE ORB` / `EXALTED ORB` loot label preview with Turkish glyph verification and default serif comparison.",
+                "**1-Click UAC Apply/Restore, Transparent UTF-16LE `.reg` Export & 4-Step Manual Regedit Guide in All 12 Languages (`font_guide.py`, `ui/tabs/font_tab.py`, `locales/*.py`)**: Apply or restore fonts with 1-click UAC elevation, export transparent UTF-16LE `.reg` files you can inspect before merging, or follow the 4-step manual Regedit guide with 1-click Copy buttons fully localized across all 12 supported languages.",
+            ],
+            "zh": [
+                "**PoE 2 游戏内字体指南与实时预览（`工具 · 历史 → 游戏字体`、`font_guide.py`、`ui/tabs/font_tab.py`）**：新增交互式标签页，采用符合 GGG 服务条款且零修改游戏文件的 Windows `FontSubstitutes` 方案（`Fontin` 与 `Fontin SmallCaps`），支持实时检测 Windows 注册表状态、10 款精选高可读性预设字体（`Bahnschrift`、`Segoe UI`、`Helvetica`、`Arial`、`Calibri`、`Verdana`、`Tahoma`、`Consolas`、`Inter`、`Roboto`）+ 可搜索系统字体选择器，以及带土耳其语字形检测与默认衬线对比的实时 PoE 2 稀有装备悬浮窗与 `DIVINE ORB` / `EXALTED ORB` 掉落标签预览。",
+                "**一键 UAC 应用/还原、透明 UTF-16LE `.reg` 导出与全 12 种语言 4 步手动 Regedit 指南（`font_guide.py`、`ui/tabs/font_tab.py`、`locales/*.py`）**：支持一键提权（UAC）应用与恢复默认、导出可先审阅再合并的透明 UTF-16LE `.reg` 注册表文件，并在全部 12 种语言界面中提供带一键复制按钮的 4 步手动 Regedit 操作指南。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.67.0",
+        date="2026-12-31",
+        title={
+            "tr": "Windows .exe Başlatma Güçlendirmesi, Güvenli Mod (Safe Mode) ve Yenilenen GitHub README Vitrini",
+            "en": "Windows .exe Startup Hardening, Safe Mode Fallback & Overhauled GitHub README Showcase",
+            "zh": "Windows .exe 启动加固、安全模式回退与全新 GitHub README 展示",
+        },
+        features={
+            "tr": [
+                "**Sıfır Sessiz Çökme Başlatıcı, Adım Adım `startup.log` ve Otomatik Güvenli Mod (`launch.py`, `__main__.py`, `packaging/PoE2-Exalt-Overlay.manifest`, `packaging/installer.iss`)**: Ağır Qt/PySide6 içe aktarmalarından önce çalışan saf stdlib çökme yakalayıcısı, `faulthandler` izleme, kısıtlı/kurumsal bilgisayarlarda `%TEMP%` yedekli adım adım `startup.log` günlüğü, `startup_in_progress.flag` ile otomatik Güvenli Mod yazılım OpenGL (`--safe-mode` + Başlat Menüsü Güvenli Mod kısayolu + `--reset-layout`) geri dönüşü, tek örnek (single-instance) pencere uyandırma/odaklama ve resmi Windows 10/11 `asInvoker` + `PerMonitorV2` uygulama manifesti eklendi.",
+                "**Tamamen Yenilenen Üç Dilli GitHub Dokümantasyonu ve Görsel Vitrini (`README.md`, `README.tr.md`, `README.zh-CN.md`, `docs/images/showcase/*.png`)**: 6 özenle hazırlanmış vitrin görseli eşliğinde Sıfır Gecikmeli Canlı Arama ve Otomatik Hideout Yakalama (`⚡ Oto-Hideout`), Endgame Atlas Stüdyosu, Zero-Client-ID Karakter Senkronizasyonu ve Karakter Bazlı Ekipman Profilleri, Build DNA / Zanaat / Anoint, 12 Dilde Arayüz ve Windows Güvenli Mod / Kurumsal PC sorun giderme rehberleri öne çıkarıldı.",
+            ],
+            "en": [
+                "**Zero-Silent-Crash Windows Bootstrap, Step-by-Step `startup.log` & Automatic Safe Mode (`launch.py`, `__main__.py`, `packaging/PoE2-Exalt-Overlay.manifest`, `packaging/installer.iss`)**: Added a pure-stdlib crash handler before heavy Qt/PySide6 imports, `faulthandler` tracing, step-by-step `startup.log` with automatic `%TEMP%` fallback on locked-down/work PCs, automatic Safe Mode software OpenGL fallback (`startup_in_progress.flag` + `--safe-mode` + Start Menu Safe Mode shortcut + `--reset-layout`), single-instance window wake-up/focus, and an official Windows 10/11 `asInvoker` + `PerMonitorV2` application manifest.",
+                "**Complete GitHub Documentation & Visual Showcase Overhaul (`README.md`, `README.tr.md`, `README.zh-CN.md`, `docs/images/showcase/*.png`)**: Overhauled all three GitHub READMEs with 6 curated showcase visuals spotlighting Zero-Latency Live Search & Auto-Hideout Snipe (`⚡ Oto-Hideout`), Endgame Atlas Studio, Zero-Client-ID Character Sync & Per-Character Gear Profiles, Build DNA / Craft / Anoint, 12-Language UI, and Windows Safe Mode / Corporate PC troubleshooting.",
+            ],
+            "zh": [
+                "**零静默崩溃 Windows 启动引导、分步 `startup.log` 与自动安全模式（`launch.py`、`__main__.py`、`packaging/PoE2-Exalt-Overlay.manifest`、`packaging/installer.iss`）**：在加载重型 Qt/PySide6 模块前新增纯标准库崩溃捕获、`faulthandler` 追踪、受限/办公电脑自动回退 `%TEMP%` 的分步 `startup.log` 日志、基于 `startup_in_progress.flag` 的自动安全模式软件 OpenGL 回退（`--safe-mode` + 开始菜单安全模式快捷方式 + `--reset-layout`）、单实例窗口唤醒/聚焦，以及官方 Windows 10/11 `asInvoker` + `PerMonitorV2` 应用清单。",
+                "**全面翻新的三语 GitHub 文档与视觉展示（`README.md`、`README.tr.md`、`README.zh-CN.md`、`docs/images/showcase/*.png`）**：搭配 6 张精选展示图全面升级三语 README，重点呈现零延迟实时搜索与自动藏身处秒拍（`⚡ Oto-Hideout`）、终局异界图集工作室、零 Client-ID 角色同步与按角色隔离装备配置、Build DNA / 工艺 / 涂油、12 种语言界面以及 Windows 安全模式 / 企业电脑故障排查指南。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Kısıtlı/Kurumsal Windows Bilgisayarlarında Açılış ve Pencere Odaklanma Güvenilirliği (`launch.py`, `__main__.py`)**: Yazma izni kısıtlı `%APPDATA%` klasörleri, sürücü kaynaklı OpenGL çökmeleri ve ikinci kez başlatıldığında arka planda gizli kalan pencere senaryoları için otomatik kurtarma ve anlaşılır hata diyaloğu sağlandı.",
+            ],
+            "en": [
+                "**Startup & Window-Focus Reliability on Locked-Down/Work Windows PCs (`launch.py`, `__main__.py`)**: Added automatic recovery and user-readable diagnostics for restricted `%APPDATA%` write permissions, GPU/OpenGL driver crashes during startup, and hidden existing windows when launching a second instance.",
+            ],
+            "zh": [
+                "**修复受限/办公 Windows 电脑上的启动与窗口聚焦可靠性问题（`launch.py`、`__main__.py`）**：针对 `%APPDATA%` 写入受限、启动阶段显卡/OpenGL 驱动崩溃以及重复启动时已有窗口隐藏在后台等场景提供自动恢复与清晰诊断提示。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.66.4",
+        date="2026-12-30",
+        title={
+            "tr": "Türkçe İstemci Yalın Taban & Çoğul Sınıf Normalizasyonu ve Yenilenen PoE 2 1.0 Kağıt Bebek İkonları",
+            "en": "Turkish Client Nominative Base & Plural Class Normalization and Refreshed PoE 2 1.0 Paperdoll Icons",
+            "zh": "土耳其语客户端主格基底与复数物品类别规范化及 PoE 2 1.0 纸娃娃图标刷新",
+        },
+        features={
+            "tr": [
+                "**PoE 2 1.0 `base_icons.json` Görsel Kataloğu, Ön Ek Geri Dönüşü ve Gerçek Sınıf İkonları (`data/base_icons.json`, `icon_resolver.py`, `ui/paperdoll_widget.py`)**: `base_icons.json` kataloğu PoE 2 1.0 görselleriyle güncellendi (+26 yeni 1.0 taban görseli, +3 benzersiz eşya), `Runeforged`, `Runemastered`, `Enriched`, `Exceptional`, `Advanced` ve `Expert` gibi otomatik taban ön ek geri dönüşleri eklendi ve `PaperdollWidget` içinde paketli sınıf bazlı gerçek PoE 2 görsel geri dönüşleri etkinleştirilerek yapıştırılan eşyaların hiçbir zaman çizgi film/yer tutucu silüetlere düşmemesi sağlandı.",
+            ],
+            "en": [
+                "**Refreshed PoE 2 1.0 `base_icons.json` Artwork Catalog, Base-Prefix Fallback & Real Per-Class Art (`data/base_icons.json`, `icon_resolver.py`, `ui/paperdoll_widget.py`)**: Refreshed `base_icons.json` with PoE 2 1.0 artworks (+26 new 1.0 base artworks, +3 uniques), added automatic base-prefix fallback (`Runeforged`, `Runemastered`, `Enriched`, `Exceptional`, `Advanced`, `Expert`), and enabled bundled per-class real PoE 2 artwork fallbacks in `PaperdollWidget` so pasted items never fall back to cartoon/placeholder silhouettes.",
+            ],
+            "zh": [
+                "**刷新 PoE 2 1.0 `base_icons.json` 图鉴、前缀回退与真实职业装备图标（`data/base_icons.json`、`icon_resolver.py`、`ui/paperdoll_widget.py`）**：更新 PoE 2 1.0 `base_icons.json` 图鉴（新增 26 个 1.0 基底立绘与 3 件暗金），新增 `Runeforged`、`Runemastered`、`Enriched`、`Exceptional`、`Advanced`、`Expert` 自动基底前缀回退，并在 `PaperdollWidget` 中启用内置按物品类别的真实 PoE 2 装备图回退，确保粘贴的装备绝不会回退为卡通/占位轮廓。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Türkçe PoE 2 İstemcisi Yalın Taban Türü ve Çoğul Eşya Sınıfı Normalizasyonu (`client_normalizer.py`)**: 2.518 Türkçe taban türünün tamamında yalın taban adları (`Topaz Yüzük` → `Topaz Ring`, `Dengeli Uzun Kılıç` → `Balanced Longsword`, `Başlıklı Maske` → `Hooded Mask`), çoğul eşya sınıfları (`Eşya Sınıfı: Yüzükler` → `Rings`) ve kalite/kademe ön ekleri (`Üstün`, `Rün İşlemeli`, `Rün Ustalıklı`) doğru şekilde normalize edilerek hem Kağıt Bebek ikon eşleşmesi hem de Trade2/Yükseltme taban eşleştirmesi düzeltildi.",
+            ],
+            "en": [
+                "**Turkish PoE 2 Client Nominative Base-Type & Plural Item-Class Normalization (`client_normalizer.py`)**: Properly normalizes nominative Turkish base types (`Topaz Yüzük` → `Topaz Ring`, `Dengeli Uzun Kılıç` → `Balanced Longsword`, `Başlıklı Maske` → `Hooded Mask`), plural item classes (`Eşya Sınıfı: Yüzükler` → `Rings`), and quality/tier prefixes (`Üstün`, `Rün İşlemeli`, `Rün Ustalıklı`), fixing both Paperdoll icons and Trade2/Upgrade base matching across all 2,518 Turkish base types.",
+            ],
+            "zh": [
+                "**修复土耳其语 PoE 2 客户端主格基底名称与复数物品类别规范化（`client_normalizer.py`）**：准确规范化全部 2,518 个土耳其语基底的主格名称（`Topaz Yüzük` → `Topaz Ring`、`Dengeli Uzun Kılıç` → `Balanced Longsword`、`Başlıklı Maske` → `Hooded Mask`）、复数物品类别（`Eşya Sınıfı: Yüzükler` → `Rings`）以及品质/等阶前缀（`Üstün`、`Rün İşlemeli`、`Rün Ustalıklı`），同步修复纸娃娃图标与 Trade2/升级查找的基底匹配。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.66.3",
+        date="2026-12-30",
+        title={
+            "tr": "Karakter Bazlı İzole Ekipman Deposu (Schema v2), Seviye Duyarlı Akıllı Göç ve Karakter Geçişinde Tam Arayüz Yenilemesi",
+            "en": "Per-Character Isolated Equipped Gear Storage (Schema v2), Level-Aware Legacy Migration & Full Character-Switch UI Refresh",
+            "zh": "按角色隔离已装备存储（Schema v2）、等级感知旧数据迁移与切换角色全界面同步刷新",
+        },
+        features={
+            "tr": [
+                "**Karakter Bazlı İzole Ekipman Deposu (`EquippedGearStore` Schema v2, `upgrade_finder.py`)**: Her karakter (`ElektrikSoku`, `KizilYara` vb.) artık tamamen kendine ait ayrı kağıt bebek (paperdoll) ve yükseltme ekipman profiline sahip; yeni bir yan karaktere (alt) eşya yapıştırmak hiçbir zaman başka bir karakterin ekipmanını ezmez.",
+                "**Seviye Duyarlı Akıllı Eski Veri Göçü (`upgrade_finder.py`, `ui/app.py`)**: Mevcut düz yapıdaki `equipped_gear.json` eşyaları, eşya/gereksinim seviyeleri kontrol edilerek en yüksek seviyeli uyumlu karaktere otomatik olarak taşınır (ör. Sv. 75–81 ekipmanlar güvenle `ElektrikSoku` üzerinde korunurken Sv. 22 yeni bir yan karakter temiz boş yuvalarla açılır).",
+            ],
+            "en": [
+                "**Per-Character Isolated Equipped Gear Storage (`EquippedGearStore` Schema v2, `upgrade_finder.py`)**: Each character (`ElektrikSoku`, `KizilYara`, etc.) now maintains its own separate paperdoll and upgrade gear profile so pasting items on a new alt never overwrites another character's gear.",
+                "**Smart Level-Aware Legacy Migration (`upgrade_finder.py`, `ui/app.py`)**: Existing flat `equipped_gear.json` items automatically migrate to the highest-level compatible character (for example, Lv 75–81 gear stays safely on `ElektrikSoku` while a Lv 22 alt opens with clean empty slots).",
+            ],
+            "zh": [
+                "**按角色隔离已装备存储（`EquippedGearStore` Schema v2，`upgrade_finder.py`）**：每个角色（如 `ElektrikSoku`、`KizilYara` 等）现均拥有独立的纸娃娃与升级装备配置，在新建小号上粘贴装备绝不会覆盖其他角色的已穿戴装备。",
+                "**等级感知智能旧数据迁移（`upgrade_finder.py`、`ui/app.py`）**：旧版扁平结构的 `equipped_gear.json` 装备会根据装备等级自动迁移至最高等级的兼容角色（例如 75–81 级装备会安全保留在 `ElektrikSoku` 上，而 22 级小号则以干净的空槽位开启）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Karakter Değişiminde Tam Arayüz, Build DNA ve 12 Dilde Boş Ekipman İpucu Yenilemesi (`ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: Karakter değiştirildiğinde kağıt bebek yuvaları, zanaat (craft) açılır listesi ve sağ taraftaki Yükseltme Bulucu seçimi/filtreleri anında güncellenir, önceki karaktere ait bayat arama sonuçları temizlenir, aktif karakterin yerel olarak yapıştırılmış ekipmanı Build DNA analizine aktarılır ve ekipmanı olmayan karakterlerde 12 dilde anlaşılır boş ekipman ipucu (`app.upg.char_empty_gear`) gösterilir.",
+            ],
+            "en": [
+                "**Full UI Refresh, Local Gear Build DNA Feed & 12-Language Empty-Gear Hint on Character Switch (`ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: Switching characters now immediately refreshes the paperdoll, craft dropdown, and right-hand Upgrade Finder selection/filters, clears stale search results from the previous character, feeds the active character's locally pasted gear into Build DNA, and displays a clear 12-language empty-gear hint (`app.upg.char_empty_gear`) when a character has no pasted gear yet.",
+            ],
+            "zh": [
+                "**切换角色全界面同步刷新、本地装备 Build DNA 接入与 12 种语言空装备提示（`ui/app.py`、`ui/dashboard_window.py`、`locales/*.py`）**：切换角色时现会立即刷新纸娃娃槽位、工艺下拉列表以及右侧升级查找器的选中项与筛选条件，清除上一个角色的残留搜索结果，将该角色本地粘贴的装备输入 Build DNA 分析，并在尚未粘贴装备的角色上以全部 12 种语言显示清晰的空装备引导提示（`app.upg.char_empty_gear`）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.66.2",
+        date="2026-12-30",
+        title={
+            "tr": "poe.ninja /0 24 Saatlik CDN Önbellek Donması Düzeltmesi, Otomatik Aktif Karakter Geçişi ve Gerçek Zamanlı Client.txt Seviye Senkronizasyonu",
+            "en": "poe.ninja /0 24h CDN Cache Fix, Automatic Active Character Switching & Real-Time Client.txt Live Level Sync",
+            "zh": "修复 poe.ninja /0 24 小时 CDN 缓存冻结、自动切换当前角色与 Client.txt 实时等级同步",
+        },
+        features={
+            "tr": [
+                "**Otomatik Aktif Karakter Geçişi ve Çok Dilli `Client.txt` Sınıf Tanıma (`poe_oauth.py`, `client_log.py`, `ui/app.py`)**: `poe.ninja` `isCurrent` alanı değiştiğinde veya PoE 2 `Client.txt` seviye atlama satırlarından yeni bir karakter canlı olarak algılandığında aktif karakter artık otomatik olarak güncellenir; İngilizce, Türkçe (`Avcı` → `Huntress`) ve 10'dan fazla oyun istemcisi dilini destekler ve Türkçe `İ`/`I`/`ı` harf duyarlılığına tam uyumlu eşleştirme yapar.",
+                "**Gerçek Zamanlı `Client.txt` Canlı Seviye Senkronizasyonu ve 12 Dilde Daha Net Yetenek Durum Metni (`client_log.py`, `ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: `Client.txt` üzerinden okunan canlı seviye bilgisi bayat `poe.ninja` karakter seviyelerini anında yükseltir, `poe.ninja` dizinlemeden önce yeni oluşturulan karakterleri algılar ve her seviye atlamada Oyun İçi Minibar ile Üst Başlığı gerçek zamanlı günceller; ayrıca 12 dilin tamamında yetenek senkronizasyonu durum metinleri daha anlaşılır hale getirildi.",
+            ],
+            "en": [
+                "**Automatic Active Character Switching & Multilingual `Client.txt` Class Detection (`poe_oauth.py`, `client_log.py`, `ui/app.py`)**: Automatically switches the active character whenever `poe.ninja`'s `isCurrent` flag changes or a new character is detected live from PoE 2 `Client.txt` level-up lines — supporting English, Turkish (`Avcı` → `Huntress`), and 10+ game client languages with Turkish `İ`/`I`/`ı` case-safe matching.",
+                "**Real-Time `Client.txt` Live Level Sync & Clearer 12-Language Skills-Synced Status (`client_log.py`, `ui/app.py`, `ui/dashboard_window.py`, `locales/*.py`)**: Immediately upgrades stale `poe.ninja` character levels from live `Client.txt` readings, detects brand-new characters before `poe.ninja` indexes them, and updates the Mini-Bar and Dashboard Header live on every level-up — paired with clearer skills-synced status text across all 12 supported languages.",
+            ],
+            "zh": [
+                "**自动切换活跃角色与多语言 `Client.txt` 职业识别（`poe_oauth.py`、`client_log.py`、`ui/app.py`）**：当 `poe.ninja` 返回的 `isCurrent` 标记变化，或从 PoE 2 `Client.txt` 升级日志实时检测到新角色时自动切换当前活跃角色；支持英语、土耳其语（`Avcı` → `Huntress`）及 10 余种游戏客户端语言，并完整兼容土耳其语 `İ`/`I`/`ı` 大小写安全匹配。",
+                "**`Client.txt` 实时等级同步与 12 种语言更清晰的技能同步状态提示（`client_log.py`、`ui/app.py`、`ui/dashboard_window.py`、`locales/*.py`）**：实时用 `Client.txt` 最新等级覆盖滞后的 `poe.ninja` 等级，在 `poe.ninja` 完成索引前即刻识别新建角色，并在每次升级时同步刷新游戏内迷你栏与主面板顶栏；同时优化全部 12 种语言的技能同步状态提示文案。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**`poe.ninja` `/0` 24 Saatlik Cloudflare CDN Önbellek Donması Giderildi (`poe_oauth.py`)**: Yeni oluşturulan karakterlerin günlerce görünmemesine yol açan sabit `/0` uç noktasının 24 saatlik Cloudflare CDN önbellek kilidi, nazik zaman dilimli (time-bucketed) isteklerle (`manuel senkronizasyonda 1 dk`, `arka plan senkronizasyonunda 5 dk` ve güvenlik için `/0` yedek dönüşü) değiştirilerek yeni karakterlerin anında listelenmesi sağlandı.",
+            ],
+            "en": [
+                "**Fixed `poe.ninja` `/0` 24-Hour Cloudflare CDN Cache Freeze (`poe_oauth.py`)**: Replaced pinned `/0` overview fetches that froze newly created characters behind a 24-hour Cloudflare CDN cache with polite time-bucketed requests (`1-min` buckets on manual sync, `5-min` buckets on background sync, with automatic `/0` safety fallback) so newly created characters appear immediately without waiting days.",
+            ],
+            "zh": [
+                "**修复 `poe.ninja` `/0` 24 小时 Cloudflare CDN 缓存冻结问题（`poe_oauth.py`）**：改用礼貌的时间分桶请求（手动同步按 `1 分钟`分桶、后台同步按 `5 分钟`分桶，并保留 `/0` 安全回退）替代易触发 Cloudflare 24 小时缓存冻结的固定 `/0` 请求，使新建角色无需等待数天即可即时显示。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.66.1",
+        date="2026-12-30",
+        title={
+            "tr": "Resmi Trade2 POESESSID Doğrulama Düzeltmesi, Kontrol Sonrası Otomatik Kayıt ve 5 Yönlü Dikey Canlı Arama Minibarı Kontrolleri",
+            "en": "Official Trade2 POESESSID Verification Fix, Auto-Save on Check & 5-Way Left Vertical Live Search Mini-Bar Controls",
+            "zh": "官方 Trade2 POESESSID 验证修复、检测通过自动保存与左侧垂直实时搜索迷你栏五向开关控制",
+        },
+        features={
+            "tr": [
+                "**Sol Dikey Canlı Arama Minibarı İçin 5 Yönlü Açma/Kapatma Kontrolleri ve Akıllı Ana Panel Gizlemesi (`ui/live_vertical_dock.py`, `ui/ingame_dock.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/app.py`)**: Sol kenar dikey canlı arama barı artık 5 senkron noktadan anında açılıp kapatılabilir: geniş ve dar dikey bar başlığındaki **`✕`** kapatma butonu, üst yatay oyun içi minibarda Canlı Arama rozetinin yanındaki keskin vektör (`QPainter`) sol kenar çubuğu butonu, Sistem Tepsisi (System Tray) işaretlenebilir menü satırı, Ayarlar sekmesindeki **`Kaydet`** gerektirmeyen anlık onay kutusu ve Canlı Arama penceresindeki **`Dikey Bar`** butonu; ayrıca Ana Panel / Ayarlar penceresi açıkken dikey bar akıllıca gizlenir ve 12 dilin tamamında başlık kırpılması giderildi.",
+            ],
+            "en": [
+                "**5-Way Synced Open/Close Controls for the Left Vertical Live Search Mini-Bar & Smart Dashboard Auto-Hide (`ui/live_vertical_dock.py`, `ui/ingame_dock.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/app.py`)**: Toggle the Left-Edge Vertical Live Search Mini-Bar instantaneously from 5 synced entry points: a dedicated **`✕`** close button on both expanded and collapsed vertical bar headers, a crisp `QPainter` vector left-sidebar toggle button next to the Live Search badge on the top horizontal mini-bar, a checkable System Tray toggle, live-apply checkbox toggling in Settings without clicking Save, and the **`Vertical Bar`** button in the Live Search window — plus automatic smart hiding while the Dashboard/Settings window is open and unclipped 12-locale header sizing.",
+            ],
+            "zh": [
+                "**左侧垂直实时搜索迷你栏五向联动开关与主面板智能避让隐藏（`ui/live_vertical_dock.py`、`ui/ingame_dock.py`、`ui/dashboard_window.py`、`ui/live_search_window.py`、`ui/app.py`）**：现可通过 5 处实时同步入口随时开启或关闭左侧垂直实时搜索迷你栏：垂直栏展开与收起顶栏的 **`✕`** 关闭按钮、顶部横向游戏迷你栏实时搜索徽章旁的矢量（`QPainter`）侧边栏切换按钮、系统托盘可勾选开关、设置页免点保存即时生效的复选框以及实时搜索窗口内的 **`垂直栏`** 按钮；同时在打开主控制面板/设置窗口时自动智能隐藏防遮挡，并修复全部 12 种语言标题宽度显示。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**PoE 2 `pathofexile2.com` Trade2 `POESESSID` Doğrulama Motoru ve Çerez İzolasyonu Düzeltildi (`trade_client.py`)**: `pathofexile2.com` üzerinde artık kullanılmayan PoE 1 `/character-window` uç noktaları ve boş Vue SPA kabuğu dönerek geçerli oturumlarda yanlış `unrecognized_account_page` hatası üreten `/my-account` kontrolü kaldırıldı; yerine izole tek kullanımlık istemciyle doğrudan gerçek PoE 2 Trade2 `POST /api/trade/whisper` yetki yoklaması getirildi (`HTTP 401/403` oturum düşmesi ile `HTTP 400/404` geçerli oturum ayrımı, anonim `Set-Cookie` çerez ezilme koruması ve Cloudflare `403` geçici engel güvenliği dahil).",
+                "**`✓ Kontrol Et` Sonrası Otomatik `POESESSID` Kaydı, Anında `401` Sıfırlama ve 12 Dilde Çerez Yenileme Rehberi (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Ayarlar'da **`✓ Kontrol Et`** ile doğrulanan geçerli bir `POESESSID` artık ek olarak `Kaydet` butonuna basmayı beklemeden anında diske kaydedilir, canlı `TradeClient` istemcilerine uygulanır, eski `HTTP 401` uyarı şeritlerini tüm pencerelerde sıfırlar ve kopmuş Canlı Arama WebSocket bağlantılarını yeniden başlatır; ayrıca dar ekranda kesilmeyen esnek `POESESSID` buton satırı ve 12 dilde `pathofexile2.com` **`Log Out → Log In`** taze çerez alma rehberi eklendi.",
+            ],
+            "en": [
+                "**Fixed PoE 2 `pathofexile2.com` Trade2 `POESESSID` Verification & Anonymous `Set-Cookie` Isolation (`trade_client.py`)**: Replaced broken PoE 1 `/character-window` probes and the Vue SPA shell `/my-account` check (which falsely triggered `unrecognized_account_page` on valid PoE 2 sessions) with an isolated direct `POST /api/trade/whisper` Trade2 auth probe on `www.pathofexile2.com`, cleanly distinguishing expired/unauthenticated sessions (`HTTP 401/403` JSON `Unauthorized`) from valid authenticated sessions (`HTTP 400/404` invalid token) while preventing anonymous `Set-Cookie` jar overwrites and protecting against transient Cloudflare `403` challenges.",
+                "**Automatic Save & Instant `HTTP 401` Reset on `✓ Verify`, Non-Clipping Settings Button Row & 12-Language Cookie Refresh Guide (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Validating a `POESESSID` via **`✓ Verify`** now auto-persists to config immediately, hot-applies the cookie to active `TradeClient` instances, clears stale `HTTP 401` expiry banners across all windows, and reconnects paused Live Search WebSockets without requiring a separate click on Save — accompanied by a responsive non-clipping Settings `POESESSID` button row and clear `pathofexile2.com` **`Log Out → Log In`** cookie refresh guidance across all 12 languages.",
+            ],
+            "zh": [
+                "**修复 PoE 2 `pathofexile2.com` Trade2 `POESESSID` 验证机制与匿名 `Set-Cookie` 污染隔离（`trade_client.py`）**：移除在 `pathofexile2.com` 上已失效的 PoE 1 `/character-window` 接口及因返回空 Vue SPA 外壳而误报 `unrecognized_account_page` 的 `/my-account` 检测，改用独立一次性客户端直接执行 `www.pathofexile2.com` 官方 Trade2 `POST /api/trade/whisper` 鉴权探测（精准区分 `HTTP 401/403` 会话失效与 `HTTP 400/404` 有效登录态，彻底防止匿名请求 `Set-Cookie` 覆盖有效会话并兼容 Cloudflare `403` 临时盾防误判）。",
+                "**`✓ 验证有效性` 通过后自动保存与即时解除 `HTTP 401` 警报、防裁切按钮行及 12 种语言刷新指引（`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：点击 **`✓ 验证有效性`** 验证通过后现会自动持久化保存 `POESESSID`、热更新至所有活动 `TradeClient` 实例、立即清除全窗口 `HTTP 401` 过期横幅并自动重连中断的实时搜索 WebSocket（无需再额外点击保存）；同时优化设置页自适应不裁切的 `POESESSID` 按钮行，并在全部 12 种语言中补充 `pathofexile2.com` **`退出登录 → 重新登录（Log Out → Log In）`** 获取新 Cookie 的操作说明。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.66.0",
+        date="2026-12-30",
+        title={
+            "tr": "Sıfır Gecikmeli Otomatik Hideout (⚡ Oto-Hideout) Snipe Motoru, Otomatik Yüksek Talep (In-Demand) Onayı ve 4 Yönlü Senkron Kontrol",
+            "en": "Zero-Latency Auto-Hideout (⚡ Auto-Hideout) Snipe Engine, Automatic High-Demand (In-Demand) Confirmation & 4-Way Synced Controls",
+            "zh": "零延迟自动藏身处（⚡ 自动藏身处）瞬移抢购引擎、热门物品（In-Demand）自动二次确认与四向同步控制",
+        },
+        features={
+            "tr": [
+                "**Sıfır Gecikmeli Otomatik Hideout (`⚡ Oto-Hideout`) Arka Plan Sıcak Bağlantı Motoru (`trade_client.py`, `ui/app.py`)**: Canlı aramada yeni bir eşya düştüğü milisaniyede arayüz çizimini veya kullanıcı tıklamasını beklemeden arka plan sıcak HTTP bağlantı havuzu üzerinden `/api/trade/fetch` tamamlanır tamamlanmaz aynı iş parçacığında anında `/api/trade/whisper` sığınak ışınlanmasını ateşler; yoğun talep gören ilanlarda GGG'nin döndürdüğü `in-demand` (`continue`) yüksek talep onay adımını da tek çağrıda otomatik tamamlayarak ikinci tıklama gecikmesini ortadan kaldırır.",
+                "**Akıllı Sığınak Koruma Kalkanı, `0 sn` Satılmış İlan Kurtarma ve Fiyat Tavanı Güvenliği (`ui/app.py`, `trade_client.py`)**: Başarılı bir otomatik ışınlanma sonrasında karakterinizi satıcının sığınağından koparmamak için `6 sn` koruma kalkanı uygular; buna karşılık ilan saliseler içinde satılmışsa (`HTTP 404`) `0 sn` bekleme ile kalkanı sıfırlayarak hemen sıradaki düşüşü yakalar, aynı WebSocket paketindeki çoklu eşyalardan en ucuz uygun ilanı seçer, takip fiyat tavanını aşan yem ilanları reddeder ve arka planda asla istenmeyen tarayıcı sekmesi açmaz (ilk taban çizgisi yoklamasında eski ilanlara ışınlanmama koruması dahil).",
+                "**4 Yönlü Senkron `⚡ Oto-Hideout` Kontrolleri, `live_watches.json` Kalıcılığı ve 12 Dil Yerelleştirmesi (`live_watches_store.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `locales/*.py`)**: Takip kartı bazlı **`⚡ Oto-HO`** anahtarı, Filtre Stüdyosu **`⚡ Eşya düşünce Otomatik Hideout'a git`** kutusu, Canlı Arama üst bar **`⚡ Oto-Hideout ({count})`** toplu kontrolü ve Sol Kenar Dikey Minibar **`⚡`** rozeti / **`⚡ Oto-Gidildi`** zümrüt durum göstergesi tam zamanlı 4 yönlü senkron çalışır; seçimler `live_watches.json` içinde kalıcı olarak saklanır ve 12 dilin tamamına eksiksiz çevrilmiştir.",
+            ],
+            "en": [
+                "**Zero-Latency Auto-Hideout (`⚡ Auto-Hideout`) Warm-Connection Snipe Engine (`trade_client.py`, `ui/app.py`)**: Fires `/api/trade/whisper` Hideout travel inline on the warm background HTTP connection pool the exact millisecond `/api/trade/fetch` resolves on a Live Search drop — completely bypassing UI render latency and human reaction delay — while automatically completing GGG's two-step `in-demand` (`continue`) high-demand confirmation in a single call.",
+                "**Smart Anti-Yank Cooldown Shield, `0s` Sold-Item Recovery & Price-Cap Safety (`ui/app.py`, `trade_client.py`)**: Applies a `6s` post-success anti-yank shield so subsequent drops do not pull you out of a seller's Hideout mid-trade, while immediately resetting to `0s` cooldown on `HTTP 404` sold listings to catch the very next drop; automatically picks the cheapest eligible listing in multi-item WebSocket batches, blocks over-cap bait listings, suppresses background browser tab popups, and skips stale baseline poll listings.",
+                "**4-Way Synced `⚡ Auto-Hideout` Controls, `live_watches.json` Persistence & 12-Language Localization (`live_watches_store.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `locales/*.py`)**: Synchronizes per-watch **`⚡ Auto-HO`** pills, Filter Studio **`⚡ Auto-Hideout on drop`**, the Live Search top-bar **`⚡ Auto-Hideout ({count})`** master toggle, and Left-Edge Vertical Mini-Bar **`⚡`** indicators / **`⚡ Auto-Sent`** emerald drop-card badges in real time, persisted across restarts in `live_watches.json` with full translations across all 12 supported languages.",
+            ],
+            "zh": [
+                "**零延迟自动藏身处（`⚡ 自动藏身处`）后台热连接瞬移引擎（`trade_client.py`、`ui/app.py`）**：实时搜索捕获新上架物品的毫秒级瞬间，无需等待界面渲染或手动点击，直接在后台持久化热 HTTP 连接池中于 `/api/trade/fetch` 完成当下立即同线程触发 `/api/trade/whisper` 藏身处传送，并在单次调用内自动完成 GGG 热门物品（`in-demand` / `continue`）二次确认，彻底消除二次点击延迟。",
+                "**智能防拉回保护盾、`0 秒`已售出极速续抢与价格上限安全防护（`ui/app.py`、`trade_client.py`）**：成功自动传送后启动 `6 秒`防拉回保护冷却以免交易途中被后续掉落拉出卖家藏身处；若目标物品已被秒售（`HTTP 404`）则立即归零冷却（`0 秒`等待）无缝捕捉下一件掉落，支持多物品批次自动优选最低价合规挂单、严格拦截超预算诱饵挂单、全程零后台浏览器弹窗并跳过初始基线旧挂单。",
+                "**四向实时同步 `⚡ 自动藏身处` 控件、`live_watches.json` 持久化与 12 种语言完整本地化（`live_watches_store.py`、`ui/live_search_window.py`、`ui/live_vertical_dock.py`、`locales/*.py`）**：单条监控 **`⚡ 自动藏身`** 开关、筛选器工作室 **`⚡ 出新物品时自动进藏身处`** 勾选项、实时搜索顶栏 **`⚡ 自动藏身处 ({count})`** 总控按钮与左侧垂直迷你栏 **`⚡`** 标记 / **`⚡ 自动传送`** 翡翠绿状态徽章实现四向实时联动，配置持久化保存至 `live_watches.json` 并完整适配全部 12 种界面语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.65.0",
+        date="2026-12-30",
+        title={
+            "tr": "Sol Kenar Dikey Canlı Arama Minibarı (Anlık Düşüş & Tek Tık Hideout), Canlı POESESSID Geçerlilik Doğrulayıcısı ve Kopyalanabilir Arayüz Metinleri",
+            "en": "Left-Edge Vertical Live Search Mini-Bar (Instant Drop Flash & 1-Click Hideout), Live POESESSID Session Verifier & Selectable/Copyable UI Text",
+            "zh": "左侧垂直实时搜索迷你栏（即时掉落闪烁与一键藏身处传送）、POESESSID 实时有效性验证与全局可复制界面文本",
+        },
+        features={
+            "tr": [
+                "**Sol Kenar Dikey Canlı Arama Minibarı ve Tek Tık `⚡ Hideout` Düşüş Kartları (`ui/live_vertical_dock.py`, `ui/live_search_window.py`, `ui/app.py`, `config.py`)**: Oyun ekranını kapatmadan sol kenara yerleşen ve daraltılabilir (`◧ Dikey Bar` küçültme butonu ve dar modda otomatik açılan düşüş önizlemesi dahil) yeni `LiveVerticalDockWidget` eklendi. Aktif canlı aramalarda yeni ilan düştüğünde anlık görsel düşüş flaşı ve sesli uyarı tetikler, son düşen eşyaları fiyatlarıyla listeler ve oyun içindeyken pencere değiştirmeden tek tıkla **`⚡ Hideout`** satıcı sığınağına ışınlanma (`⏳ Gidiliyor…` / `✓ Gidildi` / `⚡ Onayla!` / `✗ Satıldı` canlı durum takibiyle) imkânı sunar.",
+                "**Canlı `POESESSID` Geçerlilik Doğrulayıcısı ve Proaktif Yenileme Uyarıları (`trade_client.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `ui/app.py`)**: Ayarlar sekmesine eklenen **`✓ Kontrol Et`** butonu ile `POESESSID` oturumunuzun aktif olup olmadığını ve bağlı PoE 2 hesabınızı (`AccountName#1234`) anında doğrulayabilirsiniz. Uygulama başlangıcında, periyodik arka plan sağlık kontrolünde veya canlı arama / Hideout isteklerinde `HTTP 401/403` oturum düşmesi algılandığında tüm pencerelerde (`Ana Panel`, `Canlı Arama` ve `Dikey Canlı Arama Minibarı`) proaktif **`🔑 POESESSID Yenile`** / **`⚠ POESESSID Yenile`** uyarı şeridi gösterilir ve tek tıkla yenileme alanına odaklanılır.",
+                "**Uygulama Genelinde Fareyle Metin Seçme, `Ctrl+C` Kopyalama Desteği ve 12 Dil Yerelleştirme Uyumu (`ui/theme.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/overlay_window.py`, `locales/*.py`)**: `enable_selectable_labels` altyapısıyla bilgi etiketleri, rehber adımları, durum mesajları ve eşya/fiyat açıklamaları artık fareyle seçilip **`Ctrl+C`** veya sağ tık menüsüyle doğrudan kopyalanabilir (tıklanabilir Atlas çoktan seçmeli satırları ve sürükleme tutamaçları korunarak); tüm yeni dikey bar ve `POESESSID` doğrulama arayüzleri 12 dilin tamamına eksiksiz çevrildi.",
+            ],
+            "en": [
+                "**Left-Edge Vertical Live Search Mini-Bar & 1-Click `⚡ Hideout` Drop Cards (`ui/live_vertical_dock.py`, `ui/live_search_window.py`, `ui/app.py`, `config.py`)**: Added `LiveVerticalDockWidget`, an unobtrusive collapsible vertical dock pinned to the left screen edge (with a **`◧ Vertical Bar`** collapse toggle in `LiveSearchWindow` and automatic drop-peek when collapsed). Incoming live search matches trigger an instant visual drop flash and audio alert, stack recent drop cards with item name and price, and let you teleport straight to the seller's Hideout via 1-click **`⚡ Hideout`** (`⏳ Traveling…` / `✓ Sent` / `⚡ Confirm!` / `✗ Sold` live state tracking).",
+                "**Live `POESESSID` Validity Checker & Proactive Renewal Alerts Across All Windows (`trade_client.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/live_vertical_dock.py`, `ui/app.py`)**: Added an on-demand **`✓ Verify`** button in Settings alongside startup & periodic background session health checks and automatic `HTTP 401/403` expiry detection on Live Search / Hideout calls. Confirming a valid session displays the authenticated account (`AccountName#1234`), while expired or invalid sessions immediately surface a proactive **`🔑 Renew POESESSID`** / **`⚠ Renew POESESSID`** banner across Dashboard, Live Search, and the Vertical Mini-Bar.",
+                "**App-Wide Mouse Text Selection, `Ctrl+C` Copyable Labels & Full 12-Language Localization (`ui/theme.py`, `ui/dashboard_window.py`, `ui/live_search_window.py`, `ui/overlay_window.py`, `locales/*.py`)**: Enabled mouse text highlighting and **`Ctrl+C`** / right-click copying across informational labels, setup guides, status lines, and item summaries via `enable_selectable_labels` (while preserving click-through handling on interactive Atlas choice rows and drag grips), with complete localization across all 12 supported languages.",
+            ],
+            "zh": [
+                "**屏幕左侧垂直实时搜索迷你栏与一键 `⚡ 藏身处` 掉落卡片（`ui/live_vertical_dock.py`、`ui/live_search_window.py`、`ui/app.py`、`config.py`）**：新增贴靠屏幕左侧且支持自由收起/展开的 `LiveVerticalDockWidget` 垂直迷你栏（含实时搜索窗口顶部的 **`◧ 垂直栏`** 切换按钮及收起状态自动弹出新捕获预览）。捕获新挂单时即时触发视觉闪烁与提示音，按序展示最新物品与价格卡片，并支持一键点击 **`⚡ 藏身处`** 直接传送至卖家藏身处（实时追踪 `⏳ 传送中…` / `✓ 已发送` / `⚡ 再次确认!` / `✗ 已售出` 状态）。",
+                "**`POESESSID` 实时有效性验证器与全窗口主动过期提醒（`trade_client.py`、`ui/dashboard_window.py`、`ui/live_search_window.py`、`ui/live_vertical_dock.py`、`ui/app.py`）**：在设置页新增 **`✓ 验证有效性`** 按钮（验证通过后直接显示当前绑定的 `AccountName#1234` 账号），并结合启动自检、后台定期健康巡检以及实时搜索/藏身处请求的 `HTTP 401/403` 自动过期识别；一旦会话失效，主面板、实时搜索窗口与垂直迷你栏将同步弹出 **`🔑 更新 POESESSID`** / **`⚠ 更新 POESESSID`** 醒目提醒条并支持一键跳转更新。",
+                "**全局鼠标划词选择、`Ctrl+C` 文本复制支持与 12 种语言完整本地化（`ui/theme.py`、`ui/dashboard_window.py`、`ui/live_search_window.py`、`ui/overlay_window.py`、`locales/*.py`）**：通过 `enable_selectable_labels` 为应用内说明标签、配置步骤、状态提示与物品详情开启鼠标划选及 **`Ctrl+C`** / 右键复制能力（同时完整保留异界多选基石行与拖拽手柄的点击交互），并同步完成全部 12 种界面语言翻译适配。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.64.1",
+        date="2026-12-29",
+        title={
+            "tr": "7 Atlas Ağacında Yan Yana %35 Sol Ağaç / %65 Sağ Açıklama Bölünmüş Görünümü ve Dar Pencere (< 860px) Akıcı Dikey Uyum",
+            "en": "Side-by-Side 35% Left-Tree / 65% Right-Explanations Split Layout Across All 7 Atlas Trees & Seamless Narrow-Window (< 860px) Responsive Reflow",
+            "zh": "全部 7 棵异界天赋树左右分栏（左 35% 天赋树 / 右 65% 详解面板）可调布局与窄窗口（< 860px）无缝纵向自适应重排",
+        },
+        features={
+            "tr": [
+                "**Yan Yana `%35` Sol Ağaç / `%65` Sağ Açıklama Bölünmüş Atlas Çalışma Alanı (`ui/tabs/endgame_tab.py`, `ui/atlas_tree_canvas.py`, `ui/dashboard_window.py`)**: `Ana Atlas` ve 6 yan mekanik ağacının tamamında (`Abyss`, `Breach`, `Delirium`, `Expedition`, `Ritual`, `Vaal Temple`), `<Adı> Atlas Ağacı` görünümü artık tam yüksekliğe otomatik sığdırılan `AtlasTreeCanvas` tuvalini sol bölmeye (`~%35`, genişliği kullanıcı tarafından sürüklenip yeniden boyutlandırılabilen ve yerleşim ayarlarında kalıcı saklanan `QSplitter`), `Meta Rota` ön ayarlarını, Seçili Düğüm Karar Rehberini, `[1 / 2 / 3]` Çoktan Seçmeli Kilit Taşı seçeneklerini ve tıklanabilir `⌖` Hızlı Aşama öncelikli düğümlerini ise hemen yanındaki bağımsız kaydırılabilir sağ bölmeye (`~%65`) sabitler.",
+                "**Dar Pencerelerde (`< 860px`) Akıcı Tek Kaydırma Çubuklu Dikey Uyum (`ui/tabs/endgame_tab.py`)**: Pencere genişliği `860px` altına indiğinde bölünmüş panel otomatik olarak üstten hizalı, tek dış kaydırma çubuklu dikey düzene (%100 sığdırılmış tam ağaç üstte, açıklamalar ve rota rehberleri altta; iç içe çift kaydırma çubuğu olmadan) geçer; pencere tekrar genişletildiğinde `%35 / %65` yatay bölünmüş görünümü kusursuz biçimde geri yükler.",
+            ],
+            "en": [
+                "**Side-by-Side `35%` Left-Tree / `65%` Right-Explanations Atlas Workspace (`ui/tabs/endgame_tab.py`, `ui/atlas_tree_canvas.py`, `ui/dashboard_window.py`)**: Across `Core Atlas` and all 6 side-mechanic trees (`Abyss`, `Breach`, `Delirium`, `Expedition`, `Ritual`, `Vaal Temple`), `<Name> Atlas Tree` now places the full-height auto-fitted `AtlasTreeCanvas` on the left (`~35%`, via a user-resizable `QSplitter` persisted in layout config) while keeping `Meta Route` presets, the Selected Node Decision Guide, `[1 / 2 / 3]` Choice Keystone options, and clickable `⌖` Quick-Stage priority nodes pinned beside it in an independent scrollable right pane (`~65%`).",
+                "**Seamless Narrow-Window (`< 860px`) Single-Scrollbar Responsive Reflow (`ui/tabs/endgame_tab.py`)**: Narrow windows below `860px` automatically switch the splitter into a clean top-aligned, single-scrollbar vertical stack (100% fitted tree on top, route presets and node explanations below with zero double-nested scrollbars) and seamlessly restore the `35% / 65%` horizontal split when widened back.",
+            ],
+            "zh": [
+                "**左右分栏 `35%` 天赋树 / `65%` 详解面板异界工作区（`ui/tabs/endgame_tab.py`、`ui/atlas_tree_canvas.py`、`ui/dashboard_window.py`）**：在 `核心异界` 及全部 6 棵机制异界树（`深渊`、`裂痕`、`谵妄`、`远征`、`祭祀`、`瓦尔神庙`）中，`<名称>异界树` 子页签现将全高自动适配的 `AtlasTreeCanvas` 置于左侧（约 `35%`，支持通过 `QSplitter` 自由拖拽调节比例并持久化保存至布局配置），同时将 `主流路线` 预设、选中节点决策指南、`[1 / 2 / 3]` 多选基石分支与可点击 `⌖` 阶段优先节点固定在右侧独立滚动面板（约 `65%`）中同屏对照。",
+                "**窄窗口（`< 860px`）单滚动条无缝纵向自适应重排（`ui/tabs/endgame_tab.py`）**：当窗口宽度小于 `860px` 时，分栏器自动切换为顶部对齐的单滚动条纵向堆叠布局（上方完整适配 100% 天赋树，下方展示路线与节点详解，彻底消除双层嵌套滚动条），并在窗口重新拉宽时无缝恢复 `35% / 65%` 横向分栏比例。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.64.0",
+        date="2026-12-28",
+        title={
+            "tr": "Resmi PoE 2 1.0.1 (Conquerors of Wraeclast) 7 Atlas Yetenek Ağacı Yenilemesi, Precursor Monolit Taş Kabartması, Eğimli Yörünge Yayları ve 177 Karar Rehberi",
+            "en": "Official PoE 2 1.0.1 (Conquerors of Wraeclast) Live 7 Atlas Skill Trees Overhaul, Precursor Monolith Stone Relief, Curved Orbit Arcs & 177 Decision Guides",
+            "zh": "官方 PoE 2 1.0.1（瓦尔克拉斯征服者）7 大异界天赋树全面升级、先驱巨石浮雕、真实圆弧轨道与 177 篇节点决策指南",
+        },
+        features={
+            "tr": [
+                "**Resmi PoE 2 `1.0.1` (`Conquerors of Wraeclast` / `1.0.1.1.2`) Canlı 7 Atlas Yetenek Ağacı Mimarisi (`data/atlas_tree_map.json`, `assets/atlas_trees/`, `ui/atlas_tree_canvas.py`, `atlas_tree_map.py`)**: Eski 0.5 öncesi yarım ay geometrisi kaldırılarak 7 ağacın tamamı canlı 1.0.1 oyun verisiyle birebir yenilendi: zirvede `Divine Power` kilit taşına tırmanan dikey Precursor Monolit `Ana Atlas` (`81` düğüm, 6 Biyom Ustalığı, 4 Tarih kilit taşı, 6 seçenekli `The Chosen Path` altın usturlap çarkı ve piksel altı hizalı `PrecursorTheme/AtlasMainTreeBG2` oyma taş kabartması) ile solda `Ritual`, `Delirium`, `Breach` ve sağda `Abyss`, `Expedition`, `Vaal Temple` simetrik takımyıldızı (`281` düğüm, `300` bağlantı, gerçek dairesel yörünge yayları ve `87/87` yüksek çözünürlüklü 1.0.1 pasif yetenek ikonu).",
+                "**%100 Yenilenmiş PoE 2 `1.0.1` Meta Rota Ön Ayarları ve 177 Üç Dilli Düğüm Karar Rehberi (`data/atlas_tree_guides.json`, `data/endgame_guide.json`, `endgame_guide.py`)**: 7 ağacın tamamı için BFS bağlantılı `21` yeni 1.0.1 meta rotası (`Divine Power` Tablet Motoru, Boss/Citadel/Anomaly Sürdürülebilirliği ve 1.0.1'de 3 seçenekli Çoktan Seçmeli Kilit Taşına yükseltilen Abyss `Armaments of Evil` dahil), `48` çoktan seçmeli Kilit Taşı ile `124` Notable düğümün tamamını kapsayan `177` üç dilli (`TR`/`EN`/`ZH`) karar rehberi ve Build-DNA dinamik seçim önerileri güncellendi.",
+            ],
+            "en": [
+                "**Official PoE 2 `1.0.1` (`Conquerors of Wraeclast` / `1.0.1.1.2`) Live Atlas Skill Tree Overhaul Across All 7 Trees (`data/atlas_tree_map.json`, `assets/atlas_trees/`, `ui/atlas_tree_canvas.py`, `atlas_tree_map.py`)**: Replaced pre-1.0 (0.5) crescent geometry with the live 1.0.1 vertical Precursor Monolith `Core Atlas` (`81` nodes climbing to `Divine Power` at apex, 6 Biome Masteries, 4 Histories, 6-option `The Chosen Path` astrolabe wheel, and sub-pixel-aligned `PrecursorTheme/AtlasMainTreeBG2` carved stone relief) flanked symmetrically by 6 league sub-trees (`Ritual`, `Delirium`, `Breach` on left; `Abyss`, `Expedition`, `Vaal Temple` on right = `281` nodes, `300` edges, true curved circular orbit arcs, and `87/87` high-DPI 1.0.1 passive skill icons).",
+                "**100% Rebuilt PoE 2 `1.0.1` Meta Route Presets & 177 Trilingual Node Decision Guides (`data/atlas_tree_guides.json`, `data/endgame_guide.json`, `endgame_guide.py`)**: Built `21` BFS-connected 1.0.1 meta routes across all 7 trees (including `Divine Power` Tablet Engine, Boss/Citadel/Anomaly Sustain, and the 1.0.1 Abyss 3-option `Armaments of Evil` Choice Keystone), complete trilingual (`TR`/`EN`/`ZH`) decision guides covering all `48` multi-choice Keystones and `124` Notables (`177` total node guides), and 1.0.1 Build-DNA choice recommendations.",
+            ],
+            "zh": [
+                "**官方 PoE 2 `1.0.1`（`瓦尔克拉斯征服者` / `1.0.1.1.2`）7 大异界天赋树全面重制（`data/atlas_tree_map.json`、`assets/atlas_trees/`、`ui/atlas_tree_canvas.py`、`atlas_tree_map.py`）**：彻底移除旧版 0.5 半月形布局，切换为正式服 1.0.1 纵向先驱巨石柱 `核心异界`（`81` 个节点直攀顶峰 `Divine Power`、6 大地形专精、4 大历史基石、6 选 1 `The Chosen Path` 星盘轮以及亚像素级对齐的 `PrecursorTheme/AtlasMainTreeBG2` 石雕底图），搭配左列（`祭祀`、`谵妄`、`裂痕`）与右列（`深渊`、`远征`、`瓦尔神庙`）对称星图布局（共计 `281` 个节点、`300` 条连线、真实圆弧轨道连线与 `87/87` 枚高清 1.0.1 天赋图标）。",
+                "**100% 重构 PoE 2 `1.0.1` 主流路线预设与 177 篇三语节点决策指南（`data/atlas_tree_guides.json`、`data/endgame_guide.json`、`endgame_guide.py`）**：为全部 7 棵异界树重新规划 `21` 套 BFS 连通的 1.0.1 毕业路线（涵盖 `Divine Power` 石板引擎、首领/堡垒/异象续航以及 1.0.1 升级为 3 选 1 多选基石的深渊 `Armaments of Evil`），补齐全部 `48` 个多选基石与 `124` 个核心大点（共 `177` 篇节点）的 `中`/`英`/`土` 三语决策指南，并同步升级 1.0.1 构筑 DNA 智能选项推荐。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.63.1",
+        date="2026-12-28",
+        title={
+            "tr": "Client-ID Gerektirmeyen Otomatik PoB2, BuildPlanner & poe.ninja Karakter Senkronu ve Opsiyonel OAuth Deneyimi",
+            "en": "Zero-Client-ID Automatic PoB2, BuildPlanner & poe.ninja Character Sync and Optional OAuth UX",
+            "zh": "免 Client ID 自动同步 PoB2、官方 BuildPlanner 与 poe.ninja 角色构筑及可选 OAuth 引导体验",
+        },
+        features={
+            "tr": [
+                "**Client-ID Gerektirmeyen Otomatik Karakter & Build Senkronu (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `config.py`)**: Herhangi bir GGG OAuth Client ID'ye ihtiyaç duymadan yerel Path of Building 2 (`Documents\\Path of Building (PoE2)\\Builds\\*.xml`) ve resmi PoE 2 `BuildPlanner` (`Documents\\My Games\\Path of Exile 2\\BuildPlanner\\*.build`) karakterlerini otomatik keşfeder ve senkronlar (Silah Seti 1–3 dahil kuşanılmış tüm ekipmanlar, mücevherler, tılsım `Allocates` yağlaması, pasif yetenek ağacı hash'leri, yetenek taşları, dirençler, Spirit ve Build DNA'sı); ayrıca `AccountName#1234` hesap etiketiyle herkese açık `poe.ninja` PoE 2 karakterlerini (yerel PoB2 ekipman akıllı birleştirmesiyle birlikte) tek tıkla içe aktarır.",
+            ],
+            "en": [
+                "**Zero-Client-ID Automatic Character & Build Sync (`poe_oauth.py`, `ui/dashboard_window.py`, `ui/app.py`, `config.py`)**: Automatically discovers and syncs local Path of Building 2 (`Documents\\Path of Building (PoE2)\\Builds\\*.xml`) and official PoE 2 `BuildPlanner` (`Documents\\My Games\\Path of Exile 2\\BuildPlanner\\*.build`) characters — importing all equipped gear across Weapon Sets 1–3, jewels, amulet `Allocates` anoint, passive skill tree hashes, skill setups, exact resistances, Spirit, and Build DNA — plus public `poe.ninja` PoE 2 account characters via `AccountName#1234` (with automatic local PoB2 gear smart-merge), all with zero GGG OAuth Client ID required.",
+            ],
+            "zh": [
+                "**免 Client ID 自动角色与构筑同步（`poe_oauth.py`、`ui/dashboard_window.py`、`ui/app.py`、`config.py`）**：无需任何 GGG OAuth Client ID，即可自动扫描并同步本地 Path of Building 2（`Documents\\Path of Building (PoE2)\\Builds\\*.xml`）与 PoE 2 官方 `BuildPlanner`（`Documents\\My Games\\Path of Exile 2\\BuildPlanner\\*.build`）角色（完整导入第 1–3 套武器栏与全身已穿戴装备、珠宝、项链涂油、天赋树节点哈希、技能连接、精确抗性、精魂与构筑 DNA），并支持通过 `AccountName#1234` 同步 `poe.ninja` 公开 PoE 2 角色（自动智能合并本地 PoB2 装备数据）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Opsiyonel GGG OAuth Client ID Arayüzü ve 12 Dilde `invalid_client` Rehberliği (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: GGG'nin yeni OAuth uygulama kayıtlarını şu anda kapalı tuttuğu ve `GGG Client ID` alanı boş bırakıldığında otomatik senkronun doğrudan çalıştığı tüm 12 dilde açıkça belirtildi; `Klasör Seç…` yerel build dizini seçici, `poe.ninja Profilini Aç ↗` kısayolu ve onaylanmamış Client ID girildiğinde anlaşılır `invalid_client` yönlendirmesi eklendi.",
+            ],
+            "en": [
+                "**Clear Optional GGG OAuth Client ID UX & 12-Language `invalid_client` Guidance (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: Clarified across all 12 languages that GGG currently has new OAuth registrations closed and that automatic character sync works directly when `GGG Client ID` is left blank; added custom PoB2/BuildPlanner directory picker, 1-click `poe.ninja` profile launcher, and clear localized `invalid_client` fallback guidance.",
+            ],
+            "zh": [
+                "**清晰的 GGG OAuth Client ID 可选界面与 12 种语言 `invalid_client` 指引（`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：在全部 12 种语言界面中明确说明 GGG 目前暂停新 OAuth 应用注册、留空 `GGG Client ID` 即可直接使用免密钥自动同步；新增自定义本地构筑目录选择、一键打开 `poe.ninja` 个人主页按钮及出现 `invalid_client` 时的本地化引导提示。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.63.0",
+        date="2026-12-27",
+        title={
+            "tr": "Yatay 10 Sekmeli Tam Genişlikte Oyun Sonu (Endgame) Mimarisi, 79 Resmi Eşya İkonlu Görsel Ganimet Ansiklopedisi ve Kişisel Usta Karşılaşma Sekmeleri",
+            "en": "Horizontal 10-Tab Full-Width Endgame Architecture, Visual Loot Encyclopedia (79 Official Item Icons) & Per-Master Encounter Tabs",
+            "zh": "横向 10 页签全宽终局（Endgame）架构、79 枚官方物品图标可视化掉落百科与大师专属遭遇页签",
+        },
+        features={
+            "tr": [
+                "**Yatay 10 Sekmeli Tam Genişlikte Oyun Sonu Navigasyonu (`Ana Atlas → Abyss → Breach → Delirium → Expedition → Ritual → Vaal Temple → Conquerors → Atlas Ustaları → Rehber · Kontrol` — `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Atlas ağacı görünümünü daraltan sol dikey mekanik şeridi kaldırılarak tüm 7 Atlas mekaniği, `Conquerors`, `Atlas Ustaları` ve `Rehber · Kontrol` üstteki tek satırlık yatay sekme çubuğuna taşındı; böylece yetenek ağaçları ve mekanik çalışma alanları %100 tam pencere genişliğine kavuştu.",
+                "**İç İçe 3 Alt Sekmeli Mekanik Çalışma Alanları ve 79 Resmi PoE 2 İkonlu Görsel Ganimet Ansiklopedisi (`endgame_pedia.py`, `data/endgame_mechanics_pedia.json`, `assets/endgame_items/`, `scripts/fetch_endgame_item_icons.py`)**: 7 Atlas mekaniğinin tamamı ve `Conquerors` artık `<Adı> Atlas Ağacı | Rehber & Öneriler | Elde Edilen Eşyalar` (`Canlı Kale Haritası | Sezon Rehberi | Elde Edilen Eşyalar`) üçlü alt sekme yapısıyla çalışır. `32` görsel karşılaşma adımı, kategori filtreli (`Giriş & Tabletler`, `Özel Para Birimi`, `Boss & Özel Unique`) `83` ganimet kartı, `79` gerçek yüksek çözünürlüklü PoE 2 eşya PNG ikonu, Abyss 4 fraksiyon ve Vaal Temple oda rehberleri ile tek tıkla **`Piyasada Ara ↗`** canlı pazar sorgusu eklendi.",
+                "**`Atlas Ustaları` Altında Kişisel Usta Sekmeleri (`Doryani | Hilda | Jado`) ve `Oyun İçi Karşılaşma & Ödüller` Rehberi (`ui/tabs/endgame_tab.py`, `ui/master_stone_tablet.py`, `endgame_guide.py`)**: Her Usta artık kendi alt sekmesine, etkileşimli 4/4 oyma taş tableti ile meta dizilimlerini barındıran **`{Usta} Yetenek Ağacı`** görünümüne ve oyun içi haritada nasıl karşılaşılacağını, 1-Usta aktifleşme kuralını, `P1..P4` görev aşamalarını ve özel Usta ödüllerini (tek tık pazar aramalı) anlatan **`Oyun İçi Karşılaşma & Ödüller`** sekmesine sahip (12 dilde tam yerelleştirme ve `680px+` dar pencere uyumu).",
+            ],
+            "en": [
+                "**Horizontal 10-Tab Full-Width Endgame Navigation (`Core Atlas → Abyss → Breach → Delirium → Expedition → Ritual → Vaal Temple → Conquerors → Atlas Masters → Guide · Checklist` — `ui/tabs/endgame_tab.py`, `locales/*.py`)**: Removed the cramped vertical left mechanic rail and promoted all 7 Atlas mechanics, `Conquerors`, `Atlas Masters`, and `Guide · Checklist` into a clean horizontal 10-tab top bar, unlocking 100% full-width Atlas skill tree and mechanic workspaces.",
+                "**Nested 3-Subtab Mechanic Workspaces & Visual Loot Encyclopedia with 79 Official PoE 2 Item Icons (`endgame_pedia.py`, `data/endgame_mechanics_pedia.json`, `assets/endgame_items/`, `scripts/fetch_endgame_item_icons.py`)**: All 7 Atlas mechanics plus `Conquerors` now feature `<Name> Atlas Tree | Guide & Tips | Exclusive Loot` (`Live Castle Map | Season Guide | Exclusive Loot`) sub-tabs powered by `32` visual step-by-step encounter cards, `83` filterable loot cards (`Keys & Tablets`, `Exclusive Currency`, `Boss & Mechanics Uniques`), `79` authentic official PoE 2 PNG item icons, Abyss 4-faction & Vaal Temple room breakdowns, and 1-click **`Search Market ↗`** trade integration.",
+                "**Per-Master Sub-Tabs under `Atlas Masters` (`Doryani | Hilda | Jado`) & `In-Game Encounter & Rewards` Workspace (`ui/tabs/endgame_tab.py`, `ui/master_stone_tablet.py`, `endgame_guide.py`)**: Each Master now has a dedicated sub-tab synced bidirectionally with the stone tablet crests, split into **`{Master} Skill Tree`** (interactive 4/4 carved stone tablet & meta loadouts) and **`In-Game Encounter & Rewards`** covering how to spawn each Master in maps, the 1-Master activation rule, `P1..P4` quest progression, and market-searchable exclusive rewards across all 12 languages.",
+            ],
+            "zh": [
+                "**横向 10 页签全宽终局（Endgame）导航栏（`核心异界 → 深渊 → 裂痕 → 谵妄 → 远征 → 祭祀 → 瓦尔神庙 → 征服者 → 异界大师 → 指南 · 清单` — `ui/tabs/endgame_tab.py`、`locales/*.py`）**：移除原先挤压视野的左侧纵向机制栏，将全部 7 大异界机制、`征服者`、`异界大师` 与 `指南 · 清单` 整合为顶部横向 10 页签导航，释放 100% 全宽异界天赋树与机制面板视野。",
+                "**内嵌三子页签机制工作区与 79 枚官方 PoE 2 图标可视化掉落百科（`endgame_pedia.py`、`data/endgame_mechanics_pedia.json`、`assets/endgame_items/`、`scripts/fetch_endgame_item_icons.py`）**：7 大异界机制与 `征服者` 现统一提供 `<机制>异界树 | 机制指南与建议 | 专属掉落与奖励`（`实时城堡地图 | 赛季机制指南 | 专属掉落与奖励`）三子页签，内置 `32` 张可视化流程步骤卡、支持按类别筛选（`门票与石板`、`专属通货`、`首领与机制暗金`）的 `83` 张掉落图鉴卡、`79` 枚官方高清 PoE 2 物品 PNG 图标、深渊四阵营与瓦尔神庙房间详解，以及一键 **`市场搜索 ↗`** 查价联动。",
+                "**`异界大师` 专属子页签（`多里亚尼 | 希尔达 | 贾多`）与 `游戏内遭遇与奖励` 详解页（`ui/tabs/endgame_tab.py`、`ui/master_stone_tablet.py`、`endgame_guide.py`）**：每位大师现拥有与石板纹章双向同步的独立子页签，下设 **`{大师}天赋树`**（交互式 4/4 石板配点与主流毕业方案）及 **`游戏内遭遇与奖励`**（详解地图遭遇方式、单地图单大师激活规则、`P1..P4` 任务阶段与可一键查价的专属奖励，全面适配 12 种语言与 `680px+` 窄窗口布局）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.62.0",
+        date="2026-12-27",
+        title={
+            "tr": "Mobalytics & Oyun İçi Görünümlü 7 Atlas Yetenek Ağacı (Resmi Taş Kabartmalar, 537 Gerçek Pasif İkonu, Precursor Çerçeveler ve Etkileşimli Rota Planlayıcı)",
+            "en": "Mobalytics & In-Game Visual 7 Atlas Skill Trees (Official Carved Stone Backdrops, All 537 Real Passive Icons, Precursor Frames & Interactive BFS Path Planner)",
+            "zh": "Mobalytics 与游戏原版 7 大异界天赋树渲染（官方石雕底图、537 枚真实天赋图标、先驱边框与交互式最短路径规划器）",
+        },
+        features={
+            "tr": [
+                "**Mobalytics / Oyun İçi Gerçek Atlas Ağacı Görselliği (`ui/atlas_tree_canvas.py`, `assets/atlas_trees/`, `data/atlas_tree_map.json`)**: `Oyun Sonu → Atlas Ağaçları (7)` tuvalindeki sade vektör halkalar yerine 7 ağacın tamamı için resmi oyma taş arka plan kabartmaları (`Ana Atlas` dev usturlap kalesi, `Vaal Temple` piramit-takvim taşı, `Breach`, `Ritual`, `Delirium`, `Expedition` ve `Abyss` madalyonları), 537 düğümün gerçek yüksek çözünürlüklü pasif yetenek ikonları, Precursor taş/altın düğüm çerçeveleri (Small, 4 dikenli Notable, 8 dişli Keystone), alevli başlangıç madalyonları ve Çoktan Seçmeli (`[1]..[6]`) köşe soket rozetleri eklendi.",
+                "**Birleşik 7-Ağaç Takımyıldızı Görünümü (`Tümü (7 Ağaç)`) ve Etkileşimli En Kısa Yol (BFS) Planlayıcı (`atlas_tree_map.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: `Tümü (7 Ağaç)` modu artık 7 ağacı oyun içindeki doğal dünya konumlarında tek bir yakınlaştırılabilir/kaydırılabilir tuvalde gösterir. Düğümlerin üzerine gelindiğinde hedefe giden en kısa yol önizlemesi ve puan maliyeti (`+NP`) çizilir; **sağ tık**, **çift tık** veya inceleyicideki **`+ Rotaya Ekle (+NP)`** butonu ile puan sınırına kadar otomatik rota açıp kapatabilirsiniz (12 dil).",
+            ],
+            "en": [
+                "**Authentic Mobalytics / In-Game Atlas Skill Tree Art Renderer (`ui/atlas_tree_canvas.py`, `assets/atlas_trees/`, `data/atlas_tree_map.json`)**: Upgraded `Endgame → Atlas Trees (7)` from wireframe circles to official carved dark-stone reliefs across all 7 trees (`Core Atlas` Precursor astrolabe fortress, `Vaal Temple` calendar-pyramid stone, `Breach`, `Ritual`, `Delirium`, `Expedition`, and `Abyss` medallions), high-DPI circular skill icons for all 537 nodes, official Precursor stone & fiery-gold frames (Small, 4-spike Notable, 8-tooth Keystone), glowing start medallions, and uncovered Choice Keystone `[1]..[6]` corner socket badges.",
+                "**Unified Full-World 7-Tree Constellation View (`All 7 Trees`) & Interactive BFS Path Planner (`atlas_tree_map.py`, `ui/tabs/endgame_tab.py`, `locales/*.py`)**: `All (7 Trees)` now renders all 7 trees simultaneously in their native PoE 2 world constellation with full mouse-wheel zoom and drag pan. Hovering unallocated nodes previews the dashed BFS shortest path and `(+NP)` point cost; **right-click**, **double-click**, or the **`+ Allocate Path (+NP)`** inspector button allocates/prunes connected custom routes with point-cap enforcement across all 12 languages.",
+            ],
+            "zh": [
+                "**Mobalytics / 游戏原版级 7 大异界天赋树美术渲染（`ui/atlas_tree_canvas.py`、`assets/atlas_trees/`、`data/atlas_tree_map.json`）**：将 `终局指南 → 异界天赋树 (7)` 由原先的纯线条圆环全面升级为 7 棵树的官方黑石浮雕底图（`核心异界` 先驱星盘巨城、`瓦尔神庙` 历法金字塔石盘及 `裂痕`、`祭祀`、`谵妄`、`远征`、`深渊` 石雕徽盘）、全部 537 个节点的高清真实天赋图标、官方先驱石金边框（小点、四刺核心、八齿基石）、炽焰起点徽章以及不遮挡图标的多选基石 `[1]..[6]` 角标。",
+                "**全域 7 树同屏星图模式（`全部 (7棵树)`）与交互式 BFS 最短路径规划器（`atlas_tree_map.py`、`ui/tabs/endgame_tab.py`、`locales/*.py`）**：`全部 (7棵树)` 现按游戏原生世界坐标同屏渲染 7 大异界树并支持自由滚轮缩放与拖拽；悬停未分配节点可实时预览虚线最短路径与 `(+N点)` 消耗，通过 **右键**、**双击** 或详情栏 **`+ 分配路径 (+N点)`** 按钮即可自动连线加点或智能裁剪断连分支（支持 12 种语言）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.61.0",
+        date="2026-12-27",
+        title={
+            "tr": "Oyun İçi Atlas Ustaları Taş Tableti (Doryani, Hilda & Jado), 36 Resmi Glif İkonu ve Etkileşimli 4-Puan Dağıtımı",
+            "en": "In-Game Atlas Masters Carved Stone Tablet (Doryani, Hilda & Jado), All 36 Official Glyph Icons & Interactive 4-Point Allocation",
+            "zh": "游戏原版异界大师石板界面（多里亚尼、希尔达、贾多）、36枚官方符文图标与交互式4点配点",
+        },
+        features={
+            "tr": [
+                "**Oyun İçi Oyma Taş Tablet Arayüzü (`Doryani's Science`, `Hilda's Hunting`, `Jado's Spycraft` — `ui/master_stone_tablet.py`, `ui/tabs/endgame_tab.py`, `assets/masters/`)**: `Oyun Sonu → Atlas Ustaları · NPC` sekmesindeki düz metin butonları yerine Path of Exile 2'nin oyun içi taş ve antik bronz Usta Tableti birebir eklendi; sol dikey Usta portreleri (`<720px` dar pencerede otomatik üst şeride katlanır), sağ kenardaki dikey Usta arma sekmeleri (`1..4` puan rozetli), 36 resmi oyma taş/pirinç glif ikonu ve 3 farklı ışıma efekti (Doryani kan kırmızısı Vaal kabartması, Hilda buz mavisi Ezomyte rün oluğu, Jado altın kehribar Djinn kafesi) içerir.",
+                "**Etkileşimli 4-Puan Dağıtımı (`Points: X (4)`), Kalıcı Kayıt ve 1-Tık 12 Meta Glif Dizilimi (`endgame_guide.py`, `locales/*.py`)**: Taş gliflere sol tıklayarak puan verebilir/kaldırabilir (sağ tık ile hızlı kaldırma, `Sıfırla` ile sıfırlama), alt taş inceleyiciden Türkçe/İngilizce resmi glif etkilerini görebilir ve sağdaki 12 doğrulanmış 1.0 meta dizilim kartına (`Tahtaya Yükle (4P)`) tek tıklayarak 4 glifi anında tahtada yakıp `endgame_masters.json` dosyasına kalıcı kaydedebilirsiniz (12 dil tam uyumlu).",
+            ],
+            "en": [
+                "**Authentic In-Game Carved Stone Tablet UI (`Doryani's Science`, `Hilda's Hunting`, `Jado's Spycraft` — `ui/master_stone_tablet.py`, `ui/tabs/endgame_tab.py`, `assets/masters/`)**: Replaced the flat text-button grid in `Endgame → Atlas Masters · NPC` with PoE 2's carved dark-stone & antique-bronze Master Tablet featuring vertical Master portrait alcoves (auto-compacting to a `44px` top portrait strip below `720px`), right-edge mortised vertical Master crest tabs with `1..4` allocated count badges, all 36 official carved glyph icons, and 3 polarity-accurate C++ `QImage` LUT rune glow shaders (Doryani blood-crimson Vaal relief, Hilda electric cyan-blue incised runes, Jado molten solar-amber brass lattice).",
+                "**Interactive 4-Point Allocation (`Points: X (4)`), Persistent Storage & 1-Click Meta Loadouts (`endgame_guide.py`, `locales/*.py`)**: Left-click glyph tiles to allocate/remove up to 4 points (right-click quick remove, `Reset` button), inspect official localized 1.0 effects & tips in the live carved-stone drawer, and click any of the 12 verified 4-glyph meta loadout cards (`Load to Tablet (4P)`) to light up all 4 runes on the tablet and persist automatically to `endgame_masters.json` across all 12 languages.",
+            ],
+            "zh": [
+                "**原汁原味的游戏内异界大师石板界面（`多里亚尼的科学`、`希尔达的狩猎`、`贾多的谍报` — `ui/master_stone_tablet.py`、`ui/tabs/endgame_tab.py`、`assets/masters/`）**：将 `终局指南 → 异界大师 · NPC` 原先的纯文字按钮升级为 PoE 2 游戏内雕刻黑石与古铜大师石板，包含左侧竖幅大师立绘壁龛（窗口宽度 `<720px` 时自动折叠为顶部紧凑头像条）、右侧带 `1..4` 已分配点数徽章的竖排大师纹章页签、全部 36 枚官方符文石块图标，以及三套高精度发光着色器（多里亚尼绯红瓦尔浮雕、希尔达冰蓝刻痕符文、贾多熔金镂空铜格）。",
+                "**交互式 4 点分配（`点数: X (4)`）、持久化保存与 12 套一键毕业配点（`endgame_guide.py`、`locales/*.py`）**：支持左键点击石块分配/取消最多 4 点（右键快速取消、`重置` 清空），底部石刻详情栏实时展示 1.0 官方词缀与技巧，点击右侧 12 套 1.0 主流 4 点配点卡片（`一键载入石板 (4P)`）即可瞬间点亮石板对应 4 枚符文并自动保存至 `endgame_masters.json`（完整支持 12 种语言）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**PoE 2 1.0 Oyun İçi 4×3 Glif Koordinatları (29/36 Sütun Sırası) ve Usta Işıma Renkleri Düzeltildi (`data/endgame_guide.json`)**: Üç Usta'nın tüm 36 glifinin oyun içi gerçek 4×3 satır/sütun dizilimi (örn. `Stitch the Flesh` R1C2), Hilda (`#2CE2FF`) ve Jado (`#FFB32C`) vurgu renkleri, resmi Türkçe/Çince glif adları ve `Dam the River`, `Stolen Relics` (1.0 Ornate Strongbox), `Unexpected Missions` (Basic Maps) ile `Zahmir, the Blade Sovereign` 1.0 mekanik notları doğrulandı.",
+            ],
+            "en": [
+                "**Corrected PoE 2 1.0 In-Game 4×3 Glyph Coordinates (29/36 Column Permutations) & Master Glow Accents (`data/endgame_guide.json`)**: Aligned all 36 glyphs across all 3 Masters with their exact live in-game 4×3 `(row, col)` positions (e.g. `Stitch the Flesh` at R1C2), fixed swapped Hilda (`#2CE2FF`) and Jado (`#FFB32C`) glow accents, added official localized glyph titles, and updated 1.0 mechanics for `Dam the River`, `Stolen Relics` (Ornate Strongbox), `Unexpected Missions` (Basic Maps), and `Zahmir, the Blade Sovereign`.",
+            ],
+            "zh": [
+                "**修正 PoE 2 1.0 游戏内 4×3 符文真实坐标（29/36 列顺序）与大师发光主题色（`data/endgame_guide.json`）**：逐一核对并修正三位大师全部 36 枚符文在游戏内的真实 4×3 行列位置（如 `缝合血肉` 位于第1行第2列），修正希尔达（`#2CE2FF`）与贾多（`#FFB32C`）对调的主题色，补充官方本地化符文名称，并同步 `筑坝截流`、`失窃圣物`（1.0 华丽保险箱）、`意外任务` 与 `刀锋君主扎米尔` 等 1.0 机制细节。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.60.3",
+        date="2026-12-27",
+        title={
+            "tr": "Responsiv Kontrol Paneli (Daraltılabilir 2↔1 Sütun Yerleşim) ve Windows [WinError 5] Veri Paketi Güncelleme Düzeltmesi",
+            "en": "Responsive Dashboard Reflow (Shrinkable 2↔1 Column Layout) & Windows [WinError 5] Hot-Data Update Fix",
+            "zh": "响应式控制面板布局（可缩窄双列↔单列自适应）与 Windows [WinError 5] 热数据更新修复",
+        },
+        features={
+            "tr": [
+                "**Tam Responsiv Kontrol Paneli (`680×480` Minimum Boyut & Dinamik Akış — `ui/dashboard_window.py`, `ui/tabs/*.py`, `ui/theme.py`)**: Kontrol Paneli daraltıldığında içerik artık sağdan kesilmez; `Ayarlar` sekmesi `1120px` altında 2 sütundan tam genişlikte tek sütuna geçer, üst başlık ve araç çubukları iki satıra sarılır, `Piyasa`, `Yükseltme`, `Craft`, `Ange Flip & ROI`, `Oyun Sonu` ve `Ascendancy` bölmeleri dar ekranda otomatik dikey dizilime döner.",
+            ],
+            "en": [
+                "**Fully Responsive Dashboard Reflow (`680×480` Min Size & Dynamic Wrapping — `ui/dashboard_window.py`, `ui/tabs/*.py`, `ui/theme.py`)**: Shrinking the Dashboard window no longer clips controls on the right; `Settings` automatically reflows from 2 columns to a single full-width column below `1120px`, the header bar and toolbars wrap cleanly onto 2 rows, and horizontal splitters across `Market`, `Upgrade`, `Craft`, `Ange Flip & ROI`, `Endgame`, and `Ascendancy` flip to vertical stacks on narrow widths.",
+            ],
+            "zh": [
+                "**全响应式控制面板自适应布局（支持缩窄至 `680×480` — `ui/dashboard_window.py`、`ui/tabs/*.py`、`ui/theme.py`）**：缩小控制面板窗口时不再裁切右侧内容；`设置` 页在宽度低于 `1120px` 时自动由双列切换为单列布局，顶部栏与各页工具栏自动换行，`市场`、`装备升级`、`工艺`、`Ange 倒货`、`终局指南` 与 `升华` 分割面板在窄窗口下自动转为上下排列。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Windows `[WinError 5] Erişim engellendi` Veri Paketi Güncelleme Hatası Giderildi (`data_updater.py`)**: `cache\\hot_data\\data` klasörü kilitli veya eski yönetici (Admin) izinleriyle kalmış olsa bile `Veri Paketini Güncelle` işlemi artık Windows güvenli klasör kontrolü ve kullanıcıya ait nesil yuvası (`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`) yedeğiyle hatasız tamamlanır.",
+                "**Windows 11 Yerel Stil (`QWindows11Style`) Genişlik Şişmesi, Beyaz Kaydırıcı Daireleri ve Harf Kesilmesi Düzeltildi (`ui/theme.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Windows 11'de kontrolleri ~1.75 kat şişirip pencere daraltmayı kilitleyen yerel `QWindows11Style` yerine çapraz platform `Fusion` temel stili zorunlu kılındı; kompakt butonlarda Türkçe harf alt uzantılarının (`y, ğ, ş, ç, p`) kesilmesi, beyaz kaydırıcı tutamaçları ve `Ange Flip & ROI` (`_ROI`) etiketi düzeltildi.",
+            ],
+            "en": [
+                "**Fixed Windows `[WinError 5] Access is denied` Hot-Data Pack Update Error (`data_updater.py`)**: `Update Data Pack` now succeeds even when `cache\\hot_data\\data` is locked by Windows Defender/indexing or carries stale elevated-Admin ACLs, using Windows-safe directory creation plus automatic user-owned generation-slot fallback (`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`).",
+                "**Fixed Windows 11 `QWindows11Style` Width Inflation, White Slider Handles & Button Clipping (`ui/theme.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Enforced Qt's cross-platform `Fusion` base style instead of Windows 11's WinUI3 `QWindows11Style` (which inflated minimum widths ~1.75x to ~2000px and drew bright white slider circles), eliminated compact-button descender clipping, and escaped `&` on `Ange Flip & ROI`.",
+            ],
+            "zh": [
+                "**修复 Windows `[WinError 5] 拒绝访问` 热数据包更新失败（`data_updater.py`）**：即使旧 `cache\\hot_data\\data` 目录被杀毒/索引占用或残留管理员权限，`更新数据包` 现也会通过 Windows 安全目录检查与用户级版本槽回退机制（`cache\\hot_data_slots\\pack_*` + `hot_data_active.json`）无错完成安装。",
+                "**修复 Windows 11 原生 `QWindows11Style` 控件宽度膨胀、白色滑块圆柄与按钮字符裁切（`ui/theme.py`、`ui/app.py`、`ui/dashboard_window.py`）**：强制启用跨平台 `Fusion` 基础样式替代 Windows 11 默认 `QWindows11Style`，消除控件最小宽度异常膨胀、紧凑按钮字符下缘裁切及 `Ange Flip & ROI` 下划线问题。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.60.2",
+        date="2026-12-27",
+        title={
+            "tr": "GGG OAuth 2.1 Tarayıcı Açılışı, Oyun Üstü Kilitlenme (Yanıt Vermiyor) Düzeltmesi ve İptal / Bağlantı Kopyalama",
+            "en": "GGG OAuth 2.1 Browser Launch, Overlay-Mode UI Freeze Fix & Cancel / Copy-Link Controls",
+            "zh": "GGG OAuth 2.1 浏览器唤起、置顶模式界面无响应修复与取消 / 复制链接按钮",
+        },
+        features={
+            "tr": [
+                "**OAuth Bekleme Sırasında `✕ İptal` ve `🌐 Aç / Kopyala` Kontrolleri (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: GGG OAuth tarayıcı onayı beklenirken arayüz 180 saniye kilitli kalmaz; `✕ İptal` butonu yerel geri dönüş portunu anında serbest bırakır, `🌐 Aç / Kopyala` butonu ise yetkilendirme bağlantısını hem panoya kopyalar hem de tarayıcıda yeniden açar (12 dil).",
+            ],
+            "en": [
+                "**Interactive `✕ Cancel` & `🌐 Open / Copy` Controls During OAuth Approval (`ui/dashboard_window.py`, `ui/app.py`, `locales/*.py`)**: While waiting for GGG OAuth browser approval, `✕ Cancel` immediately aborts and releases the local loopback port without waiting 180 seconds, and `🌐 Open / Copy` both copies the authorization URL to the clipboard and re-opens it in the browser across all 12 languages.",
+            ],
+            "zh": [
+                "**OAuth 等待期间新增 `✕ 取消` 与 `🌐 打开 / 复制` 按钮（`ui/dashboard_window.py`、`ui/app.py`、`locales/*.py`）**：等待 GGG OAuth 浏览器授权时不再需要苦等 180 秒；点击 `✕ 取消` 可立即释放本地回调端口，点击 `🌐 打开 / 复制` 可将授权链接复制至剪贴板并在浏览器中重新打开（支持 12 种语言）。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Windows `🔗 PoE 2 ile Yetkilendir` Tarayıcı Açılmama ve `(Yanıt Vermiyor)` Donma Hatası Giderildi (`ui/app.py`, `poe_oauth.py`)**: Arka plan iş parçacığından `Oyun Üstü` (`Always-On-Top`) modundaki Kontrol Paneli'ni gizlemeye çalışırken oluşan Win32/Qt iş parçacığı kilitlenmesi giderildi; harici bağlantılar artık her zaman ana Qt arayüz iş parçacığında (`QDesktopServices` → `os.startfile` → `webbrowser`) açılır ve OAuth onayı sırasında Kontrol Paneli gizlenmeden geçici olarak en-üst katmandan indirilir.",
+            ],
+            "en": [
+                "**Fixed Windows `🔗 Authorize with PoE 2` Browser Not Opening & `(Not Responding)` Deadlock (`ui/app.py`, `poe_oauth.py`)**: Eliminated a cross-thread Win32/Qt GUI deadlock caused by invoking `_open_url` (and hiding an Always-On-Top Dashboard) from a background worker thread; external URLs now always launch on the Qt main GUI thread (`QDesktopServices` → `os.startfile` → `webbrowser`) while keeping Settings visible behind the browser.",
+            ],
+            "zh": [
+                "**修复 Windows 点击 `🔗 PoE 2 授权` 不弹出浏览器与窗口 `（未响应）` 卡死问题（`ui/app.py`、`poe_oauth.py`）**：消除后台线程在“游戏置顶”模式下隐藏主面板引发的 Win32/Qt 跨线程死锁；外部链接现统一调度至 Qt 主界面线程安全唤起（`QDesktopServices` → `os.startfile` → `webbrowser`），并在授权期间临时取消置顶以免遮挡浏览器。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.60.1",
+        date="2026-12-27",
+        title={
+            "tr": "Yetenek & Ruh Taşı Destek Soketi (3/4/5 Soket — Perfect Jeweller's) Fiyatlama ve Filtre Düzeltmesi",
+            "en": "Skill & Spirit Gem Support Socket (3/4/5-Socket Perfect Jeweller's) Pricing & Filter Fix",
+            "zh": "技能与精魂宝石辅助插槽（3/4/5 孔完美工匠石）估价与筛选修复",
+        },
+        features={
+            "tr": [
+                "**Yetenek / Ruh Taşı `Destek Soketi` (`misc_filters.gem_sockets`) Filtresi (`stat_matcher.py`, `pricer.py`, `shop_tracker.py`, `locales/*.py`)**: 3, 4 ve 5 destek soketli (Lesser / Greater / Perfect Jeweller's Orb) Yetenek ve Ruh taşlarında `SOCK | Destek Soketi: N` satırı artık 12 dilde otomatik seçili (`enabled=True`) gelir ve resmi PoE 2 Trade2 `misc_filters.gem_sockets` filtresine bağlanır; 5 soketli ve Lv 20+ taşlar `Dükkanım` indirim korumasında yüksek değerli (Chase) eşya olarak korunur.",
+            ],
+            "en": [
+                "**Skill & Spirit Gem `Gem Sockets` (`misc_filters.gem_sockets`) Filter (`stat_matcher.py`, `pricer.py`, `shop_tracker.py`, `locales/*.py`)**: 3-, 4-, and 5-socket Skill and Spirit Gems now automatically enable a localized `SOCK | Gem Sockets: N` filter row wired to PoE 2 Trade2's official `misc_filters.gem_sockets` key, and 5-socket / Lv 20+ gems are protected as high-value chase items in Shop Tracker.",
+            ],
+            "zh": [
+                "**技能与精魂宝石 `宝石插槽`（`misc_filters.gem_sockets`）专属筛选（`stat_matcher.py`、`pricer.py`、`shop_tracker.py`、`locales/*.py`）**：3、4、5 孔技能与精魂宝石现会自动勾选 12 语言本地化的 `SOCK | 宝石插槽: N` 筛选行并映射至官方 `misc_filters.gem_sockets`，同时在商店追踪器中将 5 孔与 20+ 级宝石纳入高价值保护。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**`Sockets: G G G G G` Pano Ayrıştırma ve Sahte `EXP` Satırları Düzeltildi (`item_parser.py`)**: Oyun içi `Ctrl+C` panosunda `G` / `W` harfleriyle kopyalanan yetenek taşı destek soketlerinin `0` sayılması giderildi; ayrıca taşın sabit yetenek açıklamalarının (`Cost: 39 Mana`, `Attack Damage: 154%`, `Sends out 3 Disks` vb.) sahte `EXP | Trade ID eşleşmedi` satırları olarak listeyi doldurması engellendi.",
+            ],
+            "en": [
+                "**Fixed `Sockets: G G G G G` Clipboard Parsing & Spurious `EXP` Skill-Stat Rows (`item_parser.py`)**: Fixed in-game `Ctrl+C` gem socket lines (`G`/`W` tokens) parsing as `0` sockets, and stopped fixed gem skill description/stat lines (`Cost`, `Added Attack Time`, `Attack Damage`, sub-skill lines) from cluttering the overlay as unmatched `EXP` affixes.",
+            ],
+            "zh": [
+                "**修复 `Sockets: G G G G G` 剪贴板解析与无效 `EXP` 技能说明行（`item_parser.py`）**：修复局内 `Ctrl+C` 复制宝石时 `G`/`W` 插槽标记被误判为 `0` 孔的问题，并过滤宝石固有技能面板数值行，避免产生大量未匹配的 `EXP` 词缀行。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.60.0",
+        date="2026-12-27",
+        title={
+            "tr": "7 Atlas Ağacı Çoktan Seçmeli (1/2/3) Düğüm İnceleyici, 268 Düğüm Karar Rehberi ve 21 Meta Preset Rota",
+            "en": "7-Tree Atlas Multi-Choice (1/2/3) Node Inspector, 268-Node Decision Guides & 21 Meta Preset Paths",
+            "zh": "7 棵异界天赋树多选基石（1/2/3）检视器、268 节点决策指南与 21 条主流预设路线",
+        },
+        features={
+            "tr": [
+                "**44 Çoktan Seçmeli (`1 / 2 / 3 / ...`) Atlas Keystone İnceleyici & Canlı Soket Mührü (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `ui/tabs/endgame_tab.py`)**: 7 Atlas ağacındaki tüm 44 çoktan seçmeli Keystone (`Vile Treasures` `[1] Abyssal Eyes / [2] Omens / [3] Lineage Supports`, `Balance of Power` `[1] Amanamu / [2] Kurgal / [3] Ulaman / [4] Any Faction`, `Lord of the Pit`, `Breeding Program`, `Double or Nothing`, `Recurring Nightmares`, `Invigorated Sacrifices`, `Traveller's Woe`, `Atziri's Assets`, `The Journey Ahead` vb.) özel çoktan seçmeli taç halkası ve canlı `[1]`/`[2]`/`[3]` numara mührüyle çizilir; tıklanabilir oyun içi seçenek kartlarında `★ ÖNERİLEN`, `ROTA SEÇİMİ`, `✓ SEÇİLİ` rozetleri ile **Alırsam Ne Olur** ve **Ne Zaman Seçilir** açıklamaları sunulur.",
+                "**268 Keystone & Notable Tam Karar Rehberi (`data/atlas_tree_guides.json`, `endgame_guide.py`)**: 7 Atlas ağacındaki tüm 268 Keystone ve Notable düğüm için kademe rozeti (`TIER S`, `TIER A`, `TIER B`, `⚠ TUZAK` — örn. Breach `Reactive Hiveseeding` hız tuzağı ve Delirium `55251` Simulacrum dalga seçenekleri), **Ne İşe Yarar** özeti ve Build DNA / harita hedefine göre **Karar Rehberi** (TR/EN/ZH) eklendi.",
+                "**1-Tık 21 Bağlı Meta Preset Rota & MisoxShiru 170+ Abyss Harita Rehberi (`ui/atlas_tree_canvas.py`, `data/endgame_guide.json`, `locales/*.py`)**: Her ağaç için 3 adet BFS doğrulanmış, puan sınırına uyumlu meta preset rota (`Meta Rota:` çubuğu + `Serbest` görünüm) parlayan altın bağlantılarla tuvalde gösterilir; MisoxShiru'nun 170+ Abyss harita test bulguları (Düşük/0 Rarity → `[1] Amanamu` duman dışı Omen kuralı; Yüksek Rarity → `[3] Ulaman` + `Strange Aversions` Currency sandığı; ucuz 2-mod Tablet kâr kuralı), YouTube ve Mobalytics bağlantılarıyla birlikte 12 dilde entegre edildi.",
+            ],
+            "en": [
+                "**44 Multi-Choice (`1 / 2 / 3 / ...`) Atlas Keystone Inspector & Live Socket Badges (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `ui/tabs/endgame_tab.py`)**: Extracted all 44 multi-choice Atlas Keystones (`Vile Treasures` `[1] Abyssal Eyes / [2] Omens / [3] Lineage Supports`, `Balance of Power` `[1..4]`, `Lord of the Pit`, `Breeding Program`, `Double or Nothing`, `Recurring Nightmares`, `Invigorated Sacrifices`, `Traveller's Woe`, `Atziri's Assets`, `The Journey Ahead`, etc.) with ornate Choice Crown rings, live `[1]`/`[2]`/`[3]` socket stamps on `AtlasTreeCanvas`, and clickable PoE 2-style option cards featuring `★ RECOMMENDED`, `PRESET PICK`, `✓ ACTIVE`, **What Happens**, and **When to Pick**.",
+                "**268 Keystone & Notable Decision Guides (`data/atlas_tree_guides.json`, `endgame_guide.py`)**: Added complete trilingual (`TR`/`EN`/`ZH`) **What It Does** and **Decision Guide** breakdowns plus `TIER S / A / B / ⚠ TRAP` ratings (including Breach `Reactive Hiveseeding` trap highlighting and Delirium `55251` Simulacrum wave-choice guidance) across every Keystone and Notable in all 7 Atlas Skill Trees.",
+                "**21 BFS-Connected 1-Click Meta Preset Paths & MisoxShiru 170+ Map Abyss Insights (`ui/atlas_tree_canvas.py`, `data/endgame_guide.json`, `locales/*.py`)**: Added 3 verified, cap-compliant Meta Preset routes per tree rendered with glowing gold edges/nodes on `AtlasTreeCanvas`, source/planner links (MisoxShiru YouTube & Mobalytics, ConquestCapped, Maxroll, PoE2DB), Rarity-vs-Quantity Abyss rules, and full 12-locale UI support.",
+            ],
+            "zh": [
+                "**44 个多选（`1 / 2 / 3 / ...`）异界基石交互检视器与实时编号印记（`atlas_tree_map.py`、`ui/atlas_tree_canvas.py`、`ui/tabs/endgame_tab.py`）**：完整收录 7 棵异界天赋树全部 44 个多选基石（如 `Vile Treasures` `[1] 深渊之眼 / [2] 预兆 / [3] 血脉辅助`、`Balance of Power` `[1..4]`、`Breeding Program`、`Double or Nothing`、`Traveller's Woe`、`Atziri's Assets` 等），画布绘制专属多选王冠外环与实时 `[1]`/`[2]`/`[3]` 孔位数字，点击局内同款选项卡片即可切换并查看 `★ 推荐`、`预设推荐`、**选择后效果**与**适用流派与时机**。",
+                "**全部 268 个基石与核心大点三语决策指南（`data/atlas_tree_guides.json`、`endgame_guide.py`）**：为 7 棵异界树所有 268 个基石与大点新增 `TIER S / A / B / ⚠ 陷阱` 评级（含裂痕 `Reactive Hiveseeding` 降速陷阱警示与谵妄 `55251` 幻影波次碎片三选一指南）、**节点作用**与**点选决策指南**。",
+                "**21 条一键连通主流预设路线与 MisoxShiru 170+ 图深渊实测铁律（`ui/atlas_tree_canvas.py`、`data/endgame_guide.json`、`locales/*.py`）**：每棵异界树内置 3 条经 BFS 连通验证的金色发光主流预设路线与攻略/天赋链接，整合低稀有度阿玛纳姆拉黑雾刷预兆、高稀有度乌拉曼开纯通货箱与廉价双词缀先驱碑策略，完整支持 12 种界面语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.59.0",
+        date="2026-12-27",
+        title={
+            "tr": "PoE 2 Resmi OAuth 2.1 Karakter Senkronizasyonu, 6 Sekmeli Kompakt Arayüz ve Mini Çubuk Özelleştirme",
+            "en": "Official PoE 2 OAuth 2.1 Character Sync, Ultra-Compact 6-Tab UI & Mini Bar Customization",
+            "zh": "PoE 2 官方 OAuth 2.1 角色自动同步、6 标签紧凑界面与迷你栏自定义",
+        },
+        features={
+            "tr": [
+                "**Resmi GGG OAuth 2.1 (PKCE `S256`) Karakter Senkronizasyonu (`poe_oauth.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Ayarlar veya üst bardaki `🔗 PoE2 Bağla` ile kendi GGG Public Client ID'nizi (`http://127.0.0.1:45678/callback`) bağlayarak PoE 2 karakterlerinizi, seviyelerini, tüm kuşanılmış ekipmanlarını (Silah Seti 1–3, zırhlar, takılar, şişeler ve 3 tılsım), pasif ağacını (Silah Seti uzmanlıkları dahil), aktif yetenek + destek taşlarını, mücevherlerini ve kolye anoint'ini kopyala-yapıştır yapmadan otomatik çeker. Varsayılan olarak her `30 dk`da bir (`Kapalı / 15 dk / 30 dk / 60 dk`) veya üst bardaki `↻` butonuyla tek tıkla günceller.",
+                "**Canlı Karakter Pasif Ağacı Görüntüleyici & Entegrasyonlar (`ui/passive_tree_dialog.py`, `ui/tabs/build_tab.py`, `ui/tabs/ascendancy_tab.py`, `upgrade_finder.py`)**: Senkronize edilen karakterin tüm pasif ağacı üst bardaki `🌳` butonuyla altın bağlantılar ve Silah Seti I/II/III halkalarıyla uygulama içinde incelenebilir veya resmi `pathofexile2.com` Version 7 pasif ağacı URL'si olarak açılabilir; ekipmanlar `Giydiğim Eşyalarım` (Yükseltme Bul), `Craft Önerisi`, `Build DNA`, `Dükkanım` ve `Ascendancy` (seviyeye göre tek tık Trial önerisi) sekmelerine otomatik aktarılır.",
+                "**6 Sekmeli Ultra-Kompakt Arayüz & 2 Sütunlu Ayarlar (`ui/dashboard_window.py`, `ui/theme.py`)**: 12 ana sekme hızlı alt geçiş şeritleriyle 6 kompakt sekmeye (`Piyasa · Dükkan`, `Karakter · Yükseltme`, `Craft Önerisi`, `Oyun Sonu · Ascendancy`, `Araçlar · Geçmiş`, `Ayarlar`) indirildi; Ayarlar sekmesi sabit üst `Ayarları Kaydet` çubuğuyla 2 sütunlu kompakt kart düzenine taşındı.",
+                "**Mini Çubuk `Karakter (lvl)` Rozeti, Sekme Seçici ve Saydamlık Ayarı (`ui/ingame_dock.py`, `config.py`, `locales/*.py`)**: Oyun içi Mini Çubukta `1 Div = ...` kurunun hemen soluna tıklanabilir `Kar. Adı (lvl)` rozeti eklendi; Mini Çubukta hangi sekmelerin görüneceği (9 sekme kısayolu) ve Mini Çubuk saydamlığı (`%45–%100`) Ayarlar'dan canlı önizlemeli olarak özelleştirilebilir (12 dilde tam destek).",
+            ],
+            "en": [
+                "**Official GGG OAuth 2.1 (PKCE `S256`) Character Sync (`poe_oauth.py`, `ui/app.py`, `ui/dashboard_window.py`)**: Connect your GGG Public Client ID (`http://127.0.0.1:45678/callback`) via Settings or the top header bar to automatically pull your PoE 2 characters, level, equipped gear (Weapon Sets 1–3, armour, jewellery, flasks, and 3 charms), passive skill tree (including Weapon Set 1–3 specialisations), active skill + support gems, jewels, and amulet anoint without copy-paste. Supports configurable auto-sync (`Off / 15m / 30m default / 60m`) plus manual `↻` header refresh.",
+                "**Interactive Character Passive Tree Viewer & Cross-Tab Sync (`ui/passive_tree_dialog.py`, `ui/tabs/build_tab.py`, `ui/tabs/ascendancy_tab.py`, `upgrade_finder.py`)**: View your character's allocated passive tree with glowing gold edges and Weapon Set halos via the `🌳` button (or open the official Version 7 `pathofexile2.com` passive tree URL), while automatically feeding Equipped Gear / Upgrade Finder, Craft Advisor, Build DNA, Shop account, and 1-click Ascendancy Trial presets.",
+                "**Ultra-Compact 6-Tab Dashboard & 2-Column Settings (`ui/dashboard_window.py`, `ui/theme.py`)**: Consolidated 12 top-level tabs into 6 compact workspaces (`Market · Shop`, `Character · Upgrade`, `Craft Advisor`, `Endgame · Ascendancy`, `Tools · History`, `Settings`) with 22px pill switchers and a sticky-save 2-column Settings layout.",
+                "**Mini Bar `Character (lvl)` Badge, Visible Tab Checkboxes & Opacity Slider (`ui/ingame_dock.py`, `config.py`, `locales/*.py`)**: Added a clickable `CharName (lvl)` chip immediately left of `1 Div = ...`, live Mini Bar opacity control (`45%–100%`), and per-shortcut visibility toggles across all 9 tabs in all 12 languages.",
+            ],
+            "zh": [
+                "**GGG 官方 OAuth 2.1（PKCE `S256`）角色自动同步（`poe_oauth.py`、`ui/app.py`、`ui/dashboard_window.py`）**：在设置或顶部栏通过自己的 GGG Public Client ID（`http://127.0.0.1:45678/callback`）授权后，无需复制粘贴即可自动拉取 PoE 2 角色、等级、全部已穿戴装备（武器组 1–3、护甲、饰品、药剂与 3 个护符）、天赋树（含武器组专精点）、主动技能与辅助宝石、珠宝及项链涂油，支持每 `30 分钟`（`关闭 / 15m / 30m / 60m` 可选）自动同步及顶部 `↻` 一键刷新。",
+                "**角色天赋树可视化检视器与全模块联动（`ui/passive_tree_dialog.py`、`ui/tabs/build_tab.py`、`ui/tabs/ascendancy_tab.py`、`upgrade_finder.py`）**：点击 `🌳` 即可在应用内查看金色连线与武器组光环高亮的角色天赋树（或打开官方 Version 7 天赋树链接），并自动同步至已穿戴装备/升级查找、制作建议、Build DNA、我的商店与升华试炼推荐。",
+                "**6 标签超紧凑主界面与双栏设置页（`ui/dashboard_window.py`、`ui/theme.py`）**：将 12 个顶层标签整合为 6 个紧凑工作区（`市场 · 商店`、`角色 · 升级`、`制作建议`、`终局 · 升华`、`工具 · 历史`、`设置`），并将设置页重构为带顶部固定保存栏的双栏卡片布局。",
+                "**迷你栏 `角色 (等级)` 徽章、显示标签自定义与透明度滑块（`ui/ingame_dock.py`、`config.py`、`locales/*.py`）**：在迷你栏 `1 Div = ...` 左侧新增可点击的角色等级徽章，支持自由勾选迷你栏显示的快捷标签（9 项）与实时调节迷你栏透明度（`45%–100%`），完整支持 12 种语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.58.1",
+        date="2026-12-27",
+        title={
+            "tr": "Canlı Arama Güvenilirlik Düzeltmesi — Sessiz WebSocket Hibrit Yakalama, T=0 Baseline ve Ex (Eşd.) Kuru",
+            "en": "Live Search Reliability Fix — Silent-WebSocket Hybrid Catcher, T=0 Baseline & Exalted Equivalent Currency",
+            "zh": "实时搜索可靠性修复 — WebSocket 静默混合捕手、T=0 基线与崇高石折算汇率",
+        },
+        features={
+            "tr": [
+                "**Ban Korumalı Akıllı Hibrit Yedek Kontrol (`ui/live_search_window.py`, `trade_client.py`, `ui/app.py`)**: GGG'nin PoE 2 1.0 WebSocket'i `{\"auth\": true}` gönderdikten sonra sessiz kalsa (`ID: 0`) bile 40 sn sessizlikten sonra `%60` arka plan hız-limiti tavanı içinde hibrit HTTP `indexed: desc` kontrolü otomatik devreye girer; yeni ilan ID'si yoksa `/api/trade/fetch` çağrısını tamamen atlayarak hız-limiti kotasını harcamaz.",
+                "**Varsayılan `Ex (Eşd.)` / `Ex/Div` Fiyat Filtresi (`ui/live_search_window.py`)**: Canlı Arama fiyat filtresi resmi PoE 2 Trade sitesiyle birebir uyumlu şekilde varsayılan olarak `Ex (Eşd.)` (`Exalted Orb Equivalent`, `option` alanı gönderilmeden) kullanır; böylece `1 Chaos` veya `Orb of Chance` ile koyulan uygun fiyatlı `Djinn Barya` / `Ultimatum` ilanları da kaçırılmaz.",
+            ],
+            "en": [
+                "**Ban-Safe Smart Hybrid Fallback Poll (`ui/live_search_window.py`, `trade_client.py`, `ui/app.py`)**: Automatically activates rate-limit-budgeted (`60%` background ceiling) HTTP `indexed: desc` polling whenever GGG's PoE 2 1.0 WebSocket stays silent for `40s` after `{\"auth\": true}`, and completely skips `/api/trade/fetch` when no new listing ID appeared.",
+                "**Default `Ex (Eq.)` & `Ex/Div` Price Filter (`ui/live_search_window.py`)**: Matched the official PoE 2 Trade site by defaulting Live Search price caps to `Ex (Eq.)` (`Exalted Orb Equivalent`, omitting `price.option`) plus `Ex/Div` (`exalted_divine`), ensuring cheap `1 Chaos` / `Chance` `Djinn Barya` and `Ultimatum` drops are never missed.",
+            ],
+            "zh": [
+                "**防封禁智能混合备用轮询（`ui/live_search_window.py`、`trade_client.py`、`ui/app.py`）**：当 GGG 的 PoE 2 1.0 WebSocket 在返回 `{\"auth\": true}` 后静默超过 `40` 秒时，自动在 `60%` 后台限流预算内启用 HTTP `indexed: desc` 混合轮询，且在没有新物品 ID 时跳过 `/api/trade/fetch` 请求。",
+                "**默认 `Ex (折算)` 与 `Ex/Div` 价格筛选（`ui/live_search_window.py`）**：与官方交易站保持一致，实时搜索价格上限默认使用 `Ex (折算)`（崇高石折算，省略 `price.option`）并支持 `Ex/Div`，不再漏掉以 `1 Chaos` 或 `机会石` 上架的低价巨灵巴亚与通牒。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**İlk Otomatik Yoklamada Yeni İlanın Yutulması Giderildi (`trade_client.py`, `ui/live_search_window.py`)**: `create_trade_search_with_ids(..., live=True)` artık kayıt anında (`T=0`) mevcut en yeni ilan ID'lerini `poll_baseline_ids` kümesine tohumlar; böylece takip başladıktan sonraki ilk yeni ilan sessizce baseline'a atılmak yerine anında 3 sn sesli/görsel uyarı ve Hızlı Snipe çubuğuyla bildirilir.",
+                "**Fiyat Sınırlı `0 Eşleşme` Tanılaması ve Kuru Olmayan Para Birimleri (`ui/live_search_window.py`, `locales/*.py`)**: Fiyat tavanı olan aramalarda bekleyen ilan olmadığında yanıltıcı filtre hatası yerine `⏳ 0 eşleşme — şu an bu fiyat sınırında bekleyen ilan yok (yeni düşüş bekleniyor)` durumu (12 dilde) gösterilir; ayrıca hibrit kontrolde `Chance`/`Alch`/`Regal`/`Vaal` ilanlarının elenmesi düzeltildi.",
+            ],
+            "en": [
+                "**Fixed First Auto-Poll Swallowing New Drops (`trade_client.py`, `ui/live_search_window.py`)**: Seeded `poll_baseline_ids` at `T=0` from `create_trade_search_with_ids(..., live=True)` (`sort: {\"indexed\": \"desc\"}`) so the very first drop after starting a watch alerts immediately instead of being absorbed as baseline.",
+                "**Price-Capped `0 Matches` Diagnostic & Unrated Currencies (`ui/live_search_window.py`, `locales/*.py`)**: Added a dedicated 12-locale status message when `0` standing items exist below an active price cap, and preserved `Chance`/`Alch`/`Regal`/`Vaal` drops during hybrid polling and expiry checks.",
+            ],
+            "zh": [
+                "**修复首次自动轮询吞掉新上架物品的问题（`trade_client.py`、`ui/live_search_window.py`）**：在 `T=0` 注册查询时通过 `create_trade_search_with_ids(..., live=True)`（`sort: {\"indexed\": \"desc\"}`）预填充 `poll_baseline_ids`，使监控启动后的第一件新掉落立即触发 3 秒声光提醒与快速抢购栏。",
+                "**价格上限 `0 条匹配` 诊断提示与特殊通货保留（`ui/live_search_window.py`、`locales/*.py`）**：为带价格上限且当前无存量物品的监控新增 12 语言专属状态提示，并在混合轮询与过期检查中完整保留 `Chance`/`Alch`/`Regal`/`Vaal` 报价。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.58.0",
+        date="2026-12-26",
+        title={
+            "tr": "Oyun Sonu (Endgame) 2.0 — İnteraktif 7 Atlas Ağacı, Ayrı Abyss/Vaal Temple ve Canlı Conquerors Haritası",
+            "en": "Endgame 2.0 — Interactive 7 Atlas Trees, Dedicated Abyss/Vaal Temple & Live Conquerors War Map",
+            "zh": "终局内容 2.0 — 交互式 7 棵异界天赋树、独立 Abyss/瓦尔神殿与实时 Conquerors 战局图",
+        },
+        features={
+            "tr": [
+                "**İnteraktif 7 Atlas Ağacı Tuvali (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `data/atlas_tree_map.json`)**: PoE2DB `0.5` geometrisinden oluşturulan çevrimdışı 537 düğüm / 586 bağlantı ile Tek Ağaç ve Tümü (7 Ağaç) görünümleri eklendi. Her etkinlik kendi resmi oyun içi vektör sembolü ve başlangıç etiketi (`Atlas Ritual Start`, `Atlas Abyss Start`, `Atlas Vaal Temple Start` vb.), yakınlaştırma/kaydırma, düğüm inceleyici, arama vurgusu ve önerilen notable/keystone altın halkası ile sunulur.",
+                "**Ayrılmış `Abyss` ve `Vaal Temple` Sekmeleri (`ui/tabs/endgame_tab.py`, `data/endgame_guide.json`)**: Oyun Sonu sekmesi 6 alt sekmeye çıkarıldı (`Atlas Ağaçları (7)`, `Abyss`, `Vaal Temple`, `Conquerors (Canlı)`, `Atlas Ustaları · NPC`, `Kurallar · Kontrol Listesi`). Vaal Temple sekmesi 3 açılış adımı, 5 ana oda ödülü ve Atlas ağacına doğrudan atlayan notable kısayolları içerir.",
+                "**Canlı Conquerors of Wraeclast Kale Savaşı (`conquerors_client.py`, `ui/castle_map_canvas.py`)**: Resmi GGG API (`web.poecdn.com/api/endgame-castles/...`, News #13210) ile 100 kalelik Maraketh/Ezomyte/Karui savaş haritası, `UnderAttack` / `BloodMoon` / `Destroyed` / cephe hattı filtreleri, hesap/kale araması, kale detay inceleyici ve 3 fraksiyon sezon rehberi eklendi.",
+                "**12 Dil Desteği (`locales/*.py`)**: Yeni tüm Oyun Sonu, Atlas, Vaal Temple ve Conquerors arayüz anahtarları 12 dilin tamamında senkronize edildi.",
+            ],
+            "en": [
+                "**Interactive 7-Tree Atlas Canvas (`atlas_tree_map.py`, `ui/atlas_tree_canvas.py`, `data/atlas_tree_map.json`)**: Added offline PoE2DB `0.5` geometry (537 nodes / 586 edges) with Single Tree and All-7 Overview modes, official vector emblems and start labels (`Atlas Ritual Start`, `Atlas Abyss Start`, `Atlas Vaal Temple Start`, etc.), zoom/pan, node inspector, search rings, and recommended notable/keystone halos.",
+                "**Dedicated `Abyss` & `Vaal Temple` Sub-Tabs (`ui/tabs/endgame_tab.py`, `data/endgame_guide.json`)**: Expanded the Endgame tab to 6 dedicated sub-tabs (`Atlas Trees (7)`, `Abyss`, `Vaal Temple`, `Conquerors (Live)`, `Atlas Masters · NPCs`, `Rules · Checklist`). Vaal Temple adds 3 unlock steps, 5 key rooms, and clickable shortcuts that jump directly to the Temple Atlas tree node.",
+                "**Live Conquerors of Wraeclast War Map (`conquerors_client.py`, `ui/castle_map_canvas.py`)**: Integrated the official GGG API (`web.poecdn.com/api/endgame-castles/...`, News #13210) with an interactive 100-castle Maraketh/Ezomyte/Karui map, `UnderAttack` / `BloodMoon` / `Destroyed` / frontline filters, account/castle search, castle inspector, and offline 3-faction league guide.",
+                "**Full 12-Locale Parity (`locales/*.py`)**: Synced all 33 new Endgame/Atlas/Temple/Conquerors UI strings across all 12 supported languages.",
+            ],
+            "zh": [
+                "**交互式 7 棵异界天赋树画布（`atlas_tree_map.py`、`ui/atlas_tree_canvas.py`、`data/atlas_tree_map.json`）**：基于 PoE2DB `0.5` 离线几何数据（537 个节点 / 586 条连线），支持单一树与全部 7 棵总览模式、官方矢量徽章与起点标签（`Atlas Ritual Start`、`Atlas Abyss Start`、`Atlas Vaal Temple Start` 等）、缩放平移、节点详情检查、搜索高亮与推荐核心天赋光环。",
+                "**独立的 `Abyss` 与 `Vaal Temple` 子标签页（`ui/tabs/endgame_tab.py`、`data/endgame_guide.json`）**：终局标签页升级为 6 个独立子页（`异界天赋树 (7)`、`Abyss`、`瓦尔神殿`、`Conquerors（实时）`、`大师 · NPC`、`规则 · 检查表`）。瓦尔神殿新增 3 步解锁流程、5 个关键房间奖励以及直达神殿天赋树节点的快捷按钮。",
+                "**Conquerors of Wraeclast 实时城堡战局图（`conquerors_client.py`、`ui/castle_map_canvas.py`）**：接入 GGG 官方 API（`web.poecdn.com/api/endgame-castles/...`，News #13210），提供 100 座城堡的 Maraketh/Ezomyte/Karui 互动地图、`UnderAttack` / `BloodMoon` / `Destroyed` / 前线筛选、账号与城堡搜索、城堡详情检视以及 3 阵营离线指南。",
+                "**12 语言同步（`locales/*.py`）**：所有新增的终局、异界树、瓦尔神殿与 Conquerors 界面文案已同步至全部 12 种语言。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.57.1",
+        date="2026-12-26",
+        title={
+            "tr": "Canlı Arama Kritik Düzeltmesi — PoE 2 1.0 WebSocket `result`/`count` Protokolü Uyumu",
+            "en": "Critical Live Search Fix — PoE 2 1.0 WebSocket `result`/`count` Protocol Compatibility",
+            "zh": "实时搜索关键修复 — 适配 PoE 2 1.0 WebSocket `result`/`count` 协议",
+        },
+        features={
+            "tr": [
+                "**Serileştirilmiş Anlık `/fetch` Kuyruğu (`app.py`)**: Aynı saniyede düşen çoklu ilan bildirimleri ilk istek için `0 ms` gecikmeyle başlatılır, devamındaki gruplar tekil olarak sıralanır ve kısa hız limiti (`≤ 12 sn`) beklemeleri bir kez yeniden denenir.",
+            ],
+            "en": [
+                "**Serialized Burst `/fetch` Queue (`app.py`)**: Dispatched the first live drop immediately (`0ms`) while queueing/deduplicating simultaneous burst notifications and retrying short rate-limit waits (`≤ 12s`) once.",
+            ],
+            "zh": [
+                "**突发 `/fetch` 串行队列（`app.py`）**：首条实时推送以 `0 ms` 立即拉取，并发到达的后续批次去重排队并支持一次短时限流（`≤ 12 秒`）自动重试。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**PoE 2 1.0 WebSocket `result` / `count` Kareleri (`live_search_window.py`)**: Resmi `pathofexile2.com/trade` canlı arama sunucusunun gönderdiği `{\"result\": \"<token>\", \"count\": N}` (veya liste) formatı ayrıştırılmaya başlandı; önceden yalnızca eski PoE 1 `new` alanı dinlendiği için `WS: doğrulandı ✓` durumunda bile yeni ilanlar `ID: 0` olarak düşmeden kalıyordu. İkili (`binaryMessageReceived`) UTF-8 kareler, `debug` yoksayma ve bilinmeyen anahtarlar için hata ayıklama kaydı eklendi.",
+                "**WS `1012` / `1013` Kapanma Kodları (`live_search_window.py`)**: Hesap hız limiti (`1013`) alındığında sonsuz yeniden bağlanma durdurularak açık `HTTP 429` uyarısı verilir; sunucu yeniden başlatma (`1012`) durumunda `30 sn` geri çekilme uygulanır (tarayıcı uyumlu istemci-ping'siz davranış korunur).",
+                "**Kuru Eksik Para Birimleri & Güvenli Token Kodlama (`trade_client.py`, `live_search_window.py`)**: Canlı aramada kuru henüz yüklenmemiş para birimleriyle (`chance`, `alch`, `regal` vb.) listelenen ilanlar artık sessizce atılmaz (`keep_unrated=True`) ve `hide_above_cap` filtresi `exalted_value == 0` ilanları gizlemez; `/fetch` token'ları güvenli biçimde URL-kodlanır.",
+            ],
+            "en": [
+                "**PoE 2 1.0 WebSocket `result` / `count` Frames (`live_search_window.py`)**: Added parsing for the live `{\"result\": \"<token>\", \"count\": N}` (and list) payload used by `pathofexile2.com/trade` instead of only legacy PoE 1 `new` lists, fixing live watches staying stuck at `ID: 0` after `WS: verified ✓`. Added UTF-8 `binaryMessageReceived` handling, silent `debug` ignoring, and debug logging for unknown keys.",
+                "**WS Close Codes `1012` / `1013` (`live_search_window.py`)**: Stopped retry loops on account live-search rate limit close code `1013` (surfacing `HTTP 429`) and used a `30s` backoff on server restart code `1012` while keeping browser-parity no-client-ping behavior.",
+                "**Unrated-Currency Live Drops & Safe Token Encoding (`trade_client.py`, `live_search_window.py`)**: Retained live search drops priced in unrated currencies (`chance`, `alch`, `regal`, etc.) via `keep_unrated=True`, guarded `hide_above_cap` when `exalted_value == 0`, and safely URL-encoded opaque `/fetch` tokens.",
+            ],
+            "zh": [
+                "**PoE 2 1.0 WebSocket `result` / `count` 消息解析（`live_search_window.py`）**：新增对官方 `pathofexile2.com/trade` 实时推送 `{\"result\": \"<token>\", \"count\": N}`（及数组形式）的解析，修复此前仅监听旧版 PoE 1 `new` 字段导致验证通过后仍停留在 `ID: 0` 的问题；同时支持 UTF-8 二进制帧、忽略 `debug` 标记并记录未知键名。",
+                "**WebSocket 关闭码 `1012` / `1013` 处理（`live_search_window.py`）**：收到账号限流关闭码 `1013` 时立即停止重试并提示 `HTTP 429`；收到服务器重启码 `1012` 时采用 `30 秒` 退避重连，同时保持与浏览器一致的无主动 ping 行为。",
+                "**未汇率化通货保留与 Token 安全编码（`trade_client.py`、`live_search_window.py`）**：实时搜索通过 `keep_unrated=True` 保留暂未获取汇率的通货挂单（如 `chance`、`alch`、`regal`），并在 `exalted_value == 0` 时跳过价格上限过滤，同时对 `/fetch` 令牌进行安全 URL 编码。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.57.0",
+        date="2026-12-26",
+        title={
+            "tr": "Tüm Resmi PoE 2 Dilleri Desteği — 12 Arayüz Dili (TR, EN, FR, DE, PT-BR, RU, TH, 繁體中文, 简体中文, ES, KO, JA)",
+            "en": "All Official PoE 2 Languages — 12 UI Languages (TR, EN, FR, DE, PT-BR, RU, TH, 繁體中文, 简体中文, ES, KO, JA)",
+            "zh": "完整支持所有 PoE 2 官方语言 — 12 种界面语言（含繁体/简体中文、英、法、德、葡、俄、泰、西、韩、日、土）",
+        },
+        features={
+            "tr": [
+                "**12 Arayüz Dili (`locales/*.py`, `i18n.py`)**: Oyundaki 11 resmi Path of Exile 2 istemci dilinin tamamı (`English`, `Français`, `Deutsch`, `Português (Brasil)`, `Русский`, `ไทย`, `繁體中文`, `Español`, `한국어`, `日本語`, `Türkçe`) + mevcut `简体中文` için `1.830` arayüz anahtarının tamamı çevrildi ve `{placeholder}` bütünlüğü doğrulandı.",
+                "**Çoklu Script Font ve Sistem Entegrasyonu**: CJK (`繁體/简体/日本語/한국어`), Tayca (`ไทย`), Kiril (`Русский`) ve Latin dilleri için Windows/Linux font yığını (`theme.py`, `changelog.py`), `poe2db.tw` dil ön ekleri (`item_details.py`), haber kaynağı (`news_client.py`: `tw/cn/us`), bekleme süresi biçimlendirme (`trade_client.py`), `cheatsheets` ve `endgame_guide` yedekleme zincirleri güncellendi.",
+                "**12 Dilde Stat Arama & Anoint Desteği (`stat_matcher.py`, `search_studio.py`)**: Affix / stat aramasına ve Anoint `herhangi / any` anahtar kelimelerine tüm yeni diller eklendi; `open_settings_tab()` ile Ayarlar sekmesine geçiş dilden bağımsız hale getirildi.",
+            ],
+            "en": [
+                "**12 UI Languages (`locales/*.py`, `i18n.py`)**: Added full 1,830-key UI catalogs for all 11 official Path of Exile 2 client languages (`English`, `Français`, `Deutsch`, `Português (Brasil)`, `Русский`, `ไทย`, `繁體中文`, `Español`, `한국어`, `日本語`, `Türkçe`) alongside existing `简体中文`, with verified `{placeholder}` parity.",
+                "**Multi-Script Font Stack & Supporting Modules**: Updated Windows/Linux multi-script fonts (`theme.py`, `changelog.py`), `poe2db.tw` locale prefixes (`item_details.py`), news feed routing (`news_client.py`: `tw/cn/us`), localized rate-limit durations (`trade_client.py`), and `zh-tw → zh → en` fallbacks across `cheatsheets`, `changelog`, and `endgame_guide`.",
+                "**12-Language Stat Search & Settings Routing (`stat_matcher.py`, `dashboard_window.py`)**: Expanded stat search aliases and anoint `any` keywords for all 12 languages, and replaced hardcoded Settings tab matching with language-independent `open_settings_tab()`.",
+            ],
+            "zh": [
+                "**12 种界面语言（`locales/*.py`、`i18n.py`）**：完整新增 PoE 2 官方客户端全部 11 种语言界面词库（含 `繁體中文`、英、法、德、葡、俄、泰、西、韩、日、土）及原有 `简体中文`，全部 `1,830` 个键通过占位符一致性校验。",
+                "**多文字字体与生态模块适配**：更新 Windows/Linux 多语言字体栈（`theme.py`、`changelog.py`）、`poe2db.tw` 地区前缀（`item_details.py`）、新闻源（`news_client.py`：`tw/cn/us`）、限流时长本地化（`trade_client.py`）及 `zh-tw → zh → en` 回退链。",
+                "**12 语言词缀搜索与设置页直达**：扩展词缀别名与涂油“任意”关键词至全部 12 种语言，并新增语言无关的 `open_settings_tab()`。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**`zh-tw` Öncelik Düzeltmesi**: `normalize_language()` ve `poe2db_lang_code()` içinde `zh-tw / zh-hant / tw` kontrolü `zh` öncesine alındı; böylece Geleneksel Çince (`繁體中文`) yanlışlıkla Basitleştirilmiş Çince'ye düşmez.",
+            ],
+            "en": [
+                "**`zh-tw` Normalization Order**: Checked `zh-tw / zh-hant / tw` before `zh` in `normalize_language()` and `poe2db_lang_code()` so Traditional Chinese is never swallowed by Simplified Chinese.",
+            ],
+            "zh": [
+                "**`zh-tw` 语言解析顺序修复**：在 `normalize_language()` 与 `poe2db_lang_code()` 中优先匹配 `zh-tw / zh-hant / tw`，防止繁体中文被误判为简体中文。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.56.1",
+        date="2026-12-26",
+        title={
+            "tr": "Canlı Arama Djinn Barya Düzeltmesi — iLvl Min–Maks, Otomatik Göç ve 0 Eşleşme Uyarısı",
+            "en": "Live Search Djinn Barya Fix — iLvl Min–Max, Auto-Migration & Zero-Match Warning",
+            "zh": "实时搜索灯神巴雅修复 — 物等最小/最大区间、自动迁移与0匹配提醒",
+        },
+        fixes={
+            "tr": [
+                "**`Djinn Barya` / `Ultimatum` / `Waystone` Canlı Arama Düzeltildi (`live_search_window.py`)**: Bu eşyalarda karakter seviyesi gereksinimi (`Requires Level`) olmadığından `Seviye≤` kutusuna girilen değerin `req_filters.lvl` gönderip **0 eşleşme** üretmesi sorunu giderildi. Bu eşyalarda `Seviye≤` devre dışı bırakıldı ve eski/hatalı sorgular otomatik olarak `type_filters.ilvl` alanına taşındı.",
+                "**Kayıtlı Eski Takipler Otomatik Onarılıyor**: `live_watches.json` içindeki `req_filters.lvl` barındıran `Djinn Barya` vb. kayıtlar açılışta otomatik düzeltilir ve eski ölü `query_id` temizlenerek `▶` ile taze canlı sorgu başlatılır.",
+                "**`iLvl` Min–Maks & Ascendancy Düzenleme Koruması**: Filtre Stüdyosu'na `iLvl` üst sınırı (`Min–Maks`) eklendi; Ascendancy sekmesinden gelen `ilvl.max` değeri artık çip etiketlerinde (`iLvl 57–70`) ve **Düzenle** akışında kaybolmuyor.",
+                "**0 Eşleşme Uyarısı (`trade_client.py`, `app.py`)**: `create_trade_search_detailed` eklendi; Trade2 kayıt yanıtındaki toplam ilan sayısı (`Piyasa: 1406`) takip kartında gösteriliyor ve **0 eşleşme** durumunda kehribar uyarı veriliyor.",
+            ],
+            "en": [
+                "**Fixed Live Search for `Djinn Barya` / `Ultimatum` / `Waystone` (`live_search_window.py`)**: Items without `Requires Level` no longer emit `req_filters.lvl` (which returned 0 matches on Trade2). The `Lvl≤` box is disabled on those items and legacy/accidental values automatically route to `type_filters.ilvl`.",
+                "**Auto-Migration of Saved Watches**: Persisted `live_watches.json` watches containing `req_filters.lvl` on no-req-level items are repaired automatically on startup, clearing stale `query_id` so clicking `▶` registers a fresh live query.",
+                "**`iLvl` Min–Max & Ascendancy Edit Roundtrip**: Added an `iLvl` upper-bound spinbox to the Filter Studio; `ilvl.max` from the Ascendancy tab is now preserved in condition chips (`iLvl 57–70`) and when clicking **Edit**.",
+                "**Zero-Match Diagnostics (`trade_client.py`, `app.py`)**: Added `create_trade_search_detailed` to surface Trade2's initial match count (`Market: 1406`) on watch cards and warn in amber when a query matches **0 listings**.",
+            ],
+            "zh": [
+                "**修复 `灯神巴雅` / `铭刻通牒` / `引路石` 实时搜索（`live_search_window.py`）**：此类无角色需求等级的物品不再发送 `req_filters.lvl`（此前会导致市集0匹配）；输入时自动禁用 `需求等级≤` 并自动迁移至 `type_filters.ilvl`。",
+                "**已保存监控自动修复**：启动时自动修复 `live_watches.json` 中包含错误 `req_filters.lvl` 的监控并清除失效 `query_id`，点击 `▶` 即可注册新查询。",
+                "**`物等` 最小–最大区间与升华编辑保留**：筛选器新增物等上限输入框；来自升华标签页的 `ilvl.max` 在条件标签（`iLvl 57–70`）与**编辑**往返中完整保留。",
+                "**0 匹配诊断提醒（`trade_client.py`、`app.py`）**：新增 `create_trade_search_detailed`，在监控卡片上显示初始市集数量（`市集: 1406`），0 匹配时显示琥珀色警告。",
+            ],
+        },
+        features={
+            "tr": [
+                "**Tek Tık Barya / Ultimatum Akıllı Çipleri (`smart_search_presets.py`)**: Canlı aramada `Djinn Barya` veya `Inscribed Ultimatum` yazıldığında `2. Asc`, `3. Asc Ucuz (60–69)`, `3. Asc / 3 Trial (60–74)` ve `4. Asc (75+)` kısayolları otomatik gelir.",
+            ],
+            "en": [
+                "**1-Click Barya / Ultimatum Smart Chips (`smart_search_presets.py`)**: Typing `Djinn Barya` or `Inscribed Ultimatum` shows quick `iLvl` range chips (`2nd Asc`, `3rd Asc Budget (60–69)`, `3rd Asc / 3-Trial (60–74)`, `4th Asc (75+)`).",
+            ],
+            "zh": [
+                "**一键巴雅 / 通牒快捷标签（`smart_search_presets.py`）**：输入 `Djinn Barya` 或 `Inscribed Ultimatum` 时自动显示对应物等区间快捷键（二升、三升低价 60–69、三升 60–74、四升 75+）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.56.0",
+        date="2026-12-26",
+        title={
+            "tr": "Yeni Oyun Sonu (Endgame) Sekmesi — 7 Atlas Ağacı, Balance of Power ve Atlas Ustaları",
+            "en": "New Endgame Tab — 7 Atlas Trees, Balance of Power & Atlas Masters",
+            "zh": "新增终局标签页 — 7棵异界天赋树、力量平衡与异界大师",
+        },
+        features={
+            "tr": [
+                "**Yeni `Oyun Sonu` Sekmesi (`EndgameTabWidget`)**: PoE 2 1.0.1 (`Conquerors of Wraeclast`) için tamamen çevrimdışı, sıcak veri güncellenebilir (`data/endgame_guide.json`) 4 alt sekmeli kapsamlı rehber eklendi.",
+                "**7 Atlas Ağacı Rehberi**: Ana Atlas (`75+5`), Breach (`0/32`), Expedition (`0/24`), Delirium (`0/31`), Ritual (`0/36`), Abyss (`0/35`) ve Atziri's Temple (`0/36`) — puan kazanma, aşamalı düğüm önerileri, Build DNA / Hedef uyumlu `★ ÖNERİLEN` rozetleri ve tuzak uyarıları.",
+                "**Abyss `Balance of Power` & Vaal Temple**: `Amanamu` (duman dışı `Omen of Light` uyarısı), `Kurgal`, `Ulaman` (`Currency` sandığı & `+1 All Skills`) ve `Any Faction` karşılaştırması; Build DNA'ya göre **Haritada** ve **Craft/Omen** önerisi, Well of Souls 3 adım ve Atziri's Temple (1.0.1 Hotfix 5 notu dahil).",
+                "**Etkileşimli 4×3 Atlas Ustaları & 10 NPC**: `Doryani's Science`, `Hilda's Hunting` ve `Jado's Spycraft` (36 glifin tamamı tıklanabilir 4×3 taş ızgarada!), 4 puan görev hatları, tek Usta kuralı ve Varric/Alva/Ange/Farrow/lig NPC'leri.",
+                "**Kurallar, Canlı Hazırlık & Kalıcı Kontrol Listesi**: Build sekmesindeki `-60%` direnç/Spirit/seviye kontrolü, Waystone Mod → Revive & Tablet tablosu, 6 tek-ölümlü harita uyarısı, 9 Pinnacle Boss özeti ve `endgame_checklist.json`'da kalıcı ilerleme takibi.",
+            ],
+            "en": [
+                "**New `Endgame` Tab (`EndgameTabWidget`)**: Added a hot-updatable offline PoE 2 1.0.1 (`Conquerors of Wraeclast`) endgame hub (`data/endgame_guide.json`) with 4 scannable sub-tabs.",
+                "**7 Atlas Passive Trees Guide**: Core Atlas (`75+5`), Breach (`0/32`), Expedition (`0/24`), Delirium (`0/31`), Ritual (`0/36`), Abyss (`0/35`), and Atziri's Temple (`0/36`) with earn rules, staged node roadmaps, Build DNA / Goal `★ RECOMMENDED` badges, and traps.",
+                "**Abyss `Balance of Power` & Vaal Temple**: Side-by-side comparison of `Amanamu` (outside-cloud `Omen of Light` tip!), `Kurgal`, `Ulaman` (Currency chests & `+1 All Skills`), and `Any Faction`, with Build DNA-driven In-Map & Craft verdicts, Well of Souls 3 steps, and Atziri's Temple loop (1.0.1 Hotfix 5 note included).",
+                "**Interactive 4×3 Atlas Masters & 10 NPCs**: Clickable 4×3 glyph boards for `Doryani's Science`, `Hilda's Hunting`, and `Jado's Spycraft` (all 36 PoE 2 1.0 glyphs!), unlock questlines, loadouts, and categorized Endgame NPC cards with quick jumps to Exchange / My Shop.",
+                "**Rules, Live Readiness & Persistent Checklist**: Auto-evaluates `-60%` endgame resists, Spirit & level breakpoints from `BuildProfile`, plus Waystone Revives/Tablet table, 6 fail-on-death maps, 9 Pinnacle bosses, and persistent `endgame_checklist.json` progress.",
+            ],
+            "zh": [
+                "**新增 `终局` 标签页（`EndgameTabWidget`）**：内置支持热更新的 PoE 2 1.0.1 离线终局数据库（`data/endgame_guide.json`）与4个子标签。",
+                "**7棵异界天赋树指南**：核心异界（`75+5`）、裂痕（`0/32`）、先祖秘藏（`0/24`）、谵妄（`0/31`）、仪式（`0/36`）、深渊（`0/35`）与阿兹里神庙（`0/36`），含点数获取、分阶段路线、构筑 DNA 推荐与常见陷阱。",
+                "**深渊“力量平衡”与瓦尔神庙**：对比 `Amanamu`（拉出黑雾掉光之预兆提醒）、`Kurgal`、`Ulaman` 与 `任意阵营`，提供局内/制作双结论、灵魂之井3步及神庙速刷流程（含 1.0.1 Hotfix 5 说明）。",
+                "**交互式 4×3 异界大师与10位 NPC**：完整收录多里亚尼、希尔达与 Jado 的36枚符文、解锁任务线、推荐组合与可直达兑换/商店的 NPC 卡片。",
+                "**规则速查、实时准备检查与持久清单**：联动构筑 DNA 检查 -60% 抗性/精魂/等级，附引路石复活与碑槽表、6张一死失败图、9位终极首领及持久化检查清单。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.55.2",
+        date="2026-12-26",
+        title={
+            "tr": "PoE 2 1.0 Desecrated/Fractured Mod Tanıma ve Açılmamış Mod Düzeltmesi",
+            "en": "PoE 2 1.0 Desecrated/Fractured Mod Detection & Unrevealed Fix",
+            "zh": "PoE 2 1.0 亵渎/分裂词缀识别与未揭晓误报修复",
+        },
+        fixes={
+            "tr": [
+                "**Yanlış \"Açılmamış Desecrated Modifier\" Uyarısı Düzeltildi**: PoE 2 1.0 Trade2 API'de açılmış `desecrated`, `fractured`, `crafted` ve `mutated` modlar `explicitMods` içinde `flags` / `domain` nesneleriyle döndüğünden artık doğru şekilde sınıflandırılır (`[DESEC]` yeşil, `Fractured` altın) ve tüm modları açılmış eşyalar yanlışlıkla *\"Well of Souls bekliyor\"* olarak işaretlenmez.",
+                "`veiledMods`, `veiled: true` ve tekil `Unrevealed`/`Desecrated Prefix/Suffix` satırları doğru şekilde tespit edilmeye devam eder; *The Unborn Lich* gibi eşsiz eşyalardaki `\"Desecrated Modifier magnitudes\"` modları korunur.",
+                "`mutatedMods` dizisi ve doğrudan `entry[\"mods\"][0][\"tier\"]` tier bilgisi eklendi.",
+            ],
+            "en": [
+                "**Fixed False \"Unrevealed Desecrated Modifier\" Banner**: PoE 2 1.0 Trade2 API returns revealed `desecrated`, `fractured`, `crafted`, and `mutated` mods inside `explicitMods` with `flags`/`domain` metadata; `parse_trade_api_item` now classifies them properly (green `[DESEC]`, gold `Fractured`) and no longer marks revealed items as awaiting the Well of Souls.",
+                "Continued detecting truly unrevealed items via `veiledMods`, `veiled: true`, and exact placeholder lines (`Desecrated Prefix/Suffix`, `Veiled Prefix/Suffix`) without misclassifying Unique mods like `\"Desecrated Modifier magnitudes\"`.",
+                "Added `mutatedMods` support and direct `entry[\"mods\"][0][\"tier\"]` tier extraction.",
+            ],
+            "zh": [
+                "**修复误报“未揭晓亵渎词缀”提示**：PoE 2 1.0 Trade2 API 将已揭晓的 `desecrated`、`fractured`、`crafted` 与 `mutated` 词缀放在 `explicitMods` 中并通过 `flags`/`domain` 标注；现已正确分类（绿色 `[DESEC]`、金色 `Fractured`），不再把已揭晓物品误标为等待灵魂之井。",
+                "继续通过 `veiledMods`、`veiled: true` 与精确占位文本识别真正未揭晓的词缀，且不会误伤暗金词缀 `\"Desecrated Modifier magnitudes\"`。",
+                "新增 `mutatedMods` 数组支持以及直接从 `entry[\"mods\"][0][\"tier\"]` 读取阶数。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.55.1",
+        date="2026-12-26",
+        title={
+            "tr": "Saqawal Efektif DPS ve Aldur Element Dönüştürücü Rune İyileştirmeleri",
+            "en": "Saqawal Effective DPS & Aldur Element-Transform Rune Refinements",
+            "zh": "Saqawal 等效 DPS 与 Aldur 元素转换符文优化",
+        },
+        features={
+            "tr": [
+                "**`Saqawal's Rune of the Sky` Efektif DPS ve Meta Sıralaması**: `\"of all Elements\"` kalıbı 3 element × oran (**silahlarda +%15**, **Wand/Staff'ta +%21 efektif DPS**) olarak hesaplanır; `fire`/`cold`/`lightning`/`ele` etiketleriyle Build DNA sıralamasına ve `weapon`/`wand`/`staff` meta listesine eklendi.",
+                "**Aldur Element Dönüştürücü Rune Desteği**: `Ire of Aldur`, `Breath of Aldur`, `Passion of Aldur` ve `Betrayal of Aldur` artık eşyadaki eşleşen modlara göre **`Fire → Lightning`** benzeri dönüşüm özeti gösterir ve uyumlu Build DNA'da `★` ile üst sıralara önerilir.",
+                "Wand ve Staff gibi büyücü silahlarında yerel olmayan `Gain #% as Extra Damage` etkileri artık `~+%21 Extra Dmg` önizlemesi ve skor katkısı üretir.",
+            ],
+            "en": [
+                "**`Saqawal's Rune of the Sky` Effective DPS & Meta Ranking**: `\"of all Elements\"` is now calculated across all 3 elements (**+15% eff. DPS on weapons**, **+21% on Wands/Staves**), tagged with `fire`/`cold`/`lightning`/`ele`, and added to `weapon`/`wand`/`staff` meta sets.",
+                "**Aldur Element-Transform Runes**: `Ire`, `Breath`, `Passion`, and `Betrayal of Aldur` now display clear transform summaries (e.g. **`Fire → Lightning`**), receive matching Build DNA priority boosts (`★`), and properly reflect `transform` tags.",
+                "Added caster Extra-Damage delta previews (`~+21% Extra Dmg`) and ranking boosts for Wands and Staves.",
+            ],
+            "zh": [
+                "**`Saqawal's Rune of the Sky` 等效 DPS 与热门排序**：正确按三元素合计计算 `\"of all Elements\"`（**武器 +15%**，**法杖/魔杖 +21% 等效 DPS**），补齐 `fire`/`cold`/`lightning`/`ele` 标签并加入 `weapon`/`wand`/`staff` 热门列表。",
+                "**Aldur 元素转换符文识别**：`Ire`、`Breath`、`Passion` 与 `Betrayal of Aldur` 现可显示直观转换摘要（如 **`Fire → Lightning`**），在匹配流派 DNA 时获得优先推荐（`★`）。",
+                "为法杖和魔杖增加非本地 `Gain #% as Extra Damage` 的 `~+21% Extra Dmg` 预览与评分加成。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Kalıcı `Socket-bound` ve Rare-Only Uyarısı**: `Socket-bound` uyarı metni *\"çıkarılamaz VE başka öğeyle değiştirilemez (kalıcıdır)\"* olarak düzeltildi; Aldur dönüştürücü Rune'lar Rare olmayan eşyalarda **`Sadece Rare`** uyarısı verip geriye düşürülür.",
+                "`_estimate_extra_pct()` artık koşullu (`per ...`) veya yoldaş/minyon satırlarını yanlışlıkla silah DPS'ine eklemiyor.",
+            ],
+            "en": [
+                "**Accurate `Socket-bound` & Rare-Only Warnings**: Updated `Socket-bound` warnings to reflect that socket-bound items cannot be extracted OR overwritten (permanent), and gated Aldur transform runes with a Rare-only warning and ranking penalty on non-Rare items.",
+                "Tightened `_estimate_extra_pct()` to ignore conditional (`per ...`) and non-self (`Minions/Companions`) lines.",
+            ],
+            "zh": [
+                "**修正永久 `Socket-bound` 与仅限稀有警告**：更新提示说明 `Socket-bound` 物品既无法取出也无法被覆盖替换，并为非稀有物品上的 Aldur 转换符文增加 `仅限 Rare` 警告与降权。",
+                "收紧 `_estimate_extra_pct()`，忽略条件型（`per ...`）及非自身（召唤/伙伴）词缀。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.55.0",
+        date="2026-12-26",
+        title={
+            "tr": "Build DNA, Çift Modlu Craft ve Soketlenebilir Simülatörü (Runes / Soul Cores / Idols / Abyssal Eyes)",
+            "en": "Build DNA, Dual-Mode Craft & Socketables Simulator (Runes / Soul Cores / Idols / Abyssal Eyes)",
+            "zh": "流派 DNA、双模式做装与镶嵌模拟器（符文 / 灵魂核心 / 神像 / 深渊之眼）",
+        },
+        features={
+            "tr": [
+                "**Build DNA (Craft & Soket Yönü)**: Build sekmesine Hasar Tipi (`Fiziksel`, `Ateş`, `Soğuk`, `Yıldırım`, `Kaos`), Oyun Stili (`Hit`, `Crit`, `Bleed`, `Ignite`, `Poison`, `Freeze`, `Shock`, `Spell`, `Minion`, `Totem`, `Shaman Bonded`) ve Savunma Katmanı (`Life`, `Armour`, `Evasion`, `ES`) çoklu seçim kartı eklendi. Önayarlar, donanım senkronizasyonu ve PoB2 XML içe aktarımı DNA'yı otomatik doldurur.",
+                "**Çift Modlu Craft Danışmanı**: Craft sekmesinin üst çubuğuna **`🛡 Benim Buildim`** (varsayılan) ve **`🎯 Eşya Hedefi`** geçişi eklendi. Aktif DNA çipi Build sekmesine tek tıkla gider; uyumsuz eşyalarda tek tıkla `Eşya Hedefine Geç` uyarısı çıkar.",
+                "**Soketler & Simülatör (319 Çevrimdışı Öğe)**: Tüm PoE 2 `Rune`, `Soul Core`, `Idol` ve `Abyssal Eye` verileri `socketables.json` (181 KB) ile paketlendi; `Idols` canlı fiyat kategorilerine alındı ve göreli ikon URL'leri normalize edildi. İnteraktif simülatör slot 1–3, `+1 Vaal Soket`, `Q20 Varsay`, `Shaman Bonded`, canlı Δ DPS/Def, Ex/Div toplam maliyet ve `Limit: 1` / `AncientAugment` / `Socket-bound` / `Req Lv` / `Corrupted` uyarılarını gösterir.",
+                "**Genişletilmiş Craft Önerileri & Faction Omenleri**: Catalyst'ler (`Tul's`, `Esh's`, `Chayula's`), Essence'ler (`Flames`, `Ice`, `Electricity`) ve elementel Rune'lar Build DNA hedeflerine bağlandı. Craft planına bütçe çift sayımı yapmayan en iyi 2 `Soul Core` / `Idol` / `Abyssal Eye` alternatifi eklendi.",
+            ],
+            "en": [
+                "**Build DNA (Craft & Socket Direction)**: Added a multi-select Build DNA card on the Build tab covering Damage Types, Playstyle Tags (incl. `Shaman Bonded`), and Defence Layers. Starter presets, equipped-gear sync, and PoB2 XML import populate DNA automatically while preserving manual edits.",
+                "**Dual-Mode Craft Advisor**: Added a **`🛡 My Build`** (default) / **`🎯 Item Goal`** toggle and clickable DNA pill to the Craft tab, plus a mismatch warning banner with one-click switching to Item Goal for flipping, selling, or alt items.",
+                "**Sockets & Simulator (319 Offline Items)**: Bundled all PoE 2 `Runes`, `Soul Cores`, `Idols`, and `Abyssal Eyes` in `socketables.json` (181 KB), promoted `Idols` to core live exchange categories, and normalized relative icon URLs. The interactive simulator supports slots 1–3, `+1 Vaal Socket`, `Assume Q20`, `Shaman Bonded`, exact Δ DPS/Defence, Ex/Div totals, and `Limit: 1` / `AncientAugment` / `Socket-bound` / `Req Lv` / `Corrupted` warnings.",
+                "**Expanded Build-Aware Craft Plan & Faction Omens**: Expanded Catalysts (`Tul's`, `Esh's`, `Chayula's`), Essences (`Flames`, `Ice`, `Electricity`), and elemental Runes, and added top-2 `socket_alt` recommendations without double-counting `safe_total_ex`.",
+            ],
+            "zh": [
+                "**流派 DNA（做装与镶嵌方向）**：在 Build 标签页新增伤害类型、流派标签（含 `Shaman Bonded`）和防御层多选卡片；预设、装备同步和 PoB2 XML 导入可自动识别并保留手动选择。",
+                "**双模式做装顾问**：在做装标签页新增 **`🛡 我的流派`**（默认） / **`🎯 物品目标`** 切换与可点击 DNA 摘要徽章，并在物品与流派明显不匹配时提供一键切换提示。",
+                "**镶嵌与模拟器（319 件离线数据）**：打包全部 PoE 2 `Rune`、`Soul Core`、`Idol` 与 `Abyssal Eye`（`socketables.json`，181 KB），将 `Idols` 移入核心实时物价分类并标准化图标 URL。支持 1–3 槽位模拟、`+1 瓦尔插槽`、`按 Q20 计算`、`Shaman Bonded`、实时 Δ DPS/防御、Ex/Div 造价及 `Limit: 1` / `AncientAugment` / `Socket-bound` / 等级 / 腐化警告。",
+                "**扩展做装催化剂、精华与阵营预兆**：新增 `Tul's`、`Esh's`、`Chayula's` 催化剂、`Flames`/`Ice`/`Electricity` 精华与元素符文映射，并在不重复计入基础预算的前提下展示前 2 个镶嵌备选方案。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Abyss Faction Omen iLvl 65+ Kapısı ve Zamanlama Uyarısı**: `Omen of the Liege`, `Omen of the Sovereign` ve `Omen of the Blackblooded` artık `iLvl < 65` eşyalarda önerilmez ve tüm önerilere \"Well of Souls açılışında değil, kemiği uygulamadan ÖNCE sağ tıkla aktif edin\" uyarısı eklendi.",
+                "Dolu soketlerde (`2/2`) bile yeni Rune/Core üzerine yazma seçeneğinin gizlenmemesi sağlandı ve `effective_sockets` ile 3 soketli eşyalar desteklendi.",
+                "Hot-data klasöründen `PermissionError` alındığında `socketables.py` paketli `socketables.json` dosyasına güvenli şekilde geri döner.",
+            ],
+            "en": [
+                "**Abyss Faction Omen iLvl 65+ Gate & Timing Warning**: `Omen of the Liege`, `Omen of the Sovereign`, and `Omen of the Blackblooded` are now suppressed on items below `iLvl 65` (with an explanatory note on the bone step) and carry a warning to activate BEFORE applying the bone, not at the Well of Souls reveal.",
+                "Fixed Craft Advisor hiding socketable options when sockets are already filled (`2/2`) and used `effective_sockets` to support 3-socket exceptional / Vaal-socketed items.",
+                "Hardened `socketables.py` `_bundled_data_path()` against `PermissionError` so bundled `socketables.json` loads reliably when hot-data is unreadable.",
+            ],
+            "zh": [
+                "**深渊阵营预兆物等 65+ 限制与时机提示**：低于 `iLvl 65` 的物品不再推荐 `Omen of the Liege / Sovereign / Blackblooded`（并在骨头步骤中提示原因），所有阵营预兆均附带“请在使用骨头前右键激活，灵魂之井揭晓时不会消耗”的警告。",
+                "修复插槽已满（`2/2`）时隐藏镶嵌建议的问题，并使用 `effective_sockets` 支持 3 槽物品。",
+                "加固 `socketables.py` 热数据读取，遇到 `PermissionError` 时自动回退到内置 `socketables.json`。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.54.0",
+        date="2026-12-26",
+        title={
+            "tr": "Görsel Etkileşimli Pasif Yetenek Ağacı Anoint Seçici",
+            "en": "Visual Interactive Passive Skill Tree Anoint Picker",
+            "zh": "可视化交互天赋树涂油选择器",
+        },
+        features={
+            "tr": [
+                "Yükseltme Bul'daki Anoint satırına (`✦ Herhangi` ve `📋 Pasif Yapıştır` arasına) **`🌳 Ağaçtan Seç`** butonu eklendi; ayrıca Canlı Arama Stüdyosu (`SharedStatFilterRow`) `Allocates #` satırına kompakt **`🌳`** butonu eklendi.",
+                "PoE 2 1.0 Pasif Yetenek Ağacı geometrisi (4.515 düğüm, 5.199 eğrisel PoB2 bağlantısı, **960/960 anointable Notable**, 6 sınıf başlangıç bölgesi ve Keystone bilgi etiketleri) tamamen çevrimdışı olarak `passive_tree_map.json` (213 KB) içinde paketlendi ve sıcak veri yenilemesine bağlandı.",
+                "`PassiveTreePickerDialog` tuvalinde fareyle sürükleme (pan), imleç odaklı yakınlaştırma (zoom), canlı EN/TR/efekt/yağ/Node ID arama, hızlı kategori çipleri (`Spirit / Mana`, `Elemental`, `Krit / Hasar`, `Can / ES / Zırh`, `Hız / Kaos / Minion`) ve 6 sınıf bölgesine tek tıkla atlama eklendi.",
+                "Eşleşen düğümler ağaçta altın parıltıyla vurgulanır; sağdaki Inspector kartında seçili/üzerine gelinen düğümün EN/TR adı, renkli Liquid Emotion yağ rozetleri, tam etkileri, bölge etiketi ve Node ID gösterilir. Çift tıklamayla doğrudan seçilir veya `✦ Herhangi Bir Anoint` seçilebilir.",
+            ],
+            "en": [
+                "Added a **`🌳 Pick on Tree`** button directly inside the Upgrade Finder Anoint bar (between `✦ Any` and `📋 Paste Passive`), plus a compact **`🌳`** picker button on `Allocates #` rows in Live Search Studio (`SharedStatFilterRow`).",
+                "Bundled offline PoE 2 1.0 Passive Skill Tree geometry (`passive_tree_map.json`, 213 KB: 4,515 nodes, 5,199 curved PoB2 orbit-arc connectors, **960/960 anointable Notables**, 6 class regions, and Keystone reference metadata) with hot-data cache reload support.",
+                "The interactive `PassiveTreePickerDialog` provides smooth drag-pan, cursor-centered wheel zoom, live EN/TR/effect/oil/Node ID search with golden constellation highlights, quick category chips, and 6 one-click class-region jumps.",
+                "Hovering or selecting any node updates the right-side Inspector card (EN/TR name, color-coded Liquid Emotion oil badges, full effects, region, and Node ID); double-clicking confirms immediately, and `✦ Any Anoint` is available at the bottom.",
+            ],
+            "zh": [
+                "在升级查找涂油栏（`✦ 任意` 与 `📋 粘贴天赋` 之间）新增 **`🌳 天赋树选择`** 按钮，并在实时监控工作室（`SharedStatFilterRow`）的 `Allocates #` 行新增紧凑型 **`🌳`** 按钮。",
+                "内置离线 PoE 2 1.0 天赋树几何数据（`passive_tree_map.json`，213 KB：4,515 个节点、5,199 条 PoB2 弧线连接、**960/960 可涂油核心天赋**、6 大职业起始区域及基石天赋参考信息），并接入热数据重载。",
+                "`PassiveTreePickerDialog` 支持平滑拖动平移、以光标为中心的滚轮缩放、EN/TR/效果/蒸馏情绪/节点 ID 实时搜索高亮、快捷分类标签以及 6 个职业区域一键跳转。",
+                "悬停或选中任意节点时右侧详情卡实时显示名称、彩色蒸馏情绪徽章、完整效果、区域与节点 ID；双击可直接确认，底部同时提供 `✦ 任意涂油` 快捷选择。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Windows DPI ölçeklendirmesinde `Özel Affix / Mod Ara` (`ModeTabBtn`) butonunun seçili durumda son harfinin hafifçe kesilmesini önlemek için sabit `font-weight: 700` ve daha geniş yatay dolgu uygulandı.",
+            ],
+            "en": [
+                "Fixed slight Windows DPI text clipping on the checked `ModeTabBtn` (`Özel Affix / Mod Ara`) by keeping `font-weight: 700` consistent in the base style and slightly increasing horizontal padding.",
+            ],
+            "zh": [
+                "统一 `ModeTabBtn` 基础与选中状态的 `font-weight: 700` 并略微增加水平内边距，修复 Windows DPI 缩放下按钮文字轻微裁切的问题。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.53.0",
+        date="2026-12-26",
+        title={
+            "tr": "Herhangi Bir Anoint ('Allocates #') Arama & Sonuçlarda Pasif Önizlemesi",
+            "en": "Any Anoint ('Allocates #') Search & Result Notable Previews",
+            "zh": "任意涂油 ('Allocates #') 搜索与结果天赋预览",
+        },
+        features={
+            "tr": [
+                "Kolyelerde belirli bir pasif seçmeden **herhangi bir pasif nodu atanmış (anointed)** ilanları tek tıkla aramak için **`✦ Herhangi`** butonu ve `★ Herhangi Bir Anoint (Tümü)` seçeneği eklendi (Trade2'ye temiz `{\"id\": \"enchant.stat_2954116742\"}` varlık filtresi gönderir).",
+                "Yükseltme Bul'da `+ Anoint` kutusunu boş bırakarak ekleme veya ana affix listesinden `[ENC] Allocates #` seçme de doğrudan herhangi bir anoint filtresi ekler; sonradan belirli bir Notable seçilirse eski `Herhangi` satırı otomatik olarak değiştirilir.",
+                "Canlı Arama Stüdyosu'nda (`SharedStatFilterRow`) `Allocates #` boş bırakıldığında veya `★ Herhangi Bir Anoint (Tümü)` seçildiğinde herhangi bir anoint filtresi oluşturulur ve `Allocates: Herhangi` etiketiyle özetlenir.",
+                "Yükseltme Bul sonuç tablosu (öncelikli `✦ Allocates ...`), alt detay çubuğu (pasif adı + ilk etki satırı) ve `ItemPreviewPopup` önizleme kartı (mor `✦ Allocates` başlığı + `↳` etki satırları) artık atanan pasif yeteneği doğrudan gösterir.",
+                "Özel arama sonuçlarının `deltas` listesine `Spirit` eklendi.",
+            ],
+            "en": [
+                "Added a one-click **`✦ Any`** button and `★ Any Anoint (Allocates #)` dropdown option to find amulets anointed with **ANY** passive node (emits a clean Trade2 presence filter `{\"id\": \"enchant.stat_2954116742\"}` without an `option` constraint).",
+                "Leaving the Anoint input blank and clicking `+ Anoint`, or picking `[ENC] Allocates #` from the main affix picker, adds the Any Anoint filter directly; selecting a specific Notable later automatically replaces the redundant Any Anoint row.",
+                "Live Search Studio (`SharedStatFilterRow`) supports blank / `★ Any Anoint` round-tripping and summarizes it as `Allocates: Any`.",
+                "Upgrade Finder results now prioritize `✦ Allocates ...` at the front of the mod summary column, show the notable name and first effect line in the bottom detail bar, and render purple `✦ Allocates` headers with `↳` passive effect lines in `ItemPreviewPopup`.",
+                "Added `Spirit` to custom search candidate `deltas`.",
+            ],
+            "zh": [
+                "新增一键 **`✦ 任意`** 按钮与 `★ 任意涂油 (Allocates #)` 选项，用于搜索带有**任意**核心天赋涂油的项链（发送无 `option` 限制的 Trade2 存在筛选 `{\"id\": \"enchant.stat_2954116742\"}`）。",
+                "涂油框留空点击 `+ 涂油` 或在主词缀列表中选择 `[ENC] Allocates #` 均会直接添加任意涂油筛选；之后再选择具体核心天赋时会自动替换旧的任意涂油行。",
+                "实时监控工作室（`SharedStatFilterRow`）现支持留空 / `★ 任意涂油` 往返解析并显示为 `Allocates: 任意`。",
+                "升级查找结果列表现优先显示 `✦ Allocates ...`，底部详情栏显示节点名称及首条效果，`ItemPreviewPopup` 预览卡以紫色标题及 `↳` 效果行展示已涂油天赋。",
+                "在自定义搜索候选物品的 `deltas` 中新增 `Spirit` 指标。",
+            ],
+        },
+        fixes={},
+    ),
+    ChangelogEntry(
+        version="1.52.0",
+        date="2026-12-26",
+        title={
+            "tr": "Kolye Spirit Arama Düzeltmesi & Pasif Ağaç Anoint (Allocates) Desteği",
+            "en": "Amulet Spirit Search Fix & Passive Tree Anoint (Allocates) Support",
+            "zh": "项链精魂搜索修复与天赋涂油 (Allocates) 支持",
+        },
+        features={
+            "tr": [
+                "Yükseltme Bul (Özel Mod Ara), Canlı Arama Stüdyosu ve Ctrl+D Fiyat Kontrolü'ne tam **Kolye Anoint (`Allocates #` / `enchant.stat_2954116742`)** desteği eklendi (960 çevrimdışı Notable pasif yetenek, EN/TR isim + efekt arama ve sıvı duygu tarifleri dahil).",
+                "**`📋 Pasif Yapıştır`** butonu eklendi: Oyun içi Pasif Ağacından Ctrl+C ile kopyaladığınız bir Notable nodunu (EN veya TR), anointed kolyeyi ya da PoB2 `Node ID` metnini tek tıkla kolye filtresine ekleyebilirsiniz.",
+                "Kolye ve ekipmanlar için `weighted:spirit_total` (**Toplam Spirit: Explicit + Implicit + Fractured + Desecrated + Enchant**) ağırlıklı araması ve özel **Kolyeler** hızlı çipleri (`+ Top. Ruh (Spirit)`, `+ Top. Zeka (Int)`) eklendi.",
+                "Türkçe istemciden kopyalanan anointed kolyeler (`... dağıtır (efsun)`) otomatik olarak `Allocates <Notable>` Trade2 filtresine dönüştürülür ve `ENC` mor rozetiyle gösterilir.",
+            ],
+            "en": [
+                "Added full **Amulet Anoint (`Allocates #` / `enchant.stat_2954116742`)** support across Upgrade Finder (Custom Search), Live Search Studio, and Ctrl+D Price Check — backed by an offline database of 960 Notable passives with EN/TR names, effects, and Liquid Emotion oils.",
+                "Added a **`📋 Paste Passive`** button that parses Ctrl+C copies directly from the in-game Passive Skill Tree (EN or TR), anointed amulet tooltips, or PoB2 `Node ID` text into an exact `value.option` Anoint filter.",
+                "Added synthetic `weighted:spirit_total` (**Total Spirit across Explicit + Implicit + Fractured + Desecrated + Enchant**) weighted-group querying plus dedicated **Amulets** quick chips (`+ Total Spirit`, `+ Total Intelligence`).",
+                "Turkish anointed amulets (`... dağıtır (efsun)`) now normalize directly to `Allocates <Notable>` and display with a distinct purple `ENC` badge without numeric spinboxes.",
+            ],
+            "zh": [
+                "在升级查找（自定义词缀）、实时监控工作室与 Ctrl+D 查价窗口中新增完整的 **项链涂油 (`Allocates #` / `enchant.stat_2954116742`)** 支持，内置 960 个核心天赋离线数据（支持 EN/TR 名称、效果搜索与涂油配方提示）。",
+                "新增 **`📋 粘贴天赋`** 按钮，可直接解析游戏内天赋树 Ctrl+C 文本（英文/土耳其文）、已涂油项链或 PoB2 `Node ID`，一键添加精确的 `value.option` 过滤条件。",
+                "新增 `weighted:spirit_total`（汇总 Explicit + Implicit + Fractured + Desecrated + Enchant 精魂）加权查询及专属 **项链** 快捷按钮（`+ 总精魂 (Spirit)`、`+ 总智慧 (Int)`）。",
+                "土耳其语客户端的涂油词缀（`... dağıtır (efsun)`）现可自动标准化为 `Allocates <Notable>`，并以紫色 `ENC` 徽章显示。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Nadir Kolyeler'de `# to Spirit` + `# to Intelligence` aramasının 0 sonuç döndürmesine yol açan stat ID çakışması giderildi (`explicit.stat_2704225257` yerine gerçek ekipman stat ID'si `explicit.stat_3981240776` seçilir). Aynı sınıf-farkındalıklı çakışma çözümü `Wands`, `Staves`, `Foci`, `Sceptres`, `Shields` ve `Belts` (`Charm Slot`) için de uygulandı.",
+                "`_VERIFIED_CHIPS['spirit']` ve `['intelligence']` ID'leri düzeltildi (`explicit.stat_3981240776` ve `pseudo.pseudo_total_intelligence`).",
+                "Yükseltme Bul'da akıllı çipe tıklandığında oluşan çökme (`_append_custom_filter_row` → `add_custom_filter_row`) giderildi ve bütçe sınırsızken `best_in_budget` / metrik sıralamalarının `price: asc` kullanması sağlandı.",
+            ],
+            "en": [
+                "Fixed the `# to Spirit` stat ID collision that caused Rare Amulet searches to return 0 results (`explicit.stat_2704225257` → equipment Spirit `explicit.stat_3981240776`). Applied the same class-aware tie-breaking to `Wands`, `Staves`, `Foci`, `Sceptres`, `Shields`, and `Belts` (`Charm Slot`).",
+                "Corrected `_VERIFIED_CHIPS['spirit']` (`explicit.stat_3981240776`) and `_VERIFIED_CHIPS['intelligence']` (`pseudo.pseudo_total_intelligence`).",
+                "Fixed a crash when clicking smart upgrade chips (`_append_custom_filter_row` → `add_custom_filter_row`) and made `best_in_budget`/metric sorts fall back to `price: asc` when budget is unlimited.",
+            ],
+            "zh": [
+                "修复了导致稀有项链 `# to Spirit` + `# to Intelligence` 搜索返回 0 结果的词缀 ID 冲突（`explicit.stat_2704225257` → 装备精魂 `explicit.stat_3981240776`），并为法杖、长杖、法器、权杖、盾牌及腰带（护符槽）应用了相同的按装备类别消歧规则。",
+                "修正了 `_VERIFIED_CHIPS['spirit']` 与 `['intelligence']` 对应的 stat ID。",
+                "修复了点击智能升级快捷按钮时的崩溃问题，并在无预算上限时将 `best_in_budget` / 指标排序回退为 `price: asc`。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.51.0",
+        date="2026-12-26",
+        title={
+            "tr": "Piyasa Gezgini Eşya Detay Önizlemesi & Canlı Liste İzolasyonu",
+            "en": "Market Explorer Item Detail Hover Preview & Stale Listing Guard",
+            "zh": "市场浏览器物品详情悬停预览与旧列表隔离",
+        },
+        features={
+            "tr": [
+                "Piyasa Gezgini sol alt kartındaki eşya ikonu ve başlığı üzerine gelindiğinde, canlı Trade2 araması yapmadan bile PoE 2 tarzı tam önizleme kartı açılır (Runelar, Omen'ler, Soul Core'lar, Currency, Unique eşyalar, Lineage destek taşları dahil tüm kategoriler).",
+                "Önizleme kartları artık `poe2db.tw` üzerinden (dil desteğiyle: TR/EN/CN, 7 günlük disk önbelleği ve **sıfır** GGG Trade2 hız limiti tüketimiyle) eşya özelliklerini, gereksinimleri, bağlı (Bonded) rün bonuslarını, ikincil/kullanım açıklamalarını (`descrText` / `secDescrText`) ve hikâye metnini (`flavourText`) gösterir; açık kart veri geldiğinde canlı olarak güncellenir.",
+                "`parse_trade_api_item` ve `ItemPreviewPopup` artık `secDescrText`, `descrText`, `utilityMods` ve `flavourText` alanlarını destekler.",
+            ],
+            "en": [
+                "Hovering the item icon or title in the bottom-left Market Explorer detail card now displays the full PoE 2-style `ItemPreviewPopup` even before triggering a live Trade2 search — covering Runes, Omens, Soul Cores, Currency, Uniques, Lineage Support Gems, and more.",
+                "Tooltips progressively enrich from `poe2db.tw` (localized TR/EN/CN with 7-day disk caching and **zero** GGG Trade2 rate-limit usage) including properties, requirements, Bonded rune bonuses, usage/secondary descriptions (`descrText` / `secDescrText`), and `flavourText`, live-updating the open popup on arrival.",
+                "`parse_trade_api_item` and `ItemPreviewPopup` now parse and render `secDescrText`, `descrText`, `utilityMods`, and `flavourText`.",
+            ],
+            "zh": [
+                "在市场浏览器左下角详情卡片中，将鼠标悬停在物品图标或标题上即可显示完整的 PoE 2 风格物品预览卡（包括符文、预兆、灵魂核心、通货、暗金、血脉辅助宝石等所有分类），无需提前执行实时 Trade2 搜索。",
+                "预览内容通过 `poe2db.tw`（支持 TR/EN/CN 本地化与 7 天磁盘缓存，**零** GGG Trade2 限流消耗）异步加载属性、需求、绑定符文（Bonded）加成、使用说明（`descrText` / `secDescrText`）与风味文本（`flavourText`），并在弹窗打开期间实时刷新。",
+                "`parse_trade_api_item` 与 `ItemPreviewPopup` 现已支持解析和显示 `secDescrText`、`descrText`、`utilityMods` 与 `flavourText`。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "Piyasa Gezgini'nde farklı bir eşyaya geçildiğinde önceki canlı arama sonuçlarının (ör. `Pragmatism` ilanları) yeni seçilen eşyanın (`Emergent Vigour`) önizlemesine karışması engellendi; ayrıca eski sırasız canlı arama yanıtlarının yeni sonuçları ezmesini önleyen istek sırası koruması eklendi.",
+            ],
+            "en": [
+                "Prevented stale live Trade2 listings from a previously searched item (e.g. `Pragmatism`) from leaking into a newly selected item's hover preview (e.g. `Emergent Vigour`), and added a request sequence guard so out-of-order live search responses cannot overwrite newer results.",
+            ],
+            "zh": [
+                "修复了在市场浏览器中切换选中物品时，上一个实时搜索结果（如 `Pragmatism`）混入新物品（如 `Emergent Vigour`）悬停预览的问题，并增加了请求序号保护防止乱序响应覆盖最新结果。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.50.3",
+        date="2026-12-25",
+        title={
+            "tr": "WebSocket TLS/SSL Bağlantı Kopması & Otomatik Yeniden Bağlanma Düzeltmesi",
+            "en": "WebSocket TLS/SSL Close & Auto-Reconnect Fix",
+            "zh": "修复 WebSocket TLS/SSL 断开误报与自动重连",
+        },
+        fixes={
+            "tr": [
+                "`v1.50.2` ile eklenen istemci kaynaklı `ping(b'ka')` zamanlayıcısı kaldırıldı; Qt `QWebSocket` artık tarayıcılarla aynı şekilde yalnızca sunucunun ping karelerine yanıt vererek Windows TLS soketlerinin gereksiz kopmasını önler.",
+                "`The TLS/SSL connection has been closed` ve Qt `QAbstractSocket.SocketError` (ör. `RemoteHostClosedError`, `NetworkError`, `SocketTimeoutError`) hataları artık kalıcı `HATA` yerine geçici kopma olarak sınıflandırılıp üstel geri çekilmeyle otomatik yeniden bağlanır; bu sırada Akıllı Yedek Kontrol aktif kalır.",
+                "Yeniden bağlanmadan önce takılı kalmış `QWebSocket` durumları `abort()` ile temizlenir; `HTTP 401/403` kimlik hataları yeniden denenmeye devam etmez.",
+            ],
+            "en": [
+                "Removed the unsolicited client-initiated WebSocket `ping(b'ka')` timer added in `v1.50.2` so Qt `QWebSocket` behaves identically to browsers (only responding to server-sent PING frames) and avoids spurious disconnects on Windows TLS sockets.",
+                "Classified `The TLS/SSL connection has been closed` and Qt `QAbstractSocket.SocketError` values (such as `RemoteHostClosedError`, `NetworkError`, `SocketTimeoutError`) as transient disconnects with automatic exponential-backoff reconnect while keeping Smart Fallback Poll active.",
+                "Called `abort()` on stale non-unconnected `QWebSocket` instances before reopening while keeping `HTTP 401/403` strictly non-retryable.",
+            ],
+            "zh": [
+                "移除了 `v1.50.2` 中新增的客户端主动 WebSocket `ping(b'ka')` 定时器，使 Qt `QWebSocket` 与浏览器行为一致（仅响应服务端 PING），避免 Windows TLS 套接字被异常断开。",
+                "将 `The TLS/SSL connection has been closed` 以及 Qt `QAbstractSocket.SocketError`（如 `RemoteHostClosedError`、`NetworkError`、`SocketTimeoutError`）识别为临时断开并自动退避重连，同时保持智能备用轮询继续运行。",
+                "在重连前对处于异常状态的 `QWebSocket` 执行 `abort()` 清理，并继续禁止对 `HTTP 401/403` 自动重试。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.50.2",
+        date="2026-12-25",
+        title={
+            "tr": "GGG Trade2 1 Saatlik Hız Limiti (3600 sn) ve Akıllı Yedek Kontrol Düzeltmesi",
+            "en": "GGG Trade2 1-Hour Rate Limit (3600s) & Smart Fallback Poll Fix",
+            "zh": "GGG Trade2 1 小时限流 (3600秒) 与智能备用轮询修复",
+        },
+        fixes={
+            "tr": [
+                "WebSocket bağlantısı sağlıklı ve doğrulanmışken (`WS: doğrulandı ✓`) her 45 saniyede bir tüm takiplere paralel HTTP arama isteği atan yedek yoklama davranışı düzeltildi: Akıllı Yedek Kontrol artık yalnızca WS koptuğunda/yanıt vermediğinde ve sırayla (tek seferde 1 takip, en az 30sn ara / takip başına 90sn) çalışır.",
+                "`RateLimiter` artık `X-Rate-Limit-Rules`, `X-Rate-Limit-Account`, `X-Rate-Limit-Client` ve `X-Rate-Limit-Ip` kurallarını birlikte izler; 60sn/300sn/3600sn pencerelerini doğru hesaplar, eşzamanlı istekleri `reserve()` ile korur ve arka plan kontrolleri için %60 kota tavanı uygulayarak etkileşimli aramalarınızı korur.",
+                "Aktif WebSocket bağlantıları için RFC 6455 ping/pong keepalive (45sn) eklendi; donan bağlantılar otomatik kapatılıp yeniden bağlanır.",
+                "Uzun hız limiti bekleme süreleri artık ham saniye (`3487 sn`) yerine okunabilir biçimde (`58 dk 7 sn` / `1 sa 5 dk`) gösterilir ve bekleme süresince yedek kontroller otomatik duraklatılır.",
+            ],
+            "en": [
+                "Fixed unconditional 45s parallel HTTP fallback polling while WebSocket was already healthy and verified: Smart Fallback Poll now polls only when WS disconnects or stalls, strictly round-robin (1 watch per tick, 30s global gap / 90s per-watch cooldown).",
+                "Upgraded `RateLimiter` to track `X-Rate-Limit-Rules` including `Account`, `Client`, and `Ip` headers across long sliding windows (60s/300s/3600s), added in-flight `reserve()` guards, and enforced a 60% background ceiling so polling never starves interactive searches.",
+                "Added RFC 6455 WebSocket ping/pong keepalive (45s) to detect silently dropped connections and trigger automatic reconnect + fallback polling.",
+                "Formatted long rate-limit wait durations in human-readable form (e.g. `58m 7s` instead of `3487s`) and paused background polling and watcher ticks until cooldown clears.",
+            ],
+            "zh": [
+                "修复了 WebSocket 已正常连接并验证时仍每 45 秒并行发送备用 HTTP 搜索请求的问题：智能备用轮询现仅在 WS 断开或无响应时按轮询方式执行（每次仅 1 个监控，全局间隔 ≥30 秒 / 单个监控 ≥90 秒）。",
+                "升级 `RateLimiter`，同时解析 `X-Rate-Limit-Rules` 及 `Account`、`Client`、`Ip` 多窗口限流规则（60秒/300秒/3600秒），新增并发 `reserve()` 保护并为后台请求设置 60% 配额上限。",
+                "新增 RFC 6455 WebSocket ping/pong 保活检测（45 秒），及时发现静默断连并触发自动重连与备用轮询。",
+                "将较长的限流等待时间格式化为易读格式（如 `58分7秒` 而非 `3487秒`），并在冷却期间自动暂停备用轮询与后台监控。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.50.1",
+        date="2026-12-25",
+        title={
+            "tr": "hot_data\\.manifest.json WinError 5 Açılış Çökmesi Düzeltmesi",
+            "en": "hot_data\\.manifest.json WinError 5 Startup Crash Fix",
+            "zh": "修复 hot_data\\.manifest.json WinError 5 启动崩溃",
+        },
+        fixes={
+            "tr": [
+                "Antivirüs, Windows Defender veya NTFS izin kilidi nedeniyle hot_data\\.manifest.json dosyasında oluşan [WinError 5] Erişim engellendi açılış çökmesi giderildi; uygulama artık kilitli sıcak veri yerine güvenle gömülü veriye düşer.",
+                "Python 3.12'de PermissionError fırlatabilen Path.exists()/is_file()/is_dir()/is_symlink() kontrolleri tüm başlangıç yükleyicilerinde (config, kayıtlı canlı aramalar, watcher, ekipman, build profili ve oturum) koruma altına alındı.",
+                "Windows'ta sıcak veri güncelleme ve sıfırlama sırasında salt-okunur/gizli dosya öznitelikleri güvenli biçimde temizlenir.",
+            ],
+            "en": [
+                "Fixed the [WinError 5] Access Denied startup crash on hot_data\\.manifest.json caused by antivirus/Windows Defender locks or stale NTFS ACLs; the app now safely falls back to bundled data.",
+                "Guarded Path.exists()/is_file()/is_dir()/is_symlink() calls against PermissionError across all startup persistence loaders (config, saved live watches, watcher, equipped gear, build profile, and session snapshot).",
+                "Added best-effort clearing of Windows hidden/read-only file attributes during hot-data replacement and reset.",
+            ],
+            "zh": [
+                "修复了因杀毒软件/Windows Defender 锁定或 NTFS 权限异常导致的 hot_data\\.manifest.json [WinError 5] 拒绝访问启动崩溃；现已安全回退到内置数据。",
+                "对所有启动配置与状态加载器（设置、已保存实时搜索、监控规则、装备、流派配置与会话快照）的 Path.exists()/is_file()/is_dir()/is_symlink() 调用增加 PermissionError 防护。",
+                "在热数据替换与重置时增加尽力清除 Windows 隐藏/只读属性的处理。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.50.0",
         date="2026-12-24",
         title={
@@ -1696,27 +2873,41 @@ def get_entry_for_version(version: str) -> ChangelogEntry | None:
 
 
 def _pick_lang_text(mapping: dict[str, str], lang: str) -> str:
+    if lang == "zh-tw" and mapping.get("zh"):
+        return mapping["zh"]
     return mapping.get(lang) or mapping.get("en") or mapping.get("tr") or ""
 
 
 def _pick_lang_list(mapping: dict[str, list[str]], lang: str) -> list[str]:
+    if lang == "zh-tw" and not mapping.get(lang) and mapping.get("zh"):
+        return list(mapping["zh"])
     return list(mapping.get(lang) or mapping.get("en") or mapping.get("tr") or [])
 
 
+_CHANGELOG_SECTION_HEADERS: dict[str, tuple[str, str, str]] = {
+    "tr": ("✨ Yenilikler", "🛠️ Düzeltmeler & İyileştirmeler", "🛡️ Kurulum & Güvenlik"),
+    "en": ("✨ New Features", "🛠️ Fixes & Improvements", "🛡️ Installer & Security"),
+    "fr": ("✨ Nouveautés", "🛠️ Corrections & Améliorations", "🛡️ Installation & Sécurité"),
+    "de": ("✨ Neue Funktionen", "🛠️ Fehlerbehebungen & Verbesserungen", "🛡️ Installation & Sicherheit"),
+    "pt": ("✨ Novidades", "🛠️ Correções e Melhorias", "🛡️ Instalador e Segurança"),
+    "ru": ("✨ Новые функции", "🛠️ Исправления и улучшения", "🛡️ Установка и безопасность"),
+    "th": ("✨ ฟีเจอร์ใหม่", "🛠️ การแก้ไขและปรับปรุง", "🛡️ ตัวติดตั้งและความปลอดภัย"),
+    "zh-tw": ("✨ 新增功能", "🛠️ 修復與改進", "🛡️ 安裝與安全"),
+    "zh": ("✨ 新增功能", "🛠️ 修复与改进", "🛡️ 安装与安全"),
+    "es": ("✨ Novedades", "🛠️ Correcciones y mejoras", "🛡️ Instalador y seguridad"),
+    "ko": ("✨ 새 기능", "🛠️ 수정 및 개선", "🛡️ 설치 및 보안"),
+    "ja": ("✨ 新機能", "🛠️ 修正と改善", "🛡️ インストーラーとセキュリティ"),
+}
+
+
 def _section_headers(lang: str) -> tuple[str, str, str]:
-    if lang == "en":
-        return ("✨ New Features", "🛠️ Fixes & Improvements", "🛡️ Installer & Security")
-    if lang == "zh":
-        return ("✨ 新增功能", "🛠️ 修复与改进", "🛡️ 安装与安全")
-    return ("✨ Yenilikler", "🛠️ Düzeltmeler & İyileştirmeler", "🛡️ Kurulum & Güvenlik")
+    return _CHANGELOG_SECTION_HEADERS.get(lang, _CHANGELOG_SECTION_HEADERS["en"])
 
 
 def render_entry_html(entry: ChangelogEntry, lang: str | None = None, is_current: bool = True) -> str:
-    active_lang = (lang or get_language() or "tr").lower()
-    if active_lang.startswith("zh"):
-        active_lang = "zh"
-    elif active_lang not in ("tr", "en"):
-        active_lang = "tr"
+    from .i18n import normalize_language
+
+    active_lang = normalize_language(lang) if lang is not None else get_language()
 
     h_feat, h_fix, h_sec = _section_headers(active_lang)
     title = html.escape(_pick_lang_text(entry.title, active_lang))
@@ -1750,6 +2941,13 @@ def render_entry_html(entry: ChangelogEntry, lang: str | None = None, is_current
     return "".join(parts)
 
 
+_HTML_FONT_FAMILY = (
+    "\"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft JhengHei UI\",\"Malgun Gothic\","
+    "\"Yu Gothic UI\",\"Leelawadee UI\",\"Noto Sans CJK TC\",\"Noto Sans CJK SC\","
+    "\"Noto Sans CJK KR\",\"Noto Sans CJK JP\",\"Noto Sans Thai\",\"Noto Sans\",sans-serif"
+)
+
+
 def render_all_changelog_html(lang: str | None = None, highlight_version: str | None = None) -> str:
     blocks = []
     hl = (highlight_version or "").strip().lstrip("vV")
@@ -1757,7 +2955,7 @@ def render_all_changelog_html(lang: str | None = None, highlight_version: str | 
         is_cur = (entry.version == hl) if hl else (idx == 0)
         blocks.append(render_entry_html(entry, lang=lang, is_current=is_cur))
     return (
-        "<div style='font-family:\"Segoe UI\",\"Microsoft YaHei UI\",\"Noto Sans\",sans-serif;color:#D8DFEC;'>"
+        f"<div style='font-family:{_HTML_FONT_FAMILY};color:#D8DFEC;'>"
         + "".join(blocks)
         + "</div>"
     )
@@ -1813,7 +3011,7 @@ def markdown_to_simple_html(md_text: str) -> str:
     if not md_text.strip():
         return ""
     out: list[str] = [
-        "<div style='font-family:\"Segoe UI\",\"Microsoft YaHei UI\",\"Noto Sans\",sans-serif;"
+        f"<div style='font-family:{_HTML_FONT_FAMILY};"
         "color:#D8DFEC;font-size:11px;line-height:1.45;'>"
     ]
     in_list = False

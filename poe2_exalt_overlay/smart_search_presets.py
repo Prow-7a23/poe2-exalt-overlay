@@ -564,7 +564,7 @@ _VERIFIED_CHIPS: dict[str, SmartPresetChip] = {
         fallback_label="+Spirit",
         group_tag="RARE",
         kind="stat",
-        stat_id="explicit.stat_2704225257",
+        stat_id="explicit.stat_3981240776",
         min_val=30.0,
     ),
     "total_es": SmartPresetChip(
@@ -617,7 +617,7 @@ _VERIFIED_CHIPS: dict[str, SmartPresetChip] = {
         fallback_label="+Zeka (Int)",
         group_tag="RARE",
         kind="stat",
-        stat_id="explicit.stat_328541901",
+        stat_id="pseudo.pseudo_total_intelligence",
         min_val=20.0,
     ),
     "charm_slot": SmartPresetChip(
@@ -670,6 +670,90 @@ _VERIFIED_CHIPS: dict[str, SmartPresetChip] = {
         kind="stat",
         stat_id="explicit.stat_387439868",
         min_val=25.0,
+    ),
+    "barya_asc2": SmartPresetChip(
+        key="barya_asc2",
+        label_key="studio.chip.barya_asc2",
+        fallback_label="2. Asc (iLvl 45–59)",
+        tip_key="studio.chip.barya_asc2_tip",
+        fallback_tip="2. Ascendancy / 2 Trial Djinn Barya (Alan Sv 45–59)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=45.0,
+        max_val=59.0,
+    ),
+    "barya_asc3_cheap": SmartPresetChip(
+        key="barya_asc3_cheap",
+        label_key="studio.chip.barya_asc3_cheap",
+        fallback_label="3. Asc Ucuz (60–69)",
+        tip_key="studio.chip.barya_asc3_cheap_tip",
+        fallback_tip="Daha uygun fiyatlı 3 Trial Djinn Barya (Alan Sv 60–69)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=60.0,
+        max_val=69.0,
+    ),
+    "barya_asc3": SmartPresetChip(
+        key="barya_asc3",
+        label_key="studio.chip.barya_asc3",
+        fallback_label="3. Asc / 3 Trial (60–74)",
+        tip_key="studio.chip.barya_asc3_tip",
+        fallback_tip="3. Ascendancy / 3 Trial Djinn Barya (Alan Sv 60–74)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=60.0,
+        max_val=74.0,
+    ),
+    "barya_asc4": SmartPresetChip(
+        key="barya_asc4",
+        label_key="studio.chip.barya_asc4",
+        fallback_label="4. Asc / 4 Trial (75+)",
+        tip_key="studio.chip.barya_asc4_tip",
+        fallback_tip="4. Ascendancy / 4 Trial Djinn Barya (Alan Sv 75+)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=75.0,
+        max_val=None,
+    ),
+    "ult_asc2": SmartPresetChip(
+        key="ult_asc2",
+        label_key="studio.chip.ult_asc2",
+        fallback_label="2. Asc (iLvl 38–59)",
+        tip_key="studio.chip.ult_asc2_tip",
+        fallback_tip="2. Ascendancy / 4 Oda Inscribed Ultimatum (Alan Sv 38–59)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=38.0,
+        max_val=59.0,
+    ),
+    "ult_asc3": SmartPresetChip(
+        key="ult_asc3",
+        label_key="studio.chip.ult_asc3",
+        fallback_label="3. Asc / 7 Oda (60–74)",
+        tip_key="studio.chip.ult_asc3_tip",
+        fallback_tip="3. Ascendancy / 7 Oda Inscribed Ultimatum (Alan Sv 60–74)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=60.0,
+        max_val=74.0,
+    ),
+    "ult_asc4": SmartPresetChip(
+        key="ult_asc4",
+        label_key="studio.chip.ult_asc4",
+        fallback_label="4. Asc / 10 Oda (75+)",
+        tip_key="studio.chip.ult_asc4_tip",
+        fallback_tip="4. Ascendancy / 10 Oda Inscribed Ultimatum (Alan Sv 75+)",
+        group_tag="META",
+        kind="ilvl",
+        filter_kind="ilvl",
+        min_val=75.0,
+        max_val=None,
     ),
 }
 
@@ -782,6 +866,10 @@ def get_smart_presets(
             if u_low == known_name or u_low.startswith(known_name + " ") or u_low.startswith(known_name + "("):
                 keys.extend(r_keys)
                 break
+        if "barya" in u_low:
+            return [_VERIFIED_CHIPS[k] for k in ("barya_asc2", "barya_asc3_cheap", "barya_asc3", "barya_asc4")]
+        if "ultimatum" in u_low:
+            return [_VERIFIED_CHIPS[k] for k in ("ult_asc2", "ult_asc3", "ult_asc4")]
 
     # 2. Genel Unique modu -> sabit statlar yerine yüksek değer getiren Vaal / Soket / Kalite avı!
     if rar == "unique":
@@ -870,6 +958,42 @@ def format_human_query_summary(
 
     if conditions:
         parts.extend(conditions)
+    else:
+        for grp in q_obj.get("stats") or []:
+            if not isinstance(grp, dict):
+                continue
+            g_type = str(grp.get("type") or "and")
+            g_flts = grp.get("filters") or []
+            if g_type == "weight" and any("stat_3981240776" in str(f.get("id") or "") for f in g_flts if isinstance(f, dict)):
+                g_val = grp.get("value") or {}
+                lo = g_val.get("min")
+                hi = g_val.get("max")
+                if lo is not None and hi is not None:
+                    parts.append(f"Spirit {lo:g}-{hi:g}")
+                elif lo is not None:
+                    parts.append(f"Spirit >= {lo:g}")
+                elif hi is not None:
+                    parts.append(f"Spirit <= {hi:g}")
+            else:
+                for f in g_flts:
+                    if not isinstance(f, dict):
+                        continue
+                    sid = str(f.get("id") or "")
+                    val = f.get("value") if isinstance(f.get("value"), dict) else {}
+                    if sid.endswith(".stat_2954116742"):
+                        if "option" in val:
+                            from .notable_passives import get_notable_by_id
+
+                            try:
+                                nb = get_notable_by_id(int(val["option"]))
+                            except (ValueError, TypeError):
+                                nb = None
+                            parts.append(f"Allocates {nb.name if nb else val['option']}")
+                        else:
+                            from .i18n import t as _i18n_t
+
+                            any_lbl = _i18n_t("dash.upg.anoint_any_chip")
+                            parts.append(any_lbl if any_lbl != "dash.upg.anoint_any_chip" else "Allocates (Any)")
 
     mf = (((q_obj.get("filters") or {}).get("misc_filters") or {}).get("filters")) or {}
     corr_obj = mf.get("corrupted")
@@ -1113,8 +1237,16 @@ def apply_extra_filters_to_payload(
 
     if min_sockets and int(min_sockets) > 0:
         filters = q_obj.setdefault("filters", {})
-        equip = filters.setdefault("equipment_filters", {}).setdefault("filters", {})
-        equip["rune_sockets"] = {"min": int(min_sockets)}
+        cat_opt = str(
+            (((filters.get("type_filters") or {}).get("filters") or {}).get("category") or {}).get("option")
+            or ""
+        ).lower()
+        if cat_opt.startswith("gem"):
+            misc = filters.setdefault("misc_filters", {}).setdefault("filters", {})
+            misc["gem_sockets"] = {"min": int(min_sockets)}
+        else:
+            equip = filters.setdefault("equipment_filters", {}).setdefault("filters", {})
+            equip["rune_sockets"] = {"min": int(min_sockets)}
 
     return out
 

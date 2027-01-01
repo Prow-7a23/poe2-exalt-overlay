@@ -12,10 +12,12 @@ from pathlib import Path
 from typing import Literal
 
 _TAIL_BYTES = 512 * 1024  # 512 KB — büyük Client.txt dosyalarında bile anlık okuma
+_CHAR_TAIL_MAX_BYTES = 2 * 1024 * 1024  # 2 MB — son karakter seviye atlama fallback taraması
 
 LogEventKind = Literal["area_generated", "area_entered", "death", "level_up", "whisper", "server_notice"]
 
 _LOG_TS_RE = re.compile(r"^(\d{4})/(\d{2})/(\d{2})\s+(\d{2}):(\d{2}):(\d{2})")
+_SYS_PREFIX = r"^[^\]]*\]\s*:\s*"
 _ENTERED_RE = re.compile(r"\]\s*:\s*You have entered (.+?)\.\s*$")
 _ENTERED_PATTERNS: tuple[re.Pattern[str], ...] = (
     _ENTERED_RE,
@@ -30,15 +32,70 @@ _DEATH_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\]\s*:\s*.+?\s+has been slain\.\s*$", re.IGNORECASE),
     re.compile(r"\]\s*:\s*.+?\s+(?:katledildi|öldü)\.\s*$", re.IGNORECASE),
 )
+# System-channel only (anchored on first "] :" so @From/#/$ /%/& player chat cannot spoof level-ups)
 _LEVEL_UP_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\]\s*:\s*.+?\s+is now level\s+(\d+)\.\s*$", re.IGNORECASE),
+    # English: "Name (Class) is now level 19." / "Name is now level 19."
     re.compile(
-        r"\]\s*:\s*(?:.+?\s+)?(?:artık\s+)?(\d+)\.\s*seviye"
-        r"(?:de(?:siniz)?|ye\s+ulaştı| oldu)?\.?\s*$",
+        _SYS_PREFIX + r"(?P<actor>.+?)\s+is\s+now\s+level\s+(?P<level>\d+)\.?\s*$",
         re.IGNORECASE,
     ),
-    re.compile(r"\]\s*:\s*.+?\s+seviye\s+(\d+)\s+oldu\.?\s*$", re.IGNORECASE),
+    # Turkish: "Name (Avcı) artık 19. seviyede." / "Name (Avcı) 19. seviyeye ulaştı." /
+    # "Name (Avcı) şimdi 19. seviye." / "19. seviyedesiniz."
+    re.compile(
+        _SYS_PREFIX
+        + r"(?:(?!(?:art[ıi]k|şimdi)\s)(?P<actor>.+?)\s+)?"
+        + r"(?:(?:art[ıi]k|şimdi)\s+)?"
+        + r"(?P<level>\d+)\.\s*seviye(?:de(?:siniz)?|ye\s+ula[şs]t[ıi]|\s+oldu)?\.?\s*$",
+        re.IGNORECASE,
+    ),
+    # Turkish: "Name (Avcı) seviye 19 oldu."
+    re.compile(
+        _SYS_PREFIX
+        + r"(?:(?!(?:art[ıi]k|şimdi)\s)(?P<actor>.+?)\s+)?"
+        + r"(?:(?:art[ıi]k|şimdi)\s+)?"
+        + r"seviye\s+(?P<level>\d+)\s+oldu\.?\s*$",
+        re.IGNORECASE,
+    ),
+    # German: "Name (Class) ist jetzt Stufe 19."
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s+ist\s+jetzt\s+Stufe\s+(?P<level>\d+)\.?\s*$",
+        re.IGNORECASE,
+    ),
+    # French: "Name (Class) est maintenant niveau 19."
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s+est\s+maintenant\s+(?:de\s+)?niveau\s+(?P<level>\d+)\.?\s*$",
+        re.IGNORECASE,
+    ),
+    # Spanish: "Name (Class) ahora es nivel 19."
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s+ahora\s+es\s+(?:de\s+)?nivel\s+(?P<level>\d+)\.?\s*$",
+        re.IGNORECASE,
+    ),
+    # Portuguese: "Name (Class) agora está no nível 19."
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s+agora\s+(?:est[áa]\s+no|[ée])\s+n[íi]vel\s+(?P<level>\d+)\.?\s*$",
+        re.IGNORECASE,
+    ),
+    # Russian: "Name (Class) достиг 19 уровня." / "Name (Class) достигла 19 уровня."
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s+(?:достигл[ао]?|достиг|теперь)\s+(?P<level>\d+)(?:-го)?\s+уровня\.?\s*$",
+        re.IGNORECASE,
+    ),
+    # Japanese: "Name (Class) はレベル19になりました。"
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s*は\s*レベル\s*(?P<level>\d+)\s*になりました[。.]?\s*$"
+    ),
+    # Korean: "Name (Class) 캐릭터가 19 레벨이 되었습니다."
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s*(?:캐릭터가|이\(가\)|[이가])\s*(?P<level>\d+)\s*레벨이\s*되었습니다[。.]?\s*$"
+    ),
+    # Chinese (Simplified & Traditional): "Name (Class) 现在是 19 级。" / "現在為 19 級。"
+    re.compile(
+        _SYS_PREFIX + r"(?P<actor>.+?)\s*(?:现在是|現在為|現在是|现在达到|現在達到|已达到|已達到)\s*(?P<level>\d+)\s*[级級][。.]?\s*$"
+    ),
 )
+_LEVEL_UP_ACTOR_CLASS_RE = re.compile(r"^(?P<name>.+?)\s*[\(（](?P<cls>[^()（）]+)[\)）]\s*$")
+_TR_LEVEL_UP_ADVERBS = frozenset({"artık", "artik", "şimdi", "simdi"})
 # System-channel only (anchored on "] :" so player chat/whispers can never spoof alerts)
 _SERVER_NOTICE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
@@ -127,10 +184,293 @@ class LogEvent:
     raw_line: str = ""
     notice_text: str = ""
     notice_minutes: int | None = None
+    char_name: str = ""
+    char_class: str = ""
+
+
+@dataclass(frozen=True)
+class DetectedClientCharacter:
+    name: str = ""
+    char_class: str = ""
+    level: int = 0
+    timestamp: float = 0.0
+    log_path: str = ""
+
+
+# Localized PoE 2 base classes and ascendancies -> canonical English display name.
+# Verified against PoE 2 1.0 TR client ("Avcı" = Huntress, "Korucu" = Ranger).
+_CLIENT_CLASS_NAME_MAP: dict[str, str] = {
+    # Canonical English base classes
+    "ranger": "Ranger",
+    "warrior": "Warrior",
+    "witch": "Witch",
+    "sorceress": "Sorceress",
+    "mercenary": "Mercenary",
+    "monk": "Monk",
+    "huntress": "Huntress",
+    "duelist": "Duelist",
+    "druid": "Druid",
+    "shadow": "Shadow",
+    "templar": "Templar",
+    "marauder": "Marauder",
+    # Canonical English ascendancies
+    "deadeye": "Deadeye",
+    "pathfinder": "Pathfinder",
+    "titan": "Titan",
+    "warbringer": "Warbringer",
+    "smith of kitava": "Smith of Kitava",
+    "infernalist": "Infernalist",
+    "blood mage": "Blood Mage",
+    "lich": "Lich",
+    "stormweaver": "Stormweaver",
+    "chronomancer": "Chronomancer",
+    "witchhunter": "Witchhunter",
+    "gemling legionnaire": "Gemling Legionnaire",
+    "tactician": "Tactician",
+    "invoker": "Invoker",
+    "acolyte of chayula": "Acolyte of Chayula",
+    "amazon": "Amazon",
+    "ritualist": "Ritualist",
+    "master at arms": "Master at Arms",
+    "gladiator": "Gladiator",
+    "shaman": "Shaman",
+    "oracle": "Oracle",
+    "assassin": "Assassin",
+    "infiltrator": "Infiltrator",
+    "knight": "Knight",
+    # Turkish (PoE 2 1.0 TR client) base classes
+    "avcı": "Huntress",
+    "avci": "Huntress",
+    "korucu": "Ranger",
+    "savaşçı": "Warrior",
+    "savasci": "Warrior",
+    "cadı": "Witch",
+    "cadi": "Witch",
+    "büyücü": "Sorceress",
+    "buyucu": "Sorceress",
+    "paralı asker": "Mercenary",
+    "parali asker": "Mercenary",
+    "keşiş": "Monk",
+    "kesis": "Monk",
+    "düellocu": "Duelist",
+    "duellocu": "Duelist",
+    "gölge": "Shadow",
+    "golge": "Shadow",
+    "tapınakçı": "Templar",
+    "tapinakci": "Templar",
+    "yağmacı": "Marauder",
+    "yagmaci": "Marauder",
+    # Turkish ascendancies
+    "ölüm gözü": "Deadeye",
+    "olum gozu": "Deadeye",
+    "yol bulucu": "Pathfinder",
+    "ritüelist": "Ritualist",
+    "rituelist": "Ritualist",
+    "şaman": "Shaman",
+    "saman": "Shaman",
+    "kahin": "Oracle",
+    "kâhin": "Oracle",
+    "suikastçı": "Assassin",
+    "suikastci": "Assassin",
+    "gladyatör": "Gladiator",
+    "gladyator": "Gladiator",
+    "silah ustası": "Master at Arms",
+    "silah ustasi": "Master at Arms",
+    "kan büyücüsü": "Blood Mage",
+    "kan buyucusu": "Blood Mage",
+    "cehennemci": "Infernalist",
+    "fırtına dokuyucu": "Stormweaver",
+    "firtina dokuyucu": "Stormweaver",
+    "zaman büyücüsü": "Chronomancer",
+    "zaman buyucusu": "Chronomancer",
+    "cadı avcısı": "Witchhunter",
+    "cadi avcisi": "Witchhunter",
+    "taktisyen": "Tactician",
+    "savaş getiren": "Warbringer",
+    "savas getiren": "Warbringer",
+    "şövalye": "Knight",
+    "sovalye": "Knight",
+    "çağırıcı": "Invoker",
+    "cagirici": "Invoker",
+    "sızıcı": "Infiltrator",
+    "sizici": "Infiltrator",
+    # German base classes
+    "waldläuferin": "Ranger",
+    "waldlauferin": "Ranger",
+    "jägerin": "Huntress",
+    "jagerin": "Huntress",
+    "krieger": "Warrior",
+    "hexe": "Witch",
+    "zauberin": "Sorceress",
+    "söldner": "Mercenary",
+    "soldner": "Mercenary",
+    "mönch": "Monk",
+    "monch": "Monk",
+    "duellant": "Duelist",
+    "druide": "Druid",
+    "schatten": "Shadow",
+    "templer": "Templar",
+    "marodeur": "Marauder",
+    # French base classes
+    "rôdeuse": "Ranger",
+    "rodeuse": "Ranger",
+    "chasseresse": "Huntress",
+    "guerrier": "Warrior",
+    "sorcière": "Witch",
+    "sorciere": "Witch",
+    "ensorceleuse": "Sorceress",
+    "mercenaire": "Mercenary",
+    "moine": "Monk",
+    "duelliste": "Duelist",
+    "ombre": "Shadow",
+    "templier": "Templar",
+    "maraudeur": "Marauder",
+    # Spanish base classes
+    "exploradora": "Ranger",
+    "cazadora": "Huntress",
+    "guerrero": "Warrior",
+    "bruja": "Witch",
+    "hechicera": "Sorceress",
+    "mercenario": "Mercenary",
+    "monje": "Monk",
+    "duelista": "Duelist",
+    "druida": "Druid",
+    "sombra": "Shadow",
+    "templario": "Templar",
+    "merodeador": "Marauder",
+    # Portuguese base classes
+    "patrulheira": "Ranger",
+    "caçadora": "Huntress",
+    "cacadora": "Huntress",
+    "guerreiro": "Warrior",
+    "bruxa": "Witch",
+    "feiticeira": "Sorceress",
+    "mercenário": "Mercenary",
+    "monge": "Monk",
+    "templário": "Templar",
+    # Russian unambiguous base classes
+    "воин": "Warrior",
+    "ведьма": "Witch",
+    "чародейка": "Sorceress",
+    "волшебница": "Sorceress",
+    "наёмник": "Mercenary",
+    "наемник": "Mercenary",
+    "монах": "Monk",
+    "дуэлянт": "Duelist",
+    "друид": "Druid",
+    "бандит": "Shadow",
+    "жрец": "Templar",
+    "дикарь": "Marauder",
+    "копейщица": "Huntress",
+    # Japanese base classes
+    "レンジャー": "Ranger",
+    "ハントレス": "Huntress",
+    "ウォリアー": "Warrior",
+    "ウィッチ": "Witch",
+    "ソーサレス": "Sorceress",
+    "マーセナリー": "Mercenary",
+    "モンク": "Monk",
+    "デュエリスト": "Duelist",
+    "ドルイド": "Druid",
+    "シャドウ": "Shadow",
+    "テンプラー": "Templar",
+    "マローダー": "Marauder",
+    # Korean base classes
+    "레인저": "Ranger",
+    "헌트리스": "Huntress",
+    "워리어": "Warrior",
+    "위치": "Witch",
+    "소서리스": "Sorceress",
+    "머서너리": "Mercenary",
+    "몽크": "Monk",
+    "듀얼리스트": "Duelist",
+    "드루이드": "Druid",
+    "섀도우": "Shadow",
+    "템플러": "Templar",
+    "머로더": "Marauder",
+    # Chinese (Simplified & Traditional) base classes
+    "游侠": "Ranger",
+    "遊俠": "Ranger",
+    "女猎手": "Huntress",
+    "女獵手": "Huntress",
+    "女猎人": "Huntress",
+    "女獵人": "Huntress",
+    "战士": "Warrior",
+    "戰士": "Warrior",
+    "女巫": "Witch",
+    "魔巫": "Sorceress",
+    "法师": "Sorceress",
+    "法師": "Sorceress",
+    "佣兵": "Mercenary",
+    "傭兵": "Mercenary",
+    "武僧": "Monk",
+    "决斗者": "Duelist",
+    "決鬥者": "Duelist",
+    "德鲁伊": "Druid",
+    "德魯伊": "Druid",
+    "暗影刺客": "Shadow",
+    "暗影": "Shadow",
+    "圣堂武僧": "Templar",
+    "聖堂武僧": "Templar",
+    "野蛮人": "Marauder",
+    "野蠻人": "Marauder",
+}
 
 
 def _tr_lower(text: str) -> str:
     return text.replace("İ", "i").replace("I", "ı").lower()
+
+
+def _normalize_client_class_name(raw_class: str) -> str:
+    """Normalize a localized or unnormalized PoE 2 class/ascendancy name to canonical English."""
+    cleaned = " ".join((raw_class or "").strip().split())
+    if not cleaned:
+        return ""
+    low = cleaned.lower()
+    if low in _CLIENT_CLASS_NAME_MAP:
+        return _CLIENT_CLASS_NAME_MAP[low]
+    tr_low = _tr_lower(cleaned)
+    if tr_low in _CLIENT_CLASS_NAME_MAP:
+        return _CLIENT_CLASS_NAME_MAP[tr_low]
+    return cleaned
+
+
+def _parse_level_up_line(line: str) -> tuple[str, str, int] | None:
+    """Parse a system-channel level-up line into (char_name, canonical_class, level)."""
+    stripped = line.strip()
+    if not stripped:
+        return None
+    for pat in _LEVEL_UP_PATTERNS:
+        m = pat.search(stripped)
+        if not m:
+            continue
+        try:
+            level = int(m.group("level"))
+        except (TypeError, ValueError, IndexError):
+            return None
+        if not (1 <= level <= 100):
+            return None
+
+        actor_raw = (m.groupdict().get("actor") or "").strip()
+        if not actor_raw:
+            return ("", "", level)
+
+        char_name = actor_raw
+        char_class = ""
+        m_cls = _LEVEL_UP_ACTOR_CLASS_RE.match(actor_raw)
+        if m_cls:
+            char_name = m_cls.group("name").strip()
+            char_class = _normalize_client_class_name(m_cls.group("cls"))
+
+        if not char_class and _tr_lower(char_name) in _TR_LEVEL_UP_ADVERBS:
+            return ("", "", level)
+
+        # Guard against spoofed chat prefixes leaking into actor text
+        if not char_name or char_name[0] in "@#$%&" or ":" in char_name or "]" in char_name:
+            return None
+
+        return (char_name, char_class, level)
+    return None
 
 
 def _is_hideout_area(area: str) -> bool:
@@ -235,15 +575,17 @@ def parse_log_line(line: str, fallback_ts: float | None = None) -> LogEvent | No
                 raw_line=stripped,
             )
 
-    for pat in _LEVEL_UP_PATTERNS:
-        m_lvl = pat.search(stripped)
-        if m_lvl:
-            return LogEvent(
-                kind="level_up",
-                timestamp=_parse_log_timestamp(stripped, fallback_ts),
-                area_level=int(m_lvl.group(1)),
-                raw_line=stripped,
-            )
+    lvl_parsed = _parse_level_up_line(stripped)
+    if lvl_parsed is not None:
+        char_name, char_class, level = lvl_parsed
+        return LogEvent(
+            kind="level_up",
+            timestamp=_parse_log_timestamp(stripped, fallback_ts),
+            area_level=level,
+            raw_line=stripped,
+            char_name=char_name,
+            char_class=char_class,
+        )
 
     for pat in _SERVER_NOTICE_PATTERNS:
         m_notice = pat.search(stripped)
@@ -531,3 +873,70 @@ def get_current_zone_status(custom_path: str = "") -> ZoneStatus:
         return parse_zone_status_from_text(text, log_path=str(path))
     except Exception:
         return ZoneStatus(log_path=str(path))
+
+
+def parse_latest_character_from_text(
+    log_text: str,
+    log_path: str = "",
+) -> DetectedClientCharacter | None:
+    """Scan Client.txt lines in order and return the most recent active character from level-ups."""
+    latest: DetectedClientCharacter | None = None
+    for line in log_text.splitlines():
+        if "]" not in line or ":" not in line:
+            continue
+        parsed = _parse_level_up_line(line)
+        if parsed is None:
+            continue
+        char_name, char_class, level = parsed
+        if not char_name or not (1 <= level <= 100):
+            continue
+        ts = _parse_log_timestamp(line, fallback=0.0)
+        if latest is not None and latest.name.casefold() == char_name.casefold():
+            latest = DetectedClientCharacter(
+                name=char_name,
+                char_class=char_class or latest.char_class,
+                level=max(latest.level, level),
+                timestamp=ts or latest.timestamp,
+                log_path=log_path,
+            )
+        else:
+            latest = DetectedClientCharacter(
+                name=char_name,
+                char_class=char_class,
+                level=level,
+                timestamp=ts,
+                log_path=log_path,
+            )
+    return latest
+
+
+def _read_tail_text(path: Path, max_bytes: int) -> str:
+    size = path.stat().st_size
+    with path.open("rb") as fh:
+        truncated = size > max_bytes
+        if truncated:
+            fh.seek(size - max_bytes)
+        chunk = fh.read()
+    if truncated:
+        nl = chunk.find(b"\n")
+        if nl != -1:
+            chunk = chunk[nl + 1 :]
+    return chunk.decode("utf-8", errors="ignore")
+
+
+def get_latest_client_character(custom_path: str = "") -> DetectedClientCharacter | None:
+    """Read the tail of Client.txt (512 KB, expanding up to 2 MB) to detect the active character."""
+    path = find_poe2_client_log(custom_path)
+    if path is None:
+        return None
+    try:
+        size = path.stat().st_size
+        text = _read_tail_text(path, _TAIL_BYTES)
+        found = parse_latest_character_from_text(text, log_path=str(path))
+        if found is not None or size <= _TAIL_BYTES:
+            return found
+        expanded_text = _read_tail_text(path, _CHAR_TAIL_MAX_BYTES)
+        return parse_latest_character_from_text(expanded_text, log_path=str(path))
+    except Exception:
+        return None
+
