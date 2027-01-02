@@ -48,6 +48,7 @@ _BOOL_FIELDS = (
     "watcher_enabled",
     "show_news_ticker",
     "maintenance_alerts_enabled",
+    "reduced_motion",
 )
 _VALID_BUILD_PRESETS = (
     "deadeye_lightning",
@@ -286,6 +287,7 @@ class AppConfig:
     watcher_interval_s: int = 60
     show_news_ticker: bool = True
     maintenance_alerts_enabled: bool = True
+    reduced_motion: bool = False
     quick_replies: list[str] = field(
         default_factory=lambda: [
             "/remaining",

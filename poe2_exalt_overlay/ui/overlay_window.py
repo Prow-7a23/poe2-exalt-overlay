@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any, Callable
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QCheckBox,
+    QComboBox,
     QDoubleSpinBox,
     QFrame,
     QGraphicsOpacityEffect,
@@ -39,6 +41,7 @@ from ..item_grader import (
     verdict_badge_text,
     verdict_color,
 )
+from ..mod_tiers import TierPresetOption
 from ..models import (
     CurrencyRates,
     EconomyQuote,
@@ -49,6 +52,11 @@ from ..models import (
     TradeSearchResult,
 )
 from ..shop_tracker import evaluate_pricing_verdict
+from .tier_combo import (
+    create_tier_combo,
+    populate_tier_combo_for_stat,
+    sync_tier_combo_to_bounds,
+)
 from ..trade_client import convert_to_exalted
 from .item_preview_popup import ItemPreviewPopup
 from .sparkline import SparklineWidget
@@ -190,6 +198,11 @@ class _ComparisonToggle(QFrame):
         self._refresh_styles()
         self.changed.emit()
 
+    def set_state(self, *, op_dir: str, use_eq: bool) -> None:
+        self._op_dir = op_dir
+        self._use_eq = bool(use_eq)
+        self._refresh_styles()
+
     def _refresh_styles(self) -> None:
         self.btn_lt.setStyleSheet(self._BTN_ACTIVE if self._op_dir == "lt" else self._BTN_INACTIVE)
         self.btn_eq.setStyleSheet(self._BTN_ACTIVE if self._use_eq else self._BTN_INACTIVE)
@@ -201,9 +214,19 @@ class _FilterRowWidget(QWidget):
 
     changed = Signal()
 
-    def __init__(self, row: TradeFilterRow, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        row: TradeFilterRow,
+        parent: QWidget | None = None,
+        *,
+        item_class: str = "",
+        max_ilvl: int = 0,
+    ) -> None:
         super().__init__(parent)
         self.row = row
+        self._item_class = (item_class or "").strip()
+        self._max_ilvl = max(0, int(max_ilvl or 0))
+        self._exact_tier_bounds: tuple[float, float] | None = None
         self.setMinimumHeight(26)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)
@@ -254,7 +277,7 @@ class _FilterRowWidget(QWidget):
             )
         layout.addWidget(self.tag_lbl)
 
-        is_t1_row = "T1" in (row.tier_tag or "").upper()
+        is_t1_row = bool(re.search(r"\bT1\b", (row.tier_tag or "").upper()))
         is_star_row = (is_t1_row or row.is_key_mod) and not row.is_low_value
         disp_label = f"★ {row.label}" if is_star_row else row.label
         self.text_lbl = QLabel(disp_label)
@@ -290,6 +313,7 @@ class _FilterRowWidget(QWidget):
             note_lbl.setStyleSheet("color:#7F89A3;font-size:10px;background:transparent;")
             layout.addWidget(note_lbl)
 
+        self.tier_combo: QComboBox | None = None
         self.cmp_toggle: _ComparisonToggle | None = None
         self.min_spin: QDoubleSpinBox | None = None
         self._is_float = False
@@ -299,6 +323,13 @@ class _FilterRowWidget(QWidget):
             and not (row.stat_id and row.stat_id.endswith(".stat_2954116742"))
             and row.filter_kind != "corrupted"
         ):
+            if row.stat_id and not row.filter_kind:
+                tc = create_tier_combo(self, width=110, height=22, popup_min_width=235)
+                tc.hide()
+                tc.currentIndexChanged.connect(self._on_tier_combo_changed)
+                layout.addWidget(tc)
+                self.tier_combo = tc
+
             # Mevcut min/max sınırlarından başlangıç düğme durumunu türet
             if row.min_val is not None and row.max_val is not None and row.min_val == row.max_val:
                 init_dir, init_eq, init_val = "", True, row.min_val
@@ -310,7 +341,7 @@ class _FilterRowWidget(QWidget):
                 init_dir, init_eq, init_val = "gt", True, row.min_val if row.min_val is not None else row.value
 
             toggle = _ComparisonToggle(op_dir=init_dir, use_eq=init_eq)
-            toggle.changed.connect(self._on_changed)
+            toggle.changed.connect(self._on_manual_control_changed)
             layout.addWidget(toggle)
             self.cmp_toggle = toggle
 
@@ -330,13 +361,85 @@ class _FilterRowWidget(QWidget):
             spin.setFixedWidth(62)
             spin.setFixedHeight(22)
             spin.setValue(init_val)
-            spin.valueChanged.connect(self._on_changed)
+            spin.valueChanged.connect(self._on_manual_control_changed)
             layout.addWidget(spin)
             self.min_spin = spin
             self._sync_spin_bounds(emit=False)
 
+            if self.tier_combo is not None and row.stat_id:
+                tiers = populate_tier_combo_for_stat(
+                    self.tier_combo,
+                    stat_id=row.stat_id,
+                    item_class=self._item_class,
+                    max_ilvl=self._max_ilvl,
+                    row_invert=bool(row.invert),
+                    current_min=self.row.min_val,
+                    current_max=self.row.max_val,
+                    compact=True,
+                    hide_when_empty=True,
+                )
+                if any(b.is_averaged for b in tiers) and not self._is_float:
+                    self._is_float = True
+                    self.min_spin.setDecimals(1)
+
+    def _on_tier_combo_changed(self, idx: int) -> None:
+        if self.tier_combo is None or self.min_spin is None or self.cmp_toggle is None or idx < 0:
+            return
+        opt = self.tier_combo.itemData(idx)
+        if not isinstance(opt, TierPresetOption):
+            return
+        self.min_spin.blockSignals(True)
+        if opt.mode == "manual":
+            self._exact_tier_bounds = None
+            base_v = float(self.row.value if self.row.value is not None else 0.0)
+            self.cmp_toggle.set_state(op_dir="gt", use_eq=True)
+            self.min_spin.setValue(base_v)
+            self.min_spin.blockSignals(False)
+            self._sync_spin_bounds(emit=False)
+        elif opt.mode == "exact" and opt.min_val is not None and opt.max_val is not None:
+            self._exact_tier_bounds = (float(opt.min_val), float(opt.max_val))
+            self.cmp_toggle.set_state(op_dir="", use_eq=True)
+            self.min_spin.setValue(float(opt.min_val))
+            self.min_spin.setPrefix("=")
+            self.min_spin.setToolTip(f"{opt.min_val:g} – {opt.max_val:g}")
+            self.min_spin.setStyleSheet("color:#BFD6FF;")
+            self.row.min_val = float(opt.min_val)
+            self.row.max_val = float(opt.max_val)
+            self.min_spin.blockSignals(False)
+            if not self.checkbox.isChecked() and self.checkbox.isEnabled():
+                self.checkbox.blockSignals(True)
+                self.checkbox.setChecked(True)
+                self.checkbox.blockSignals(False)
+                self.row.enabled = True
+        else:
+            self._exact_tier_bounds = None
+            target_v = float(opt.min_val if opt.min_val is not None else 0.0)
+            self.cmp_toggle.set_state(op_dir="gt", use_eq=True)
+            self.min_spin.setValue(target_v)
+            self.min_spin.blockSignals(False)
+            if not self.checkbox.isChecked() and self.checkbox.isEnabled():
+                self.checkbox.blockSignals(True)
+                self.checkbox.setChecked(True)
+                self.checkbox.blockSignals(False)
+                self.row.enabled = True
+            self._sync_spin_bounds(emit=False)
+        if opt.tooltip:
+            self.tier_combo.setToolTip(opt.tooltip)
+        self.changed.emit()
+
+    def _on_manual_control_changed(self, *_args: Any) -> None:
+        self._exact_tier_bounds = None
+        self._on_changed()
+
     def _sync_spin_bounds(self, emit: bool = True) -> None:
         if self.min_spin is None or self.cmp_toggle is None:
+            return
+        if self._exact_tier_bounds is not None:
+            lo, hi = self._exact_tier_bounds
+            self.row.min_val = lo
+            self.row.max_val = hi
+            if emit:
+                self.changed.emit()
             return
         val = float(self.min_spin.value())
         lo, hi, prefix = compute_comparison_bounds(
@@ -359,6 +462,8 @@ class _FilterRowWidget(QWidget):
         else:
             self.min_spin.setToolTip("")
             self.min_spin.setStyleSheet("")
+        if self.tier_combo is not None and not self.tier_combo.isHidden():
+            sync_tier_combo_to_bounds(self.tier_combo, self.row.min_val, self.row.max_val)
         if emit:
             self.changed.emit()
 
@@ -525,6 +630,7 @@ class OverlayWindow(QWidget):
         self._last_grade: ItemGradeResult | None = None
         self._jackpot_tier: int = 0
         self._jackpot_pulse_step: int = 0
+        self._reduced_motion: bool = False
         self._jackpot_pulse_timer = QTimer(self)
         self._jackpot_pulse_timer.setInterval(260)
         self._jackpot_pulse_timer.timeout.connect(self._tick_jackpot_pulse)
@@ -532,6 +638,11 @@ class OverlayWindow(QWidget):
         self._build_ui()
         self.retranslate_ui()
         enable_selectable_labels(self)
+
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion and self._jackpot_pulse_timer.isActive():
+            self._jackpot_pulse_timer.stop()
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -783,23 +894,22 @@ class OverlayWindow(QWidget):
         # Aksiyon Butonları (b/o kopyala + trade aç + upgrade + craft)
         hero_btns = QHBoxLayout()
         hero_btns.setSpacing(4)
-        hero_btn_qss = "QPushButton { padding: 3px 7px; font-size: 11px; }"
         self.copy_bo_btn = QPushButton("~b/o Kopyala")
         self.copy_bo_btn.setFixedHeight(28)
-        self.copy_bo_btn.setStyleSheet(hero_btn_qss)
+        self.copy_bo_btn.setProperty("variant", "hero")
         self.copy_bo_btn.clicked.connect(self._copy_bo_note)
         hero_btns.addWidget(self.copy_bo_btn)
 
         self.open_trade_hero_btn = QPushButton("Trade ↗")
         self.open_trade_hero_btn.setFixedHeight(28)
-        self.open_trade_hero_btn.setStyleSheet(hero_btn_qss)
+        self.open_trade_hero_btn.setProperty("variant", "hero")
         self.open_trade_hero_btn.setToolTip("Trade2'de ilanları tarayıcıda aç")
         self.open_trade_hero_btn.clicked.connect(self._emit_open_trade_url)
         hero_btns.addWidget(self.open_trade_hero_btn)
 
         self.find_upgrade_btn = QPushButton("Daha İyisini Bul")
         self.find_upgrade_btn.setFixedHeight(28)
-        self.find_upgrade_btn.setStyleSheet(hero_btn_qss)
+        self.find_upgrade_btn.setProperty("variant", "hero")
         self.find_upgrade_btn.setToolTip("Bu eşyadan bütçenize göre daha iyisini Trade2'de ara")
         self.find_upgrade_btn.clicked.connect(self._emit_find_upgrade)
         self.find_upgrade_btn.hide()
@@ -807,7 +917,7 @@ class OverlayWindow(QWidget):
 
         self.craft_advice_btn = QPushButton("Craft Önerisi")
         self.craft_advice_btn.setFixedHeight(28)
-        self.craft_advice_btn.setStyleSheet(hero_btn_qss)
+        self.craft_advice_btn.setProperty("variant", "hero")
         self.craft_advice_btn.setToolTip("Bu eşyaya hangi currency / omen / rune uygulanacağını analiz et")
         self.craft_advice_btn.clicked.connect(self._emit_craft_advice)
         self.craft_advice_btn.hide()
@@ -1840,6 +1950,10 @@ class OverlayWindow(QWidget):
             self._stop_jackpot_pulse()
             return
         self._jackpot_tier = tier
+        if self._reduced_motion:
+            self._jackpot_pulse_step = 6
+            self._tick_jackpot_pulse()
+            return
         self._jackpot_pulse_step = 0
         self._tick_jackpot_pulse()
         self._jackpot_pulse_timer.start()
@@ -2162,8 +2276,15 @@ class OverlayWindow(QWidget):
         self.chip_instant.blockSignals(False)
         self.chip_match_all.blockSignals(False)
 
+        it_cls = self._ctx.item.item_class if (self._ctx and self._ctx.item) else ""
+        it_ilvl = int(self._ctx.item.item_level or 0) if (self._ctx and self._ctx.item) else 0
         for row in rows:
-            fw = _FilterRowWidget(row, self.mods_container)
+            fw = _FilterRowWidget(
+                row,
+                self.mods_container,
+                item_class=it_cls,
+                max_ilvl=it_ilvl,
+            )
             fw.changed.connect(self._refresh_trade_url_preview)
             self.mods_layout.addWidget(fw)
             self._filter_widgets.append(fw)

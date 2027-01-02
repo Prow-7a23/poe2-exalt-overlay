@@ -277,10 +277,19 @@ class LedgerTabWidget(QWidget):
             self._cat_pills_lay.addWidget(pill)
 
     def _populate_table(self, events: list[_BaseSoldShopEvent]) -> None:
+        from ..table_perf import batch_table_update
+
         self._populating = True
         self._last_cost_by_row.clear()
         try:
-            self.table.setRowCount(len(events))
+            with batch_table_update(self.table):
+                self.table.setRowCount(len(events))
+                self._fill_table_rows(events)
+        finally:
+            self._populating = False
+
+    def _fill_table_rows(self, events: list[_BaseSoldShopEvent]) -> None:
+        if True:
             for row, ev in enumerate(events):
                 listed_ex = float(ev.listed_exalted or 0.0)
                 raw_cost = getattr(ev, "craft_cost_exalted", None)
@@ -340,8 +349,6 @@ class LedgerTabWidget(QWidget):
                 it_date.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 it_date.setForeground(QColor("#9DA7BE"))
                 self.table.setItem(row, _COL_DATE, it_date)
-        finally:
-            self._populating = False
 
     def _on_table_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating or item.column() != _COL_CRAFT_COST:

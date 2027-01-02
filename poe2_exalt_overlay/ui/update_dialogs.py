@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import webbrowser
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -23,6 +24,12 @@ from ..changelog import markdown_to_simple_html, render_all_changelog_html
 from ..i18n import t
 from ..updater import UpdateInfo
 from .theme import create_exalt_icon
+
+
+def _open_safe_https_url(url: QUrl) -> None:
+    """Yalnızca https:// bağlantılarını harici tarayıcıda açar (file:/javascript: koruması)."""
+    if url.isValid() and url.scheme().lower() == "https":
+        QDesktopServices.openUrl(url)
 
 
 def _fmt_size(size_bytes: int) -> str:
@@ -105,7 +112,9 @@ class WhatsNewDialog(QDialog):
 
         # Scrollable changelog body
         self.browser = QTextBrowser()
-        self.browser.setOpenExternalLinks(True)
+        self.browser.setOpenExternalLinks(False)
+        self.browser.setOpenLinks(False)
+        self.browser.anchorClicked.connect(_open_safe_https_url)
         self.browser.setStyleSheet(
             "QTextBrowser { background-color: #0E121B; border: 1px solid #262E40; "
             "border-radius: 6px; padding: 8px; color: #D8DFEC; }"
@@ -216,7 +225,9 @@ class UpdateAvailableDialog(QDialog):
         root.addWidget(notes_hdr)
 
         self.notes_browser = QTextBrowser()
-        self.notes_browser.setOpenExternalLinks(True)
+        self.notes_browser.setOpenExternalLinks(False)
+        self.notes_browser.setOpenLinks(False)
+        self.notes_browser.anchorClicked.connect(_open_safe_https_url)
         self.notes_browser.setStyleSheet(
             "QTextBrowser { background-color: #0E121B; border: 1px solid #262E40; "
             "border-radius: 6px; padding: 8px; color: #D8DFEC; }"

@@ -10,25 +10,63 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check if Windows build is needed
+        id: gate
+        shell: pwsh
+        run: |
+          if ("${{ github.ref }}".StartsWith("refs/tags/v") -or "${{ github.event_name }}" -ne "push") {
+            "should_run=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+          git fetch --tags --force --quiet 2>$null
+          $headTags = @(git tag --points-at HEAD | Where-Object { $_ -match '^v\d' })
+          if ($headTags.Count -gt 0) {
+            Write-Host "Skipping duplicate branch build because release tag ($($headTags -join ', ')) points at HEAD."
+            "should_run=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            exit 0
+          }
+          $before = "${{ github.event.before }}"
+          if ($before -and $before -notmatch '^0+$') {
+            $changed = @(git diff --name-only $before "${{ github.sha }}" 2>$null)
+            if ($changed.Count -gt 0) {
+              $nonDocs = @($changed | Where-Object { $_ -notmatch '^(docs/|.*\.md$|LICENSE)' })
+              if ($nonDocs.Count -eq 0) {
+                Write-Host "Skipping Windows build for docs/markdown-only commit."
+                "should_run=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+                exit 0
+              }
+            }
+          }
+          "should_run=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Set up Python 3.12
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Install dependencies
+        if: steps.gate.outputs.should_run == 'true'
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt "pytest>=8.0" "pyinstaller>=6.10"
+          pip install -r requirements.txt "pytest>=8.0" "pytest-xdist>=3.5" "pyinstaller>=6.10"
 
       - name: Run unit tests
+        if: steps.gate.outputs.should_run == 'true'
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
@@ -40,20 +78,22 @@ jobs:
             if (Test-Path $src) { Copy-Item $src $fontStage -Force }
           }
           $env:QT_QPA_FONTDIR = $fontStage
-          pytest -v -k "not live_api"
+          pytest -n 2 --dist loadfile -v -k "not live_api"
 
       - name: Generate Windows icon and version metadata
+        if: steps.gate.outputs.should_run == 'true'
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           python scripts/build_windows_resources.py
 
       - name: Build clean onedir Windows bundle
+        if: steps.gate.outputs.should_run == 'true'
         run: |
           pyinstaller --noconfirm --clean packaging/PoE2-Exalt-Overlay.spec
 
       - name: Optional Authenticode sign app executable
-        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
+        if: steps.gate.outputs.should_run == 'true' && env.WINDOWS_CERT_PFX_BASE64 != ''
         shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
@@ -67,11 +107,13 @@ jobs:
           Remove-Item $pfxPath -Force
 
       - name: Build portable ZIP (onedir)
+        if: steps.gate.outputs.should_run == 'true'
         shell: pwsh
         run: |
           Compress-Archive -Path "dist\PoE2-Exalt-Overlay" -DestinationPath "dist\PoE2-Exalt-Overlay-Portable-Windows.zip" -Force
 
       - name: Install Inno Setup 6
+        if: steps.gate.outputs.should_run == 'true'
         shell: pwsh
         run: |
           $iscc = Get-Command iscc -ErrorAction SilentlyContinue
@@ -80,6 +122,7 @@ jobs:
           }
 
       - name: Build Inno Setup installer
+        if: steps.gate.outputs.should_run == 'true'
         shell: pwsh
         run: |
           $ver = python -c "from poe2_exalt_overlay import __version__; print(__version__)"
@@ -90,7 +133,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Optional Authenticode sign installer
-        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
+        if: steps.gate.outputs.should_run == 'true' && env.WINDOWS_CERT_PFX_BASE64 != ''
         shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
@@ -103,12 +146,14 @@ jobs:
           Remove-Item $pfxPath -Force
 
       - name: Build hot-data bundle (reinstall-free updates)
+        if: steps.gate.outputs.should_run == 'true'
         shell: pwsh
         run: |
           $ver = python -c "from poe2_exalt_overlay import __version__; print(__version__)"
           python scripts/build_data_bundle.py --output-dir dist --version "$ver" --min-app-version "1.25.0"
 
       - name: Generate SHA256SUMS.txt
+        if: steps.gate.outputs.should_run == 'true'
         shell: pwsh
         run: |
           $lines = @()
@@ -121,6 +166,7 @@ jobs:
           Get-Content "dist\SHA256SUMS.txt"
 
       - name: Upload Windows Setup Installer
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: PoE2-Exalt-Overlay-Windows-Setup
@@ -129,6 +175,7 @@ jobs:
             dist/SHA256SUMS.txt
 
       - name: Upload Windows Portable ZIP
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: PoE2-Exalt-Overlay-Windows-Portable
@@ -139,7 +186,7 @@ jobs:
             dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.gate.outputs.should_run == 'true' && startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

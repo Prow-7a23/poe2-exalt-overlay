@@ -829,8 +829,10 @@ _POB_SLOT_MAP: dict[str, str] = {
     "weapon 2 swap": "İkinci El II",
     "weapon 3": "Silah III (Ana El)",
     "weapon 3 swap": "Silah III (Ana El)",
+    "weapon 1 set 3": "Silah III (Ana El)",
     "offhand 3": "İkinci El III",
     "weapon 3 offhand": "İkinci El III",
+    "weapon 2 set 3": "İkinci El III",
     "helmet": "Kask",
     "helm": "Kask",
     "body armour": "Zırh",
@@ -844,6 +846,7 @@ _POB_SLOT_MAP: dict[str, str] = {
     "ring2": "Yüzük 2",
     "ring 3": "Yüzük 3",
     "ring3": "Yüzük 3",
+    "extra ring": "Yüzük 3",
     "belt": "Kemer",
 }
 
@@ -1854,14 +1857,24 @@ def parse_pob2_xml_character(xml_text: str, *, fallback_name: str = "") -> Synce
         slot_containers.append(items_el)
 
         for container in slot_containers:
-            for slot_el in container.findall("Slot"):
+            slot_els = container.findall("Slot")
+            slot_names_norm = {
+                " ".join(str(s.attrib.get("name") or "").strip().lower().split())
+                for s in slot_els
+            }
+            uses_legacy_offhand = any(
+                sn.startswith("offhand") or sn in ("weapon 3", "weapon 3 offhand")
+                for sn in slot_names_norm
+            )
+            for slot_el in slot_els:
                 sname = str(slot_el.attrib.get("name") or "").strip()
                 iid = str(slot_el.attrib.get("itemId") or "").strip()
                 if not sname or not iid or iid == "0" or iid not in raw_items_by_id:
                     continue
                 raw_txt, var_attr = raw_items_by_id[iid]
+                sname_low = " ".join(sname.lower().split())
 
-                if sname.lower().startswith("jewel"):
+                if sname_low.startswith("jewel"):
                     if iid not in seen_jewel_ids:
                         jparsed = _parse_pob2_item(raw_txt, slot_hint="Mücevher", variant_attr=var_attr)
                         if jparsed is not None:
@@ -1869,11 +1882,25 @@ def parse_pob2_xml_character(xml_text: str, *, fallback_name: str = "") -> Synce
                             jewels.append(jparsed)
                     continue
 
-                prelim_slot = _map_pob_slot_name(sname, None)
+                if " jewel socket " in sname_low:
+                    if iid not in seen_jewel_ids:
+                        jparsed = _parse_pob2_item(raw_txt, slot_hint="Mücevher", variant_attr=var_attr)
+                        if jparsed is not None and jparsed.item_class == "Jewels":
+                            seen_jewel_ids.add(iid)
+                            jewels.append(jparsed)
+                    continue
+
+                if not uses_legacy_offhand and sname_low == "weapon 2":
+                    prelim_slot: str | None = "İkinci El"
+                else:
+                    prelim_slot = _map_pob_slot_name(sname, None)
                 parsed = _parse_pob2_item(raw_txt, slot_hint=prelim_slot or "", variant_attr=var_attr)
                 if parsed is None:
                     continue
-                target_slot = _map_pob_slot_name(sname, parsed)
+                if not uses_legacy_offhand and sname_low == "weapon 2":
+                    target_slot: str | None = "İkinci El"
+                else:
+                    target_slot = _map_pob_slot_name(sname, parsed)
                 if target_slot and target_slot not in equipped:
                     equipped[target_slot] = parsed
 
@@ -2387,6 +2414,372 @@ def load_local_poe2_character(
     raise PoEOAuthError(f"Desteklenmeyen yerel build dosyası: {p.name}")
 
 
+_POB2_SHARE_URL_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    (
+        "pobb.in",
+        re.compile(
+            r"^(?:https?://(?:www\.)?pobb\.in/(?:u/[^/\s?#]+/)?(?:pob/)?|pob2://pobb\.?in/+)([A-Za-z0-9_-]+)(?:[/?#].*)?$",
+            re.IGNORECASE,
+        ),
+        "https://pobb.in/pob/{id}",
+    ),
+    (
+        "poe.ninja",
+        re.compile(
+            r"^(?:https?://(?:www\.)?poe2?\.ninja/(?:poe2/)?pob/(?:raw/)?|pob2://poeninja/+)([A-Za-z0-9_-]+)(?:[/?#].*)?$",
+            re.IGNORECASE,
+        ),
+        "https://poe.ninja/poe2/pob/raw/{id}",
+    ),
+    (
+        "Maxroll",
+        re.compile(
+            r"^(?:https?://(?:www\.)?maxroll\.gg/poe2/(?:api/)?pob/|pob2://maxroll/+)([A-Za-z0-9_-]+)(?:[/?#].*)?$",
+            re.IGNORECASE,
+        ),
+        "https://maxroll.gg/poe2/api/pob/{id}",
+    ),
+    (
+        "PoE2DB",
+        re.compile(
+            r"^(?:https?://(?:www\.)?poe2db\.tw/pob/|pob2://poe2db/+)([A-Za-z0-9_-]+)(?:/raw)?(?:[/?#].*)?$",
+            re.IGNORECASE,
+        ),
+        "https://poe2db.tw/pob/{id}/raw",
+    ),
+    (
+        "pob.codes",
+        re.compile(
+            r"^(?:https?://(?:www\.|api\.)?pob\.codes/(?:b/)?|pob2://pobcodes/+)([A-Za-z0-9_-]+)(?:/raw)?(?:[/?#].*)?$",
+            re.IGNORECASE,
+        ),
+        "https://api.pob.codes/{id}/raw",
+    ),
+)
+
+_GENERIC_POB_PLACEHOLDER_NAMES: frozenset[str] = frozenset(
+    {
+        "",
+        "default",
+        "build",
+        "new build",
+        "unnamed",
+        "unnamed build",
+        "pob build",
+        "pob2 build",
+        "poe2 build",
+        "yerel build",
+        "none",
+    }
+)
+
+
+def resolve_pob2_share_url(raw_text: str) -> tuple[str, str] | None:
+    """If *raw_text* is a supported PoB2 share URL (`pobb.in`, `poe.ninja/poe2/pob`, `Maxroll`, `PoE2DB`, `pob.codes`), return `(site_label, raw_download_url)`."""
+    cand = (raw_text or "").strip()
+    if not cand or "\n" in cand or "\r" in cand or " " in cand:
+        return None
+    for site_label, pattern, url_tmpl in _POB2_SHARE_URL_RULES:
+        m = pattern.match(cand)
+        if m:
+            share_id = m.group(1).strip()
+            if share_id:
+                return site_label, url_tmpl.format(id=share_id)
+    return None
+
+
+def decode_pob2_code_to_xml(raw_code: str) -> str:
+    """Decode a Base64 / URL-safe Base64 + zlib PoB2 export code into UTF-8 XML."""
+    cleaned = (raw_code or "").lstrip("\ufeff").strip()
+    if not cleaned:
+        raise PoEOAuthError("Boş PoB2 kodu.")
+    if cleaned.lower().startswith("pob2:"):
+        cleaned = cleaned[5:].strip()
+    compact = "".join(cleaned.split()).replace("-", "+").replace("_", "/")
+    if not compact:
+        raise PoEOAuthError("Boş PoB2 kodu.")
+    pad_len = (-len(compact)) % 4
+    if pad_len:
+        compact += "=" * pad_len
+    try:
+        compressed = base64.b64decode(compact, validate=True)
+    except Exception as exc:
+        raise PoEOAuthError("Geçersiz PoB2 Base64 kodu.") from exc
+    try:
+        decomp = zlib.decompressobj()
+        xml_bytes = decomp.decompress(compressed, _MAX_LOCAL_BUILD_BYTES + 1)
+        if len(xml_bytes) > _MAX_LOCAL_BUILD_BYTES or decomp.unconsumed_tail:
+            raise PoEOAuthError("PoB2 verisi 5 MB güvenlik sınırını aşıyor.")
+    except PoEOAuthError:
+        raise
+    except Exception as exc:
+        raise PoEOAuthError("PoB2 sıkıştırılmış verisi açılamadı (zlib hatası).") from exc
+    try:
+        xml_text = xml_bytes.decode("utf-8").lstrip("\ufeff").strip()
+    except UnicodeDecodeError as exc:
+        raise PoEOAuthError("PoB2 XML içeriği geçerli UTF-8 değil.") from exc
+    if not xml_text.startswith("<"):
+        raise PoEOAuthError("PoB2 kodu geçerli bir XML yapısı içermiyor.")
+    return xml_text
+
+
+def looks_like_pob2_clipboard(raw_text: str) -> bool:
+    """Fast (<1ms, offline) check whether clipboard text is a PoB2 code, XML, or share URL."""
+    txt = (raw_text or "").lstrip("\ufeff").strip()
+    if not txt or len(txt) > _MAX_LOCAL_BUILD_BYTES:
+        return False
+    if resolve_pob2_share_url(txt) is not None:
+        return True
+    if txt.startswith("<"):
+        head = txt[:512]
+        return "<PathOfBuilding" in head
+    if txt.startswith("{"):
+        try:
+            parse_build_planner_character(txt)
+            return True
+        except Exception:
+            return False
+    # Never mistake multi-line in-game item copies ("Item Class: ...", "Rarity: ...") for PoB codes
+    if txt.startswith(("Item Class:", "Rarity:")):
+        return False
+    body = txt[5:].strip() if txt.lower().startswith("pob2:") else txt
+    compact = "".join(body.split())
+    if len(compact) < 28 or not re.fullmatch(r"[A-Za-z0-9+/_=-]+", compact):
+        return False
+    try:
+        xml_text = decode_pob2_code_to_xml(txt)
+    except PoEOAuthError:
+        return False
+    return "<PathOfBuilding" in xml_text[:512]
+
+
+@dataclass
+class ParsedPoB2Import:
+    """Full parsed result from a PoB2 export code, XML, `.build` JSON, or share URL."""
+
+    character: SyncedCharacter
+    profile: BuildProfile
+    has_explicit_name: bool = False
+    source_label: str = "PoB2"
+
+
+def classes_match_for_pob_character(existing_char_class: str, imported: SyncedCharacter) -> bool:
+    """Return True if *imported* matches *existing_char_class* (Ascendancy-exact when both ascended, else base class)."""
+    ex_raw = (existing_char_class or "").strip()
+    if not ex_raw:
+        return False
+    ex_disp, ex_base, ex_asc = _resolve_poe2_class_names("", ex_raw, allow_slug=True)
+    imp_asc = (imported.ascendancy_class or "").strip()
+    imp_base = (imported.base_class or "").strip()
+    imp_disp = (imported.char_class or "").strip()
+    if not imp_base and imp_disp:
+        _d, imp_base, _a = _resolve_poe2_class_names("", imp_disp, allow_slug=True)
+        if not imp_asc and _a:
+            imp_asc = _a
+
+    if ex_asc and imp_asc:
+        return ex_asc.lower() == imp_asc.lower()
+    if ex_base and imp_base:
+        return ex_base.lower() == imp_base.lower()
+    left = (ex_disp or ex_raw).strip().lower()
+    right = (imp_disp or imp_asc or imp_base).strip().lower()
+    return bool(left and right and left == right)
+
+
+def _merge_xml_character_and_profile(
+    xml_text: str,
+    *,
+    fallback_name: str = "",
+) -> tuple[SyncedCharacter, BuildProfile, bool]:
+    root = ET.fromstring(xml_text)
+    build_el, raw_cls, raw_asc = _validate_pob2_xml_root(root)
+    import_el = root.find("Import")
+    build_char_name = str(build_el.attrib.get("characterName") or "").strip()
+    imp_char_name = (
+        str(import_el.attrib.get("characterName") or "").strip() if import_el is not None else ""
+    )
+    build_title_name = str(build_el.attrib.get("name") or "").strip()
+
+    cls_names_low = {
+        s.strip().lower()
+        for s in (raw_cls, raw_asc, *_resolve_poe2_class_names(raw_cls, raw_asc))
+        if s and s.strip()
+    }
+    has_explicit_name = False
+    for cand, allow_class_coincidence in (
+        (build_char_name, True),
+        (imp_char_name, True),
+        (build_title_name, False),
+    ):
+        c_low = cand.strip().lower()
+        if not c_low or c_low in _GENERIC_POB_PLACEHOLDER_NAMES:
+            continue
+        if not allow_class_coincidence and c_low in cls_names_low:
+            continue
+        has_explicit_name = True
+        break
+
+    synced = parse_pob2_xml_character(xml_text, fallback_name=fallback_name)
+    pob_prof, _err = _parse_pob2_xml(xml_text, source="pob2")
+    has_player_stats = "<PlayerStat" in xml_text
+    if pob_prof is not None and has_player_stats:
+        gear_prof = synced.to_build_profile(base=pob_prof)
+        pob_prof.name = gear_prof.name
+        pob_prof.char_class = synced.char_class or pob_prof.char_class
+        pob_prof.level = synced.level
+        if pob_prof.preset_key == "custom" and gear_prof.preset_key != "custom":
+            pob_prof.preset_key = gear_prof.preset_key
+        pob_prof.damage_types = [
+            k for k in DAMAGE_TYPE_KEYS if k in set(pob_prof.damage_types) | set(gear_prof.damage_types)
+        ]
+        pob_prof.playstyle_tags = [
+            k for k in PLAYSTYLE_TAG_KEYS if k in set(pob_prof.playstyle_tags) | set(gear_prof.playstyle_tags)
+        ]
+        pob_prof.defence_layers = [
+            k for k in DEFENCE_LAYER_KEYS if k in set(pob_prof.defence_layers) | set(gear_prof.defence_layers)
+        ]
+        return synced, pob_prof, has_explicit_name
+
+    if synced.equipped_by_slot:
+        prof = synced.to_build_profile(base=pob_prof)
+        prof.source = "pob2"
+        return synced, prof, has_explicit_name
+    if pob_prof is not None:
+        return synced, pob_prof, has_explicit_name
+    return synced, _build_profile_for_metadata_only(synced, source="pob2"), has_explicit_name
+
+
+def parse_pob2_character_input(
+    raw_input: str,
+    *,
+    http_client: httpx.Client | None = None,
+    fallback_league: str = "",
+    fallback_name: str = "",
+    account_name: str = "",
+) -> ParsedPoB2Import:
+    """Parse a raw PoB2 code (`Copy PoB code`), PoB2 XML, `.build` JSON, or PoB share URL into `ParsedPoB2Import`."""
+    content = (raw_input or "").lstrip("\ufeff").strip()
+    if not content:
+        raise PoEOAuthError("Lütfen geçerli bir PoB2 kodu veya paylaşım linki yapıştırın.")
+
+    source_label = "PoB2"
+    share_match = resolve_pob2_share_url(content)
+    if share_match is not None:
+        site_label, raw_url = share_match
+        source_label = site_label
+        owns_client = http_client is None
+        client = http_client or httpx.Client(timeout=15.0, follow_redirects=True)
+        try:
+            resp = client.get(
+                raw_url,
+                headers={
+                    "User-Agent": f"PoE2ExaltOverlay/{__version__} (https://github.com/akinba/poe2-exalt-overlay)",
+                    "Accept": "text/plain, application/json, application/xml, */*",
+                },
+            )
+        except httpx.HTTPError as exc:
+            raise PoEOAuthError(f"{site_label} bağlantısı kurulamadı: {exc}") from exc
+        finally:
+            if owns_client:
+                client.close()
+
+        if resp.status_code == 404:
+            raise PoEOAuthError(f"{site_label} üzerindeki PoB kaydı bulunamadı (HTTP 404).")
+        if resp.status_code >= 400:
+            raise PoEOAuthError(f"{site_label} PoB verisi alınamadı (HTTP {resp.status_code}).")
+        if len(resp.content) > _MAX_LOCAL_BUILD_BYTES:
+            raise PoEOAuthError(f"{site_label} PoB yanıtı 5 MB sınırını aşıyor.")
+
+        fetched = (resp.text or "").lstrip("\ufeff").strip()
+        if not fetched:
+            raise PoEOAuthError(f"{site_label} boş PoB yanıtı döndürdü.")
+        if fetched.startswith("{"):
+            try:
+                jbody = json.loads(fetched)
+            except Exception:
+                jbody = None
+            if isinstance(jbody, dict):
+                unwrapped = ""
+                for k in ("pobCode", "code", "pob", "xml", "data", "content"):
+                    val = jbody.get(k)
+                    if isinstance(val, str) and val.strip():
+                        unwrapped = val.strip()
+                        break
+                    if isinstance(val, dict):
+                        for sk in ("pobCode", "code", "xml"):
+                            sval = val.get(sk)
+                            if isinstance(sval, str) and sval.strip():
+                                unwrapped = sval.strip()
+                                break
+                        if unwrapped:
+                            break
+                if unwrapped:
+                    fetched = unwrapped
+        content = fetched
+
+    if not content.startswith(("<", "{")):
+        content = decode_pob2_code_to_xml(content)
+
+    if content.startswith("<"):
+        try:
+            synced, prof, has_explicit_name = _merge_xml_character_and_profile(
+                content,
+                fallback_name=fallback_name,
+            )
+        except ET.ParseError as exc:
+            raise PoEOAuthError(f"Geçersiz PoB2 XML biçimi: {exc}") from exc
+    elif content.startswith("{"):
+        synced = parse_build_planner_character(content, fallback_name=fallback_name)
+        try:
+            raw_json = json.loads(content)
+        except Exception:
+            raw_json = {}
+        raw_jname = ""
+        if isinstance(raw_json, dict):
+            raw_jname = str(
+                raw_json.get("characterName")
+                or raw_json.get("name")
+                or (
+                    raw_json.get("character", {}).get("name")
+                    if isinstance(raw_json.get("character"), dict)
+                    else ""
+                )
+                or ""
+            ).strip()
+        has_explicit_name = bool(
+            raw_jname and raw_jname.lower() not in _GENERIC_POB_PLACEHOLDER_NAMES
+        )
+        dot_prof, _err = import_build_file(content)
+        if dot_prof is not None and synced.equipped_by_slot:
+            prof = synced.to_build_profile(base=dot_prof)
+            prof.source = "pob2"
+        elif synced.equipped_by_slot:
+            prof = synced.to_build_profile()
+            prof.source = "pob2"
+        elif dot_prof is not None:
+            prof = dot_prof
+        else:
+            prof = _build_profile_for_metadata_only(synced, source="pob2")
+    else:
+        raise PoEOAuthError("Tanınmayan PoB2 veri biçimi.")
+
+    fb_lg = (fallback_league or "").strip()
+    if fb_lg and (not synced.league or synced.league == LOCAL_BUILD_LEAGUE_LABEL):
+        synced.league = fb_lg
+
+    if not synced.account_name and (account_name or "").strip():
+        acct_norm = _try_normalize_poe_ninja_account_key(account_name)
+        synced.account_name = acct_norm[0] if acct_norm is not None else account_name.strip()
+
+    synced.synced_at = _utc_now_iso()
+    return ParsedPoB2Import(
+        character=synced,
+        profile=prof,
+        has_explicit_name=has_explicit_name,
+        source_label=source_label,
+    )
+
+
 def _try_normalize_poe_ninja_account_key(account_or_url: str) -> tuple[str, str] | None:
     raw = (account_or_url or "").strip()
     if not raw:
@@ -2757,6 +3150,7 @@ class PoEOAuthStore:
         self.token_path = root / "poe_oauth_tokens.json"
         self.char_cache_path = root / "synced_character.json"
         self.char_list_path = root / "synced_character_list.json"
+        self.pob_chars_path = root / "pob_characters.json"
 
     def load_tokens(self) -> OAuthTokenState:
         try:
@@ -2788,6 +3182,13 @@ class PoEOAuthStore:
 
     def save_synced_character(self, char: SyncedCharacter) -> None:
         _atomic_write_json(self.char_cache_path, char.to_cache_dict(), private=False)
+
+    def clear_synced_character(self) -> None:
+        try:
+            if self.char_cache_path.exists():
+                self.char_cache_path.unlink()
+        except OSError:
+            pass
 
     def load_character_list(self) -> list[PoECharacterSummary]:
         try:
@@ -2822,6 +3223,107 @@ class PoEOAuthStore:
             ]
         }
         _atomic_write_json(self.char_list_path, payload, private=False)
+
+    @staticmethod
+    def _strip_pob_prefix(name_or_id: str) -> str:
+        raw = (name_or_id or "").strip()
+        if raw.lower().startswith("pob:"):
+            return raw[4:].strip()
+        return raw
+
+    def load_pob_characters(self) -> list[tuple[SyncedCharacter, BuildProfile | None]]:
+        """Load all persisted per-character PoB2 snapshots ordered newest-first."""
+        try:
+            if not self.pob_chars_path.exists():
+                return []
+            raw = json.loads(self.pob_chars_path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict) or not isinstance(raw.get("characters"), list):
+                return []
+            out: list[tuple[SyncedCharacter, BuildProfile | None]] = []
+            seen_keys: set[str] = set()
+            for entry in raw["characters"]:
+                if not isinstance(entry, dict):
+                    continue
+                ch_raw = entry.get("character")
+                if not isinstance(ch_raw, dict):
+                    continue
+                ch = SyncedCharacter.from_cache_dict(ch_raw)
+                if not ch.name.strip():
+                    continue
+                key = _norm_char_key(ch.name)
+                if not key or key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                prof_raw = entry.get("profile")
+                prof = BuildProfile.from_dict(prof_raw) if isinstance(prof_raw, dict) else None
+                out.append((ch, prof))
+            return out
+        except Exception:
+            return []
+
+    def get_pob_character(self, name_or_id: str) -> tuple[SyncedCharacter, BuildProfile | None] | None:
+        key = _norm_char_key(self._strip_pob_prefix(name_or_id))
+        if not key:
+            return None
+        for ch, prof in self.load_pob_characters():
+            if _norm_char_key(ch.name) == key:
+                return ch, prof
+        return None
+
+    def save_pob_character(
+        self,
+        char: SyncedCharacter,
+        profile: BuildProfile | None = None,
+    ) -> None:
+        """Upsert a PoB2 character snapshot by normalized character name (newest first)."""
+        clean_name = (char.name or "").strip()
+        if not clean_name:
+            return
+        key = _norm_char_key(clean_name)
+        existing = self.load_pob_characters()
+        updated: list[tuple[SyncedCharacter, BuildProfile | None]] = [(char, profile)]
+        for old_ch, old_prof in existing:
+            if _norm_char_key(old_ch.name) != key:
+                updated.append((old_ch, old_prof))
+        payload = {
+            "version": 1,
+            "characters": [
+                {
+                    "character": c.to_cache_dict(),
+                    "profile": p.to_dict() if p is not None else None,
+                }
+                for c, p in updated
+            ],
+        }
+        _atomic_write_json(self.pob_chars_path, payload, private=False)
+
+    def delete_pob_character(self, name_or_id: str) -> bool:
+        """Remove a saved PoB2 character snapshot by name or `pob:<Name>` id."""
+        key = _norm_char_key(self._strip_pob_prefix(name_or_id))
+        if not key:
+            return False
+        existing = self.load_pob_characters()
+        kept = [(c, p) for c, p in existing if _norm_char_key(c.name) != key]
+        if len(kept) == len(existing):
+            return False
+        payload = {
+            "version": 1,
+            "characters": [
+                {
+                    "character": c.to_cache_dict(),
+                    "profile": p.to_dict() if p is not None else None,
+                }
+                for c, p in kept
+            ],
+        }
+        _atomic_write_json(self.pob_chars_path, payload, private=False)
+        cached = self.load_synced_character()
+        if cached is not None and _norm_char_key(cached.name) == key:
+            if kept:
+                self.save_synced_character(kept[0][0])
+            else:
+                self.clear_synced_character()
+        return True
 
 
 class PoEOAuthClient:
@@ -3037,28 +3539,52 @@ class PoEOAuthClient:
                     result_box["code"] = code
                     ok_html = True
 
-                title = "PoE2 Exalt Overlay — Bağlandı" if ok_html else "PoE2 Exalt Overlay — Yetkilendirme Hatası"
-                heading = "✓ Path of Exile 2 Hesabı Bağlandı" if ok_html else "✕ Yetkilendirme Tamamlanamadı"
-                detail = (
-                    "Bu tarayıcı sekmesini kapatıp PoE2 Exalt Overlay'e dönebilirsiniz."
-                    if ok_html
-                    else html.escape(result_box.get("error") or "Bilinmeyen hata")
-                )
+                try:
+                    from .i18n import get_language
+                    cur_lang = (get_language() or "en").lower()
+                except Exception:
+                    cur_lang = "en"
+                if cur_lang.startswith("tr"):
+                    title = "PoE2 Exalt Overlay — Bağlandı" if ok_html else "PoE2 Exalt Overlay — Yetkilendirme Hatası"
+                    heading = "✓ Path of Exile 2 Hesabı Bağlandı" if ok_html else "✕ Yetkilendirme Tamamlanamadı"
+                    ok_detail = "Bu tarayıcı sekmesini kapatıp PoE2 Exalt Overlay'e dönebilirsiniz."
+                    err_fallback = "Bilinmeyen hata"
+                    html_lang = "tr"
+                elif cur_lang.startswith("zh"):
+                    title = "PoE2 Exalt Overlay — 已连接" if ok_html else "PoE2 Exalt Overlay — 授权失败"
+                    heading = "✓ Path of Exile 2 账号已连接" if ok_html else "✕ 授权未完成"
+                    ok_detail = "您可以关闭此浏览器标签页并返回 PoE2 Exalt Overlay。"
+                    err_fallback = "未知错误"
+                    html_lang = "zh-CN"
+                else:
+                    title = "PoE2 Exalt Overlay — Connected" if ok_html else "PoE2 Exalt Overlay — Authorization Error"
+                    heading = "✓ Path of Exile 2 Account Connected" if ok_html else "✕ Authorization Failed"
+                    ok_detail = "You can close this browser tab and return to PoE2 Exalt Overlay."
+                    err_fallback = "Unknown error"
+                    html_lang = "en"
+                detail = ok_detail if ok_html else html.escape(result_box.get("error") or err_fallback)
                 accent = "#3DDC84" if ok_html else "#F46060"
                 page = (
-                    "<!doctype html><html><head><meta charset='utf-8'>"
-                    f"<title>{title}</title></head>"
-                    "<body style='background:#0C0F16;color:#E7EAF2;font-family:Segoe UI,sans-serif;"
-                    "display:flex;align-items:center;justify-content:center;height:92vh;margin:0;'>"
-                    f"<div style='background:#141925;border:1.5px solid {accent};border-radius:10px;"
-                    "padding:28px 36px;max-width:480px;text-align:center;'>"
-                    f"<h2 style='color:{accent};margin:0 0 10px 0;'>{heading}</h2>"
-                    f"<p style='color:#B5BED4;font-size:14px;margin:0;'>{detail}</p>"
-                    "</div></body></html>"
+                    f"<!doctype html><html lang='{html_lang}'><head><meta charset='utf-8'>"
+                    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                    "<meta name='color-scheme' content='dark'>"
+                    f"<title>{html.escape(title)}</title></head>"
+                    "<body style='background:#0C0F16;color:#E7EAF2;font-family:Segoe UI,system-ui,sans-serif;"
+                    "display:flex;align-items:center;justify-content:center;min-height:100dvh;margin:0;padding:16px;box-sizing:border-box;'>"
+                    f"<main style='background:#141925;border:1.5px solid {accent};border-radius:10px;"
+                    "padding:28px 36px;max-width:480px;width:100%;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,0.45);'>"
+                    f"<h1 style='color:{accent};font-size:20px;margin:0 0 10px 0;'>{html.escape(heading)}</h1>"
+                    f"<p style='color:#B5BED4;font-size:14px;line-height:1.5;margin:0;'>{detail}</p>"
+                    "</main></body></html>"
                 ).encode("utf-8")
                 self.send_response(200 if ok_html else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(page)))
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(page)
@@ -3207,6 +3733,122 @@ class PoEOAuthClient:
         self.store.save_synced_character(synced)
         return synced
 
+    def parse_pob_import(
+        self,
+        raw_input: str,
+        *,
+        fallback_league: str = "",
+        fallback_name: str = "",
+        account_name: str = "",
+    ) -> ParsedPoB2Import:
+        """Parse a raw PoB2 code, XML, `.build` JSON, or PoB share link using this client's HTTP transport."""
+        return parse_pob2_character_input(
+            raw_input,
+            http_client=self.http,
+            fallback_league=fallback_league,
+            fallback_name=fallback_name,
+            account_name=account_name,
+        )
+
+    def save_imported_pob_character(
+        self,
+        parsed: ParsedPoB2Import | SyncedCharacter,
+        profile: BuildProfile | None = None,
+        *,
+        character_name: str = "",
+        fallback_league: str = "",
+        account_name: str = "",
+    ) -> tuple[SyncedCharacter, BuildProfile]:
+        """Persist a parsed PoB2 character under *character_name* (or its parsed name) and return `(SyncedCharacter, BuildProfile)`."""
+        if isinstance(parsed, ParsedPoB2Import):
+            synced = parsed.character
+            prof = profile if profile is not None else parsed.profile
+        else:
+            synced = parsed
+            prof = profile if profile is not None else synced.to_build_profile()
+        chosen_name = (character_name or synced.name or "").strip() or "PoB2 Build"
+        synced.name = chosen_name
+        if prof is not None:
+            prof.name = f"{synced.name} ({synced.char_class})" if synced.char_class else synced.name
+            prof.level = synced.level
+            if synced.char_class:
+                prof.char_class = synced.char_class
+        fb_lg = (fallback_league or "").strip()
+        if fb_lg and (not synced.league or synced.league == LOCAL_BUILD_LEAGUE_LABEL):
+            synced.league = fb_lg
+        if not synced.account_name and (account_name or "").strip():
+            acct_norm = _try_normalize_poe_ninja_account_key(account_name)
+            synced.account_name = acct_norm[0] if acct_norm is not None else account_name.strip()
+
+        c_name, c_class, c_level, _c_lg = _extract_client_char_info(self._last_client_char)
+        if c_name and c_level > synced.level and _norm_char_key(c_name) == _norm_char_key(synced.name):
+            synced.level = max(synced.level, c_level)
+            if prof is not None:
+                prof.level = synced.level
+            if not synced.char_class and c_class:
+                rc, rb, ra = _resolve_poe2_class_names("", c_class, allow_slug=True)
+                synced.char_class = rc or c_class
+                if not synced.base_class:
+                    synced.base_class = rb
+                if not synced.ascendancy_class:
+                    synced.ascendancy_class = ra
+
+        synced.synced_at = _utc_now_iso()
+        self.store.save_pob_character(synced, prof)
+        self.store.save_synced_character(synced)
+        return synced, prof
+
+    def delete_pob_character(self, name_or_id: str) -> bool:
+        """Delete a saved PoB2 character snapshot and update the cached character list."""
+        removed = self.store.delete_pob_character(name_or_id)
+        if removed and not self.is_authenticated:
+            remaining = self._build_pob_character_summaries()
+            self.store.save_character_list(remaining)
+        return removed
+
+    def _build_pob_character_summaries(
+        self,
+        *,
+        client_log_char: Any | None = None,
+        fallback_league: str = "",
+    ) -> list[PoECharacterSummary]:
+        pob_entries = self.store.load_pob_characters()
+        if not pob_entries:
+            return []
+        active_client = client_log_char if client_log_char is not None else self._last_client_char
+        c_name, c_class, c_level, _c_lg = _extract_client_char_info(active_client)
+        c_key = _norm_char_key(c_name) if (c_name and c_level > 0) else ""
+
+        summaries: list[PoECharacterSummary] = []
+        matched_current = False
+        fb_lg = (fallback_league or "").strip() or "Standard"
+        for ch, _prof in pob_entries:
+            lvl = max(1, min(100, int(ch.level or 1)))
+            disp_cls = ch.char_class
+            is_cur = False
+            if c_key and _norm_char_key(ch.name) == c_key:
+                lvl = max(lvl, c_level)
+                if not disp_cls and c_class:
+                    rc, _rb, _ra = _resolve_poe2_class_names("", c_class, allow_slug=True)
+                    disp_cls = rc or c_class
+                is_cur = True
+                matched_current = True
+            lg = ch.league.strip() if (ch.league and ch.league != LOCAL_BUILD_LEAGUE_LABEL) else fb_lg
+            summaries.append(
+                PoECharacterSummary(
+                    id=f"pob:{ch.name}",
+                    name=ch.name,
+                    char_class=disp_cls,
+                    league=lg,
+                    level=lvl,
+                    current=is_cur,
+                )
+            )
+        if summaries and not matched_current:
+            summaries[0].current = True
+        summaries.sort(key=lambda c: (not c.current, -c.level, c.name.lower()))
+        return summaries
+
     def list_characters_auto(
         self,
         *,
@@ -3217,129 +3859,27 @@ class PoEOAuthClient:
         client_log_char: Any | None = None,
         fallback_league: str = "",
     ) -> list[PoECharacterSummary]:
-        """List characters via GGG OAuth if authenticated, else aggregate `poe.ninja` + local PoB2/BuildPlanner + live `Client.txt`."""
+        """List characters via GGG OAuth 2.1 when authenticated, else saved PoB2 character snapshots only."""
+        _ = (account_name, local_builds_dir, force_refresh)
         if client_log_char is not None:
             self._last_client_char = client_log_char
 
+        pob_summaries = self._build_pob_character_summaries(
+            client_log_char=client_log_char,
+            fallback_league=fallback_league,
+        )
         if self.is_authenticated:
-            return self.list_poe2_characters(background=background)
+            oauth_chars = self.list_poe2_characters(background=background)
+            oauth_keys = {_norm_char_key(c.name) for c in oauth_chars}
+            extra_pob = [p for p in pob_summaries if _norm_char_key(p.name) not in oauth_keys]
+            for p in extra_pob:
+                p.current = False
+            combined = oauth_chars + extra_pob
+            self.store.save_character_list(combined)
+            return combined
 
-        local_pairs = discover_local_poe2_characters(local_builds_dir or None)
-        self._last_local_map = {summary.id: fpath for summary, fpath in local_pairs}
-
-        ninja_summaries: list[PoECharacterSummary] = []
-        ninja_err: PoEOAuthError | None = None
-        if _try_normalize_poe_ninja_account_key(account_name) is not None:
-            try:
-                entries = fetch_poe_ninja_characters(
-                    account_name,
-                    http_client=self.http,
-                    force_refresh=force_refresh,
-                )
-                self._last_ninja_entries = list(entries)
-                ninja_summaries = [poe_ninja_entry_to_summary(e) for e in entries]
-                ninja_summaries.sort(key=lambda c: (not c.current, -c.level, c.name.lower()))
-            except PoEOAuthError as exc:
-                self._last_ninja_entries = []
-                ninja_err = exc
-        else:
-            self._last_ninja_entries = []
-
-        c_name, c_class, c_level, c_league = _extract_client_char_info(client_log_char)
-        has_client_char = bool(c_name and c_level > 0)
-
-        if ninja_err is not None and not local_pairs and not has_client_char and not background:
-            raise ninja_err
-
-        local_summaries = [summary for summary, _fp in local_pairs]
-        client_summaries: list[PoECharacterSummary] = []
-        promoted_local: PoECharacterSummary | None = None
-
-        if has_client_char:
-            c_key = _norm_char_key(c_name)
-            resolved_cls, _rb, _ra = (
-                _resolve_poe2_class_names("", c_class, allow_slug=True) if c_class else ("", "", "")
-            )
-            disp_cclass = resolved_cls or c_class
-
-            matched_ninja: PoECharacterSummary | None = None
-            for nsum in ninja_summaries:
-                if _norm_char_key(nsum.name) == c_key:
-                    matched_ninja = nsum
-                    break
-
-            if matched_ninja is not None:
-                matched_ninja.level = max(matched_ninja.level, c_level)
-                if not matched_ninja.char_class and disp_cclass:
-                    matched_ninja.char_class = disp_cclass
-                for nsum in ninja_summaries:
-                    nsum.current = nsum is matched_ninja
-                for lsum in local_summaries:
-                    lsum.current = False
-                for entry in self._last_ninja_entries:
-                    if _norm_char_key(str(entry.get("name") or "")) == c_key:
-                        entry["level"] = max(_safe_int(entry.get("level"), 1), c_level)
-                        if not str(entry.get("className") or entry.get("class") or "").strip() and disp_cclass:
-                            entry["className"] = disp_cclass
-                        entry["isCurrent"] = True
-                    else:
-                        entry["isCurrent"] = False
-            else:
-                matched_local: PoECharacterSummary | None = None
-                for lsum in local_summaries:
-                    if _norm_char_key(lsum.name) == c_key:
-                        matched_local = lsum
-                        break
-                if matched_local is not None:
-                    matched_local.level = max(matched_local.level, c_level)
-                    if not matched_local.char_class and disp_cclass:
-                        matched_local.char_class = disp_cclass
-                    for nsum in ninja_summaries:
-                        nsum.current = False
-                    for lsum in local_summaries:
-                        lsum.current = lsum is matched_local
-                    for entry in self._last_ninja_entries:
-                        entry["isCurrent"] = False
-                    promoted_local = matched_local
-                else:
-                    default_league = (
-                        c_league
-                        or (ninja_summaries[0].league if ninja_summaries else "")
-                        or (fallback_league or "").strip()
-                        or "Standard"
-                    )
-                    for nsum in ninja_summaries:
-                        nsum.current = False
-                    for lsum in local_summaries:
-                        lsum.current = False
-                    for entry in self._last_ninja_entries:
-                        entry["isCurrent"] = False
-                    client_summaries.append(
-                        PoECharacterSummary(
-                            id=f"client:{c_name}",
-                            name=c_name,
-                            char_class=disp_cclass,
-                            league=default_league,
-                            level=c_level,
-                            current=True,
-                        )
-                    )
-            ninja_summaries.sort(key=lambda c: (not c.current, -c.level, c.name.lower()))
-        elif ninja_summaries:
-            if not any(c.current for c in ninja_summaries):
-                ninja_summaries[0].current = True
-            for lsum in local_summaries:
-                lsum.current = False
-            ninja_summaries.sort(key=lambda c: (not c.current, -c.level, c.name.lower()))
-
-        if promoted_local is not None:
-            remaining_local = [lsum for lsum in local_summaries if lsum is not promoted_local]
-            chars = [promoted_local] + ninja_summaries + remaining_local
-        else:
-            chars = client_summaries + ninja_summaries + local_summaries
-        if chars:
-            self.store.save_character_list(chars)
-        return chars
+        self.store.save_character_list(pob_summaries)
+        return pob_summaries
 
     def sync_character_auto(
         self,
@@ -3353,20 +3893,17 @@ class PoEOAuthClient:
         client_log_char: Any | None = None,
         fallback_league: str = "",
     ) -> tuple[SyncedCharacter, BuildProfile | None]:
-        """Sync character via GGG OAuth if authenticated, else resolve `client:...`, `ninja:...`, `local:...`, path, or name."""
+        """Sync character via GGG OAuth 2.1 when authenticated, else from saved PoB2 character snapshots."""
+        _ = (account_name, local_builds_dir, cached_ninja_entries, force_refresh)
         if client_log_char is not None:
             self._last_client_char = client_log_char
 
         ident = (identifier or "").strip()
-        if self.is_authenticated and not ident.startswith(("local:", "ninja:", "client:")):
-            snap = self.fetch_poe2_character(ident, background=background)
-            return snap, None
-
         if not ident:
-            raise PoEOAuthError("Senkronize edilecek karakter veya build seçilmedi.")
+            raise PoEOAuthError("Senkronize edilecek karakter seçilmedi.")
 
         active_client = client_log_char if client_log_char is not None else self._last_client_char
-        c_name, c_class, c_level, c_league = _extract_client_char_info(active_client)
+        c_name, c_class, c_level, _c_league = _extract_client_char_info(active_client)
         c_key = _norm_char_key(c_name) if (c_name and c_level > 0) else ""
 
         def _apply_client_upgrade(
@@ -3387,253 +3924,32 @@ class PoEOAuthClient:
                         snap.ascendancy_class = ra
                     if prof is not None and not prof.char_class:
                         prof.char_class = snap.char_class
+            fb_lg = (fallback_league or "").strip()
+            if fb_lg and (not snap.league or snap.league == LOCAL_BUILD_LEAGUE_LABEL):
+                snap.league = fb_lg
             return snap, prof
 
-        if ident.startswith("local:"):
-            raw_path = ident[len("local:") :].strip()
-            snap, prof = load_local_poe2_character(raw_path)
-            snap, prof = _apply_client_upgrade(snap, prof)
+        if ident.lower().startswith("pob:"):
+            found = self.store.get_pob_character(ident)
+            if found is None:
+                raw_name = PoEOAuthStore._strip_pob_prefix(ident)
+                raise PoEOAuthError(f"Kayıtlı PoB karakteri bulunamadı: '{raw_name}'.")
+            snap, prof = _apply_client_upgrade(found[0], found[1])
             self.store.save_synced_character(snap)
             return snap, prof
 
-        if ident in self._last_local_map and self._last_local_map[ident].is_file():
-            snap, prof = load_local_poe2_character(self._last_local_map[ident])
-            snap, prof = _apply_client_upgrade(snap, prof)
+        if self.is_authenticated:
+            snap = self.fetch_poe2_character(ident, background=background)
+            return snap, None
+
+        found_by_name = self.store.get_pob_character(ident)
+        if found_by_name is not None:
+            snap, prof = _apply_client_upgrade(found_by_name[0], found_by_name[1])
             self.store.save_synced_character(snap)
             return snap, prof
 
-        if ident.lower().endswith((".xml", ".build")):
-            cand_path = Path(ident).expanduser()
-            if cand_path.is_file():
-                snap, prof = load_local_poe2_character(cand_path)
-                snap, prof = _apply_client_upgrade(snap, prof)
-                self.store.save_synced_character(snap)
-                return snap, prof
+        raise PoEOAuthError(
+            f"'{ident}' karakteri bulunamadı — lütfen 📋 PoB butonuyla PoB kodunu yapıştırın veya GGG OAuth ile bağlanın."
+        )
 
-        acct_norm = _try_normalize_poe_ninja_account_key(account_name)
-
-        def _build_client_only_synced(target_name: str, ninja_pool: list[dict[str, Any]]) -> tuple[SyncedCharacter, BuildProfile]:
-            target_key = _norm_char_key(target_name)
-            resolved_name = c_name if (c_key == target_key and c_name) else target_name
-            raw_cls = c_class if c_key == target_key else ""
-            resolved_lvl = c_level if (c_key == target_key and c_level > 0) else 0
-            resolved_league = c_league if c_key == target_key else ""
-
-            if not raw_cls or resolved_lvl <= 0 or not resolved_league:
-                for cached_sum in self.store.load_character_list():
-                    if cached_sum.id == f"client:{target_name}" or _norm_char_key(cached_sum.name) == target_key:
-                        if not raw_cls and cached_sum.char_class:
-                            raw_cls = cached_sum.char_class
-                        if resolved_lvl <= 0 and cached_sum.level > 0:
-                            resolved_lvl = cached_sum.level
-                        if not resolved_league and cached_sum.league:
-                            resolved_league = cached_sum.league
-                        break
-
-            if not resolved_league:
-                if ninja_pool:
-                    resolved_league = str(ninja_pool[0].get("league") or ninja_pool[0].get("leagueName") or "").strip()
-                if not resolved_league:
-                    resolved_league = (fallback_league or "").strip() or "Standard"
-
-            char_class, base_class, ascendancy_class = (
-                _resolve_poe2_class_names("", raw_cls, allow_slug=True) if raw_cls else ("", "", "")
-            )
-            synced = SyncedCharacter(
-                name=resolved_name,
-                char_class=char_class or raw_cls,
-                base_class=base_class,
-                ascendancy_class=ascendancy_class,
-                league=resolved_league,
-                level=max(1, min(100, resolved_lvl or 1)),
-                account_name=(acct_norm[0] if acct_norm is not None else (account_name or "").strip()),
-                synced_at=_utc_now_iso(),
-            )
-            prof = _build_profile_for_metadata_only(synced, source="client_log")
-            self.store.save_synced_character(synced)
-            return synced, prof
-
-        if ident.startswith("client:"):
-            target_name = ident[len("client:") :].strip()
-            if not target_name:
-                raise PoEOAuthError("Senkronize edilecek karakter adı seçilmedi.")
-            target_key = _norm_char_key(target_name)
-
-            entries: list[dict[str, Any]]
-            if force_refresh and acct_norm is not None and cached_ninja_entries is None:
-                try:
-                    entries = fetch_poe_ninja_characters(
-                        account_name,
-                        http_client=self.http,
-                        force_refresh=True,
-                    )
-                    self._last_ninja_entries = list(entries)
-                except PoEOAuthError:
-                    entries = list(self._last_ninja_entries)
-            elif cached_ninja_entries is not None:
-                entries = list(cached_ninja_entries)
-            else:
-                entries = list(self._last_ninja_entries)
-                if not entries and acct_norm is not None:
-                    try:
-                        entries = fetch_poe_ninja_characters(
-                            account_name,
-                            http_client=self.http,
-                            force_refresh=force_refresh,
-                        )
-                        self._last_ninja_entries = list(entries)
-                    except PoEOAuthError:
-                        entries = []
-
-            for e in entries:
-                if _norm_char_key(str(e.get("name") or "")) == target_key:
-                    snap, prof = synced_character_from_poe_ninja_entry(
-                        e,
-                        local_dir=local_builds_dir or None,
-                    )
-                    if not snap.account_name and acct_norm is not None:
-                        snap.account_name = acct_norm[0]
-                    snap, prof = _apply_client_upgrade(snap, prof)
-                    self.store.save_synced_character(snap)
-                    return snap, prof
-
-            local_pairs = discover_local_poe2_characters(local_builds_dir or None)
-            self._last_local_map = {summary.id: fpath for summary, fpath in local_pairs}
-            matched_local_paths = [
-                fpath
-                for loc_sum, fpath in local_pairs
-                if _norm_char_key(loc_sum.name) == target_key or _norm_char_key(fpath.stem) == target_key
-            ]
-            matched_local_paths.sort(key=lambda p: (0 if p.suffix.lower() == ".xml" else 1))
-            for mpath in matched_local_paths:
-                try:
-                    snap, prof = load_local_poe2_character(mpath)
-                except PoEOAuthError:
-                    continue
-                if not snap.account_name and acct_norm is not None:
-                    snap.account_name = acct_norm[0]
-                snap, prof = _apply_client_upgrade(snap, prof)
-                self.store.save_synced_character(snap)
-                return snap, prof
-
-            return _build_client_only_synced(target_name, entries)
-
-        if ident.startswith("ninja:"):
-            parts = ident.split(":", 2)
-            target_league_url = parts[1].strip().lower() if len(parts) == 3 else ""
-            target_name = parts[-1].strip()
-            target_key = _norm_char_key(target_name)
-
-            def _match_ninja(pool: list[dict[str, Any]]) -> dict[str, Any] | None:
-                if target_league_url:
-                    for e in pool:
-                        if (
-                            str(e.get("leagueUrl") or "").strip().lower() == target_league_url
-                            and _norm_char_key(str(e.get("name") or "")) == target_key
-                        ):
-                            return e
-                for e in pool:
-                    if _norm_char_key(str(e.get("name") or "")) == target_key:
-                        return e
-                return None
-
-            did_fetch = False
-            if force_refresh and acct_norm is not None and cached_ninja_entries is None:
-                entries = fetch_poe_ninja_characters(
-                    account_name,
-                    http_client=self.http,
-                    force_refresh=True,
-                )
-                self._last_ninja_entries = list(entries)
-                did_fetch = True
-            else:
-                entries = (
-                    list(cached_ninja_entries)
-                    if cached_ninja_entries is not None
-                    else list(self._last_ninja_entries)
-                )
-            matched = _match_ninja(entries)
-            if matched is None and acct_norm is not None and not did_fetch:
-                entries = fetch_poe_ninja_characters(
-                    account_name,
-                    http_client=self.http,
-                    force_refresh=force_refresh,
-                )
-                self._last_ninja_entries = list(entries)
-                matched = _match_ninja(entries)
-            if matched is None:
-                raise PoEOAuthError(f"poe.ninja üzerinde '{target_name}' karakteri bulunamadı.")
-
-            snap, prof = synced_character_from_poe_ninja_entry(
-                matched,
-                local_dir=local_builds_dir or None,
-            )
-            if not snap.account_name and acct_norm is not None:
-                snap.account_name = acct_norm[0]
-            snap, prof = _apply_client_upgrade(snap, prof)
-            self.store.save_synced_character(snap)
-            return snap, prof
-
-        # Plain character or build name lookup: check poe.ninja first, then local PoB2 / BuildPlanner, then Client.txt
-        ident_key = _norm_char_key(ident)
-        ninja_err: PoEOAuthError | None = None
-        if force_refresh and acct_norm is not None and cached_ninja_entries is None:
-            try:
-                entries = fetch_poe_ninja_characters(
-                    account_name,
-                    http_client=self.http,
-                    force_refresh=True,
-                )
-                self._last_ninja_entries = list(entries)
-            except PoEOAuthError as exc:
-                entries = list(self._last_ninja_entries)
-                ninja_err = exc
-        else:
-            entries = (
-                list(cached_ninja_entries)
-                if cached_ninja_entries is not None
-                else list(self._last_ninja_entries)
-            )
-            if not entries and acct_norm is not None:
-                try:
-                    entries = fetch_poe_ninja_characters(
-                        account_name,
-                        http_client=self.http,
-                        force_refresh=force_refresh,
-                    )
-                    self._last_ninja_entries = list(entries)
-                except PoEOAuthError as exc:
-                    ninja_err = exc
-
-        for e in entries:
-            if _norm_char_key(str(e.get("name") or "")) == ident_key:
-                snap, prof = synced_character_from_poe_ninja_entry(
-                    e,
-                    local_dir=local_builds_dir or None,
-                )
-                if not snap.account_name and acct_norm is not None:
-                    snap.account_name = acct_norm[0]
-                snap, prof = _apply_client_upgrade(snap, prof)
-                self.store.save_synced_character(snap)
-                return snap, prof
-
-        local_pairs = discover_local_poe2_characters(local_builds_dir or None)
-        self._last_local_map = {summary.id: fpath for summary, fpath in local_pairs}
-        for loc_sum, fpath in local_pairs:
-            if (
-                loc_sum.id == ident
-                or _norm_char_key(loc_sum.name) == ident_key
-                or _norm_char_key(fpath.stem) == ident_key
-            ):
-                snap, prof = load_local_poe2_character(fpath)
-                snap, prof = _apply_client_upgrade(snap, prof)
-                self.store.save_synced_character(snap)
-                return snap, prof
-
-        if c_key and c_key == ident_key:
-            return _build_client_only_synced(c_name, entries)
-
-        if ninja_err is not None:
-            raise ninja_err
-        raise PoEOAuthError(f"'{ident}' adlı karakter veya yerel PoB2/.build dosyası bulunamadı.")
 

@@ -130,6 +130,7 @@ class IngameDockWidget(QWidget):
         self._live_latest_listing: object | None = None
         self._live_vdock_enabled: bool = True
         self._live_alert_pulse_on: bool = False
+        self._reduced_motion: bool = False
         self._live_alert_timer = QTimer(self)
         self._live_alert_timer.setInterval(420)
         self._live_alert_timer.timeout.connect(self._on_live_alert_pulse_tick)
@@ -915,9 +916,27 @@ class IngameDockWidget(QWidget):
         self._set_widget_alert_props(self.live_quick_ho_btn, state, pulse)
         self._set_widget_alert_props(self.collapsed_ho_btn, state, pulse)
 
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion:
+            if self._live_alert_timer.isActive():
+                self._live_alert_timer.stop()
+            self._live_alert_pulse_on = self._live_unread_count > 0
+            self._apply_live_alert_visuals()
+        elif self._live_unread_count > 0 and self.isVisible() and not self._live_alert_timer.isActive():
+            self._live_alert_timer.start()
+
+    def hideEvent(self, event) -> None:  # type: ignore[override]
+        if self._live_alert_timer.isActive():
+            self._live_alert_timer.stop()
+        super().hideEvent(event)
+
     def _on_live_alert_pulse_tick(self) -> None:
-        if self._live_unread_count <= 0:
-            self.stop_live_alert_flash()
+        if self._live_unread_count <= 0 or self._reduced_motion:
+            if self._live_unread_count <= 0:
+                self.stop_live_alert_flash()
+            elif self._live_alert_timer.isActive():
+                self._live_alert_timer.stop()
             return
         self._live_alert_pulse_on = not self._live_alert_pulse_on
         self._apply_live_alert_visuals()
@@ -955,9 +974,11 @@ class IngameDockWidget(QWidget):
             self._set_chip_variant(self.collapsed_live_btn, "DockLivePillUnread")
             self.collapsed_live_btn.setToolTip(tip)
 
-            if not self._live_alert_timer.isActive():
-                self._live_alert_pulse_on = True
+            self._live_alert_pulse_on = True
+            if not self._reduced_motion and not self._live_alert_timer.isActive():
                 self._live_alert_timer.start()
+            elif self._reduced_motion and self._live_alert_timer.isActive():
+                self._live_alert_timer.stop()
         elif active > 0:
             self.live_pill_btn.setText(
                 self._tr_fallback("dock.live.active", "⚡ {count} Canlı", count=active)

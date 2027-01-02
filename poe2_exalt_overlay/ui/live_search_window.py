@@ -1111,6 +1111,9 @@ class _LiveStatFilterRow(SharedStatFilterRow):
         max_val: float | None = None,
         option_id: int | None = None,
         option_text: str = "",
+        item_class: str = "",
+        min_ilvl: int = 0,
+        max_ilvl: int = 0,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(
@@ -1120,6 +1123,9 @@ class _LiveStatFilterRow(SharedStatFilterRow):
             max_val=max_val,
             option_id=option_id,
             option_text=option_text,
+            item_class=item_class,
+            min_ilvl=min_ilvl,
+            max_ilvl=max_ilvl,
             parent=parent,
         )
 
@@ -1213,6 +1219,7 @@ class LiveSearchWindow(QDialog):
 
         # Kalıcı uyarı / yanıp sönme durumu
         self._alert_pulse_on: bool = False
+        self._reduced_motion: bool = False
         self._alert_taskbar_active: bool = False
         self._suppress_activate_ack_until: float = 0.0
         self._alert_pulse_timer = QTimer(self)
@@ -1433,7 +1440,7 @@ class LiveSearchWindow(QDialog):
         self.flt_ilvl_spin = DarkSpinBox()
         self.flt_ilvl_spin.setRange(0, 100)
         self.flt_ilvl_spin.setFixedSize(72, 26)
-        self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
+        self.flt_ilvl_spin.valueChanged.connect(lambda _v: self._on_filter_ilvl_changed())
         row2.addWidget(self.flt_ilvl_spin)
 
         ilvl_sep = QLabel("–")
@@ -1443,7 +1450,7 @@ class LiveSearchWindow(QDialog):
         self.flt_ilvl_max_spin = DarkSpinBox()
         self.flt_ilvl_max_spin.setRange(0, 100)
         self.flt_ilvl_max_spin.setFixedSize(72, 26)
-        self.flt_ilvl_max_spin.valueChanged.connect(lambda _v: self._refresh_query_preview())
+        self.flt_ilvl_max_spin.valueChanged.connect(lambda _v: self._on_filter_ilvl_changed())
         row2.addWidget(self.flt_ilvl_max_spin)
         row2.addStretch(1)
         fc_lay.addLayout(row2)
@@ -3384,13 +3391,25 @@ class LiveSearchWindow(QDialog):
                 self._alert_taskbar_active = False
             self._apply_alert_pulse_styles()
 
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion:
+            if self._alert_pulse_timer.isActive():
+                self._alert_pulse_timer.stop()
+            self._alert_pulse_on = self.total_unread_count() > 0
+            self._apply_alert_pulse_styles()
+        elif self.total_unread_count() > 0 and self.isVisible() and not self._alert_pulse_timer.isActive():
+            self._alert_pulse_timer.start()
+
     def _trigger_live_drop_alert(self, latest_added: TradeListing | None) -> None:
         """Yeni ilan düştüğünde 3sn ses, yanıp sönen kehribar uyarı ve görev çubuğu bildirimi başlatır."""
         if self._sound_enabled:
             play_live_drop_alert(enabled=True, duration_s=3.0)
-        if not self._alert_pulse_timer.isActive():
-            self._alert_pulse_on = True
+        self._alert_pulse_on = True
+        if not self._reduced_motion and not self._alert_pulse_timer.isActive():
             self._alert_pulse_timer.start()
+        elif self._reduced_motion and self._alert_pulse_timer.isActive():
+            self._alert_pulse_timer.stop()
         if not self.isVisible() or not self.isActiveWindow():
             if self.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
                 flash_window_taskbar(int(self.winId()), start=True, count=0, until_focus=True)
@@ -3401,6 +3420,10 @@ class LiveSearchWindow(QDialog):
     def _on_alert_pulse_tick(self) -> None:
         if self.total_unread_count() <= 0:
             self.stop_drop_alert_feedback(stop_audio=False, stop_flash=True)
+            return
+        if self._reduced_motion:
+            if self._alert_pulse_timer.isActive():
+                self._alert_pulse_timer.stop()
             return
         self._alert_pulse_on = not self._alert_pulse_on
         self._apply_alert_pulse_styles()
@@ -3765,6 +3788,17 @@ class LiveSearchWindow(QDialog):
         self._on_item_suggestion_picked(sug)
         self._on_apply_filters_clicked()
 
+    def _sync_stat_rows_item_context(self) -> None:
+        cls = str(self.flt_cat_combo.currentData() or "") if hasattr(self, "flt_cat_combo") else ""
+        min_ilv = int(self.flt_ilvl_spin.value()) if hasattr(self, "flt_ilvl_spin") else 0
+        max_ilv = int(self.flt_ilvl_max_spin.value()) if hasattr(self, "flt_ilvl_max_spin") else 0
+        for row in self._stat_rows:
+            row.set_item_context(cls, min_ilvl=min_ilv, max_ilvl=max_ilv)
+
+    def _on_filter_ilvl_changed(self) -> None:
+        self._sync_stat_rows_item_context()
+        self._refresh_query_preview()
+
     def _refresh_studio_helpers(self) -> None:
         cls = str(self.flt_cat_combo.currentData() or "")
         rar = str(self.flt_rarity_combo.currentData() or "any")
@@ -3782,6 +3816,7 @@ class LiveSearchWindow(QDialog):
             self.flt_name_edit.set_scope(cls, rar)
         if hasattr(self, "smart_chips_bar"):
             self.smart_chips_bar.update_context(cls, rar, raw_name)
+        self._sync_stat_rows_item_context()
         self._refresh_query_preview()
 
     def _refresh_query_preview(self) -> None:
@@ -3824,6 +3859,9 @@ class LiveSearchWindow(QDialog):
         option_id: int | None = None,
         option_text: str = "",
     ) -> _LiveStatFilterRow:
+        cls = str(self.flt_cat_combo.currentData() or "") if hasattr(self, "flt_cat_combo") else ""
+        min_ilv = int(self.flt_ilvl_spin.value()) if hasattr(self, "flt_ilvl_spin") else 0
+        max_ilv = int(self.flt_ilvl_max_spin.value()) if hasattr(self, "flt_ilvl_max_spin") else 0
         row = _LiveStatFilterRow(
             self._current_catalog_entries(),
             stat_id=stat_id,
@@ -3831,6 +3869,9 @@ class LiveSearchWindow(QDialog):
             max_val=max_val,
             option_id=option_id,
             option_text=option_text,
+            item_class=cls,
+            min_ilvl=min_ilv,
+            max_ilvl=max_ilv,
             parent=self.filter_card,
         )
         row.removed.connect(self._remove_stat_row)
@@ -3963,11 +4004,6 @@ class LiveSearchWindow(QDialog):
         label_lbl.setStyleSheet("color:#F5E2B8;font-size:12px;font-weight:700;background:transparent;")
         hdr.addWidget(label_lbl)
 
-        chips_lay = QHBoxLayout()
-        chips_lay.setContentsMargins(2, 0, 2, 0)
-        chips_lay.setSpacing(4)
-        hdr.addLayout(chips_lay)
-
         unread_btn = QPushButton()
         unread_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         unread_btn.setToolTip(_tr("live.watch.mark_read_tip", "Okundu olarak işaretle"))
@@ -4067,6 +4103,13 @@ class LiveSearchWindow(QDialog):
         hdr.addWidget(rm_btn)
 
         card_lay.addLayout(hdr)
+
+        # Compact second row for filter summary chips so header action buttons never clip
+        chips_lay = QHBoxLayout()
+        chips_lay.setContentsMargins(28, 0, 8, 2)
+        chips_lay.setSpacing(4)
+        chips_lay.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        card_lay.addLayout(chips_lay)
 
         # Collapsible body with diagnostic line + waiting label + embedded feed table
         body = QWidget()
@@ -4348,6 +4391,13 @@ class LiveSearchWindow(QDialog):
         tbl = sess.table
         if tbl is None:
             return
+        tbl.setUpdatesEnabled(False)
+        try:
+            self._render_watch_feed_inner(sess, tbl)
+        finally:
+            tbl.setUpdatesEnabled(True)
+
+    def _render_watch_feed_inner(self, sess: LiveWatchSession, tbl: QTableWidget) -> None:
         self._cleanup_table_widgets(tbl)
         tbl.setRowCount(0)
 

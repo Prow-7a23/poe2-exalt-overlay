@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QBoxLayout,
@@ -31,6 +31,13 @@ from ...socketables import (
     _norm_key,
     simulate_socket_loadout,
 )
+from ..item_preview_popup import _get_icon_fetcher
+from ..item_socket_visual import (
+    make_socketable_fallback_icon,
+    make_socketable_fallback_pixmap,
+    resolve_socketable_icon_url,
+)
+from ..table_perf import batch_table_update
 from ..theme import format_exalted
 
 _FAM_COLORS: dict[str, str] = {
@@ -47,6 +54,7 @@ class SocketablesPanel(QWidget):
     """Canlı fiyatlı Soketlenebilir karşılaştırma tablosu + interaktif Slot Simülatörü."""
 
     lookup_market_requested = Signal(str)
+    slots_visual_changed = Signal(int, int, object)  # total_slots, active_slot, slot_choices
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -63,6 +71,13 @@ class SocketablesPanel(QWidget):
         self._slot_buttons: list[QPushButton] = []
         self._family_buttons: dict[str, QPushButton] = {}
         self._updating_ui = False
+
+        self._icon_fetcher = _get_icon_fetcher()
+        self._icon_cache: dict[str, QIcon] = {}
+        self._pix_cache: dict[str, QPixmap] = {}
+        self._url_to_rows: dict[str, list[int]] = {}
+        self._insp_icon_url: str = ""
+        self._icon_fetcher.icon_ready.connect(self._on_icon_ready)
 
         self._build_ui()
         self.retranslate_ui()
@@ -215,8 +230,9 @@ class SocketablesPanel(QWidget):
         self.table = QTableWidget(0, 7)
         self.table.setAlternatingRowColors(True)
         self.table.setWordWrap(False)
+        self.table.setIconSize(QSize(22, 22))
         self.table.verticalHeader().setVisible(False)
-        self.table.verticalHeader().setDefaultSectionSize(28)
+        self.table.verticalHeader().setDefaultSectionSize(30)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -234,11 +250,23 @@ class SocketablesPanel(QWidget):
 
         self._insp_hdr_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self._insp_hdr_box.setSpacing(6)
+        insp_title_row = QHBoxLayout()
+        insp_title_row.setContentsMargins(0, 0, 0, 0)
+        insp_title_row.setSpacing(6)
+        self.insp_icon_lbl = QLabel()
+        self.insp_icon_lbl.setFixedSize(26, 26)
+        self.insp_icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.insp_icon_lbl.setStyleSheet(
+            "background:#0E121B;border:1px solid #2D364B;border-radius:5px;"
+        )
+        insp_title_row.addWidget(self.insp_icon_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+
         self.insp_title_lbl = QLabel()
         self.insp_title_lbl.setWordWrap(True)
         self.insp_title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.insp_title_lbl.setStyleSheet("color:#F3CA63;font-size:12px;font-weight:700;background:transparent;")
-        self._insp_hdr_box.addWidget(self.insp_title_lbl, 1)
+        insp_title_row.addWidget(self.insp_title_lbl, 1)
+        self._insp_hdr_box.addLayout(insp_title_row, 1)
 
         insp_btns = QHBoxLayout()
         insp_btns.setContentsMargins(0, 0, 0, 0)
@@ -282,6 +310,83 @@ class SocketablesPanel(QWidget):
         extra = 1 if self.plus_one_chk.isChecked() else 0
         return min(3, base + extra)
 
+    def _get_option_pixmap(self, opt: SocketableOption | None, size: int = 22) -> QPixmap:
+        if opt is None:
+            return QPixmap()
+        url = resolve_socketable_icon_url(opt)
+        if url:
+            cached_pm = self._pix_cache.get(url)
+            if cached_pm is not None and not cached_pm.isNull():
+                return cached_pm
+            raw = self._icon_fetcher.get_cached(url)
+            if raw:
+                pm = QPixmap()
+                if pm.loadFromData(raw):
+                    self._pix_cache[url] = pm
+                    self._icon_cache[url] = QIcon(pm)
+                    return pm
+            self._icon_fetcher.fetch_async(url)
+        return make_socketable_fallback_pixmap(opt.item.family, size=size)
+
+    def _get_option_icon(self, opt: SocketableOption | None, size: int = 22) -> QIcon:
+        if opt is None:
+            return QIcon()
+        url = resolve_socketable_icon_url(opt)
+        if url:
+            cached = self._icon_cache.get(url)
+            if cached is not None:
+                return cached
+            raw = self._icon_fetcher.get_cached(url)
+            if raw:
+                pm = QPixmap()
+                if pm.loadFromData(raw):
+                    self._pix_cache[url] = pm
+                    icon = QIcon(pm)
+                    self._icon_cache[url] = icon
+                    return icon
+            self._icon_fetcher.fetch_async(url)
+        return make_socketable_fallback_icon(opt.item.family, size=size)
+
+    def _on_icon_ready(self, url: str, data: bytes) -> None:
+        if not url or not data:
+            return
+        pm = QPixmap()
+        if not pm.loadFromData(data):
+            return
+        icon = QIcon(pm)
+        self._pix_cache[url] = pm
+        self._icon_cache[url] = icon
+        for r in self._url_to_rows.get(url, ()):
+            if 0 <= r < self.table.rowCount():
+                it = self.table.item(r, 0)
+                if it is not None:
+                    it.setIcon(icon)
+        # Update equipped slot buttons if matching
+        for idx, btn in enumerate(self._slot_buttons):
+            opt = self._slot_choices.get(idx)
+            if opt is not None and resolve_socketable_icon_url(opt) == url:
+                btn.setIcon(icon)
+                btn.setIconSize(QSize(16, 16))
+        if url == self._insp_icon_url and hasattr(self, "insp_icon_lbl"):
+            self.insp_icon_lbl.setPixmap(
+                pm.scaled(22, 22, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            )
+
+    def _emit_slots_visual(self) -> None:
+        self.slots_visual_changed.emit(
+            self._effective_slot_count(),
+            self._active_slot,
+            dict(self._slot_choices),
+        )
+
+    def select_slot(self, idx: int) -> None:
+        """Select a simulator socket slot externally (e.g. from CraftItemVisualCard click)."""
+        count = self._effective_slot_count()
+        if count <= 0:
+            return
+        clamped = max(0, min(count - 1, int(idx)))
+        self._on_slot_clicked(clamped)
+
     def _rebuild_slot_buttons(self) -> None:
         while self.slot_container.count():
             child = self.slot_container.takeAt(0)
@@ -307,14 +412,19 @@ class SocketablesPanel(QWidget):
             btn.setChecked(idx == self._active_slot)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setToolTip(opt.item.name if opt else t("sock.slot_tip"))
+            if opt is not None:
+                btn.setIcon(self._get_option_icon(opt, size=16))
+                btn.setIconSize(QSize(16, 16))
             btn.clicked.connect(lambda _chk=False, s=idx: self._on_slot_clicked(s))
             self.slot_container.addWidget(btn)
             self._slot_buttons.append(btn)
+        self._emit_slots_visual()
 
     def _on_slot_clicked(self, idx: int) -> None:
         self._active_slot = idx
         for i, b in enumerate(self._slot_buttons):
             b.setChecked(i == idx)
+        self._emit_slots_visual()
 
     def _on_sim_option_changed(self, _checked: bool = False) -> None:
         if self._updating_ui:
@@ -494,78 +604,86 @@ class SocketablesPanel(QWidget):
             filtered.sort(key=lambda o: (-o.score, o.unit_price_ex if o.unit_price_ex is not None else 1e9))
 
         self._visible_options = filtered
-        self.table.setRowCount(len(filtered))
-
+        self._url_to_rows.clear()
         is_shaman = self.shaman_chk.isChecked()
-        for r, opt in enumerate(filtered):
-            name_txt = opt.item.name
-            if opt.is_meta:
-                name_txt = f"★ {name_txt}"
-            it_name = QTableWidgetItem(name_txt)
-            it_name.setForeground(QColor("#F3CA63" if opt.is_meta else "#E7EAF2"))
-            if opt.warnings:
-                it_name.setToolTip(" · ".join(opt.warnings))
-            self.table.setItem(r, 0, it_name)
+        with batch_table_update(self.table):
+            self.table.setRowCount(len(filtered))
+            for r, opt in enumerate(filtered):
+                name_txt = opt.item.name
+                if opt.is_meta:
+                    name_txt = f"★ {name_txt}"
+                it_name = QTableWidgetItem(name_txt)
+                it_name.setForeground(QColor("#F3CA63" if opt.is_meta else "#E7EAF2"))
+                icon_url = resolve_socketable_icon_url(opt)
+                if icon_url:
+                    self._url_to_rows.setdefault(icon_url, []).append(r)
+                it_name.setIcon(self._get_option_icon(opt, size=22))
+                if opt.warnings:
+                    it_name.setToolTip(" · ".join(opt.warnings))
+                self.table.setItem(r, 0, it_name)
 
-            fam_lbl = opt.item.family
-            if opt.item.family == "AbyssalEye":
-                fam_lbl = "Abyss Eye"
-            elif opt.item.family == "SoulCore":
-                fam_lbl = "Soul Core"
-            it_fam = QTableWidgetItem(fam_lbl)
-            it_fam.setForeground(QColor(_FAM_COLORS.get(opt.item.family, "#CFD6E6")))
-            it_fam.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.table.setItem(r, 1, it_fam)
+                fam_lbl = opt.item.family
+                if opt.item.family == "AbyssalEye":
+                    fam_lbl = "Abyss Eye"
+                elif opt.item.family == "SoulCore":
+                    fam_lbl = "Soul Core"
+                it_fam = QTableWidgetItem(fam_lbl)
+                it_fam.setForeground(QColor(_FAM_COLORS.get(opt.item.family, "#CFD6E6")))
+                it_fam.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.table.setItem(r, 1, it_fam)
 
-            mod_txt = " / ".join(opt.effect.mods[:2])
-            if opt.effect.bonded and is_shaman:
-                mod_txt += f"  [Bonded: {opt.effect.bonded[0]}]"
-            it_mod = QTableWidgetItem(mod_txt)
-            it_mod.setToolTip("\n".join(list(opt.effect.mods) + [f"[Bonded] {b}" for b in opt.effect.bonded]))
-            self.table.setItem(r, 2, it_mod)
+                mod_txt = " / ".join(opt.effect.mods[:2])
+                if opt.effect.bonded and is_shaman:
+                    mod_txt += f"  [Bonded: {opt.effect.bonded[0]}]"
+                it_mod = QTableWidgetItem(mod_txt)
+                it_mod.setToolTip("\n".join(list(opt.effect.mods) + [f"[Bonded] {b}" for b in opt.effect.bonded]))
+                self.table.setItem(r, 2, it_mod)
 
-            d_txt = opt.delta_summary
-            if opt.fixes_build_gap:
-                d_txt = f"{d_txt} ★"
-            it_delta = QTableWidgetItem(d_txt)
-            it_delta.setForeground(QColor("#6EE7A8" if opt.delta_pct > 0 or opt.fixes_build_gap else "#CFD6E6"))
-            if opt.fixes_build_gap:
-                it_delta.setToolTip(opt.fixes_build_gap)
-            self.table.setItem(r, 3, it_delta)
+                d_txt = opt.delta_summary
+                if opt.fixes_build_gap:
+                    d_txt = f"{d_txt} ★"
+                it_delta = QTableWidgetItem(d_txt)
+                it_delta.setForeground(QColor("#6EE7A8" if opt.delta_pct > 0 or opt.fixes_build_gap else "#CFD6E6"))
+                if opt.fixes_build_gap:
+                    it_delta.setToolTip(opt.fixes_build_gap)
+                self.table.setItem(r, 3, it_delta)
 
-            fp_txt = f"{opt.value_score:.2f}" if opt.value_score > 0 else "—"
-            it_fp = QTableWidgetItem(fp_txt)
-            it_fp.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            self.table.setItem(r, 4, it_fp)
+                fp_txt = f"{opt.value_score:.2f}" if opt.value_score > 0 else "—"
+                it_fp = QTableWidgetItem(fp_txt)
+                it_fp.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(r, 4, it_fp)
 
-            copies = 1 if opt.effect.limit == 1 else min(opt.max_copies, slot_count)
-            if opt.unit_price_ex is not None:
-                p_total = opt.unit_price_ex * copies
-                p_txt = format_exalted(p_total) if copies == 1 else f"{format_exalted(p_total)} ({copies}x)"
-                it_price = QTableWidgetItem(p_txt)
-                it_price.setForeground(QColor("#F3CA63"))
-                if opt.divine_unit and opt.divine_unit >= 0.5:
-                    it_price.setToolTip(f"~{opt.divine_unit:.2f} Div / ea")
-            else:
-                it_price = QTableWidgetItem("—")
-                it_price.setForeground(QColor("#8A93A6"))
-            it_price.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            self.table.setItem(r, 5, it_price)
+                copies = 1 if opt.effect.limit == 1 else min(opt.max_copies, slot_count)
+                if opt.unit_price_ex is not None:
+                    p_total = opt.unit_price_ex * copies
+                    p_txt = format_exalted(p_total) if copies == 1 else f"{format_exalted(p_total)} ({copies}x)"
+                    it_price = QTableWidgetItem(p_txt)
+                    it_price.setForeground(QColor("#F3CA63"))
+                    if opt.divine_unit and opt.divine_unit >= 0.5:
+                        it_price.setToolTip(f"~{opt.divine_unit:.2f} Div / ea")
+                else:
+                    it_price = QTableWidgetItem("—")
+                    it_price.setForeground(QColor("#8A93A6"))
+                it_price.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(r, 5, it_price)
 
-            if opt.change_7d is not None:
-                ch_txt = f"{opt.change_7d:+.1f}%"
-                it_ch = QTableWidgetItem(ch_txt)
-                it_ch.setForeground(QColor("#6EE7A8" if opt.change_7d >= 0 else "#F48B8B"))
-            else:
-                it_ch = QTableWidgetItem("—")
-                it_ch.setForeground(QColor("#8A93A6"))
-            it_ch.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            self.table.setItem(r, 6, it_ch)
+                if opt.change_7d is not None:
+                    ch_txt = f"{opt.change_7d:+.1f}%"
+                    it_ch = QTableWidgetItem(ch_txt)
+                    it_ch.setForeground(QColor("#6EE7A8" if opt.change_7d >= 0 else "#F48B8B"))
+                else:
+                    it_ch = QTableWidgetItem("—")
+                    it_ch.setForeground(QColor("#8A93A6"))
+                it_ch.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(r, 6, it_ch)
 
         if filtered:
             self.table.selectRow(0)
             self._show_inspector(filtered[0])
         else:
+            self._insp_icon_url = ""
+            if hasattr(self, "insp_icon_lbl"):
+                self.insp_icon_lbl.setPixmap(QPixmap())
             self.insp_title_lbl.setText(t("sock.empty_title"))
             self.insp_mods_lbl.setText(t("sock.empty_body"))
             self.insp_warn_lbl.hide()
@@ -577,6 +695,13 @@ class SocketablesPanel(QWidget):
         return None
 
     def _show_inspector(self, opt: SocketableOption) -> None:
+        self._insp_icon_url = resolve_socketable_icon_url(opt)
+        if hasattr(self, "insp_icon_lbl"):
+            pm = self._get_option_pixmap(opt, size=22)
+            if not pm.isNull():
+                self.insp_icon_lbl.setPixmap(
+                    pm.scaled(22, 22, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                )
         meta = [opt.item.family, opt.item.tier.title()]
         if opt.unit_price_ex is not None:
             meta.append(f"{format_exalted(opt.unit_price_ex)} / ea")

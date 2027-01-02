@@ -21,6 +21,131 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.70.0",
+        date="2027-01-02",
+        title={
+            "tr": "Tek Tık 📋 PoB Kodu & Bağlantısı ile Karakter, 3 Yüzük / 6 Muska / 3 Silah Seti Birebir Paperdoll ve Pasif Ağacı Senkronizasyonu",
+            "en": "1-Click 📋 PoB Code & Share-Link Character Sync, 1-for-1 Paperdoll Replacement (3 Rings, 6 Charms, 3 Weapon Sets) & Multi-Character Manager",
+            "zh": "一键 📋 PoB 代码与分享链接角色同步、1:1 装备面板完整替换（3 戒指 / 6 护符 / 3 武器组）与多角色管理",
+        },
+        features={
+            "tr": [
+                "**Üst Çubukta Tek Tık `📋 PoB` Karakter & Ekipman Senkronizasyonu (`ui/dashboard_window.py`, `ui/pob_import_dialog.py`, `ui/app.py`, `ui/tabs/build_tab.py`)**: `poe.ninja` karakter sayfanızdan veya Path of Building (PoE 2) içinden **`Copy PoB code`** (veya `pobb.in`, `poe.ninja/poe2/pob`, `maxroll.gg/poe2/pob`, `poe2db.tw/pob`, `pob.codes`, `pob2://` paylaşım linki) kopyaladığınızda üst çubuktaki her zaman görünür **`📋 PoB`** butonuna tek tıklamayla pencere açmadan karakteriniz, Paperdoll ekipmanlarınız, pasif ağacınız (`🌳`) ve Build DNA'nız anında eşitlenir. Panoda PoB kodu yoksa 2 adımlı rehber, `🌐 poe.ninja Profili ↗` kısayolu ve karakter yöneticisi içeren `PoBImportDialog` açılır.",
+                "**Gerçek PoB2 1.0 Yuva Eşlemesi & Birebir (1-e-1) Paperdoll Güncellemesi (`poe_oauth.py`, `upgrade_finder.py`)**: Gerçek PoB2 1.0 yuvaları (`Ring 1..3` / `Extra Ring` → `Yüzük 1..3`, `Charm 1..6` → `Muska 1..6`, Set 1 `Weapon 2` → `İkinci El`, `Weapon 1/2 Swap` → Set 2, `Weapon 1/2 Set 3` → Set 3, Amulet Anoint, Mücevherler ve Yetenekler) birebir eşlendi. Yeni PoB kodu yüklendiğinde karakterin Paperdoll yuvaları tamamen güncel ekipmanlarla değiştirilir; çıkarılmış eski eşyalar yuvada kalmaz.",
+                "**Akıllı Karakter Adı Eşleştirme & Çoklu PoB Karakter Yönetimi (`poe_oauth.py`, `ui/pob_import_dialog.py`, `locales/*.py`)**: PoB kodunda karakter adı yer almıyorsa ve üst çubuktaki aktif karakterinizin sınıfı/Ascendancy'si eşleşiyorsa doğrudan o karakter güncellenir; farklı sınıfsa tek satırlık karakter adı penceresi açılır. Kaydedilen tüm PoB karakterleri arasında üst menüden anında geçiş yapılabilir veya sağ tık menüsü / PoB penceresinden silinebilir (12 dilin tamamında yerelleştirildi).",
+            ],
+            "en": [
+                "**1-Click Top-Bar `📋 PoB` Character & Full Gear Sync (`ui/dashboard_window.py`, `ui/pob_import_dialog.py`, `ui/app.py`, `ui/tabs/build_tab.py`)**: Copy any PoE 2 **`Copy PoB code`** from `poe.ninja` or Path of Building (PoE 2) — or any share URL from `pobb.in`, `poe.ninja/poe2/pob`, `maxroll.gg/poe2/pob`, `poe2db.tw/pob`, `pob.codes`, or `pob2://` — and click the always-visible **`📋 PoB`** button in the top bar for instant, zero-modal character, Paperdoll, Passive Tree (`🌳`), and Build DNA synchronization. When the clipboard does not hold a PoB payload, clicking `📋 PoB` opens `PoBImportDialog` with a 2-step guide, `🌐 poe.ninja Profile ↗` shortcut, and saved character manager.",
+                "**Authentic PoB2 1.0 Slot Mapping & 1-for-1 Paperdoll Replacement (`poe_oauth.py`, `upgrade_finder.py`)**: Mapped real PoB2 1.0 item slots (`Ring 1..3` / `Extra Ring`, `Charm 1..6`, Set 1 Offhand `Weapon 2`, Weapon Sets 2 & 3 `Swap` / `Set 3`, Amulet Anoints, Jewels, and Skills) and replaced Paperdoll gear 1-for-1 on every PoB import so unequipped or outdated items never linger.",
+                "**Smart Class-Matched Naming & Multi-Character Persistence (`poe_oauth.py`, `ui/pob_import_dialog.py`, `locales/*.py`)**: Nameless PoB codes automatically update the active character when its class/Ascendancy matches, or prompt with a compact 1-line dialog otherwise. Multiple PoB characters persist across sessions for instant dropdown switching and can be deleted via right-click or `PoBImportDialog` across all 12 languages.",
+            ],
+            "zh": [
+                "**顶部栏一键 `📋 PoB` 角色与全套装备同步（`ui/dashboard_window.py`、`ui/pob_import_dialog.py`、`ui/app.py`、`ui/tabs/build_tab.py`）**：在 `poe.ninja` 角色页或 Path of Building (PoE 2) 点击 **`Copy PoB code`**（或复制 `pobb.in`、`poe.ninja/poe2/pob`、`maxroll.gg/poe2/pob`、`poe2db.tw/pob`、`pob.codes`、`pob2://` 分享链接）后，点击顶部常驻 **`📋 PoB`** 按钮即可免弹窗一键同步角色、装备面板、天赋树（`🌳`）与构筑 DNA；剪贴板无 PoB 代码时自动打开带两步指南与 `poe.ninja` 快捷入口的 `PoBImportDialog`。",
+                "**真实 PoB2 1.0 槽位映射与 1:1 装备面板替换（`poe_oauth.py`、`upgrade_finder.py`）**：完整映射 PoB2 1.0 全部槽位（3 枚戒指 `Ring 1..3`、6 个护符 `Charm 1..6`、第 1 套副手 `Weapon 2`、第 2/3 套武器组、项链涂油、珠宝与技能），每次导入均以 1:1 方式替换角色穿戴槽位，彻底杜绝旧装备残留。",
+                "**智能职业匹配命名与多角色持久化管理（`poe_oauth.py`、`ui/pob_import_dialog.py`、`locales/*.py`）**：无角色名的 PoB 代码在职业/升华匹配当前角色时自动原位更新，不匹配时弹出单行命名框；支持多角色持久化保存、顶部下拉即时切换与右键/弹窗删除，完整支持全部 12 种语言。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Sadeleştirilmiş Karakter Senkronizasyon Ayarları (`ui/dashboard_window.py`, `poe_oauth.py`, `ui/app.py`)**: Ayarlar sekmesindeki karmaşık `Yerel Build Klasörü` satırı ve ekipman/pasif içermeyen `poe.ninja` özet karakter listesi sorgusu kaldırıldı; GGG OAuth bağlı değilken üst çubuktaki işlevsiz `↻` yenileme butonu gizlenerek yalnızca aktif çalışan kanallar (`📋 PoB` ve `GGG OAuth 2.1 Beta`) bırakıldı.",
+            ],
+            "en": [
+                "**Streamlined Character Sync Controls (`ui/dashboard_window.py`, `poe_oauth.py`, `ui/app.py`)**: Removed the legacy `Local Builds Folder` row from Settings and eliminated empty-gear `poe.ninja` summary polling; hid the top-bar `↻` refresh button whenever GGG OAuth is disconnected so only active sync channels (`📋 PoB` and `GGG OAuth 2.1 Beta`) are presented.",
+            ],
+            "zh": [
+                "**精简角色同步设置与顶栏控件（`ui/dashboard_window.py`、`poe_oauth.py`、`ui/app.py`）**：移除设置页旧版「本地构建文件夹」行与不含装备数据的 `poe.ninja` 摘要轮询，并在未连接 GGG OAuth 时隐藏顶栏无效的 `↻` 刷新按钮，仅保留真实可用的同步渠道（`📋 PoB` 与 `GGG OAuth 2.1 Beta`）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.69.3",
+        date="2027-01-01",
+        title={
+            "tr": "Mod Tier (T1..Tn) & iLvl Arama Filtreleri, Craft Eşya & Soket Görsel Vitrini ve Oyun İçi İkonlar",
+            "en": "Mod Tier (T1..Tn) & iLvl Search Filters, Interactive Craft Item & Socket Visuals & In-Game Icons",
+            "zh": "词缀阶级 (T1..Tn) 与物等筛选、工艺装备与插槽交互实景预览及游戏内图标",
+        },
+        features={
+            "tr": [
+                "**PoE 2 1.0 Mod Tier (`T1..Tn`) ve Eşya Seviyesi (`iLvl`) Arama Filtreleri (`data/mod_tiers.json`, `mod_tiers.py`, `ui/tier_combo.py`, `ui/dashboard_window.py`, `ui/search_studio.py`, `ui/overlay_window.py`)**: 36 ekipman sınıfı genelinde 5.140 gerçek PoE 2 1.0 mod kademesi (`T1` = en yüksek) ve gereken `iLvl` aralıkları eklendi. **Karakter · Yükseltme** (kriter çubuğuna `iLvl: Min–Maks` dahil), **Canlı Eşya Arama** ve **Ctrl+D Fiyat Kontrolü** panellerinde her mod satırından doğrudan `T1+`, `T2+` (*en az bu kademe*), `=T1`, `=T2` (*yalnızca bu kademe aralığı*) veya seçili `iLvl` üst sınırına göre **★ Tavan Kademesi** tek tıkla seçilebiliyor; üst `iLvl` yetmeyen kademeler `🔒` ile işaretleniyor.",
+                "**Craft Önerisi Etkileşimli Eşya & Soket Görsel Kartı (`ui/item_socket_visual.py`, `ui/dashboard_window.py`)**: Craft Önerisi sol paneline eşyanın gerçek oyun içi görselini nadirlik parıltısıyla çizen ve üzerindeki tüm soket yuvalarını (`#1`, `#2`, `+1 Vaal`) canlı gösteren etkileşimli görsel vitrin eklendi. Simülatörde takılan öğenin ikonu doğrudan eşya üzerindeki sokete yerleşir; seçili slot parlak altın halkayla vurgulanır ve eşya üzerindeki sokete tıklandığında ilgili simülatör slotu anında seçilir.",
+                "**Soketler & Simülatör Listesinde Gerçek Oyun İçi Görseller (`ui/tabs/socketables_panel.py`, `ui/item_socket_visual.py`)**: Tüm **Runes**, **Soul Cores**, **Idols** ve **Abyssal Eyes** satırlarına, üstteki simülatör slot düğmelerine ve alttaki detay başlığına gerçek oyun içi ikonlar (arka planda önbelleğe inerken anında görünen keskin PoE 2 aile simgeleriyle birlikte) eklendi.",
+            ],
+            "en": [
+                "**PoE 2 1.0 Modifier Tier (`T1..Tn`) & Item Level (`iLvl`) Search Filters (`data/mod_tiers.json`, `mod_tiers.py`, `ui/tier_combo.py`, `ui/dashboard_window.py`, `ui/search_studio.py`, `ui/overlay_window.py`)**: Bundled 5,140 authentic PoE 2 1.0 modifier tier brackets (`T1` = highest) with required `iLvl` rolls across 36 equipment classes. Added `iLvl: Min–Max` controls to **Character · Upgrade** and 1-click Tier selectors (`T1+`, `=T1`, and **★ Best Rollable Tier at iLvl≤N** with `🔒` indicators above your iLvl cap) across **Character · Upgrade**, **Live Search**, and the **Ctrl+D Overlay**.",
+                "**Interactive Craft Item & Socket Visual Card (`ui/item_socket_visual.py`, `ui/dashboard_window.py`)**: Added an interactive PoE 2 inventory-style item card in the Craft Advisor summary panel displaying real item artwork with live socket rings overlaid directly on the item. Equipped socketables render inside each socket with a bright gold ring highlighting the active slot, and clicking any socket on the item switches to and selects that slot in the simulator.",
+                "**Real In-Game Icons Across Socketables & Simulator (`ui/tabs/socketables_panel.py`, `ui/item_socket_visual.py`)**: Added real in-game icons (paired with instant crisp PoE 2 vector family badges while caching) to every **Rune**, **Soul Core**, **Idol**, and **Abyssal Eye** row in the comparison table, simulator slot chips, and inspector header.",
+            ],
+            "zh": [
+                "**PoE 2 1.0 词缀阶级（`T1..Tn`）与物品等级（`iLvl`）搜索筛选（`data/mod_tiers.json`、`mod_tiers.py`、`ui/tier_combo.py`、`ui/dashboard_window.py`、`ui/search_studio.py`、`ui/overlay_window.py`）**：内置覆盖 36 类装备的 5,140 条真实 PoE 2 1.0 词缀阶级（`T1` 为最高）与需求物等区间。在 **角色 · 升级**（新增 `物等: 最小–最大`）、**实时搜索** 与 **Ctrl+D 查价悬浮窗** 中均可一键选择 `T1+`、`=T1` 或当前物等上限下的 **★ 最高可骰阶级**，超出物等上限的阶级自动标注 `🔒`。",
+                "**工艺建议交互式装备与插槽实景卡片（`ui/item_socket_visual.py`、`ui/dashboard_window.py`）**：在工艺建议左侧摘要面板新增暗黑背包风格装备展示卡，直接在真实装备立绘上方渲染动态插槽环、当前镶嵌图标与金色高亮选中框，点击装备上的任意插槽即可联动切换右侧模拟器对应槽位。",
+                "**镶嵌物列表与模拟器全量游戏内图标（`ui/tabs/socketables_panel.py`、`ui/item_socket_visual.py`）**：为对比表格中的所有 **符文（Runes）**、**灵魂核心（Soul Cores）**、**神像（Idols）** 与 **深渊之眼（Abyssal Eyes）** 行、顶部槽位按钮与详情栏接入真实游戏内图标。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Tekrarlı Global QSS Ayrıştırma Koruması ve ~5 Kat Daha Hızlı Windows Yayın Hattı (`ui/app.py`, `.github/workflows/build-windows.yml`, `tests/*`)**: Gereksiz global `QApplication.setStyleSheet` yeniden ayrıştırmaları önlendi; Windows CI hattına paralel `pytest-xdist` (`-n 2 --dist loadfile`), `docs`/README-yalnız commit atlama kapısı ve etiket çakışma koruması eklenerek yeni sürümlerin yayınlanma süresi ~50 dakikadan ~10 dakikaya indirildi.",
+            ],
+            "en": [
+                "**Redundant Global QSS Re-Parse Guard & ~5× Faster Windows Release Pipeline (`ui/app.py`, `.github/workflows/build-windows.yml`, `tests/*`)**: Guarded redundant global `QApplication.setStyleSheet` re-parsing and upgraded Windows CI with parallel `pytest-xdist` (`-n 2 --dist loadfile`), a docs/markdown-only skip gate, and duplicate tag-push deduplication, cutting release build times from ~50 minutes down to ~10 minutes.",
+            ],
+            "zh": [
+                "**全局 QSS 重复解析保护与约 5 倍提速 Windows 发布流水线（`ui/app.py`、`.github/workflows/build-windows.yml`、`tests/*`）**：消除重复的全局 `QApplication.setStyleSheet` 解析开销，并为 Windows CI 引入并行 `pytest-xdist`、纯文档提交跳过门控与标签推送去重，将版本构建时间从约 50 分钟缩短至约 10 分钟。",
+            ],
+        },
+    ),
+    ChangelogEntry(
+        version="1.69.2",
+        date="2027-01-01",
+        title={
+            "tr": "3. Yüzük & 6 Tılsım (3×2) Desteği, Kompakt 2×2 Dikey Canlı Arama Barı, Animasyon Azaltma, Erişilebilirlik & Tablo Performansı",
+            "en": "3rd Ring & 6-Charm (3×2) Support, Compact 2×2 Collapsed Live Dock, Reduced Motion, Accessibility & Table Performance",
+            "zh": "第 3 戒指与 6 护符（3×2）支持、紧凑 2×2 折叠实时搜索栏、减少动态效果、无障碍与表格性能优化",
+        },
+        features={
+            "tr": [
+                "**Ritualist 3. Yüzük Slotu ve 6 Tılsım (3×2) Ekipman Izgarası (`upgrade_finder.py`, `poe_oauth.py`, `ui/paperdoll_widget.py`, `locales/*.py`)**: Karakter ekipman ekranına 3. yüzük (`Yüzük 3`) ve 6 tılsımlık (`Tılsım 1–6`) 3×2 alt ızgara desteği eklendi; OAuth, `poe.ninja` ve PoB2 içe aktarmaları ile 12 dilin tamamında uyumlu çalışır.",
+                "**Yenilenen Kompakt 2×2 Daraltılmış Dikey Canlı Arama Barı (`ui/live_vertical_dock.py`)**: Daraltılmış dikey bar ~310 px uzunluğundaki tek sütun yığından çıkarılıp **68 × 193 px** PoE 2 karanlık/altın cam-kabartma HUD şeridine dönüştürüldü (üst altın taç çizgisi, üstte genişlet düğmesi `▸`, canlı durum kapsülü ve 2×2 kontrol konsolu `[⚡][🔔]` / `[⏸][↗]`).",
+                "**Animasyonları Azalt (Reduced Motion), Klavye Odak Halkaları ve Erişilebilirlik (`config.py`, `ui/theme.py`, `ui/app.py`, `ui/news_ticker.py`, `locales/*.py`)**: Ayarlar sekmesine kayan haber bandı ve yanıp sönen uyarıları sabitleyen *Animasyonları Azalt* seçeneği eklendi; tüm etkileşimli kontroller için altın `:focus` odak halkaları ve ikon-yalnız düğmeler için otomatik erişilebilir adlar (`apply_accessible_names`) eklendi.",
+            ],
+            "en": [
+                "**Ritualist 3rd Ring Slot & 6-Charm (3×2) Equipment Grid (`upgrade_finder.py`, `poe_oauth.py`, `ui/paperdoll_widget.py`, `locales/*.py`)**: Added full support for a 3rd ring slot (`Ring 3`) and a 3×2 six-charm grid (`Charm 1–6`) across the paperdoll, OAuth/poe.ninja/PoB2 imports, upgrade comparisons, and all 12 languages.",
+                "**Redesigned Compact 2×2 Collapsed Vertical Live Dock (`ui/live_vertical_dock.py`)**: Replaced the tall ~310 px single-column button stack with a sleek **68 × 193 px** PoE 2 gold-accented HUD strip featuring a top expand button (`▸`), high-contrast live status pill, and a compact 2×2 quick-control grid (`[⚡][🔔]` / `[⏸][↗]`).",
+                "**Reduced Motion Setting, Keyboard Focus Rings & Accessibility (`config.py`, `ui/theme.py`, `ui/app.py`, `ui/news_ticker.py`, `locales/*.py`)**: Added a *Reduce motion* toggle in Settings that keeps the news ticker and live alert indicators static, alongside consistent gold `:focus` rings and automatic accessible names (`apply_accessible_names`) for icon-only buttons across all 12 languages.",
+            ],
+            "zh": [
+                "**仪式师第 3 戒指槽位与 6 护符（3×2）装备网格（`upgrade_finder.py`、`poe_oauth.py`、`ui/paperdoll_widget.py`、`locales/*.py`）**：装备面板新增第 3 戒指槽位与 3×2 六护符网格，完整适配 OAuth / `poe.ninja` / PoB2 导入、升级对比与全部 12 种语言。",
+                "**全新紧凑 2×2 折叠竖向实时搜索栏（`ui/live_vertical_dock.py`）**：将原本约 310 px 的单列按钮长条重构为 **68 × 193 px** 的暗黑鎏金 HUD 窄条，内置顶部展开按钮（`▸`）、状态胶囊与 2×2 快捷控制网格（`[⚡][🔔]` / `[⏸][↗]`）。",
+                "**减少动态效果选项、键盘焦点环与无障碍支持（`config.py`、`ui/theme.py`、`ui/app.py`、`ui/news_ticker.py`、`locales/*.py`）**：在设置中新增「减少动态效果」开关以固定新闻条与闪烁提醒，同时为全界面交互控件补充金色 `:focus` 焦点环与纯图标按钮无障碍名称。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Sıfır Kırpılmalı Canlı Arama Kart Başlıkları ve Toplu Tablo Performansı (`ui/live_search_window.py`, `ui/table_perf.py`, `ui/dashboard_window.py`, `ui/tabs/ledger_tab.py`)**: Filtre özet rozetleri kart başlığının altına alınarak `Düzenle` ve `×` düğmelerinin dar pencerelerde kırpılması giderildi; yoğun tablo güncellemeleri `batch_table_update` ile tek geçişe indirildi ve gizli pencerelerde görsel zamanlayıcıların otomatik duraklatılması sağlandı.",
+                "**Merkezi QSS Token'ları ve Modüler Canlı Uyarı Yapısı (`ui/theme.py`, `ui/overlay_window.py`, `ui/dashboard_live_mixin.py`)**: Sık güncellenen buton ve durum stilleri merkezi QSS özellik seçicilerine taşındı, Dashboard canlı uyarı yönetimi ayrı bir mixin modülüne ayrıldı.",
+            ],
+            "en": [
+                "**Zero-Clip Live Search Card Headers & Batched Table Performance (`ui/live_search_window.py`, `ui/table_perf.py`, `ui/dashboard_window.py`, `ui/tabs/ledger_tab.py`)**: Moved filter summary chips to a dedicated compact second row so `Edit` and `×` buttons never clip on narrower windows; batched high-volume `QTableWidget` repaints via `batch_table_update` and paused visual pulse timers when windows are hidden.",
+                "**Centralized QSS Tokens & Modular Live-Alert Architecture (`ui/theme.py`, `ui/overlay_window.py`, `ui/dashboard_live_mixin.py`)**: Migrated repeated inline stylesheets to centralized QSS property tokens and extracted Dashboard live-alert & reduced-motion logic into `DashboardLiveAlertMixin`.",
+            ],
+            "zh": [
+                "**零裁切实时搜索卡片标题与批量表格性能（`ui/live_search_window.py`、`ui/table_perf.py`、`ui/dashboard_window.py`、`ui/tabs/ledger_tab.py`）**：将筛选摘要标签移至标题下方独立紧凑行，彻底解决窄窗口下「编辑」与 `×` 按钮被裁切的问题；引入 `batch_table_update` 合并高负载表格重绘，并在窗口隐藏时自动暂停视觉计时器。",
+                "**集中式 QSS 样式令牌与模块化实时提醒（`ui/theme.py`、`ui/overlay_window.py`、`ui/dashboard_live_mixin.py`）**：将高频内联样式迁移至集中式 QSS 属性选择器，并将主面板实时提醒逻辑拆分为独立 Mixin 模块。",
+            ],
+        },
+        security={
+            "tr": [
+                "**Yerel OAuth Callback Güvenlik Başlıkları ve HTTPS-Only Bağlantı Koruması (`poe_oauth.py`, `ui/update_dialogs.py`)**: Yerel OAuth dönüş sayfasına `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` ve `Content-Security-Policy` başlıkları ile aktif dil desteği eklendi; güncelleme/yenilikler pencerelerindeki harici bağlantılar yalnızca `https://` şemasına sınırlandı.",
+            ],
+            "en": [
+                "**Local OAuth Callback Security Headers & HTTPS-Only Link Guard (`poe_oauth.py`, `ui/update_dialogs.py`)**: Hardened the loopback OAuth callback response with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy`, and localized HTML; restricted `QTextBrowser` external links in update dialogs strictly to `https://` URLs.",
+            ],
+            "zh": [
+                "**本地 OAuth 回调安全响应头与仅限 HTTPS 链接防护（`poe_oauth.py`、`ui/update_dialogs.py`）**：为本地 OAuth 回调页面新增 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff` 与 `Content-Security-Policy` 响应头及多语言支持，并将更新弹窗中的外部链接严格限制为 `https://`。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.69.1",
         date="2026-12-31",
         title={

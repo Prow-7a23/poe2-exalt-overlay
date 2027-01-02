@@ -175,6 +175,7 @@ class StashHighlightOverlay(QWidget):
         self._resize_start_geom: QRect = QRect()
 
         self._pulse_phase: float = 0.0
+        self._reduced_motion: bool = False
         self._pulse_timer = QTimer(self)
         self._pulse_timer.setInterval(65)
         self._pulse_timer.timeout.connect(self._tick_pulse)
@@ -182,6 +183,19 @@ class StashHighlightOverlay(QWidget):
         self._build_cal_controls()
         self._apply_window_flags(calibrating=False)
         self._sync_cal_bar_visibility()
+
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion:
+            self._pulse_phase = 0.0
+            self._pulse_timer.stop()
+        else:
+            self._refresh_visibility()
+        self.update()
+
+    def hideEvent(self, event) -> None:  # type: ignore[override]
+        self._pulse_timer.stop()
+        super().hideEvent(event)
 
     def _build_cal_controls(self) -> None:
         self._cal_card = QFrame(self)
@@ -468,7 +482,7 @@ class StashHighlightOverlay(QWidget):
             self.show()
             self.raise_()
             _apply_win32_click_through(self, click_through=True)
-            if has_single:
+            if has_single and not self._reduced_motion:
                 if not self._pulse_timer.isActive():
                     self._pulse_timer.start()
             else:

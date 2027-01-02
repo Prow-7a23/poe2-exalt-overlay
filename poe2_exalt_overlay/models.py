@@ -291,6 +291,8 @@ class UpgradeSearchOptions:
     max_budget: float = 20.0
     budget_currency: Literal["exalted_eq", "exalted", "divine", "chaos"] = "exalted_eq"
     max_level: int | None = None
+    min_ilvl: int | None = None
+    max_ilvl: int | None = None
     min_gain_pct: float = 10.0
     primary_metric: Literal["auto", "dps", "pdps", "edps", "defence", "life_res"] = "auto"
     sort_mode: str = "best_in_budget"

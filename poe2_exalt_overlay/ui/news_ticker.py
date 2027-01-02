@@ -70,6 +70,7 @@ class _MarqueeViewport(QWidget):
         self._scroll_x: float = 0.0
         self._hovered_idx: int = -1
         self._paused: bool = False
+        self._reduced_motion: bool = False
         self._bg_color = QColor("#131722")
         self._sep_gap = 24.0
         self._badge_pad_x = 6.0
@@ -87,6 +88,13 @@ class _MarqueeViewport(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._on_tick)
+
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self._reduced_motion = bool(enabled)
+        if self._reduced_motion:
+            self._scroll_x = 0.0
+        self._sync_timer()
+        self.update()
 
     def set_items(self, items: list[NewsItem]) -> None:
         self._items = list(items)
@@ -142,6 +150,11 @@ class _MarqueeViewport(QWidget):
         self._total_track_width = cur_x
 
     def _should_scroll(self) -> bool:
+        if self._reduced_motion:
+            return False
+        win = self.window()
+        if win is not None and (not win.isVisible() or win.isMinimized()):
+            return False
         return (
             self.isVisible()
             and bool(self._segments)
@@ -562,9 +575,13 @@ class NewsTickerBar(QWidget):
         self.maintenance_banner.set_notice(notice)
         self._sync_outer_visibility()
 
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self.marquee.set_reduced_motion(enabled)
+
     def retranslate_ui(self) -> None:
         self.badge_lbl.setText(t("news.badge"))
         self.refresh_btn.setToolTip(t("news.refresh_tip"))
+        self.refresh_btn.setAccessibleName(t("news.refresh_tip"))
         self.marquee.set_placeholder(t("news.empty") if self._has_loaded_once else t("news.loading"))
         self.marquee.retranslate()
         self.maintenance_banner.retranslate_ui()

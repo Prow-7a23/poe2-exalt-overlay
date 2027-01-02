@@ -32,6 +32,7 @@ from .notable_passives import (
     reset_notable_passives_cache,
     resolve_notable_from_text,
 )
+from .mod_tiers import detect_tier_for_value, get_stat_tiers, reset_mod_tiers_cache
 from .passive_tree_map import reset_passive_tree_map_cache
 from .socketables import reset_socketables_cache
 
@@ -537,6 +538,7 @@ class StatMatcher:
         reset_notable_passives_cache()
         reset_passive_tree_map_cache()
         reset_socketables_cache()
+        reset_mod_tiers_cache()
         with self._lock:
             self._index = {}
             self._catalog_entries = []
@@ -1669,6 +1671,20 @@ class StatMatcher:
                 tier_tag = f"{letter} T{mod.tier}"
             elif mod.tier:
                 tier_tag = f"T{mod.tier}"
+            elif (
+                not is_unique
+                and mod.origin in (ModOrigin.EXPLICIT, ModOrigin.FRACTURED)
+                and stat_id
+                and val is not None
+            ):
+                det = detect_tier_for_value(
+                    get_stat_tiers(stat_id, item.item_class),
+                    val,
+                    row_invert=invert,
+                )
+                if det is not None:
+                    letter = "S" if det.side == "suffix" else "P"
+                    tier_tag = f"{letter} T{det.tier}"
 
             mod_low = mod.clean_text.strip().lower()
             is_intrinsic_skill = (
@@ -1907,6 +1923,8 @@ class StatMatcher:
         upgrade_search: bool = False,
         name_query: str = "",
         rarity_filter: str | None = None,
+        min_ilvl: int | None = None,
+        max_ilvl: int | None = None,
     ) -> dict[str, Any]:
         """GGG /api/trade2/search/poe2/{league} JSON sorgu gövdesini üretir."""
         is_unique = (
@@ -2097,6 +2115,17 @@ class StatMatcher:
                 if val_obj:
                     entry["value"] = val_obj
                 stat_filters.append(entry)
+
+        if (min_ilvl is not None and int(min_ilvl) > 0) or (max_ilvl is not None and int(max_ilvl) > 0):
+            ilvl_obj = dict(type_filters.get("ilvl") or {})
+            if min_ilvl is not None and int(min_ilvl) > 0:
+                prev_min = ilvl_obj.get("min")
+                ilvl_obj["min"] = max(int(prev_min), int(min_ilvl)) if prev_min is not None else int(min_ilvl)
+            if max_ilvl is not None and int(max_ilvl) > 0:
+                prev_max = ilvl_obj.get("max")
+                ilvl_obj["max"] = min(int(prev_max), int(max_ilvl)) if prev_max is not None else int(max_ilvl)
+            if ilvl_obj:
+                type_filters["ilvl"] = ilvl_obj
 
         query_obj: dict[str, Any] = {
             "status": {"option": "securable" if instant_only else "available"},

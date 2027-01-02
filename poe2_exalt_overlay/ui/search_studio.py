@@ -37,9 +37,15 @@ from ..smart_search_presets import (
     load_item_catalog_suggester,
     strip_suggestion_suffix,
 )
+from ..mod_tiers import TierPresetOption
 from ..stat_matcher import WEIGHTED_SPIRIT_STAT_ID
 from .passive_tree_dialog import PassiveTreePickerDialog
 from .theme import DarkDoubleSpinBox
+from .tier_combo import (
+    create_tier_combo,
+    populate_tier_combo_for_stat,
+    sync_tier_combo_to_bounds,
+)
 
 
 def _tr(key: str, fallback: str, **kwargs: Any) -> str:
@@ -335,6 +341,9 @@ class SharedStatFilterRow(QWidget):
         max_val: float | None = None,
         option_id: int | None = None,
         option_text: str = "",
+        item_class: str = "",
+        min_ilvl: int = 0,
+        max_ilvl: int = 0,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -345,6 +354,9 @@ class SharedStatFilterRow(QWidget):
         self._selected_sid = ""
         self._selected_kind = ""
         self._invert = False
+        self._item_class = (item_class or "").strip()
+        self._min_ilvl = max(0, int(min_ilvl or 0))
+        self._max_ilvl = max(0, int(max_ilvl or 0))
         self._option_id: int | None = int(option_id) if option_id is not None else None
         self._option_text = (option_text or "").strip()
         self._option_mode = False
@@ -374,7 +386,13 @@ class SharedStatFilterRow(QWidget):
         self.stat_edit.setCompleter(self._completer)
         self._completer.activated.connect(self._on_completer_pick)
         self.stat_edit.textEdited.connect(self._update_suggestions)
+        self.stat_edit.editingFinished.connect(self._on_stat_editing_finished)
         lay.addWidget(self.stat_edit, 1)
+
+        self.tier_combo = create_tier_combo(self, width=156, height=26)
+        self.tier_combo.hide()
+        self.tier_combo.currentIndexChanged.connect(self._on_tier_combo_changed)
+        lay.addWidget(self.tier_combo)
 
         self.min_spin = _OptionalBoundSpinBox()
         self.min_spin.setRange(-99999.0, 99999.0)
@@ -384,7 +402,7 @@ class SharedStatFilterRow(QWidget):
         self.min_spin.setFixedSize(96, 26)
         self.min_spin.setToolTip(_tr("studio.stat.min_tip", "Alt sınır (min). Boş bırakmak için minimuma çek veya 'Min'"))
         self.min_spin.setValue(float(min_val) if min_val is not None else -99999.0)
-        self.min_spin.valueChanged.connect(lambda _v: self.changed.emit())
+        self.min_spin.valueChanged.connect(self._on_bound_spin_changed)
         lay.addWidget(self.min_spin)
 
         # Geriye dönük uyumluluk: eski testlerin min_edit / max_edit erişimini de destekle
@@ -397,7 +415,7 @@ class SharedStatFilterRow(QWidget):
         self.max_spin.setFixedSize(96, 26)
         self.max_spin.setToolTip(_tr("studio.stat.max_tip", "Üst sınır (maks)."))
         self.max_spin.setValue(float(max_val) if max_val is not None else -99999.0)
-        self.max_spin.valueChanged.connect(lambda _v: self.changed.emit())
+        self.max_spin.valueChanged.connect(self._on_bound_spin_changed)
         lay.addWidget(self.max_spin)
         self.max_edit = self.max_spin.lineEdit()
 
@@ -481,6 +499,7 @@ class SharedStatFilterRow(QWidget):
                         self.option_edit.setText(self._option_text)
                 elif self._option_text:
                     self.option_edit.setText(self._option_text)
+        self._refresh_tier_combo()
 
     @staticmethod
     def _is_option_stat(stat_id: str, entry: dict[str, Any] | None = None) -> bool:
@@ -495,8 +514,12 @@ class SharedStatFilterRow(QWidget):
         self.option_edit.setVisible(self._option_mode)
         self.option_tree_btn.setVisible(self._option_mode)
         self.option_paste_btn.setVisible(self._option_mode)
-        if self._option_mode and not self._notable_by_display:
-            self._update_option_suggestions("", preserve_selection=True)
+        if self._option_mode:
+            self.tier_combo.hide()
+            if not self._notable_by_display:
+                self._update_option_suggestions("", preserve_selection=True)
+        else:
+            self._refresh_tier_combo()
 
     def _update_option_suggestions(self, typed: str, *, preserve_selection: bool = False) -> None:
         raw_q = typed.strip()
@@ -639,6 +662,77 @@ class SharedStatFilterRow(QWidget):
         if hits:
             self._completer.complete()
 
+    def set_item_context(self, item_class: str, *, min_ilvl: int = 0, max_ilvl: int = 0) -> None:
+        """Aktif kategori / eşya sınıfı veya iLvl üst sınırı değiştiğinde Tier menüsünü tazeler."""
+        self._item_class = (item_class or "").strip()
+        self._min_ilvl = max(0, int(min_ilvl or 0))
+        self._max_ilvl = max(0, int(max_ilvl or 0))
+        self._refresh_tier_combo()
+
+    def _resolve_active_stat_and_invert(self) -> tuple[str, bool]:
+        txt = self.stat_edit.text().strip()
+        ent = self._display_to_entry.get(txt)
+        sid = (str(ent.get("stat_id") or "") if ent else "") or self._selected_sid
+        inv = bool(ent.get("invert", False)) if ent is not None else self._invert
+        if not sid and txt.startswith(self._MANUAL_PREFIXES):
+            sid = txt
+        return sid, inv
+
+    def _refresh_tier_combo(self) -> None:
+        if not hasattr(self, "tier_combo"):
+            return
+        if self._option_mode or self._selected_kind:
+            self.tier_combo.hide()
+            return
+        sid, inv = self._resolve_active_stat_and_invert()
+        if not sid:
+            self.tier_combo.hide()
+            return
+        populate_tier_combo_for_stat(
+            self.tier_combo,
+            stat_id=sid,
+            item_class=self._item_class,
+            max_ilvl=self._max_ilvl,
+            row_invert=inv,
+            current_min=self.min_value(),
+            current_max=self.max_value(),
+            compact=False,
+            hide_when_empty=True,
+        )
+
+    def _on_tier_combo_changed(self, idx: int) -> None:
+        if idx < 0:
+            return
+        opt = self.tier_combo.itemData(idx)
+        if not isinstance(opt, TierPresetOption):
+            return
+        self.min_spin.blockSignals(True)
+        self.max_spin.blockSignals(True)
+        if opt.mode == "manual":
+            self.min_spin.setValue(-99999.0)
+            self.max_spin.setValue(-99999.0)
+        else:
+            self.min_spin.setValue(float(opt.min_val) if opt.min_val is not None else -99999.0)
+            self.max_spin.setValue(float(opt.max_val) if opt.max_val is not None else -99999.0)
+        self.min_spin.blockSignals(False)
+        self.max_spin.blockSignals(False)
+        if opt.tooltip:
+            self.tier_combo.setToolTip(opt.tooltip)
+        self.changed.emit()
+
+    def _on_bound_spin_changed(self, _val: float) -> None:
+        if hasattr(self, "tier_combo") and not self.tier_combo.isHidden():
+            sync_tier_combo_to_bounds(self.tier_combo, self.min_value(), self.max_value())
+        self.changed.emit()
+
+    def _on_stat_editing_finished(self) -> None:
+        txt = self.stat_edit.text().strip()
+        ent = self._display_to_entry.get(txt)
+        if ent is not None:
+            self._on_completer_pick(txt)
+        else:
+            self._refresh_tier_combo()
+
     def _on_completer_pick(self, text: str) -> None:
         ent = self._display_to_entry.get(text)
         if ent is not None:
@@ -652,6 +746,7 @@ class SharedStatFilterRow(QWidget):
                 self._option_text = ""
                 self.option_edit.clear()
             self._set_option_mode(is_opt)
+            self._refresh_tier_combo()
             self.changed.emit()
 
     def min_value(self) -> float | None:
@@ -724,6 +819,7 @@ class SharedStatFilterRow(QWidget):
         self.option_edit.setPlaceholderText(t("live.flt.anoint_ph"))
         self.option_tree_btn.setToolTip(t("dash.upg.anoint_tree_tip"))
         self.option_paste_btn.setToolTip(t("dash.upg.anoint_paste_tip"))
+        self._refresh_tier_combo()
 
 
 class SharedQueryPreviewPill(QLabel):

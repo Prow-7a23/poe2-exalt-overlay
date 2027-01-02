@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -114,6 +115,7 @@ from ..models import (
     UpgradeSearchResult,
 )
 from ..icon_resolver import get_icon_resolver
+from ..mod_tiers import TierPresetOption
 from ..notable_passives import (
     ANOINTS_ENCHANT_STAT_ID,
     NotablePassive,
@@ -224,8 +226,15 @@ class _OptionalFloatEdit(QLineEdit):
             self.setText(f"{val:.1f}")
 
 
+from .tier_combo import (
+    create_tier_combo,
+    populate_tier_combo_for_stat,
+    sync_tier_combo_to_bounds,
+)
+
+
 class _UpgradeFilterRowWidget(QWidget):
-    """Yükseltme ve özel affix araması için kompakt Min/Maks filtre satırı."""
+    """Yükseltme ve özel affix araması için kompakt Tier + Min/Maks filtre satırı."""
 
     removed = Signal(object)
     changed = Signal()
@@ -235,9 +244,15 @@ class _UpgradeFilterRowWidget(QWidget):
         row: TradeFilterRow,
         removable: bool = False,
         parent: QWidget | None = None,
+        *,
+        item_class: str = "",
+        max_ilvl: int = 0,
     ) -> None:
         super().__init__(parent)
         self.row = row
+        self._removable = bool(removable)
+        self._item_class = (item_class or "").strip()
+        self._max_ilvl = max(0, int(max_ilvl or 0))
         self.setMinimumHeight(26)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(6, 2, 6, 2)
@@ -292,6 +307,7 @@ class _UpgradeFilterRowWidget(QWidget):
             lay.addWidget(note_lbl)
             self.note_lbl = note_lbl
 
+        self.tier_combo: QComboBox | None = None
         self.min_edit: _OptionalFloatEdit | None = None
         self.max_edit: _OptionalFloatEdit | None = None
         has_numeric = (
@@ -301,6 +317,13 @@ class _UpgradeFilterRowWidget(QWidget):
             and (row.value is not None or row.min_val is not None or row.max_val is not None or bool(row.stat_id) or bool(row.filter_kind))
         )
         if has_numeric:
+            if row.stat_id and not row.filter_kind:
+                tc = create_tier_combo(self, width=152, height=22)
+                tc.hide()
+                tc.currentIndexChanged.connect(self._on_tier_combo_changed)
+                lay.addWidget(tc)
+                self.tier_combo = tc
+
             init_min = row.min_val if row.min_val is not None else row.value
             min_e = _OptionalFloatEdit(init_min, placeholder=t("dash.upg.min_ph"))
             min_e.setFixedWidth(56)
@@ -316,6 +339,8 @@ class _UpgradeFilterRowWidget(QWidget):
             lay.addWidget(max_e)
             self.max_edit = max_e
 
+            self._refresh_tier_combo()
+
         self.remove_btn: QPushButton | None = None
         if removable:
             rm_btn = QPushButton("×")
@@ -330,16 +355,83 @@ class _UpgradeFilterRowWidget(QWidget):
             lay.addWidget(rm_btn)
             self.remove_btn = rm_btn
 
+    def set_item_context(self, item_class: str, *, max_ilvl: int = 0) -> None:
+        self._item_class = (item_class or "").strip()
+        self._max_ilvl = max(0, int(max_ilvl or 0))
+        self._refresh_tier_combo()
+
+    def _refresh_tier_combo(self) -> None:
+        if self.tier_combo is None or not self.row.stat_id:
+            return
+        cur_min = self.min_edit.value() if self.min_edit is not None else self.row.min_val
+        cur_max = self.max_edit.value() if self.max_edit is not None else self.row.max_val
+        populate_tier_combo_for_stat(
+            self.tier_combo,
+            stat_id=self.row.stat_id,
+            item_class=self._item_class,
+            max_ilvl=self._max_ilvl,
+            row_invert=bool(self.row.invert),
+            current_min=cur_min,
+            current_max=cur_max,
+            compact=False,
+            hide_when_empty=True,
+        )
+
+    def _on_tier_combo_changed(self, idx: int) -> None:
+        if self.tier_combo is None or idx < 0:
+            return
+        opt = self.tier_combo.itemData(idx)
+        if not isinstance(opt, TierPresetOption):
+            return
+        if self.min_edit is not None:
+            self.min_edit.blockSignals(True)
+        if self.max_edit is not None:
+            self.max_edit.blockSignals(True)
+
+        if opt.mode == "manual":
+            restore_min = self.row.value if (not self._removable and self.row.value is not None) else None
+            if self.min_edit is not None:
+                self.min_edit.set_value(restore_min)
+            if self.max_edit is not None:
+                self.max_edit.set_value(None)
+            self.row.min_val = restore_min
+            self.row.max_val = None
+        else:
+            if self.min_edit is not None:
+                self.min_edit.set_value(opt.min_val)
+            if self.max_edit is not None:
+                self.max_edit.set_value(opt.max_val)
+            self.row.min_val = opt.min_val
+            self.row.max_val = opt.max_val
+            if not self.checkbox.isChecked() and self.checkbox.isEnabled():
+                self.checkbox.blockSignals(True)
+                self.checkbox.setChecked(True)
+                self.checkbox.blockSignals(False)
+                self.row.enabled = True
+
+        if self.min_edit is not None:
+            self.min_edit.blockSignals(False)
+        if self.max_edit is not None:
+            self.max_edit.blockSignals(False)
+        if opt.tooltip:
+            self.tier_combo.setToolTip(opt.tooltip)
+        self.changed.emit()
+
     def _on_changed(self) -> None:
         self.row.enabled = self.checkbox.isChecked()
         if self.min_edit is not None:
             self.row.min_val = self.min_edit.value()
         if self.max_edit is not None:
             self.row.max_val = self.max_edit.value()
+        if self.tier_combo is not None and not self.tier_combo.isHidden():
+            sync_tier_combo_to_bounds(self.tier_combo, self.row.min_val, self.row.max_val)
         self.changed.emit()
 
 
-class DashboardWindow(QMainWindow):
+from .dashboard_live_mixin import DashboardLiveAlertMixin
+
+
+class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
     """Sistem tepsisinden veya başlangıçta açılan yönetim penceresi."""
 
     _DEFAULT_WINDOW_SIZE = (1240, 760)
@@ -443,6 +535,9 @@ class DashboardWindow(QMainWindow):
     char_list_refresh_requested = Signal()
     char_sync_requested = Signal(str)
     char_passive_tree_requested = Signal()
+    pob_paste_requested = Signal()
+    pob_dialog_requested = Signal()
+    pob_delete_char_requested = Signal(str)
     dock_opacity_preview_changed = Signal(float)
     dock_visible_tabs_preview_changed = Signal(list)
     verify_poesessid_requested = Signal(str)
@@ -462,6 +557,7 @@ class DashboardWindow(QMainWindow):
         self._live_unread_count: int = 0
         self._live_latest_listing: object | None = None
         self._live_alert_pulse_on: bool = False
+        self._reduced_motion: bool = False
         self._live_alert_timer = QTimer(self)
         self._live_alert_timer.setInterval(420)
         self._live_alert_timer.timeout.connect(self._on_live_alert_pulse_tick)
@@ -686,7 +782,7 @@ class DashboardWindow(QMainWindow):
         hc_lay.setContentsMargins(5, 2, 5, 2)
         hc_lay.setSpacing(4)
 
-        self.hdr_oauth_connect_btn = QPushButton("🔗 PoE2 Bağla")
+        self.hdr_oauth_connect_btn = QPushButton(t("char.hdr.connect_btn"))
         self.hdr_oauth_connect_btn.setObjectName("GoldOutlineBtn")
         self.hdr_oauth_connect_btn.setFixedHeight(24)
         self.hdr_oauth_connect_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -709,9 +805,22 @@ class DashboardWindow(QMainWindow):
         self.hdr_char_combo.setMinimumContentsLength(10)
         self.hdr_char_combo.setMinimumWidth(128)
         self.hdr_char_combo.setMaximumWidth(245)
+        self.hdr_char_combo.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.hdr_char_combo.customContextMenuRequested.connect(self._on_header_char_context_menu)
         self.hdr_char_combo.currentIndexChanged.connect(self._on_header_char_selected)
         self.hdr_char_combo.hide()
         hc_lay.addWidget(self.hdr_char_combo)
+
+        self.hdr_pob_paste_btn = QPushButton(t("char.pob.hdr_btn"))
+        self.hdr_pob_paste_btn.setObjectName("GoldButton")
+        self.hdr_pob_paste_btn.setFixedHeight(24)
+        self.hdr_pob_paste_btn.setStyleSheet(
+            "QPushButton#GoldButton { padding: 0px 8px; font-size: 11px; font-weight: 800; }"
+        )
+        self.hdr_pob_paste_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hdr_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+        self.hdr_pob_paste_btn.clicked.connect(self.pob_paste_requested.emit)
+        hc_lay.addWidget(self.hdr_pob_paste_btn)
 
         self.hdr_char_sync_btn = QPushButton("↻")
         self.hdr_char_sync_btn.setObjectName("GoldButton")
@@ -1677,9 +1786,34 @@ class DashboardWindow(QMainWindow):
         self.upg_max_lvl_spin = DarkSpinBox()
         self.upg_max_lvl_spin.setRange(0, 100)
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
-        self.upg_max_lvl_spin.setFixedWidth(104)
+        self.upg_max_lvl_spin.setFixedWidth(92)
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
         row1_b.addWidget(self.upg_max_lvl_spin)
+
+        self.upg_ilvl_lbl = QLabel(t("dash.upg.ilvl_lbl"))
+        self.upg_ilvl_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
+        self.upg_ilvl_lbl.setToolTip(t("dash.upg.ilvl_tip"))
+        row1_b.addWidget(self.upg_ilvl_lbl)
+
+        self.upg_ilvl_min_spin = DarkSpinBox()
+        self.upg_ilvl_min_spin.setRange(0, 100)
+        self.upg_ilvl_min_spin.setSpecialValueText("—")
+        self.upg_ilvl_min_spin.setFixedWidth(74)
+        self.upg_ilvl_min_spin.setToolTip(t("dash.upg.ilvl_min_tip"))
+        self.upg_ilvl_min_spin.valueChanged.connect(self._on_upgrade_ilvl_changed)
+        row1_b.addWidget(self.upg_ilvl_min_spin)
+
+        self.upg_ilvl_sep_lbl = QLabel("–")
+        self.upg_ilvl_sep_lbl.setStyleSheet("color:#7D879E;font-weight:700;background:transparent;")
+        row1_b.addWidget(self.upg_ilvl_sep_lbl)
+
+        self.upg_ilvl_max_spin = DarkSpinBox()
+        self.upg_ilvl_max_spin.setRange(0, 100)
+        self.upg_ilvl_max_spin.setSpecialValueText("—")
+        self.upg_ilvl_max_spin.setFixedWidth(74)
+        self.upg_ilvl_max_spin.setToolTip(t("dash.upg.ilvl_max_tip"))
+        self.upg_ilvl_max_spin.valueChanged.connect(self._on_upgrade_ilvl_changed)
+        row1_b.addWidget(self.upg_ilvl_max_spin)
 
         self.upg_gain_lbl = QLabel(t("dash.upg.min_gain_lbl"))
         self.upg_gain_lbl.setStyleSheet("color:#CFD6E6;font-weight:600;background:transparent;")
@@ -1896,18 +2030,29 @@ class DashboardWindow(QMainWindow):
         self._upg_mod_completer = QCompleter(self._upg_mod_completer_model, self)
         self._upg_mod_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self._upg_mod_completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        self._upg_mod_completer.activated.connect(lambda _txt: self._refresh_mod_picker_tier_combo())
         self.upg_mod_picker_combo.setCompleter(self._upg_mod_completer)
+        self.upg_mod_picker_combo.currentIndexChanged.connect(lambda _i: self._refresh_mod_picker_tier_combo())
         pick_row.addWidget(self.upg_mod_picker_combo, 1)
+
+        self.upg_mod_tier_combo = create_tier_combo(self.upg_builder_bar, width=152, height=26)
+        self.upg_mod_tier_combo.setEnabled(False)
+        self.upg_mod_tier_combo.addItem(t("tier.manual"), None)
+        self.upg_mod_tier_combo.setToolTip(t("tier.combo_tip"))
+        self.upg_mod_tier_combo.currentIndexChanged.connect(self._on_mod_picker_tier_changed)
+        pick_row.addWidget(self.upg_mod_tier_combo)
 
         self.upg_mod_min_edit = _OptionalFloatEdit(None, placeholder=t("dash.upg.min_ph"))
         self.upg_mod_min_edit.setFixedWidth(56)
         self.upg_mod_min_edit.setFixedHeight(26)
+        self.upg_mod_min_edit.textChanged.connect(self._on_mod_picker_bounds_edited)
         self.upg_mod_min_edit.returnPressed.connect(self._on_add_custom_mod_clicked)
         pick_row.addWidget(self.upg_mod_min_edit)
 
         self.upg_mod_max_edit = _OptionalFloatEdit(None, placeholder=t("dash.upg.max_ph"))
         self.upg_mod_max_edit.setFixedWidth(56)
         self.upg_mod_max_edit.setFixedHeight(26)
+        self.upg_mod_max_edit.textChanged.connect(self._on_mod_picker_bounds_edited)
         self.upg_mod_max_edit.returnPressed.connect(self._on_add_custom_mod_clicked)
         pick_row.addWidget(self.upg_mod_max_edit)
 
@@ -2296,6 +2441,15 @@ class DashboardWindow(QMainWindow):
         self.craft_item_meta_lbl.setStyleSheet("color:#9DA7BE;font-size:11px;background:transparent;")
         cr_left_lay.addWidget(self.craft_item_meta_lbl)
 
+        from .item_socket_visual import CraftItemVisualCard
+
+        cr_top_visual = QHBoxLayout()
+        cr_top_visual.setContentsMargins(0, 0, 0, 0)
+        cr_top_visual.setSpacing(8)
+
+        self.craft_item_visual = CraftItemVisualCard()
+        cr_top_visual.addWidget(self.craft_item_visual, 0, Qt.AlignmentFlag.AlignTop)
+
         cr_kpi_grid = QGridLayout()
         cr_kpi_grid.setSpacing(6)
         k1, self.craft_kpi_slots_cap, self.craft_kpi_slots = self._make_kpi_card(
@@ -2314,7 +2468,8 @@ class DashboardWindow(QMainWindow):
         cr_kpi_grid.addWidget(k2, 0, 1)
         cr_kpi_grid.addWidget(k3, 1, 0)
         cr_kpi_grid.addWidget(k4, 1, 1)
-        cr_left_lay.addLayout(cr_kpi_grid)
+        cr_top_visual.addLayout(cr_kpi_grid, 1)
+        cr_left_lay.addLayout(cr_top_visual)
 
         self.craft_verdict_card = QFrame()
         self.craft_verdict_card.setObjectName("GoldCard")
@@ -2488,6 +2643,8 @@ class DashboardWindow(QMainWindow):
         # Page 1: Soketler & Simülatör
         self.socketables_panel = SocketablesPanel()
         self.socketables_panel.lookup_market_requested.connect(self.open_market_search_for)
+        self.socketables_panel.slots_visual_changed.connect(self.craft_item_visual.set_sockets_state)
+        self.craft_item_visual.slot_clicked.connect(self._on_craft_visual_slot_clicked)
         self._configure_resizable_table("craft_socketables", self.socketables_panel.table)
 
         self.craft_right_stack.addWidget(cr_plan_page)
@@ -2762,38 +2919,26 @@ class DashboardWindow(QMainWindow):
         oauth_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         oauth_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
-        self._local_builds_row_box = QBoxLayout(QBoxLayout.Direction.TopToBottom)
-        self._local_builds_row_box.setContentsMargins(0, 0, 0, 0)
-        self._local_builds_row_box.setSpacing(6)
+        self._pob_row_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._pob_row_box.setContentsMargins(0, 0, 0, 0)
+        self._pob_row_box.setSpacing(6)
 
-        local_dir_sub = QHBoxLayout()
-        local_dir_sub.setContentsMargins(0, 0, 0, 0)
-        local_dir_sub.setSpacing(6)
-        self.local_builds_dir_edit = QLineEdit()
-        self.local_builds_dir_edit.setMinimumWidth(80)
-        self.local_builds_dir_edit.setPlaceholderText(t("char.sync.local_dir_ph"))
-        local_dir_sub.addWidget(self.local_builds_dir_edit, 1)
+        self.settings_pob_paste_btn = QPushButton(t("char.pob.settings_paste_btn"))
+        self.settings_pob_paste_btn.setObjectName("GoldOutlineBtn")
+        self.settings_pob_paste_btn.setFixedHeight(24)
+        self.settings_pob_paste_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+        self.settings_pob_paste_btn.clicked.connect(self.pob_paste_requested.emit)
+        self._pob_row_box.addWidget(self.settings_pob_paste_btn)
 
-        self.local_builds_browse_btn = QPushButton(t("char.sync.browse_dir_btn"))
-        self.local_builds_browse_btn.setObjectName("GoldOutlineBtn")
-        self.local_builds_browse_btn.setFixedHeight(24)
-        self.local_builds_browse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.local_builds_browse_btn.clicked.connect(self._browse_local_builds_dir)
-        local_dir_sub.addWidget(self.local_builds_browse_btn)
-
-        ninja_btn_sub = QHBoxLayout()
-        ninja_btn_sub.setContentsMargins(0, 0, 0, 0)
-        ninja_btn_sub.setSpacing(6)
         self.open_poe_ninja_btn = QPushButton(t("char.sync.ninja_btn"))
         self.open_poe_ninja_btn.setObjectName("GoldOutlineBtn")
         self.open_poe_ninja_btn.setFixedHeight(24)
         self.open_poe_ninja_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_poe_ninja_btn.clicked.connect(self._open_poe_ninja_profile)
-        ninja_btn_sub.addWidget(self.open_poe_ninja_btn)
-
-        self._local_builds_row_box.addLayout(local_dir_sub, 1)
-        self._local_builds_row_box.addLayout(ninja_btn_sub)
-        _add_form_row(oauth_form, "char.sync.local_dir_lbl", self._local_builds_row_box)
+        self._pob_row_box.addWidget(self.open_poe_ninja_btn)
+        self._pob_row_box.addStretch(1)
+        _add_form_row(oauth_form, "char.pob.settings_row_lbl", self._pob_row_box)
 
         self.oauth_client_id_edit = QLineEdit()
         self.oauth_client_id_edit.setMinimumWidth(90)
@@ -3119,6 +3264,8 @@ class DashboardWindow(QMainWindow):
         self.auto_fork_update_chk.setChecked(True)
         self.show_whats_new_chk = QCheckBox(t("dash.set.chk.whats_new"))
         self.show_whats_new_chk.setChecked(True)
+        self.reduced_motion_chk = QCheckBox(t("dash.set.reduced_motion"))
+        self.reduced_motion_chk.setChecked(False)
         for u_chk in (
             self.show_start_chk,
             self.show_news_ticker_chk,
@@ -3126,6 +3273,7 @@ class DashboardWindow(QMainWindow):
             self.auto_update_chk,
             self.auto_fork_update_chk,
             self.show_whats_new_chk,
+            self.reduced_motion_chk,
         ):
             u_chk.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         chk_grid.addWidget(self.show_start_chk, 0, 0)
@@ -3134,6 +3282,7 @@ class DashboardWindow(QMainWindow):
         chk_grid.addWidget(self.auto_update_chk, 1, 1)
         chk_grid.addWidget(self.show_whats_new_chk, 2, 0)
         chk_grid.addWidget(self.auto_fork_update_chk, 2, 1)
+        chk_grid.addWidget(self.reduced_motion_chk, 3, 0, 1, 2)
         upd_lay.addLayout(chk_grid)
 
         self._upd_btn_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
@@ -3683,6 +3832,11 @@ class DashboardWindow(QMainWindow):
         self.upg_lvl_lbl.setText(t("dash.upg.max_lvl_lbl"))
         self.upg_max_lvl_spin.setSpecialValueText(t("dash.upg.unlimited"))
         self.upg_max_lvl_spin.setToolTip(t("dash.upg.max_lvl_tip"))
+        if hasattr(self, "upg_ilvl_lbl"):
+            self.upg_ilvl_lbl.setText(t("dash.upg.ilvl_lbl"))
+            self.upg_ilvl_lbl.setToolTip(t("dash.upg.ilvl_tip"))
+            self.upg_ilvl_min_spin.setToolTip(t("dash.upg.ilvl_min_tip"))
+            self.upg_ilvl_max_spin.setToolTip(t("dash.upg.ilvl_max_tip"))
         self.upg_gain_lbl.setText(t("dash.upg.min_gain_lbl"))
         self._set_combo_labels(self.upg_gain_combo, {0.0: t("dash.upg.gain.ge0")})
         self.upg_rarity_lbl.setText(t("dash.upg.rarity_lbl"))
@@ -3749,6 +3903,7 @@ class DashboardWindow(QMainWindow):
         self.upg_mod_max_edit.setPlaceholderText(t("dash.upg.max_ph"))
         self.upg_add_mod_btn.setText(t("dash.upg.add_mod_btn"))
         self.upg_clear_mods_btn.setText(t("dash.upg.clear_mods_btn"))
+        self._refresh_all_upgrade_tier_combos()
         if hasattr(self, "upg_anoint_lbl"):
             self.upg_anoint_lbl.setText(t("dash.upg.anoint_lbl"))
             an_edit = self.upg_anoint_combo.lineEdit()
@@ -3935,9 +4090,10 @@ class DashboardWindow(QMainWindow):
         self.settings_win_note_lbl.setText(t("dash.set.win_note"))
         for key, lbl in self._settings_form_labels.items():
             lbl.setText(t(key))
-        if hasattr(self, "local_builds_dir_edit"):
-            self.local_builds_dir_edit.setPlaceholderText(t("char.sync.local_dir_ph"))
-            self.local_builds_browse_btn.setText(t("char.sync.browse_dir_btn"))
+        if hasattr(self, "settings_pob_paste_btn"):
+            self.settings_pob_paste_btn.setText(t("char.pob.settings_paste_btn"))
+            self.settings_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+        if hasattr(self, "open_poe_ninja_btn"):
             self.open_poe_ninja_btn.setText(t("char.sync.ninja_btn"))
         if hasattr(self, "oauth_setup_hint_lbl"):
             self.oauth_setup_hint_lbl.setText(t("char.oauth.setup_hint"))
@@ -3950,7 +4106,9 @@ class DashboardWindow(QMainWindow):
             self.settings_oauth_login_btn.setText(
                 t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
             )
-            self.settings_char_sync_btn.setText(t("char.sync.now_btn"))
+            self.settings_char_sync_btn.setText(
+                t("char.sync.now_btn") if self._oauth_authenticated else t("char.pob.open_dlg_btn")
+            )
             self.settings_oauth_logout_btn.setText(t("char.oauth.logout_btn"))
             self._set_combo_labels(
                 self.char_sync_interval_combo,
@@ -4032,6 +4190,8 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "auto_fork_update_chk"):
             self.auto_fork_update_chk.setText(t("dash.set.chk.auto_fork_update"))
         self.show_whats_new_chk.setText(t("dash.set.chk.whats_new"))
+        if hasattr(self, "reduced_motion_chk"):
+            self.reduced_motion_chk.setText(t("dash.set.reduced_motion"))
         self.ver_badge_lbl.setText(t("dash.set.ver_badge", ver=__version__))
         self.check_upd_btn.setText(t("dash.set.check_upd_btn"))
         self.whats_new_btn.setText(t("dash.set.whats_new_btn"))
@@ -4196,8 +4356,6 @@ class DashboardWindow(QMainWindow):
 
     def sync_char_inputs_to_config(self) -> None:
         """Pull unsaved Settings character-sync inputs into `self.config` before running sync."""
-        if hasattr(self, "local_builds_dir_edit"):
-            self.config.local_builds_dir = self.local_builds_dir_edit.text().strip()
         if hasattr(self, "account_name_edit"):
             acct = self.account_name_edit.text().strip()
             if acct:
@@ -4208,24 +4366,6 @@ class DashboardWindow(QMainWindow):
             self.config.oauth_redirect_uri = (
                 self.oauth_redirect_edit.text().strip() or "http://127.0.0.1:45678/callback"
             )
-
-    def _browse_local_builds_dir(self) -> None:
-        cur = self.local_builds_dir_edit.text().strip() if hasattr(self, "local_builds_dir_edit") else ""
-        start_dir = cur
-        if not start_dir or not Path(start_dir).expanduser().exists():
-            defs = default_poe2_build_dirs()
-            start_dir = str(defs[0]) if defs else str(Path.home())
-        chosen = QFileDialog.getExistingDirectory(
-            self,
-            t("char.sync.local_dir_lbl"),
-            start_dir,
-        )
-        if chosen:
-            clean = chosen.strip()
-            self.local_builds_dir_edit.setText(clean)
-            self.config.local_builds_dir = clean
-            self._save_settings()
-            self.char_list_refresh_requested.emit()
 
     def _open_poe_ninja_profile(self) -> str:
         raw_acct = (
@@ -4247,10 +4387,10 @@ class DashboardWindow(QMainWindow):
             return
         self.sync_char_inputs_to_config()
         cid = self.config.oauth_client_id.strip()
-        if cid:
+        if cid and not is_oauth_client_pending_approval(cid):
             self._on_settings_oauth_login_clicked()
             return
-        self.char_list_refresh_requested.emit()
+        self.pob_dialog_requested.emit()
 
     def _on_settings_oauth_login_clicked(self) -> None:
         if self._oauth_waiting_browser:
@@ -4259,7 +4399,7 @@ class DashboardWindow(QMainWindow):
         self.sync_char_inputs_to_config()
         cid = self.config.oauth_client_id.strip()
         if not cid:
-            self.char_list_refresh_requested.emit()
+            self.pob_dialog_requested.emit()
             return
         self.oauth_login_requested.emit()
 
@@ -4273,7 +4413,34 @@ class DashboardWindow(QMainWindow):
             if char_ident:
                 self.char_sync_requested.emit(char_ident)
                 return
-        self.char_list_refresh_requested.emit()
+            self.char_list_refresh_requested.emit()
+            return
+        self.pob_dialog_requested.emit()
+
+    def _on_header_char_context_menu(self, pos: Any) -> None:
+        menu = QMenu(self)
+        act_paste = menu.addAction(t("char.pob.ctx_paste"))
+        act_manage = menu.addAction(t("char.pob.ctx_manage"))
+        cur_data = str(self.hdr_char_combo.currentData() or "").strip()
+        cur_text = (self.hdr_char_combo.currentText() or "").strip()
+        can_delete = bool(cur_data) and (
+            cur_data.lower().startswith("pob:") or not self._oauth_authenticated
+        )
+        act_delete = None
+        if can_delete:
+            menu.addSeparator()
+            act_delete = menu.addAction(
+                t("char.pob.ctx_delete", name=cur_text or cur_data)
+            )
+        chosen = menu.exec(self.hdr_char_combo.mapToGlobal(pos))
+        if chosen is None:
+            return
+        if chosen is act_paste:
+            self.pob_paste_requested.emit()
+        elif chosen is act_manage:
+            self.pob_dialog_requested.emit()
+        elif act_delete is not None and chosen is act_delete:
+            self.pob_delete_char_requested.emit(cur_data)
 
     def _on_header_char_league_changed(self, _idx: int = 0) -> None:
         if self._updating_char_combos:
@@ -4296,10 +4463,13 @@ class DashboardWindow(QMainWindow):
             return
         self.sync_char_inputs_to_config()
         char_name = str(self.hdr_char_combo.currentData() or "").strip()
-        if char_name and self._oauth_authenticated:
-            self.char_sync_requested.emit(char_name)
+        if self._oauth_authenticated:
+            if char_name:
+                self.char_sync_requested.emit(char_name)
+            else:
+                self.char_list_refresh_requested.emit()
         else:
-            self.char_list_refresh_requested.emit()
+            self.pob_dialog_requested.emit()
 
     def set_oauth_status(self, message: str, color: str = "#9DA7BE") -> None:
         self._oauth_status_msg = message
@@ -4343,7 +4513,7 @@ class DashboardWindow(QMainWindow):
             self.set_oauth_status(msg, color="#6EE7A8")
         elif len(self._oauth_characters) > 0:
             self.set_oauth_status(
-                t("char.sync.auto_ready", count=len(self._oauth_characters)),
+                t("char.pob.ready_count", count=len(self._oauth_characters)),
                 color="#6EE7A8",
             )
         else:
@@ -4403,12 +4573,8 @@ class DashboardWindow(QMainWindow):
             for ch, disp in zip(filtered, raw_labels):
                 cname = str(getattr(ch, "name", "") or "").strip()
                 cid = str(getattr(ch, "id", "") or "").strip()
-                item_data = cid if cid.startswith(("local:", "ninja:", "client:")) else cname
+                item_data = cid if cid.startswith(("pob:", "local:", "ninja:", "client:")) else cname
                 label = disp
-                if cid.startswith("local:") and raw_labels.count(disp) > 1:
-                    stem = Path(cid[len("local:") :]).stem.strip()
-                    if stem and stem.lower() != cname.lower():
-                        label = f"{disp} · {stem}"
                 self.hdr_char_combo.addItem(label, item_data)
 
             if self.hdr_char_combo.count() > 0:
@@ -4416,7 +4582,9 @@ class DashboardWindow(QMainWindow):
                 idx = self.hdr_char_combo.findData(sel) if sel else -1
                 if idx < 0 and sel:
                     sel_raw = sel
-                    if sel_raw.startswith("client:"):
+                    if sel_raw.lower().startswith("pob:"):
+                        sel_raw = sel_raw[4:]
+                    elif sel_raw.startswith("client:"):
                         sel_raw = sel_raw[len("client:") :]
                     elif sel_raw.startswith("ninja:"):
                         parts = sel_raw.split(":", 2)
@@ -4429,7 +4597,6 @@ class DashboardWindow(QMainWindow):
                             idx = i
                             break
                 if idx < 0:
-                    # Prefer `current` character or first (sorted by level desc)
                     cur_idx = 0
                     for i, ch in enumerate(filtered):
                         if bool(getattr(ch, "current", False)):
@@ -4457,13 +4624,19 @@ class DashboardWindow(QMainWindow):
         if char is not None:
             cname = str(getattr(char, "name", "") or "").strip()
             if cname and self.hdr_char_combo.count() == 0:
-                # Cached character before character list fetch completes
                 self._updating_char_combos = True
                 try:
                     disp = char.header_label() if hasattr(char, "header_label") else cname
-                    self.hdr_char_combo.addItem(disp, cname)
+                    item_data = cname if self._oauth_authenticated else f"pob:{cname}"
+                    self.hdr_char_combo.addItem(disp, item_data)
                 finally:
                     self._updating_char_combos = False
+        elif not self._oauth_characters and self.hdr_char_combo.count() > 0:
+            self._updating_char_combos = True
+            try:
+                self.hdr_char_combo.clear()
+            finally:
+                self._updating_char_combos = False
         self._refresh_oauth_header_ui()
 
     def _refresh_oauth_header_ui(self) -> None:
@@ -4481,9 +4654,14 @@ class DashboardWindow(QMainWindow):
                 self.hdr_oauth_connect_btn.setEnabled(True)
             else:
                 self.hdr_oauth_connect_btn.setText(t("char.hdr.connect_btn"))
-                self.hdr_oauth_connect_btn.setToolTip(t("char.hdr.connect_tip"))
-                self.hdr_oauth_connect_btn.setVisible(not has_chars)
+                self.hdr_oauth_connect_btn.setVisible(not self._oauth_authenticated)
                 self.hdr_oauth_connect_btn.setEnabled(not self._oauth_busy)
+                self._refresh_oauth_pending_ui()
+        if hasattr(self, "hdr_pob_paste_btn"):
+            self.hdr_pob_paste_btn.setText(t("char.pob.hdr_btn"))
+            self.hdr_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+            self.hdr_pob_paste_btn.setVisible(True)
+            self.hdr_pob_paste_btn.setEnabled(not self._oauth_busy)
         if hasattr(self, "hdr_char_league_combo"):
             if self.hdr_char_league_combo.count() > 0:
                 self.hdr_char_league_combo.setItemText(0, t("char.hdr.all_leagues"))
@@ -4498,7 +4676,7 @@ class DashboardWindow(QMainWindow):
             synced_at = str(getattr(self._oauth_synced_char, "synced_at", "") or "").strip() if self._oauth_synced_char else ""
             tip = t("char.hdr.sync_tip_last", time=synced_at) if synced_at else t("char.hdr.sync_tip")
             self.hdr_char_sync_btn.setToolTip(tip)
-            self.hdr_char_sync_btn.setVisible(has_chars)
+            self.hdr_char_sync_btn.setVisible(self._oauth_authenticated)
             self.hdr_char_sync_btn.setEnabled(not self._oauth_busy)
         if hasattr(self, "hdr_char_tree_btn"):
             alloc = (
@@ -4521,7 +4699,9 @@ class DashboardWindow(QMainWindow):
                     t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
                 )
                 self.settings_oauth_login_btn.setEnabled(not self._oauth_busy)
-                self.settings_char_sync_btn.setText(t("char.sync.now_btn"))
+                self.settings_char_sync_btn.setText(
+                    t("char.sync.now_btn") if self._oauth_authenticated else t("char.pob.open_dlg_btn")
+                )
                 self.settings_char_sync_btn.setToolTip("")
                 self.settings_char_sync_btn.setEnabled(not self._oauth_busy)
                 self.settings_oauth_logout_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
@@ -4665,7 +4845,13 @@ class DashboardWindow(QMainWindow):
         )
 
     def set_market_rows(self, quotes: list[EconomyQuote]) -> None:
+        from .table_perf import batch_table_update
+
         self._market_rows = list(quotes)
+        with batch_table_update(self.market_table):
+            self._fill_market_rows(quotes)
+
+    def _fill_market_rows(self, quotes: list[EconomyQuote]) -> None:
         self.market_table.setRowCount(len(quotes))
         for r, q in enumerate(quotes):
             name_txt = self._quote_display_name(q)
@@ -5608,6 +5794,84 @@ class DashboardWindow(QMainWindow):
             return
         self._add_anoint_notable(nb)
 
+    def _active_upgrade_class_and_max_ilvl(self) -> tuple[str, int]:
+        cls = self._selected_custom_class()
+        if not cls and self._upgrade_current_item is not None:
+            cls = self._upgrade_current_item.item_class or ""
+        max_ilvl = int(self.upg_ilvl_max_spin.value()) if hasattr(self, "upg_ilvl_max_spin") else 0
+        return (cls, max_ilvl)
+
+    def _on_upgrade_ilvl_changed(self, _val: int = 0) -> None:
+        self._refresh_all_upgrade_tier_combos()
+        self._refresh_upgrade_summary_label()
+
+    def _refresh_all_upgrade_tier_combos(self) -> None:
+        cls, max_ilvl = self._active_upgrade_class_and_max_ilvl()
+        self._refresh_mod_picker_tier_combo()
+        for fw in self._custom_filter_widgets:
+            fw.set_item_context(cls, max_ilvl=max_ilvl)
+        for fw in self._upgrade_filter_widgets:
+            fw.set_item_context(cls, max_ilvl=max_ilvl)
+
+    def _refresh_mod_picker_tier_combo(self) -> None:
+        if not hasattr(self, "upg_mod_tier_combo"):
+            return
+        raw_txt = self.upg_mod_picker_combo.currentText().strip()
+        rec = self._resolve_custom_entry(raw_txt) if raw_txt else None
+        cls, max_ilvl = self._active_upgrade_class_and_max_ilvl()
+        if rec is None or rec.get("has_options") or rec.get("filter_kind") or not rec.get("stat_id"):
+            self.upg_mod_tier_combo.blockSignals(True)
+            self.upg_mod_tier_combo.clear()
+            self.upg_mod_tier_combo.addItem(t("tier.manual"), None)
+            self.upg_mod_tier_combo.setToolTip(t("tier.combo_tip"))
+            self.upg_mod_tier_combo.setEnabled(False)
+            self.upg_mod_tier_combo.blockSignals(False)
+            return
+        populate_tier_combo_for_stat(
+            self.upg_mod_tier_combo,
+            stat_id=str(rec["stat_id"]),
+            item_class=cls,
+            max_ilvl=max_ilvl,
+            row_invert=bool(rec.get("invert", False)),
+            current_min=self.upg_mod_min_edit.value(),
+            current_max=self.upg_mod_max_edit.value(),
+            compact=False,
+            hide_when_empty=False,
+        )
+        if self.upg_mod_tier_combo.count() <= 0:
+            self.upg_mod_tier_combo.blockSignals(True)
+            self.upg_mod_tier_combo.addItem(t("tier.manual"), None)
+            self.upg_mod_tier_combo.setToolTip(t("tier.combo_tip"))
+            self.upg_mod_tier_combo.setEnabled(False)
+            self.upg_mod_tier_combo.blockSignals(False)
+
+    def _on_mod_picker_tier_changed(self, idx: int) -> None:
+        if not hasattr(self, "upg_mod_tier_combo") or idx < 0:
+            return
+        opt = self.upg_mod_tier_combo.itemData(idx)
+        if not isinstance(opt, TierPresetOption):
+            return
+        self.upg_mod_min_edit.blockSignals(True)
+        self.upg_mod_max_edit.blockSignals(True)
+        if opt.mode == "manual":
+            self.upg_mod_min_edit.set_value(None)
+            self.upg_mod_max_edit.set_value(None)
+        else:
+            self.upg_mod_min_edit.set_value(opt.min_val)
+            self.upg_mod_max_edit.set_value(opt.max_val)
+        self.upg_mod_min_edit.blockSignals(False)
+        self.upg_mod_max_edit.blockSignals(False)
+        if opt.tooltip:
+            self.upg_mod_tier_combo.setToolTip(opt.tooltip)
+
+    def _on_mod_picker_bounds_edited(self, _txt: str = "") -> None:
+        if hasattr(self, "upg_mod_tier_combo") and self.upg_mod_tier_combo.isEnabled():
+            sync_tier_combo_to_bounds(
+                self.upg_mod_tier_combo,
+                self.upg_mod_min_edit.value(),
+                self.upg_mod_max_edit.value(),
+            )
+
     def _on_mod_picker_text_edited(self, text: str) -> None:
         tokens = [tok for tok in text.strip().lower().split() if tok]
         if not tokens:
@@ -5620,6 +5884,7 @@ class DashboardWindow(QMainWindow):
         self._upg_mod_completer_model.setStringList([e["display"] for e in matched])
         if tokens and matched and self.upg_mod_picker_combo.isVisible():
             self._upg_mod_completer.complete()
+        self._refresh_mod_picker_tier_combo()
 
     def _resolve_custom_entry(self, text: str) -> dict[str, Any] | None:
         clean = text.strip()
@@ -5652,6 +5917,7 @@ class DashboardWindow(QMainWindow):
                 if nb is not None:
                     self._add_anoint_notable(nb)
                     self.upg_mod_picker_combo.setEditText("")
+                    self._refresh_mod_picker_tier_combo()
                     return
                 self.set_upgrade_status(t("dash.upg.custom_mod_not_found", text=raw_txt), kind="warning")
             return
@@ -5660,6 +5926,7 @@ class DashboardWindow(QMainWindow):
             if rec_sid.endswith(".stat_2954116742"):
                 self._add_anoint_any(stat_id=rec_sid)
                 self.upg_mod_picker_combo.setEditText("")
+                self._refresh_mod_picker_tier_combo()
                 return
             if hasattr(self, "upg_anoint_row_widget"):
                 if not self.upg_anoint_row_widget.isVisible():
@@ -5704,6 +5971,7 @@ class DashboardWindow(QMainWindow):
         self.upg_mod_min_edit.set_value(None)
         self.upg_mod_max_edit.set_value(None)
         self.upg_mod_picker_combo.setEditText("")
+        self._refresh_mod_picker_tier_combo()
 
     def add_custom_filter_row(self, row: TradeFilterRow) -> _UpgradeFilterRowWidget:
         self.upg_custom_empty_lbl.hide()
@@ -5713,7 +5981,14 @@ class DashboardWindow(QMainWindow):
             if last is not None and last.spacerItem() is not None:
                 self.upg_custom_filters_layout.takeAt(count - 1)
 
-        fw = _UpgradeFilterRowWidget(row, removable=True, parent=self.upg_custom_filters_container)
+        cls, max_ilvl = self._active_upgrade_class_and_max_ilvl()
+        fw = _UpgradeFilterRowWidget(
+            row,
+            removable=True,
+            parent=self.upg_custom_filters_container,
+            item_class=cls,
+            max_ilvl=max_ilvl,
+        )
         fw.removed.connect(self._remove_custom_filter_widget)
         fw.changed.connect(self._refresh_upgrade_summary_label)
         self._custom_filter_widgets.append(fw)
@@ -5974,6 +6249,7 @@ class DashboardWindow(QMainWindow):
         self._refresh_anoint_bar_visibility()
         self._refresh_quick_chips()
         self._refresh_custom_name_suggestions()
+        self._refresh_all_upgrade_tier_combos()
         self._refresh_upgrade_summary_label()
 
     def _on_view_mode_changed(self, view_id: int) -> None:
@@ -6108,12 +6384,18 @@ class DashboardWindow(QMainWindow):
 
     def current_upgrade_options(self) -> UpgradeSearchOptions:
         max_lvl = int(self.upg_max_lvl_spin.value())
+        min_ilv = int(self.upg_ilvl_min_spin.value()) if hasattr(self, "upg_ilvl_min_spin") else 0
+        max_ilv = int(self.upg_ilvl_max_spin.value()) if hasattr(self, "upg_ilvl_max_spin") else 0
+        if min_ilv > 0 and max_ilv > 0 and min_ilv > max_ilv:
+            min_ilv, max_ilv = max_ilv, min_ilv
         match_val = self.upg_match_mode_combo.currentData()
         match_all = True if match_val is None else bool(match_val)
         return UpgradeSearchOptions(
             max_budget=float(self.upg_budget_spin.value()),
             budget_currency=str(self.upg_currency_combo.currentData() or "exalted_eq"),  # type: ignore[arg-type]
             max_level=max_lvl if max_lvl > 0 else None,
+            min_ilvl=min_ilv if min_ilv > 0 else None,
+            max_ilvl=max_ilv if max_ilv > 0 else None,
             min_gain_pct=float(self.upg_gain_combo.currentData() if self.upg_gain_combo.currentData() is not None else 10.0),
             primary_metric=str(self.upg_metric_combo.currentData() or "auto"),  # type: ignore[arg-type]
             sort_mode=str(self.upg_sort_combo.currentData() or "best_in_budget"),  # type: ignore[arg-type]
@@ -6250,8 +6532,16 @@ class DashboardWindow(QMainWindow):
         self.upg_name_combo.blockSignals(False)
 
         self._clear_upgrade_filters()
+        eff_cls = self._selected_custom_class() or item.item_class or ""
+        max_ilv = int(self.upg_ilvl_max_spin.value()) if hasattr(self, "upg_ilvl_max_spin") else 0
         for row in filter_rows:
-            fw = _UpgradeFilterRowWidget(row, removable=False, parent=self.upg_filters_container)
+            fw = _UpgradeFilterRowWidget(
+                row,
+                removable=False,
+                parent=self.upg_filters_container,
+                item_class=eff_cls,
+                max_ilvl=max_ilv,
+            )
             self.upg_filters_layout.addWidget(fw)
             self._upgrade_filter_widgets.append(fw)
         self.upg_filters_layout.addStretch(1)
@@ -6925,6 +7215,9 @@ class DashboardWindow(QMainWindow):
 
         sock_opts = list(getattr(plan, "socketable_options", None) or [])
         self.craft_sub_sockets_btn.setText(t("dash.craft.sub.sockets", count=len(sock_opts)).replace("&", "&&"))
+        if hasattr(self, "craft_item_visual"):
+            eff_socks = int(getattr(plan, "effective_sockets", 0) or an.max_sockets or 0)
+            self.craft_item_visual.set_item(it, total_sockets=eff_socks)
         if hasattr(self, "socketables_panel"):
             self.socketables_panel.set_plan(plan, rates=plan.rates)
 
@@ -6934,6 +7227,13 @@ class DashboardWindow(QMainWindow):
             self.craft_warning_banner.hide()
 
         self._render_craft_table()
+
+    def _on_craft_visual_slot_clicked(self, slot_idx: int) -> None:
+        if hasattr(self, "craft_sub_sockets_btn") and hasattr(self, "craft_right_stack"):
+            self.craft_sub_sockets_btn.setChecked(True)
+            self.craft_right_stack.setCurrentIndex(1)
+        if hasattr(self, "socketables_panel"):
+            self.socketables_panel.select_slot(slot_idx)
 
     def _render_craft_table(self) -> None:
         plan = self._craft_plan
@@ -7198,6 +7498,9 @@ class DashboardWindow(QMainWindow):
         if hasattr(self, "show_news_ticker_chk"):
             self.show_news_ticker_chk.setChecked(bool(cfg.show_news_ticker))
             self.maint_alerts_chk.setChecked(bool(cfg.maintenance_alerts_enabled))
+        if hasattr(self, "reduced_motion_chk"):
+            self.reduced_motion_chk.setChecked(bool(getattr(cfg, "reduced_motion", False)))
+        self.set_reduced_motion(bool(getattr(cfg, "reduced_motion", False)))
         if hasattr(self, "news_ticker"):
             self.news_ticker.set_ticker_enabled(bool(cfg.show_news_ticker))
             self.news_ticker.set_alerts_enabled(bool(cfg.maintenance_alerts_enabled))
@@ -8232,6 +8535,7 @@ class DashboardWindow(QMainWindow):
             "show_dashboard_on_start": self.show_start_chk.isChecked(),
             "show_news_ticker": self.show_news_ticker_chk.isChecked() if hasattr(self, "show_news_ticker_chk") else True,
             "maintenance_alerts_enabled": self.maint_alerts_chk.isChecked() if hasattr(self, "maint_alerts_chk") else True,
+            "reduced_motion": self.reduced_motion_chk.isChecked() if hasattr(self, "reduced_motion_chk") else False,
             "auto_check_updates": self.auto_update_chk.isChecked(),
             "auto_check_fork_updates": (
                 self.auto_fork_update_chk.isChecked()
@@ -8429,17 +8733,19 @@ class DashboardWindow(QMainWindow):
                 or len(self._oauth_characters) > 0
                 or self._oauth_synced_char is not None
             )
-            hdr_thresh = 1220 if has_char_combos else 1060
+            hdr_thresh = 1260 if has_char_combos else 1100
             hdr_dir = QBoxLayout.Direction.TopToBottom if w < hdr_thresh else QBoxLayout.Direction.LeftToRight
             if self._hdr_box.direction() != hdr_dir:
                 self._hdr_box.setDirection(hdr_dir)
 
         # 2. Settings Tab: wrap inner rows first, then choose 2 columns vs 1 column dynamically
+        pob_dir = QBoxLayout.Direction.TopToBottom if w < 620 else QBoxLayout.Direction.LeftToRight
+        if hasattr(self, "_pob_row_box") and self._pob_row_box.direction() != pob_dir:
+            self._pob_row_box.setDirection(pob_dir)
         wide_sub_dir = (
             QBoxLayout.Direction.TopToBottom if w < 1580 else QBoxLayout.Direction.LeftToRight
         )
         for sbox_attr in (
-            "_local_builds_row_box",
             "_oauth_btn_box",
             "_poesessid_row_box",
         ):
@@ -8484,10 +8790,10 @@ class DashboardWindow(QMainWindow):
                 if hasattr(self, "shop_v_splitter") and self.shop_v_splitter.count() > 0:
                     self.shop_v_splitter.widget(0).updateGeometry()
                     self.shop_v_splitter.updateGeometry()
-        for box_attr in ("_upg_row1_box", "_upg_row2_box"):
+        for box_attr, box_thresh in (("_upg_row1_box", 1240), ("_upg_row2_box", 1040)):
             ubox = getattr(self, box_attr, None)
             if ubox is not None:
-                u_dir = QBoxLayout.Direction.TopToBottom if w < 1040 else QBoxLayout.Direction.LeftToRight
+                u_dir = QBoxLayout.Direction.TopToBottom if w < box_thresh else QBoxLayout.Direction.LeftToRight
                 if ubox.direction() != u_dir:
                     ubox.setDirection(u_dir)
 
@@ -8521,96 +8827,11 @@ class DashboardWindow(QMainWindow):
         self.shop_highlight_context_changed.emit(self._is_shop_view_active())
         self.visibility_changed.emit(True)
 
-    def set_news_snapshot(self, snapshot: NewsFeedSnapshot | None) -> None:
-        if hasattr(self, "news_ticker"):
-            self.news_ticker.set_news_snapshot(snapshot)
-
-    def set_server_notice(self, notice: ServerNotice | None) -> None:
-        if hasattr(self, "news_ticker"):
-            self.news_ticker.set_server_notice(notice)
-
-    @staticmethod
-    def _set_widget_alert_props(widget: QWidget, state: str, pulse: str) -> None:
-        changed = False
-        if widget.property("alertState") != state:
-            widget.setProperty("alertState", state)
-            changed = True
-        if widget.property("alertPulse") != pulse:
-            widget.setProperty("alertPulse", pulse)
-            changed = True
-        if changed:
-            st = widget.style()
-            if st is not None:
-                st.unpolish(widget)
-                st.polish(widget)
-            widget.update()
-
-    def _refresh_live_alert_controls(self) -> None:
-        active = self._live_active_count
-        unread = self._live_unread_count
-        pulse = "on" if (unread > 0 and self._live_alert_pulse_on) else "off"
-        if hasattr(self, "live_alert_btn"):
-            if unread > 0:
-                self.live_alert_btn.setText(t("dock.live.unread", count=unread))
-                self.live_alert_btn.setToolTip(t("dock.live.tip_unread", count=unread))
-                self._set_widget_alert_props(self.live_alert_btn, "unread", pulse)
-                self.live_alert_btn.show()
-            elif active > 0:
-                self.live_alert_btn.setText(t("dock.live.active", count=active))
-                self.live_alert_btn.setToolTip(t("dock.live.tip_active", count=active))
-                self._set_widget_alert_props(self.live_alert_btn, "active", "off")
-                self.live_alert_btn.show()
-            else:
-                self._set_widget_alert_props(self.live_alert_btn, "none", "off")
-                self.live_alert_btn.hide()
-
-        if hasattr(self, "open_live_market_btn"):
-            if unread > 0:
-                self.open_live_market_btn.setText(
-                    f"{t('live.flt.open_studio')} ({unread}!)"
-                )
-                self.open_live_market_btn.setToolTip(t("dock.live.tip_unread", count=unread))
-                self._set_widget_alert_props(self.open_live_market_btn, "unread", pulse)
-            else:
-                self.open_live_market_btn.setText(t("live.flt.open_studio"))
-                self.open_live_market_btn.setToolTip(t("live.flt.open_studio_tip"))
-                self._set_widget_alert_props(self.open_live_market_btn, "none", "off")
-
-    def _on_live_alert_pulse_tick(self) -> None:
-        if self._live_unread_count <= 0:
-            self.stop_live_alert_flash()
-            return
-        self._live_alert_pulse_on = not self._live_alert_pulse_on
-        self._refresh_live_alert_controls()
-
-    def stop_live_alert_flash(self) -> None:
-        if self._live_alert_timer.isActive():
-            self._live_alert_timer.stop()
-        self._live_alert_pulse_on = False
-        self._refresh_live_alert_controls()
-
-    def set_live_alert_status(
-        self,
-        active_count: int,
-        unread_count: int,
-        latest_listing: object | None = None,
-    ) -> None:
-        self._live_active_count = max(0, int(active_count or 0))
-        self._live_unread_count = max(0, int(unread_count or 0))
-        self._live_latest_listing = latest_listing
-        if self._live_unread_count > 0:
-            if not self._live_alert_timer.isActive():
-                self._live_alert_pulse_on = True
-                self._live_alert_timer.start()
-        else:
-            if self._live_alert_timer.isActive():
-                self._live_alert_timer.stop()
-            self._live_alert_pulse_on = False
-        self._refresh_live_alert_controls()
-
     def hideEvent(self, event) -> None:
         self._hide_upgrade_preview()
         self._hide_market_detail_preview()
+        if self._live_alert_timer.isActive():
+            self._live_alert_timer.stop()
         if hasattr(self, "news_ticker"):
             self.news_ticker.stop()
         self.shop_highlight_context_changed.emit(False)
