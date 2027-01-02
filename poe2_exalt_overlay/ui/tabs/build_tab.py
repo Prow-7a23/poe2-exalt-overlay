@@ -100,12 +100,14 @@ class BuildTabWidget(QWidget):
     profile_changed = Signal(object)
     view_passive_tree_requested = Signal()
     open_passive_url_requested = Signal(str)
+    pob_code_import_requested = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._profile = BuildProfile()
         self._synced_char: object | None = None
         self._updating_ui = False
+        self._use_full_pob_sync = False
         self._preset_buttons: dict[str, QPushButton] = {}
         self._wset_buttons: dict[int, QPushButton] = {}
         self._dna_dmg_btns: dict[str, QPushButton] = {}
@@ -369,6 +371,7 @@ class BuildTabWidget(QWidget):
         self.import_edit = QLineEdit()
         self.import_edit.setClearButtonEnabled(True)
         self.import_edit.setMinimumWidth(120)
+        self.import_edit.returnPressed.connect(self._on_import_code_clicked)
         imp_row.addWidget(self.import_edit, 1)
 
         self.import_btn = QPushButton()
@@ -647,6 +650,12 @@ class BuildTabWidget(QWidget):
         self._refresh_status_cards()
         self.profile_changed.emit(self.profile())
 
+    def enable_full_pob_sync(self, enabled: bool = True) -> None:
+        self._use_full_pob_sync = bool(enabled)
+
+    def show_import_feedback(self, message: str, *, ok: bool) -> None:
+        self._show_import_feedback(message, ok=ok)
+
     def _show_import_feedback(self, message: str, *, ok: bool) -> None:
         self.import_banner.setObjectName("SuccessBanner" if ok else "ErrorBanner")
         self.import_banner.style().unpolish(self.import_banner)
@@ -656,6 +665,12 @@ class BuildTabWidget(QWidget):
 
     def _on_import_code_clicked(self) -> None:
         code = self.import_edit.text().strip()
+        if self._use_full_pob_sync:
+            if not code:
+                self._show_import_feedback(t("char.pob.input_empty"), ok=False)
+                return
+            self.pob_code_import_requested.emit(code)
+            return
         prof, err = import_pob2_code(code)
         if err or prof is None:
             self._show_import_feedback(err or "Import failed.", ok=False)
@@ -679,6 +694,9 @@ class BuildTabWidget(QWidget):
             content = Path(path_str).read_text(encoding="utf-8")
         except OSError as exc:
             self._show_import_feedback(str(exc), ok=False)
+            return
+        if self._use_full_pob_sync:
+            self.pob_code_import_requested.emit(content)
             return
         prof, err = import_build_file(content)
         if err or prof is None:

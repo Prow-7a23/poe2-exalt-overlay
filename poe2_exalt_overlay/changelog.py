@@ -21,6 +21,43 @@ class ChangelogEntry:
 
 CHANGELOG_ENTRIES: tuple[ChangelogEntry, ...] = (
     ChangelogEntry(
+        version="1.70.0",
+        date="2027-01-02",
+        title={
+            "tr": "Tek Tık 📋 PoB Kodu & Bağlantısı ile Karakter, 3 Yüzük / 6 Muska / 3 Silah Seti Birebir Paperdoll ve Pasif Ağacı Senkronizasyonu",
+            "en": "1-Click 📋 PoB Code & Share-Link Character Sync, 1-for-1 Paperdoll Replacement (3 Rings, 6 Charms, 3 Weapon Sets) & Multi-Character Manager",
+            "zh": "一键 📋 PoB 代码与分享链接角色同步、1:1 装备面板完整替换（3 戒指 / 6 护符 / 3 武器组）与多角色管理",
+        },
+        features={
+            "tr": [
+                "**Üst Çubukta Tek Tık `📋 PoB` Karakter & Ekipman Senkronizasyonu (`ui/dashboard_window.py`, `ui/pob_import_dialog.py`, `ui/app.py`, `ui/tabs/build_tab.py`)**: `poe.ninja` karakter sayfanızdan veya Path of Building (PoE 2) içinden **`Copy PoB code`** (veya `pobb.in`, `poe.ninja/poe2/pob`, `maxroll.gg/poe2/pob`, `poe2db.tw/pob`, `pob.codes`, `pob2://` paylaşım linki) kopyaladığınızda üst çubuktaki her zaman görünür **`📋 PoB`** butonuna tek tıklamayla pencere açmadan karakteriniz, Paperdoll ekipmanlarınız, pasif ağacınız (`🌳`) ve Build DNA'nız anında eşitlenir. Panoda PoB kodu yoksa 2 adımlı rehber, `🌐 poe.ninja Profili ↗` kısayolu ve karakter yöneticisi içeren `PoBImportDialog` açılır.",
+                "**Gerçek PoB2 1.0 Yuva Eşlemesi & Birebir (1-e-1) Paperdoll Güncellemesi (`poe_oauth.py`, `upgrade_finder.py`)**: Gerçek PoB2 1.0 yuvaları (`Ring 1..3` / `Extra Ring` → `Yüzük 1..3`, `Charm 1..6` → `Muska 1..6`, Set 1 `Weapon 2` → `İkinci El`, `Weapon 1/2 Swap` → Set 2, `Weapon 1/2 Set 3` → Set 3, Amulet Anoint, Mücevherler ve Yetenekler) birebir eşlendi. Yeni PoB kodu yüklendiğinde karakterin Paperdoll yuvaları tamamen güncel ekipmanlarla değiştirilir; çıkarılmış eski eşyalar yuvada kalmaz.",
+                "**Akıllı Karakter Adı Eşleştirme & Çoklu PoB Karakter Yönetimi (`poe_oauth.py`, `ui/pob_import_dialog.py`, `locales/*.py`)**: PoB kodunda karakter adı yer almıyorsa ve üst çubuktaki aktif karakterinizin sınıfı/Ascendancy'si eşleşiyorsa doğrudan o karakter güncellenir; farklı sınıfsa tek satırlık karakter adı penceresi açılır. Kaydedilen tüm PoB karakterleri arasında üst menüden anında geçiş yapılabilir veya sağ tık menüsü / PoB penceresinden silinebilir (12 dilin tamamında yerelleştirildi).",
+            ],
+            "en": [
+                "**1-Click Top-Bar `📋 PoB` Character & Full Gear Sync (`ui/dashboard_window.py`, `ui/pob_import_dialog.py`, `ui/app.py`, `ui/tabs/build_tab.py`)**: Copy any PoE 2 **`Copy PoB code`** from `poe.ninja` or Path of Building (PoE 2) — or any share URL from `pobb.in`, `poe.ninja/poe2/pob`, `maxroll.gg/poe2/pob`, `poe2db.tw/pob`, `pob.codes`, or `pob2://` — and click the always-visible **`📋 PoB`** button in the top bar for instant, zero-modal character, Paperdoll, Passive Tree (`🌳`), and Build DNA synchronization. When the clipboard does not hold a PoB payload, clicking `📋 PoB` opens `PoBImportDialog` with a 2-step guide, `🌐 poe.ninja Profile ↗` shortcut, and saved character manager.",
+                "**Authentic PoB2 1.0 Slot Mapping & 1-for-1 Paperdoll Replacement (`poe_oauth.py`, `upgrade_finder.py`)**: Mapped real PoB2 1.0 item slots (`Ring 1..3` / `Extra Ring`, `Charm 1..6`, Set 1 Offhand `Weapon 2`, Weapon Sets 2 & 3 `Swap` / `Set 3`, Amulet Anoints, Jewels, and Skills) and replaced Paperdoll gear 1-for-1 on every PoB import so unequipped or outdated items never linger.",
+                "**Smart Class-Matched Naming & Multi-Character Persistence (`poe_oauth.py`, `ui/pob_import_dialog.py`, `locales/*.py`)**: Nameless PoB codes automatically update the active character when its class/Ascendancy matches, or prompt with a compact 1-line dialog otherwise. Multiple PoB characters persist across sessions for instant dropdown switching and can be deleted via right-click or `PoBImportDialog` across all 12 languages.",
+            ],
+            "zh": [
+                "**顶部栏一键 `📋 PoB` 角色与全套装备同步（`ui/dashboard_window.py`、`ui/pob_import_dialog.py`、`ui/app.py`、`ui/tabs/build_tab.py`）**：在 `poe.ninja` 角色页或 Path of Building (PoE 2) 点击 **`Copy PoB code`**（或复制 `pobb.in`、`poe.ninja/poe2/pob`、`maxroll.gg/poe2/pob`、`poe2db.tw/pob`、`pob.codes`、`pob2://` 分享链接）后，点击顶部常驻 **`📋 PoB`** 按钮即可免弹窗一键同步角色、装备面板、天赋树（`🌳`）与构筑 DNA；剪贴板无 PoB 代码时自动打开带两步指南与 `poe.ninja` 快捷入口的 `PoBImportDialog`。",
+                "**真实 PoB2 1.0 槽位映射与 1:1 装备面板替换（`poe_oauth.py`、`upgrade_finder.py`）**：完整映射 PoB2 1.0 全部槽位（3 枚戒指 `Ring 1..3`、6 个护符 `Charm 1..6`、第 1 套副手 `Weapon 2`、第 2/3 套武器组、项链涂油、珠宝与技能），每次导入均以 1:1 方式替换角色穿戴槽位，彻底杜绝旧装备残留。",
+                "**智能职业匹配命名与多角色持久化管理（`poe_oauth.py`、`ui/pob_import_dialog.py`、`locales/*.py`）**：无角色名的 PoB 代码在职业/升华匹配当前角色时自动原位更新，不匹配时弹出单行命名框；支持多角色持久化保存、顶部下拉即时切换与右键/弹窗删除，完整支持全部 12 种语言。",
+            ],
+        },
+        fixes={
+            "tr": [
+                "**Sadeleştirilmiş Karakter Senkronizasyon Ayarları (`ui/dashboard_window.py`, `poe_oauth.py`, `ui/app.py`)**: Ayarlar sekmesindeki karmaşık `Yerel Build Klasörü` satırı ve ekipman/pasif içermeyen `poe.ninja` özet karakter listesi sorgusu kaldırıldı; GGG OAuth bağlı değilken üst çubuktaki işlevsiz `↻` yenileme butonu gizlenerek yalnızca aktif çalışan kanallar (`📋 PoB` ve `GGG OAuth 2.1 Beta`) bırakıldı.",
+            ],
+            "en": [
+                "**Streamlined Character Sync Controls (`ui/dashboard_window.py`, `poe_oauth.py`, `ui/app.py`)**: Removed the legacy `Local Builds Folder` row from Settings and eliminated empty-gear `poe.ninja` summary polling; hid the top-bar `↻` refresh button whenever GGG OAuth is disconnected so only active sync channels (`📋 PoB` and `GGG OAuth 2.1 Beta`) are presented.",
+            ],
+            "zh": [
+                "**精简角色同步设置与顶栏控件（`ui/dashboard_window.py`、`poe_oauth.py`、`ui/app.py`）**：移除设置页旧版「本地构建文件夹」行与不含装备数据的 `poe.ninja` 摘要轮询，并在未连接 GGG OAuth 时隐藏顶栏无效的 `↻` 刷新按钮，仅保留真实可用的同步渠道（`📋 PoB` 与 `GGG OAuth 2.1 Beta`）。",
+            ],
+        },
+    ),
+    ChangelogEntry(
         version="1.69.3",
         date="2027-01-01",
         title={

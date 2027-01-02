@@ -173,219 +173,7 @@ def test_fetch_poe_ninja_characters_time_buckets_and_zero_fallback(
         http_404.close()
 
 
-def test_list_and_sync_auto_upgrades_stale_ninja_char_with_turkish_client_log(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.default_poe2_build_dirs", lambda: [])
-    fixed_ts = 1_767_110_700.0
-    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.time.time", lambda: fixed_ts)
-
-    requested_urls: list[str] = []
-    ninja_kizil_level = {"value": 9}
-
-    def _handler(request: httpx.Request) -> httpx.Response:
-        requested_urls.append(str(request.url))
-        return httpx.Response(
-            200,
-            json=[
-                {
-                    "name": "ElektrikSoku",
-                    "level": 67,
-                    "league": "Conquerors of Wraeclast",
-                    "leagueUrl": "conquerors-of-wraeclast",
-                    "className": "Stormweaver",
-                    "isCurrent": True,
-                    "skills": [{"name": "Spark"}],
-                },
-                {
-                    "name": "KizilYara",
-                    "level": ninja_kizil_level["value"],
-                    "league": "Conquerors of Wraeclast",
-                    "leagueUrl": "conquerors-of-wraeclast",
-                    "className": "Huntress",
-                    "isCurrent": False,
-                    "skills": [{"name": "Lightning Spear"}],
-                },
-                {
-                    "name": "DuelGay",
-                    "level": 41,
-                    "league": "Standard",
-                    "leagueUrl": "standard",
-                    "className": "Duelist",
-                    "isCurrent": False,
-                    "skills": [],
-                },
-            ],
-        )
-
-    mock_http = httpx.Client(transport=httpx.MockTransport(_handler))
-    store = PoEOAuthStore(base_dir=tmp_path / "cfg")
-    client = PoEOAuthClient(client_id="", store=store, http_client=mock_http)
-    try:
-        # Turkish uppercase "KIZILYARA" must match poe.ninja's "KizilYara" and upgrade Lv 9 -> Lv 19
-        live_char = _FakeDetectedClientChar(name="KIZILYARA", char_class="Huntress", level=19)
-        chars = client.list_characters_auto(
-            account_name="akinba#0985",
-            client_log_char=live_char,
-        )
-        assert len(chars) == 3
-        assert chars[0].id == "ninja:conquerors-of-wraeclast:KizilYara"
-        assert chars[0].name == "KizilYara"
-        assert chars[0].level == 19
-        assert chars[0].current is True
-        assert all(c.current is False for c in chars[1:])
-        assert requested_urls[-1].endswith(f"/{int(fixed_ts // 300)}")
-
-        # Sync without passing client_log_char again: still uses stored _last_client_char + updated cache
-        snap, prof = client.sync_character_auto(
-            "ninja:conquerors-of-wraeclast:KizilYara",
-            account_name="akinba#0985",
-        )
-        assert snap.name == "KizilYara"
-        assert snap.level == 19
-        assert snap.char_class == "Huntress"
-        assert prof is not None
-        assert prof.level == 19
-        persisted = store.load_synced_character()
-        assert persisted is not None and persisted.level == 19
-
-        # force_refresh=True on sync_character_auto MUST re-fetch poe.ninja with 1-min bucket
-        # and STILL keep live Client.txt level if poe.ninja is still behind (Lv 14 < Lv 19)
-        ninja_kizil_level["value"] = 14
-        prev_req_count = len(requested_urls)
-        snap2, prof2 = client.sync_character_auto(
-            "ninja:conquerors-of-wraeclast:KIZILYARA",
-            account_name="akinba#0985",
-            force_refresh=True,
-        )
-        assert len(requested_urls) == prev_req_count + 1
-        assert requested_urls[-1].endswith(f"/{int(fixed_ts // 60)}")
-        assert snap2.level == 19
-        assert prof2 is not None and prof2.level == 19
-
-        # If poe.ninja later surpasses Client.txt (Lv 24 > Lv 19), never downgrade
-        ninja_kizil_level["value"] = 24
-        snap3, prof3 = client.sync_character_auto(
-            "ninja:conquerors-of-wraeclast:KizilYara",
-            account_name="akinba#0985",
-            force_refresh=True,
-        )
-        assert snap3.level == 24
-        assert prof3 is not None and prof3.level == 24
-    finally:
-        client.close()
-        mock_http.close()
-
-
-def test_brand_new_client_txt_character_not_yet_on_poe_ninja(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.default_poe2_build_dirs", lambda: [])
-
-    ninja_entries: list[dict[str, Any]] = [
-        {
-            "name": "ElektrikSoku",
-            "level": 67,
-            "league": "Conquerors of Wraeclast",
-            "leagueUrl": "conquerors-of-wraeclast",
-            "className": "Stormweaver",
-            "isCurrent": True,
-            "skills": [{"name": "Spark"}],
-        }
-    ]
-
-    def _handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=ninja_entries)
-
-    mock_http = httpx.Client(transport=httpx.MockTransport(_handler))
-    store = PoEOAuthStore(base_dir=tmp_path / "cfg")
-    client = PoEOAuthClient(client_id="", store=store, http_client=mock_http)
-    try:
-        # Dict input also supported (no hard coupling to DetectedClientCharacter import)
-        new_char = {"name": "YeniAvci", "char_class": "Huntress", "level": 12}
-        chars = client.list_characters_auto(
-            account_name="akinba#0985",
-            client_log_char=new_char,
-        )
-        assert len(chars) == 2
-        assert chars[0].id == "client:YeniAvci"
-        assert chars[0].name == "YeniAvci"
-        assert chars[0].char_class == "Huntress"
-        assert chars[0].level == 12
-        assert chars[0].league == "Conquerors of Wraeclast"
-        assert chars[0].current is True
-        assert chars[1].name == "ElektrikSoku"
-        assert chars[1].current is False
-
-        # Syncing client:YeniAvci creates clean SyncedCharacter + client_log BuildProfile and persists it
-        snap, prof = client.sync_character_auto(
-            "client:YeniAvci",
-            account_name="akinba#0985",
-        )
-        assert snap.name == "YeniAvci"
-        assert snap.char_class == "Huntress"
-        assert snap.base_class == "Huntress"
-        assert snap.ascendancy_class == ""
-        assert snap.level == 12
-        assert snap.league == "Conquerors of Wraeclast"
-        assert snap.account_name == "akinba#0985"
-        assert prof is not None
-        assert prof.source == "client_log"
-        assert prof.level == 12
-        assert prof.char_class == "Huntress"
-
-        saved = store.load_synced_character()
-        assert saved is not None
-        assert saved.name == "YeniAvci"
-        assert saved.level == 12
-
-        # If a local PoB2 XML for YeniAvci exists, client:YeniAvci smart-merges gear/passives & upgrades level
-        builds_dir = tmp_path / "pob_builds"
-        builds_dir.mkdir()
-        (builds_dir / "YeniAvci.xml").write_text(
-            _sample_pob2_xml(char_name="YeniAvci", level=10),
-            encoding="utf-8",
-        )
-        snap_local, prof_local = client.sync_character_auto(
-            "client:YeniAvci",
-            account_name="akinba#0985",
-            local_builds_dir=str(builds_dir),
-        )
-        assert snap_local.name == "YeniAvci"
-        assert snap_local.level == 12  # upgraded from PoB2 Lv 10 to Client.txt Lv 12
-        assert "Silah (Ana El)" in snap_local.equipped_by_slot
-        assert set(snap_local.passive_hashes) == {101, 102, 103}
-        assert prof_local is not None and prof_local.level == 12
-
-        # Once YeniAvci appears on poe.ninja, force_refresh picks up the ninja entry + local gear
-        ninja_entries.append(
-            {
-                "name": "YeniAvci",
-                "level": 15,
-                "league": "Conquerors of Wraeclast",
-                "leagueUrl": "conquerors-of-wraeclast",
-                "className": "Amazon",
-                "isCurrent": True,
-                "skills": [{"name": "Lightning Spear"}],
-            }
-        )
-        snap_promoted, prof_promoted = client.sync_character_auto(
-            "client:YeniAvci",
-            account_name="akinba#0985",
-            local_builds_dir=str(builds_dir),
-            force_refresh=True,
-        )
-        assert snap_promoted.name == "YeniAvci"
-        assert snap_promoted.char_class == "Amazon"
-        assert snap_promoted.level == 15
-        assert "Silah (Ana El)" in snap_promoted.equipped_by_slot
-        assert prof_promoted is not None and prof_promoted.level == 15
-    finally:
-        client.close()
-        mock_http.close()
-
-
-def test_client_only_fallback_league_when_no_poe_ninja_account(
+def test_list_and_sync_auto_upgrades_saved_pob_char_with_turkish_client_log(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.default_poe2_build_dirs", lambda: [])
@@ -393,22 +181,96 @@ def test_client_only_fallback_league_when_no_poe_ninja_account(
     store = PoEOAuthStore(base_dir=tmp_path / "cfg")
     client = PoEOAuthClient(client_id="", store=store)
     try:
-        det = _FakeDetectedClientChar(name="YeniAvci", char_class="Huntress", level=12)
+        for cname, lvl, league_lbl in (
+            ("ElektrikSoku", 67, "Conquerors of Wraeclast"),
+            ("KizilYara", 9, "Conquerors of Wraeclast"),
+            ("DuelGay", 41, "Standard"),
+        ):
+            parsed = client.parse_pob_import(_sample_pob2_xml(char_name=cname, level=lvl))
+            parsed.character.league = league_lbl
+            client.save_imported_pob_character(parsed.character, parsed.profile)
+
+        # Turkish uppercase "KIZILYARA" matches saved PoB character "KizilYara" and upgrades Lv 9 -> Lv 19
+        live_char = _FakeDetectedClientChar(name="KIZILYARA", char_class="Huntress", level=19)
         chars = client.list_characters_auto(
-            account_name="",
-            client_log_char=det,
+            account_name="akinba#0985",
+            client_log_char=live_char,
+        )
+        assert len(chars) == 3
+        assert chars[0].id == "pob:KizilYara"
+        assert chars[0].name == "KizilYara"
+        assert chars[0].level == 19
+        assert chars[0].current is True
+        assert all(c.current is False for c in chars[1:])
+
+        # Sync without passing client_log_char again: still uses stored _last_client_char
+        snap, prof = client.sync_character_auto(
+            "pob:KizilYara",
+            account_name="akinba#0985",
+        )
+        assert snap.name == "KizilYara"
+        assert snap.level == 19
+        assert snap.char_class == "Huntress"
+        assert "Silah (Ana El)" in snap.equipped_by_slot
+        assert prof is not None
+        assert prof.level == 19
+        persisted = store.load_synced_character()
+        assert persisted is not None and persisted.level == 19
+
+        # Importing a higher-level PoB snapshot (Lv 24 > Lv 19) never downgrades
+        parsed24 = client.parse_pob_import(_sample_pob2_xml(char_name="KizilYara", level=24))
+        parsed24.character.league = "Conquerors of Wraeclast"
+        client.save_imported_pob_character(parsed24.character, parsed24.profile)
+        snap3, prof3 = client.sync_character_auto(
+            "pob:KIZILYARA",
+            account_name="akinba#0985",
+            force_refresh=True,
+        )
+        assert snap3.level == 24
+        assert prof3 is not None and prof3.level == 24
+    finally:
+        client.close()
+
+
+def test_unimported_client_txt_character_does_not_create_ghost_entry_until_pob_imported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.default_poe2_build_dirs", lambda: [])
+
+    store = PoEOAuthStore(base_dir=tmp_path / "cfg")
+    client = PoEOAuthClient(client_id="", store=store)
+    try:
+        # Before PoB import, Client.txt alone does NOT inject an empty-gear ghost character
+        new_char = {"name": "YeniAvci", "char_class": "Huntress", "level": 12}
+        assert client.list_characters_auto(account_name="akinba#0985", client_log_char=new_char) == []
+
+        # Once imported via PoB (Lv 10, no league), live Client.txt upgrades level to 12 & fallback_league fills league
+        parsed = client.parse_pob_import(_sample_pob2_xml(char_name="YeniAvci", level=10))
+        client.save_imported_pob_character(parsed.character, parsed.profile)
+
+        chars = client.list_characters_auto(
+            account_name="akinba#0985",
+            client_log_char=new_char,
             fallback_league="Dawn of the Hunt",
         )
         assert len(chars) == 1
-        assert chars[0].id == "client:YeniAvci"
+        assert chars[0].id == "pob:YeniAvci"
+        assert chars[0].name == "YeniAvci"
+        assert chars[0].level == 12
         assert chars[0].league == "Dawn of the Hunt"
         assert chars[0].current is True
 
-        snap, prof = client.sync_character_auto("client:YeniAvci", fallback_league="Dawn of the Hunt")
+        snap, prof = client.sync_character_auto(
+            "pob:YeniAvci",
+            account_name="akinba#0985",
+            fallback_league="Dawn of the Hunt",
+        )
         assert snap.name == "YeniAvci"
-        assert snap.league == "Dawn of the Hunt"
         assert snap.level == 12
-        assert prof is not None and prof.source == "client_log"
+        assert snap.league == "Dawn of the Hunt"
+        assert "Silah (Ana El)" in snap.equipped_by_slot
+        assert set(snap.passive_hashes) == {101, 102, 103}
+        assert prof is not None and prof.level == 12
     finally:
         client.close()
 

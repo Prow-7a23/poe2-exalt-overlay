@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -520,6 +521,9 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
     char_list_refresh_requested = Signal()
     char_sync_requested = Signal(str)
     char_passive_tree_requested = Signal()
+    pob_paste_requested = Signal()
+    pob_dialog_requested = Signal()
+    pob_delete_char_requested = Signal(str)
     dock_opacity_preview_changed = Signal(float)
     dock_visible_tabs_preview_changed = Signal(list)
     verify_poesessid_requested = Signal(str)
@@ -764,7 +768,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         hc_lay.setContentsMargins(5, 2, 5, 2)
         hc_lay.setSpacing(4)
 
-        self.hdr_oauth_connect_btn = QPushButton("🔗 PoE2 Bağla")
+        self.hdr_oauth_connect_btn = QPushButton(t("char.hdr.connect_btn"))
         self.hdr_oauth_connect_btn.setObjectName("GoldOutlineBtn")
         self.hdr_oauth_connect_btn.setFixedHeight(24)
         self.hdr_oauth_connect_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -787,9 +791,22 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.hdr_char_combo.setMinimumContentsLength(10)
         self.hdr_char_combo.setMinimumWidth(128)
         self.hdr_char_combo.setMaximumWidth(245)
+        self.hdr_char_combo.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.hdr_char_combo.customContextMenuRequested.connect(self._on_header_char_context_menu)
         self.hdr_char_combo.currentIndexChanged.connect(self._on_header_char_selected)
         self.hdr_char_combo.hide()
         hc_lay.addWidget(self.hdr_char_combo)
+
+        self.hdr_pob_paste_btn = QPushButton(t("char.pob.hdr_btn"))
+        self.hdr_pob_paste_btn.setObjectName("GoldButton")
+        self.hdr_pob_paste_btn.setFixedHeight(24)
+        self.hdr_pob_paste_btn.setStyleSheet(
+            "QPushButton#GoldButton { padding: 0px 8px; font-size: 11px; font-weight: 800; }"
+        )
+        self.hdr_pob_paste_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hdr_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+        self.hdr_pob_paste_btn.clicked.connect(self.pob_paste_requested.emit)
+        hc_lay.addWidget(self.hdr_pob_paste_btn)
 
         self.hdr_char_sync_btn = QPushButton("↻")
         self.hdr_char_sync_btn.setObjectName("GoldButton")
@@ -2878,38 +2895,26 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         oauth_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         oauth_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
-        self._local_builds_row_box = QBoxLayout(QBoxLayout.Direction.TopToBottom)
-        self._local_builds_row_box.setContentsMargins(0, 0, 0, 0)
-        self._local_builds_row_box.setSpacing(6)
+        self._pob_row_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._pob_row_box.setContentsMargins(0, 0, 0, 0)
+        self._pob_row_box.setSpacing(6)
 
-        local_dir_sub = QHBoxLayout()
-        local_dir_sub.setContentsMargins(0, 0, 0, 0)
-        local_dir_sub.setSpacing(6)
-        self.local_builds_dir_edit = QLineEdit()
-        self.local_builds_dir_edit.setMinimumWidth(80)
-        self.local_builds_dir_edit.setPlaceholderText(t("char.sync.local_dir_ph"))
-        local_dir_sub.addWidget(self.local_builds_dir_edit, 1)
+        self.settings_pob_paste_btn = QPushButton(t("char.pob.settings_paste_btn"))
+        self.settings_pob_paste_btn.setObjectName("GoldOutlineBtn")
+        self.settings_pob_paste_btn.setFixedHeight(24)
+        self.settings_pob_paste_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+        self.settings_pob_paste_btn.clicked.connect(self.pob_paste_requested.emit)
+        self._pob_row_box.addWidget(self.settings_pob_paste_btn)
 
-        self.local_builds_browse_btn = QPushButton(t("char.sync.browse_dir_btn"))
-        self.local_builds_browse_btn.setObjectName("GoldOutlineBtn")
-        self.local_builds_browse_btn.setFixedHeight(24)
-        self.local_builds_browse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.local_builds_browse_btn.clicked.connect(self._browse_local_builds_dir)
-        local_dir_sub.addWidget(self.local_builds_browse_btn)
-
-        ninja_btn_sub = QHBoxLayout()
-        ninja_btn_sub.setContentsMargins(0, 0, 0, 0)
-        ninja_btn_sub.setSpacing(6)
         self.open_poe_ninja_btn = QPushButton(t("char.sync.ninja_btn"))
         self.open_poe_ninja_btn.setObjectName("GoldOutlineBtn")
         self.open_poe_ninja_btn.setFixedHeight(24)
         self.open_poe_ninja_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_poe_ninja_btn.clicked.connect(self._open_poe_ninja_profile)
-        ninja_btn_sub.addWidget(self.open_poe_ninja_btn)
-
-        self._local_builds_row_box.addLayout(local_dir_sub, 1)
-        self._local_builds_row_box.addLayout(ninja_btn_sub)
-        _add_form_row(oauth_form, "char.sync.local_dir_lbl", self._local_builds_row_box)
+        self._pob_row_box.addWidget(self.open_poe_ninja_btn)
+        self._pob_row_box.addStretch(1)
+        _add_form_row(oauth_form, "char.pob.settings_row_lbl", self._pob_row_box)
 
         self.oauth_client_id_edit = QLineEdit()
         self.oauth_client_id_edit.setMinimumWidth(90)
@@ -3995,9 +4000,10 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.settings_win_note_lbl.setText(t("dash.set.win_note"))
         for key, lbl in self._settings_form_labels.items():
             lbl.setText(t(key))
-        if hasattr(self, "local_builds_dir_edit"):
-            self.local_builds_dir_edit.setPlaceholderText(t("char.sync.local_dir_ph"))
-            self.local_builds_browse_btn.setText(t("char.sync.browse_dir_btn"))
+        if hasattr(self, "settings_pob_paste_btn"):
+            self.settings_pob_paste_btn.setText(t("char.pob.settings_paste_btn"))
+            self.settings_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+        if hasattr(self, "open_poe_ninja_btn"):
             self.open_poe_ninja_btn.setText(t("char.sync.ninja_btn"))
         if hasattr(self, "oauth_setup_hint_lbl"):
             self.oauth_setup_hint_lbl.setText(t("char.oauth.setup_hint"))
@@ -4010,7 +4016,9 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             self.settings_oauth_login_btn.setText(
                 t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
             )
-            self.settings_char_sync_btn.setText(t("char.sync.now_btn"))
+            self.settings_char_sync_btn.setText(
+                t("char.sync.now_btn") if self._oauth_authenticated else t("char.pob.open_dlg_btn")
+            )
             self.settings_oauth_logout_btn.setText(t("char.oauth.logout_btn"))
             self._set_combo_labels(
                 self.char_sync_interval_combo,
@@ -4242,8 +4250,6 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
 
     def sync_char_inputs_to_config(self) -> None:
         """Pull unsaved Settings character-sync inputs into `self.config` before running sync."""
-        if hasattr(self, "local_builds_dir_edit"):
-            self.config.local_builds_dir = self.local_builds_dir_edit.text().strip()
         if hasattr(self, "account_name_edit"):
             acct = self.account_name_edit.text().strip()
             if acct:
@@ -4254,24 +4260,6 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             self.config.oauth_redirect_uri = (
                 self.oauth_redirect_edit.text().strip() or "http://127.0.0.1:45678/callback"
             )
-
-    def _browse_local_builds_dir(self) -> None:
-        cur = self.local_builds_dir_edit.text().strip() if hasattr(self, "local_builds_dir_edit") else ""
-        start_dir = cur
-        if not start_dir or not Path(start_dir).expanduser().exists():
-            defs = default_poe2_build_dirs()
-            start_dir = str(defs[0]) if defs else str(Path.home())
-        chosen = QFileDialog.getExistingDirectory(
-            self,
-            t("char.sync.local_dir_lbl"),
-            start_dir,
-        )
-        if chosen:
-            clean = chosen.strip()
-            self.local_builds_dir_edit.setText(clean)
-            self.config.local_builds_dir = clean
-            self._save_settings()
-            self.char_list_refresh_requested.emit()
 
     def _open_poe_ninja_profile(self) -> str:
         raw_acct = (
@@ -4293,10 +4281,10 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             return
         self.sync_char_inputs_to_config()
         cid = self.config.oauth_client_id.strip()
-        if cid:
+        if cid and not is_oauth_client_pending_approval(cid):
             self._on_settings_oauth_login_clicked()
             return
-        self.char_list_refresh_requested.emit()
+        self.pob_dialog_requested.emit()
 
     def _on_settings_oauth_login_clicked(self) -> None:
         if self._oauth_waiting_browser:
@@ -4305,7 +4293,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         self.sync_char_inputs_to_config()
         cid = self.config.oauth_client_id.strip()
         if not cid:
-            self.char_list_refresh_requested.emit()
+            self.pob_dialog_requested.emit()
             return
         self.oauth_login_requested.emit()
 
@@ -4319,7 +4307,34 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             if char_ident:
                 self.char_sync_requested.emit(char_ident)
                 return
-        self.char_list_refresh_requested.emit()
+            self.char_list_refresh_requested.emit()
+            return
+        self.pob_dialog_requested.emit()
+
+    def _on_header_char_context_menu(self, pos: Any) -> None:
+        menu = QMenu(self)
+        act_paste = menu.addAction(t("char.pob.ctx_paste"))
+        act_manage = menu.addAction(t("char.pob.ctx_manage"))
+        cur_data = str(self.hdr_char_combo.currentData() or "").strip()
+        cur_text = (self.hdr_char_combo.currentText() or "").strip()
+        can_delete = bool(cur_data) and (
+            cur_data.lower().startswith("pob:") or not self._oauth_authenticated
+        )
+        act_delete = None
+        if can_delete:
+            menu.addSeparator()
+            act_delete = menu.addAction(
+                t("char.pob.ctx_delete", name=cur_text or cur_data)
+            )
+        chosen = menu.exec(self.hdr_char_combo.mapToGlobal(pos))
+        if chosen is None:
+            return
+        if chosen is act_paste:
+            self.pob_paste_requested.emit()
+        elif chosen is act_manage:
+            self.pob_dialog_requested.emit()
+        elif act_delete is not None and chosen is act_delete:
+            self.pob_delete_char_requested.emit(cur_data)
 
     def _on_header_char_league_changed(self, _idx: int = 0) -> None:
         if self._updating_char_combos:
@@ -4342,10 +4357,13 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             return
         self.sync_char_inputs_to_config()
         char_name = str(self.hdr_char_combo.currentData() or "").strip()
-        if char_name and self._oauth_authenticated:
-            self.char_sync_requested.emit(char_name)
+        if self._oauth_authenticated:
+            if char_name:
+                self.char_sync_requested.emit(char_name)
+            else:
+                self.char_list_refresh_requested.emit()
         else:
-            self.char_list_refresh_requested.emit()
+            self.pob_dialog_requested.emit()
 
     def set_oauth_status(self, message: str, color: str = "#9DA7BE") -> None:
         self._oauth_status_msg = message
@@ -4389,7 +4407,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             self.set_oauth_status(msg, color="#6EE7A8")
         elif len(self._oauth_characters) > 0:
             self.set_oauth_status(
-                t("char.sync.auto_ready", count=len(self._oauth_characters)),
+                t("char.pob.ready_count", count=len(self._oauth_characters)),
                 color="#6EE7A8",
             )
         else:
@@ -4449,12 +4467,8 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             for ch, disp in zip(filtered, raw_labels):
                 cname = str(getattr(ch, "name", "") or "").strip()
                 cid = str(getattr(ch, "id", "") or "").strip()
-                item_data = cid if cid.startswith(("local:", "ninja:", "client:")) else cname
+                item_data = cid if cid.startswith(("pob:", "local:", "ninja:", "client:")) else cname
                 label = disp
-                if cid.startswith("local:") and raw_labels.count(disp) > 1:
-                    stem = Path(cid[len("local:") :]).stem.strip()
-                    if stem and stem.lower() != cname.lower():
-                        label = f"{disp} · {stem}"
                 self.hdr_char_combo.addItem(label, item_data)
 
             if self.hdr_char_combo.count() > 0:
@@ -4462,7 +4476,9 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
                 idx = self.hdr_char_combo.findData(sel) if sel else -1
                 if idx < 0 and sel:
                     sel_raw = sel
-                    if sel_raw.startswith("client:"):
+                    if sel_raw.lower().startswith("pob:"):
+                        sel_raw = sel_raw[4:]
+                    elif sel_raw.startswith("client:"):
                         sel_raw = sel_raw[len("client:") :]
                     elif sel_raw.startswith("ninja:"):
                         parts = sel_raw.split(":", 2)
@@ -4475,7 +4491,6 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
                             idx = i
                             break
                 if idx < 0:
-                    # Prefer `current` character or first (sorted by level desc)
                     cur_idx = 0
                     for i, ch in enumerate(filtered):
                         if bool(getattr(ch, "current", False)):
@@ -4503,13 +4518,19 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
         if char is not None:
             cname = str(getattr(char, "name", "") or "").strip()
             if cname and self.hdr_char_combo.count() == 0:
-                # Cached character before character list fetch completes
                 self._updating_char_combos = True
                 try:
                     disp = char.header_label() if hasattr(char, "header_label") else cname
-                    self.hdr_char_combo.addItem(disp, cname)
+                    item_data = cname if self._oauth_authenticated else f"pob:{cname}"
+                    self.hdr_char_combo.addItem(disp, item_data)
                 finally:
                     self._updating_char_combos = False
+        elif not self._oauth_characters and self.hdr_char_combo.count() > 0:
+            self._updating_char_combos = True
+            try:
+                self.hdr_char_combo.clear()
+            finally:
+                self._updating_char_combos = False
         self._refresh_oauth_header_ui()
 
     def _refresh_oauth_header_ui(self) -> None:
@@ -4527,9 +4548,14 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
                 self.hdr_oauth_connect_btn.setEnabled(True)
             else:
                 self.hdr_oauth_connect_btn.setText(t("char.hdr.connect_btn"))
-                self.hdr_oauth_connect_btn.setToolTip(t("char.hdr.connect_tip"))
-                self.hdr_oauth_connect_btn.setVisible(not has_chars)
+                self.hdr_oauth_connect_btn.setVisible(not self._oauth_authenticated)
                 self.hdr_oauth_connect_btn.setEnabled(not self._oauth_busy)
+                self._refresh_oauth_pending_ui()
+        if hasattr(self, "hdr_pob_paste_btn"):
+            self.hdr_pob_paste_btn.setText(t("char.pob.hdr_btn"))
+            self.hdr_pob_paste_btn.setToolTip(t("char.pob.hdr_tip"))
+            self.hdr_pob_paste_btn.setVisible(True)
+            self.hdr_pob_paste_btn.setEnabled(not self._oauth_busy)
         if hasattr(self, "hdr_char_league_combo"):
             if self.hdr_char_league_combo.count() > 0:
                 self.hdr_char_league_combo.setItemText(0, t("char.hdr.all_leagues"))
@@ -4544,7 +4570,7 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
             synced_at = str(getattr(self._oauth_synced_char, "synced_at", "") or "").strip() if self._oauth_synced_char else ""
             tip = t("char.hdr.sync_tip_last", time=synced_at) if synced_at else t("char.hdr.sync_tip")
             self.hdr_char_sync_btn.setToolTip(tip)
-            self.hdr_char_sync_btn.setVisible(has_chars)
+            self.hdr_char_sync_btn.setVisible(self._oauth_authenticated)
             self.hdr_char_sync_btn.setEnabled(not self._oauth_busy)
         if hasattr(self, "hdr_char_tree_btn"):
             alloc = (
@@ -4567,7 +4593,9 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
                     t("char.oauth.reauth_btn") if self._oauth_authenticated else t("char.oauth.login_btn")
                 )
                 self.settings_oauth_login_btn.setEnabled(not self._oauth_busy)
-                self.settings_char_sync_btn.setText(t("char.sync.now_btn"))
+                self.settings_char_sync_btn.setText(
+                    t("char.sync.now_btn") if self._oauth_authenticated else t("char.pob.open_dlg_btn")
+                )
                 self.settings_char_sync_btn.setToolTip("")
                 self.settings_char_sync_btn.setEnabled(not self._oauth_busy)
                 self.settings_oauth_logout_btn.setEnabled(self._oauth_authenticated and not self._oauth_busy)
@@ -8544,17 +8572,19 @@ class DashboardWindow(DashboardLiveAlertMixin, QMainWindow):
                 or len(self._oauth_characters) > 0
                 or self._oauth_synced_char is not None
             )
-            hdr_thresh = 1220 if has_char_combos else 1060
+            hdr_thresh = 1260 if has_char_combos else 1100
             hdr_dir = QBoxLayout.Direction.TopToBottom if w < hdr_thresh else QBoxLayout.Direction.LeftToRight
             if self._hdr_box.direction() != hdr_dir:
                 self._hdr_box.setDirection(hdr_dir)
 
         # 2. Settings Tab: wrap inner rows first, then choose 2 columns vs 1 column dynamically
+        pob_dir = QBoxLayout.Direction.TopToBottom if w < 620 else QBoxLayout.Direction.LeftToRight
+        if hasattr(self, "_pob_row_box") and self._pob_row_box.direction() != pob_dir:
+            self._pob_row_box.setDirection(pob_dir)
         wide_sub_dir = (
             QBoxLayout.Direction.TopToBottom if w < 1580 else QBoxLayout.Direction.LeftToRight
         )
         for sbox_attr in (
-            "_local_builds_row_box",
             "_oauth_btn_box",
             "_poesessid_row_box",
         ):

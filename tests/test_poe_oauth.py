@@ -577,7 +577,7 @@ def test_official_ggg_build_planner_dot_build_sync(
     assert discovered[0][0].id == f"local:{build_file}"
 
 
-def test_poe_ninja_account_sync_and_local_pob2_smart_merge(
+def test_poe_ninja_helpers_and_saved_pob_character_sync_without_summary_polling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.default_poe2_build_dirs", lambda: [])
@@ -590,21 +590,12 @@ def test_poe_ninja_account_sync_and_local_pob2_smart_merge(
     with pytest.raises(PoEOAuthError):
         normalize_poe_ninja_account_key("PlainNameWithoutDiscriminator")
 
-    # Save local PoB2 XML for AkinDeadeye so smart-merge enriches poe.ninja character with full gear + passives
-    builds_dir = tmp_path / "pob2_builds"
-    builds_dir.mkdir()
-    pob_xml_path = builds_dir / "AkinDeadeye.xml"
-    pob_xml_path.write_text(
-        _build_full_pob2_xml(char_name="AkinDeadeye", level=86, passive_nodes=_sample_tree_node_ids(5)),
-        encoding="utf-8",
-    )
-
     ninja_requests: list[str] = []
 
     def _ninja_handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         ninja_requests.append(url)
-        if url == f"{POE_NINJA_PROFILE_API_URL}/AkinExile-1234/0":
+        if url.startswith(f"{POE_NINJA_PROFILE_API_URL}/AkinExile-1234/"):
             return httpx.Response(
                 200,
                 json=[
@@ -615,29 +606,8 @@ def test_poe_ninja_account_sync_and_local_pob2_smart_merge(
                         "leagueUrl": "dawn-of-the-hunt",
                         "className": "Deadeye",
                         "isCurrent": True,
-                        "skills": [
-                            {
-                                "name": "Lightning Arrow",
-                                "icon": "https://web.poecdn.com/image/Art/2DItems/Gems/LightningArrow.png",
-                            },
-                            {
-                                "name": "Wind Dancer",
-                                "icon": "https://web.poecdn.com/image/Art/2DItems/Gems/WindDancer.png",
-                            },
-                        ],
-                    },
-                    {
-                        "name": "AkinStorm",
-                        "level": 93,
-                        "league": "Standard",
-                        "leagueUrl": "standard",
-                        "className": "Stormweaver",
-                        "isCurrent": False,
-                        "skills": [
-                            {"name": "Spark", "icon": "https://web.poecdn.com/image/Art/2DItems/Gems/Spark.png"},
-                            {"name": "Archmage"},
-                        ],
-                    },
+                        "skills": [{"name": "Lightning Arrow"}],
+                    }
                 ],
             )
         return httpx.Response(404, json={"error": "Not found"})
@@ -648,27 +618,37 @@ def test_poe_ninja_account_sync_and_local_pob2_smart_merge(
     try:
         assert not client.is_authenticated
         entries = fetch_poe_ninja_characters("AkinExile#1234", http_client=mock_http)
-        assert len(entries) == 2
+        assert len(entries) == 1
+        ninja_requests.clear()
 
-        chars = client.list_characters_auto(
-            account_name="AkinExile#1234",
-            local_builds_dir=str(builds_dir),
+        # Unauthenticated list_characters_auto does NOT auto-poll poe.ninja summary list or local folders
+        assert client.list_characters_auto(account_name="AkinExile#1234") == []
+        assert ninja_requests == []
+
+        # Importing PoB2 XML registers pob:AkinDeadeye with full gear, passives, anoint & resistances
+        parsed = client.parse_pob_import(
+            _build_full_pob2_xml(
+                char_name="AkinDeadeye",
+                level=90,
+                passive_nodes=_sample_tree_node_ids(5),
+            )
         )
-        # 2 poe.ninja characters + 1 local PoB2 build entry
-        assert len(chars) == 3
-        assert chars[0].id == "ninja:dawn-of-the-hunt:AkinDeadeye"
-        assert chars[0].current is True
-        assert chars[1].id == "ninja:standard:AkinStorm"
-        assert chars[2].id == f"local:{pob_xml_path}"
+        parsed.character.league = "Dawn of the Hunt"
+        parsed.character.account_name = "AkinExile#1234"
+        client.save_imported_pob_character(parsed.character, parsed.profile)
 
-        # Syncing AkinDeadeye from poe.ninja smart-merges local PoB2 equipment, passives, anoint & resistances
+        chars = client.list_characters_auto(account_name="AkinExile#1234")
+        assert len(chars) == 1
+        assert chars[0].id == "pob:AkinDeadeye"
+        assert chars[0].current is True
+        assert ninja_requests == []
+
         merged_snap, merged_prof = client.sync_character_auto(
-            "ninja:dawn-of-the-hunt:AkinDeadeye",
+            "pob:AkinDeadeye",
             account_name="AkinExile#1234",
-            local_builds_dir=str(builds_dir),
         )
         assert merged_snap.name == "AkinDeadeye"
-        assert merged_snap.level == 90  # live poe.ninja level!
+        assert merged_snap.level == 90
         assert merged_snap.league == "Dawn of the Hunt"
         assert merged_snap.account_name == "AkinExile#1234"
         assert "Silah (Ana El)" in merged_snap.equipped_by_slot
@@ -676,37 +656,19 @@ def test_poe_ninja_account_sync_and_local_pob2_smart_merge(
         assert "Zırh" in merged_snap.equipped_by_slot
         assert merged_snap.anoint_notable_name == "Wild Storm"
         assert len(merged_snap.allocated_passive_set()) >= 5
-        # Local skill gem levels/supports preserved AND enriched with poe.ninja icon + extra Wind Dancer skill
         la_skill = next(s for s in merged_snap.skills if s.name == "Lightning Arrow")
         assert la_skill.level == 20
         assert "Martial Tempo" in la_skill.supports
-        assert la_skill.icon_url.endswith("LightningArrow.png")
-        assert any(s.name == "Wind Dancer" for s in merged_snap.skills)
         assert merged_prof is not None
         assert merged_prof.fire_res == 76
         assert merged_prof.spirit_total == 180
         assert merged_prof.level == 90
-
-        # Syncing AkinStorm (no local PoB2 match) produces clean metadata + inferred Stormweaver DNA
-        storm_snap, storm_prof = client.sync_character_auto(
-            "ninja:standard:AkinStorm",
-            account_name="AkinExile#1234",
-            local_builds_dir=str(builds_dir),
-        )
-        assert storm_snap.name == "AkinStorm"
-        assert storm_snap.char_class == "Stormweaver"
-        assert storm_snap.equipped_by_slot == {}
-        assert [s.name for s in storm_snap.skills] == ["Spark", "Archmage"]
-        assert storm_prof is not None
-        assert "lightning" in storm_prof.damage_types
-        assert "spell" in storm_prof.playstyle_tags
-        assert "es" in storm_prof.defence_layers
     finally:
         client.close()
         mock_http.close()
 
 
-def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
+def test_end_to_end_controller_and_dashboard_pob_sync_flow(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app = _get_app()
@@ -714,76 +676,35 @@ def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
 
     cfg_dir = tmp_path / "app_cfg"
     cfg_dir.mkdir()
-    builds_dir = tmp_path / "user_builds"
-    builds_dir.mkdir()
 
     monkeypatch.setattr("poe2_exalt_overlay.config.get_config_dir", lambda: cfg_dir)
     monkeypatch.setattr("poe2_exalt_overlay.ui.app.get_config_dir", lambda: cfg_dir)
     monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.get_config_dir", lambda: cfg_dir)
     monkeypatch.setattr("poe2_exalt_overlay.build_profile.get_config_dir", lambda: cfg_dir)
     monkeypatch.setattr("poe2_exalt_overlay.upgrade_finder.get_config_dir", lambda: cfg_dir)
-    monkeypatch.setattr("poe2_exalt_overlay.poe_oauth.default_poe2_build_dirs", lambda: [])
-    monkeypatch.setattr("poe2_exalt_overlay.ui.app.default_poe2_build_dirs", lambda: [])
-    monkeypatch.setattr("poe2_exalt_overlay.ui.dashboard_window.default_poe2_build_dirs", lambda: [])
 
-    # 1) Config & DashboardWindow Settings roundtrip + responsive check at 720px / 960px / 1360px
     initial_cfg = AppConfig(
         language="tr",
         account_name="",
         oauth_client_id="",
-        local_builds_dir=str(builds_dir),
         char_sync_interval_min=15,
     )
     cfg_file = cfg_dir / "config.json"
     initial_cfg.save(cfg_file)
     reloaded_cfg = AppConfig.load(cfg_file)
-    assert reloaded_cfg.local_builds_dir == str(builds_dir)
     assert reloaded_cfg.oauth_client_id == ""
 
-    # Write 1 PoB2 XML build and 1 GGG BuildPlanner .build file into builds_dir
     node_ids = _sample_tree_node_ids(6)
-    pob_path = builds_dir / "AkinDeadeye.xml"
-    pob_path.write_text(
-        _build_full_pob2_xml(
-            char_name="AkinDeadeye",
-            level=88,
-            passive_nodes=node_ids[:4],
-            ws1_node=node_ids[4],
-            ws2_node=node_ids[5],
-        ),
-        encoding="utf-8",
+    deadeye_xml = _build_full_pob2_xml(
+        char_name="AkinDeadeye",
+        level=88,
+        passive_nodes=node_ids[:4],
+        ws1_node=node_ids[4],
+        ws2_node=node_ids[5],
     )
-    time.sleep(0.02)
-    planner_path = builds_dir / "TitanSlammer.build"
-    planner_path.write_text(_build_ggg_planner_json(name="TitanSlammer", ascendancy="Warrior1"), encoding="utf-8")
-    # Make AkinDeadeye.xml the newest mtime so it is `current=True`
-    now_ts = time.time()
-    os.utime(planner_path, (now_ts - 10, now_ts - 10))
-    os.utime(pob_path, (now_ts, now_ts))
+    titan_json = _build_ggg_planner_json(name="TitanSlammer", ascendancy="Warrior1")
 
-    def _mock_ninja(request: httpx.Request) -> httpx.Response:
-        if str(request.url) == f"{POE_NINJA_PROFILE_API_URL}/AkinExile-1234/0":
-            return httpx.Response(
-                200,
-                json=[
-                    {
-                        "name": "AkinDeadeye",
-                        "level": 88,
-                        "league": "Dawn of the Hunt",
-                        "leagueUrl": "dawn-of-the-hunt",
-                        "className": "Deadeye",
-                        "isCurrent": True,
-                        "skills": [{"name": "Lightning Arrow"}],
-                    }
-                ],
-            )
-        return httpx.Response(404, json={"error": "Not found"})
-
-    mock_http = httpx.Client(transport=httpx.MockTransport(_mock_ninja))
     ctrl = PoE2OverlayController(app, config=AppConfig(language="tr", char_sync_interval_min=15))
-    ctrl.poe_oauth.http.close()
-    ctrl.poe_oauth.http = mock_http
-    ctrl.poe_oauth._owns_http = False
 
     opened_desktop_urls: list[str] = []
     monkeypatch.setattr(
@@ -798,10 +719,12 @@ def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
         dash.show()
         app.processEvents()
 
-        # Verify primary GoldButton on Sync Now and GoldOutlineBtn on Optional OAuth Authorize
+        # Verify primary GoldButton on PoB / Sync Now and GoldOutlineBtn on Optional OAuth Authorize
         assert dash.settings_char_sync_btn.objectName() == "GoldButton"
         assert dash.settings_oauth_login_btn.objectName() == "GoldOutlineBtn"
         assert dash.settings_char_sync_btn.isEnabled()
+        assert not hasattr(dash, "local_builds_browse_btn")
+        assert not hasattr(dash, "local_builds_dir_edit")
 
         # Verify responsive layout at 720px, 960px, and 1360px has zero horizontal overflow & compact height
         assert dash.minimumSizeHint().height() <= 660
@@ -815,7 +738,7 @@ def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
             assert dash.minimumSize().height() <= 480
             assert settings_inner.minimumSizeHint().width() <= settings_scroll.viewport().width()
             for btn in (
-                dash.local_builds_browse_btn,
+                dash.settings_pob_paste_btn,
                 dash.open_poe_ninja_btn,
                 dash.settings_char_sync_btn,
                 dash.settings_oauth_login_btn,
@@ -834,33 +757,35 @@ def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
         dash.open_poe_ninja_btn.click()
         assert opened_desktop_urls[-1] == "https://poe.ninja/poe2/profile/AkinExile-1234"
 
-        # Verify Browse folder button updates local_builds_dir_edit, saves config, and triggers auto-sync!
-        monkeypatch.setattr(
-            QFileDialog,
-            "getExistingDirectory",
-            lambda *_args, **_kwargs: str(builds_dir),
-        )
-        dash.local_builds_browse_btn.click()
-
+        # Import TitanSlammer and AkinDeadeye via 1-click PoB clipboard button!
+        app.clipboard().setText(titan_json)
+        dash.hdr_pob_paste_btn.click()
         deadline = time.monotonic() + 4.0
         while (ctrl._char_sync_in_flight or ctrl._synced_character is None) and time.monotonic() < deadline:
             app.processEvents()
             time.sleep(0.02)
+
+        app.clipboard().setText(deadeye_xml)
+        dash.settings_pob_paste_btn.click()
+        deadline = time.monotonic() + 4.0
+        while (
+            ctrl._char_sync_in_flight
+            or ctrl._synced_character is None
+            or ctrl._synced_character.name != "AkinDeadeye"
+        ) and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
         app.processEvents()
 
-        assert dash.local_builds_dir_edit.text() == str(builds_dir)
-        assert ctrl.config.local_builds_dir == str(builds_dir)
-        assert AppConfig.load(cfg_file).local_builds_dir == str(builds_dir)
-
-        # Header character bar & periodic auto-sync timer are now active 100% WITHOUT OAuth!
+        # Header character bar: 📋 PoB visible, ↻ hidden when OAuth disconnected, timer inactive without OAuth
         assert not ctrl.poe_oauth.is_authenticated
-        assert ctrl._char_sync_timer.isActive()
-        assert not dash.hdr_oauth_connect_btn.isVisible()
-        assert dash.hdr_char_league_combo.isVisible()
+        assert not ctrl._char_sync_timer.isActive()
+        assert dash.hdr_pob_paste_btn.isVisible()
+        assert dash.hdr_oauth_connect_btn.isVisible()
+        assert dash.hdr_char_sync_btn.isHidden()
         assert dash.hdr_char_combo.isVisible()
-        assert dash.hdr_char_sync_btn.isVisible()
         assert dash.hdr_char_tree_btn.isVisible()
-        assert dash.hdr_char_combo.count() == 3  # 1 poe.ninja + 2 local builds
+        assert dash.hdr_char_combo.count() == 2  # AkinDeadeye + TitanSlammer
 
         # Verify AkinDeadeye synced into Paperdoll, Build DNA, Ascendancy, Craft, Endgame, PassiveTree & Dock
         assert ctrl._synced_character is not None
@@ -891,8 +816,8 @@ def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
         )
         tree_dlg.close()
 
-        # Select TitanSlammer (.build) from header character dropdown -> switches gear, DNA & dock badge!
-        titan_idx = dash.hdr_char_combo.findData(f"local:{planner_path}")
+        # Select TitanSlammer from header character dropdown -> switches gear, DNA & dock badge!
+        titan_idx = dash.hdr_char_combo.findData("pob:TitanSlammer")
         assert titan_idx >= 0
         dash.hdr_char_combo.setCurrentIndex(titan_idx)
         deadline = time.monotonic() + 4.0
@@ -910,23 +835,14 @@ def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
         assert "phys" in ctrl._build_profile.damage_types
         assert ctrl.dock.hud_char_lbl.text() == "TitanSlammer (84)"
 
-        # Clicking `⟳ Şimdi Senkronla` re-syncs cleanly
-        dash.settings_char_sync_btn.click()
-        deadline = time.monotonic() + 4.0
-        while ctrl._char_sync_in_flight and time.monotonic() < deadline:
-            app.processEvents()
-            time.sleep(0.02)
-        app.processEvents()
-        assert "TitanSlammer" in dash.oauth_status_lbl.text()
-
-        # Retranslate UI to English and verify new Zero-Client-ID Settings labels
+        # Retranslate UI to English and verify new PoB Settings labels
         en_idx = dash.lang_combo.findData("en")
         assert en_idx >= 0
         dash.lang_combo.setCurrentIndex(en_idx)
         app.processEvents()
         assert dash.open_poe_ninja_btn.text() == t("char.sync.ninja_btn", lang="en")
-        assert dash.local_builds_browse_btn.text() == t("char.sync.browse_dir_btn", lang="en")
-        assert dash.local_builds_dir_edit.placeholderText() == t("char.sync.local_dir_ph", lang="en")
+        assert dash.settings_pob_paste_btn.text() == t("char.pob.settings_paste_btn", lang="en")
+        assert dash.hdr_pob_paste_btn.text() == t("char.pob.hdr_btn", lang="en")
     finally:
         ctrl._cleanup()
         for attr in ("dashboard", "overlay", "dock", "live_search_win", "cheatsheet", "stash_highlight"):
@@ -935,7 +851,6 @@ def test_end_to_end_controller_and_dashboard_zero_client_id_sync_flow(
                 win.close()
                 win.deleteLater()
         app.processEvents()
-        mock_http.close()
         set_language("tr")
 
 

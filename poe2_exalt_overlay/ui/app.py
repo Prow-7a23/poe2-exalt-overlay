@@ -78,13 +78,16 @@ from ..news_client import (
     detect_api_maintenance_notice,
 )
 from ..poe_oauth import (
+    ParsedPoB2Import,
     PoECharacterSummary,
     PoEOAuthClient,
     PoEOAuthError,
     SyncedCharacter,
     _norm_char_key,
+    classes_match_for_pob_character,
     default_poe2_build_dirs,
     is_oauth_client_pending_approval,
+    looks_like_pob2_clipboard,
     normalize_poe_ninja_account_key,
 )
 from ..pricer import PriceChecker
@@ -130,6 +133,7 @@ from .dashboard_window import DashboardWindow
 from .ingame_dock import IngameDockWidget
 from .live_search_window import LiveSearchWindow, sanitize_live_query_payload
 from .live_vertical_dock import LiveVerticalDockWidget
+from .pob_import_dialog import PoBImportDialog, prompt_pob_character_name
 from .overlay_window import OverlayWindow
 from .passive_tree_dialog import PassiveTreePickerDialog
 from .stash_highlight_overlay import StashHighlightOverlay
@@ -448,8 +452,27 @@ class PoE2OverlayController(QObject):
         self._char_sync_init_timer: QTimer | None = None
         self._char_sync_timer = QTimer(self)
         self._char_sync_timer.timeout.connect(self._on_auto_char_sync_tick)
-        self._cached_char_list: list[PoECharacterSummary] = self.poe_oauth.store.load_character_list()
-        self._synced_character: SyncedCharacter | None = self.poe_oauth.store.load_synced_character()
+        self._pob_dialog: PoBImportDialog | None = None
+        if self.poe_oauth.is_authenticated:
+            self._cached_char_list: list[PoECharacterSummary] = self.poe_oauth.store.load_character_list()
+            self._synced_character: SyncedCharacter | None = self.poe_oauth.store.load_synced_character()
+        else:
+            self._cached_char_list = self.poe_oauth.list_characters_auto(
+                fallback_league=self.config.league or "Standard",
+            )
+            raw_synced = self.poe_oauth.store.load_synced_character()
+            if raw_synced is not None and self.poe_oauth.store.get_pob_character(raw_synced.name) is not None:
+                self._synced_character = raw_synced
+            elif self._cached_char_list:
+                first_pob = self.poe_oauth.store.get_pob_character(self._cached_char_list[0].id)
+                self._synced_character = first_pob[0] if first_pob is not None else None
+            else:
+                self._synced_character = None
+                self.poe_oauth.store.clear_synced_character()
+            if (self.config.selected_char_name or "").startswith(("ninja:", "local:", "client:")):
+                self.config.selected_char_name = (
+                    self._cached_char_list[0].id if self._cached_char_list else ""
+                )
         self._live_client_char: DetectedClientCharacter | None = None
         self._last_auto_current_char_key: str = ""
         self._manual_char_selection: bool = False
@@ -644,6 +667,9 @@ class PoE2OverlayController(QObject):
         )
         self.dashboard.char_sync_requested.connect(self._on_manual_char_sync_requested)
         self.dashboard.char_passive_tree_requested.connect(self._open_character_passive_tree_viewer)
+        self.dashboard.pob_paste_requested.connect(self._on_header_pob_paste_clicked)
+        self.dashboard.pob_dialog_requested.connect(self._open_pob_import_dialog)
+        self.dashboard.pob_delete_char_requested.connect(self._delete_pob_character)
         self.dashboard.dock_opacity_preview_changed.connect(self.dock.set_dock_opacity)
         self.dashboard.dock_opacity_preview_changed.connect(self.live_vertical_dock.set_dock_opacity)
         self.dashboard.dock_visible_tabs_preview_changed.connect(self.dock.set_visible_tabs)
@@ -762,6 +788,8 @@ class PoE2OverlayController(QObject):
         self.dashboard.session_tab.reset_requested.connect(self._on_session_reset)
         self.dashboard.session_tab.client_log_path_changed.connect(self._on_client_log_path_changed)
 
+        self.dashboard.build_tab.enable_full_pob_sync(True)
+        self.dashboard.build_tab.pob_code_import_requested.connect(self._import_pob_from_build_tab)
         self.dashboard.build_tab.preset_applied.connect(self._on_build_preset_applied)
         self.dashboard.build_tab.sync_equipped_requested.connect(self._on_build_sync_equipped)
         self.dashboard.build_tab.profile_changed.connect(self._on_build_profile_changed)
@@ -1421,24 +1449,10 @@ class PoE2OverlayController(QObject):
         self.dashboard.navigate_logical_tab(tab_code)
         self.show_dashboard()
 
-    # --- PoE 2 Zero-Client-ID (PoB2 / BuildPlanner / poe.ninja) & Official OAuth 2.1 Character Sync ---
+    # --- PoE 2 Official GGG OAuth 2.1 & PoB2 Code Character Sync ---
 
     def _has_zero_client_id_char_sources(self) -> bool:
-        acct = (self.config.account_name or "").strip()
-        if acct:
-            try:
-                normalize_poe_ninja_account_key(acct)
-                return True
-            except PoEOAuthError:
-                pass
-        local_dir = str(getattr(self.config, "local_builds_dir", "") or "").strip()
-        if local_dir:
-            try:
-                if Path(local_dir).expanduser().exists():
-                    return True
-            except OSError:
-                pass
-        return bool(default_poe2_build_dirs())
+        return bool(self.poe_oauth.store.load_pob_characters())
 
     def _restore_cached_oauth_into_ui(self) -> None:
         if self._cached_char_list:
@@ -1469,11 +1483,7 @@ class PoE2OverlayController(QObject):
 
     def _reconfigure_char_sync_timer(self) -> None:
         mins = int(getattr(self.config, "char_sync_interval_min", 30) or 0)
-        can_auto = (
-            self.poe_oauth.is_authenticated
-            or self._has_zero_client_id_char_sources()
-            or bool(self._cached_char_list)
-        )
+        can_auto = self.poe_oauth.is_authenticated
         if mins in VALID_CHAR_SYNC_INTERVALS and mins > 0 and can_auto:
             self._char_sync_timer.setInterval(mins * 60 * 1000)
             if not self._char_sync_timer.isActive():
@@ -1485,14 +1495,10 @@ class PoE2OverlayController(QObject):
     def _on_auto_char_sync_tick(self) -> None:
         if self._shutting_down or self._char_sync_in_flight:
             return
-        if not (
-            self.poe_oauth.is_authenticated
-            or self._has_zero_client_id_char_sources()
-            or bool(self._cached_char_list)
-        ):
+        if not self.poe_oauth.is_authenticated:
             return
         target = (self.config.selected_char_name or "").strip()
-        if target:
+        if target and not target.lower().startswith("pob:"):
             self.sync_poe2_character(target, background=True)
         else:
             self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
@@ -1752,9 +1758,23 @@ class PoE2OverlayController(QObject):
                 self._update_dock_character_badge()
                 try:
                     self.poe_oauth.store.save_synced_character(self._synced_character)
+                    if self.poe_oauth.store.get_pob_character(self._synced_character.name) is not None:
+                        self.poe_oauth.store.save_pob_character(
+                            self._synced_character,
+                            self._build_profile,
+                        )
                 except Exception as exc:
                     logger.debug("Failed to persist live character level update: %s", exc)
         else:
+            pob_snap = self.poe_oauth.store.get_pob_character(cname)
+            if pob_snap is not None:
+                pob_ch, pob_prof = pob_snap
+                if lvl > pob_ch.level:
+                    pob_ch.level = lvl
+                    try:
+                        self.poe_oauth.store.save_pob_character(pob_ch, pob_prof)
+                    except Exception:
+                        pass
             self._manual_char_selection = False
             self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
 
@@ -1822,7 +1842,7 @@ class PoE2OverlayController(QObject):
             if should_auto_switch and cur_ch is not None:
                 cur_ident = (
                     cur_ch.id
-                    if cur_ch.id.startswith(("local:", "ninja:", "client:"))
+                    if cur_ch.id.startswith(("pob:", "local:", "ninja:", "client:"))
                     else cur_ch.name
                 )
                 self.config.selected_char_name = cur_ident
@@ -1848,17 +1868,15 @@ class PoE2OverlayController(QObject):
             elif chars:
                 self.dashboard.set_oauth_state(
                     False,
-                    status_message=t("char.sync.auto_ready", count=len(chars)),
+                    status_message=t("char.pob.ready_count", count=len(chars)),
                     status_color="#6EE7A8",
                 )
             elif not background:
                 self.dashboard.set_oauth_state(
                     False,
-                    status_message=t("char.sync.no_sources_found"),
+                    status_message=t("char.pob.empty_hint"),
                     status_color="#F3CA63",
                 )
-                if self.dashboard.tabs.currentIndex() != 5:
-                    self.dashboard.open_settings_tab()
             else:
                 self.dashboard.set_oauth_state(False)
             self.config.save()
@@ -1914,7 +1932,10 @@ class PoE2OverlayController(QObject):
         self._spawn(_task, _done, _err)
 
     def _resolve_cached_char_level(self, char_name: str) -> int:
-        key = _norm_gear_char_key(char_name)
+        raw = (char_name or "").strip()
+        if raw.lower().startswith("pob:"):
+            raw = raw[4:]
+        key = _norm_gear_char_key(raw)
         if not key:
             return 0
         for ch in self._cached_char_list:
@@ -1956,6 +1977,7 @@ class PoE2OverlayController(QObject):
         *,
         char_level: int = 0,
         synced_gear: dict[str, ParsedItem] | None = None,
+        replace_gear: bool = False,
         load_ui: bool = True,
         show_empty_hint: bool = False,
     ) -> dict[str, ParsedItem]:
@@ -1965,7 +1987,9 @@ class PoE2OverlayController(QObject):
         prev_active = self.gear_store.active_character()
         legacy_owner = self._pick_legacy_gear_owner(clean_name, char_level)
         new_active = self.gear_store.set_active_character(clean_name, legacy_owner=legacy_owner)
-        if synced_gear:
+        if replace_gear:
+            self.gear_store.replace_all(synced_gear or {})
+        elif synced_gear:
             self.gear_store.replace_all(synced_gear)
         current_gear = self.gear_store.load_all()
         if load_ui:
@@ -2018,7 +2042,17 @@ class PoE2OverlayController(QObject):
             self._char_sync_in_flight = False
             self.dashboard.set_char_sync_busy(False)
             synced, pob_profile = result
-            self._apply_synced_character(synced, pob_profile=pob_profile, identifier=target)
+            should_replace = (
+                self.poe_oauth.is_authenticated
+                or target.lower().startswith("pob:")
+                or self.poe_oauth.store.get_pob_character(target) is not None
+            )
+            self._apply_synced_character(
+                synced,
+                pob_profile=pob_profile,
+                identifier=target,
+                replace_gear=should_replace,
+            )
 
         def _err(msg: str) -> None:
             self._char_sync_in_flight = False
@@ -2039,11 +2073,12 @@ class PoE2OverlayController(QObject):
         pob_profile: BuildProfile | None = None,
         *,
         identifier: str = "",
+        replace_gear: bool = False,
     ) -> None:
         self._synced_character = synced
         ident = (identifier or "").strip()
         self.config.selected_char_name = (
-            ident if ident.startswith(("local:", "ninja:", "client:")) else synced.name
+            ident if ident.startswith(("pob:", "local:", "ninja:", "client:")) else synced.name
         )
         if synced.level > 0:
             self.config.character_level = max(0, min(100, int(synced.level)))
@@ -2059,22 +2094,23 @@ class PoE2OverlayController(QObject):
             self.dashboard.shop_account_edit.setText(synced.account_name)
         self.config.save()
 
-        # 1) Switch per-character equipped gear bucket (Weapon Sets 1..3, Armour, Flasks, Charms)
+        # 1) Switch per-character equipped gear bucket (Weapon Sets 1..3, Armour, 3 Rings, Flasks, 6 Charms)
         active_gear = self._switch_active_gear_character(
             synced.name,
             char_level=synced.level,
-            synced_gear=synced.equipped_by_slot or None,
+            synced_gear=synced.equipped_by_slot if replace_gear else (synced.equipped_by_slot or None),
+            replace_gear=replace_gear,
             load_ui=True,
             show_empty_hint=not bool(synced.equipped_by_slot),
         )
 
         # 2) Apply exact PoB2/merged BuildProfile when available, else recompute from gear & skills
         if pob_profile is not None:
-            if not synced.equipped_by_slot and active_gear:
+            if not synced.equipped_by_slot and active_gear and not replace_gear:
                 self._build_profile = aggregate_equipped_profile(active_gear, base=pob_profile)
             else:
                 self._build_profile = pob_profile
-        elif not synced.equipped_by_slot and active_gear:
+        elif not synced.equipped_by_slot and active_gear and not replace_gear:
             self._build_profile = replace(synced, equipped_by_slot=active_gear).to_build_profile(
                 base=self._build_profile
             )
@@ -2127,6 +2163,267 @@ class PoE2OverlayController(QObject):
 
         if self._current_craft_item is not None and self.dashboard.current_craft_direction_mode() == "build":
             self._recompute_craft_plan(self._current_craft_item, *self.dashboard.current_craft_options())
+
+    # --- 1-Click PoB2 Code / Share-Link Import & Management ---
+
+    def _on_header_pob_paste_clicked(self) -> None:
+        if self._shutting_down or self._char_sync_in_flight:
+            return
+        clip_txt = (self.app.clipboard().text() or "").strip()
+        if looks_like_pob2_clipboard(clip_txt):
+            self.import_pob2_character_async(clip_txt, source_ui="header")
+            return
+        self._open_pob_import_dialog()
+
+    def _open_pob_import_dialog(self) -> None:
+        if self._pob_dialog is not None and self._pob_dialog.isVisible():
+            self._pob_dialog.set_saved_pob_characters(
+                self._cached_char_list,
+                selected_identifier=self.config.selected_char_name,
+            )
+            self._pob_dialog.raise_()
+            self._pob_dialog.activateWindow()
+            return
+
+        dlg = PoBImportDialog(
+            self.dashboard,
+            saved_characters=self._cached_char_list,
+            selected_identifier=self.config.selected_char_name,
+            show_oauth_shortcut=not self.poe_oauth.is_authenticated,
+        )
+        self._pob_dialog = dlg
+        dlg.import_submitted.connect(
+            lambda raw: self.import_pob2_character_async(raw, source_ui="dialog", dialog=dlg)
+        )
+        dlg.open_ninja_requested.connect(self.dashboard._open_poe_ninja_profile)
+        dlg.delete_character_requested.connect(self._delete_pob_character)
+        dlg.open_oauth_settings_requested.connect(self.dashboard.open_settings_tab)
+        dlg.finished.connect(lambda _res: setattr(self, "_pob_dialog", None))
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def _import_pob_from_build_tab(self, raw_input: str) -> None:
+        self.import_pob2_character_async(raw_input, source_ui="build_tab")
+
+    def _prompt_pob_character_name(
+        self,
+        parent: QWidget | None,
+        *,
+        default_name: str,
+        char_class: str,
+        level: int,
+    ) -> str:
+        return prompt_pob_character_name(
+            parent,
+            default_name=default_name,
+            char_class=char_class,
+            level=level,
+        )
+
+    def _resolve_pob_target_character_name(
+        self,
+        parsed: ParsedPoB2Import,
+        *,
+        parent_widget: QWidget | None = None,
+    ) -> str:
+        if parsed.has_explicit_name and (parsed.character.name or "").strip():
+            return parsed.character.name.strip()
+
+        cur_char = self._synced_character
+        if (
+            cur_char is not None
+            and (cur_char.name or "").strip()
+            and classes_match_for_pob_character(cur_char.char_class, parsed.character)
+        ):
+            return cur_char.name.strip()
+
+        live_char = self._resolve_live_client_character()
+        default_name = ""
+        if live_char is not None and (live_char.name or "").strip():
+            if not live_char.char_class or classes_match_for_pob_character(
+                live_char.char_class, parsed.character
+            ):
+                default_name = live_char.name.strip()
+        if not default_name:
+            cls_lbl = (parsed.character.char_class or "PoB2").strip()
+            default_name = f"{cls_lbl} Lv{max(1, int(parsed.character.level or 1))}"
+
+        return self._prompt_pob_character_name(
+            parent_widget or self.dashboard,
+            default_name=default_name,
+            char_class=parsed.character.char_class,
+            level=parsed.character.level,
+        )
+
+    def import_pob2_character_async(
+        self,
+        raw_input: str,
+        *,
+        source_ui: str = "header",
+        dialog: PoBImportDialog | None = None,
+    ) -> None:
+        if self._shutting_down or self._char_sync_in_flight:
+            return
+        clean = (raw_input or "").strip()
+        if not clean:
+            return
+        self.dashboard.sync_char_inputs_to_config()
+        acct = (self.config.account_name or "").strip()
+        fallback_league = (self.config.league or "Standard").strip() or "Standard"
+
+        self._char_sync_in_flight = True
+        self.dashboard.set_char_sync_busy(True)
+        if dialog is not None:
+            dialog.set_busy(True)
+            dialog.set_status(t("char.pob.loading"), ok=None)
+
+        def _task() -> ParsedPoB2Import:
+            return self.poe_oauth.parse_pob_import(
+                clean,
+                fallback_league=fallback_league,
+                account_name=acct,
+            )
+
+        def _done(parsed: ParsedPoB2Import) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            if dialog is not None:
+                dialog.set_busy(False)
+
+            target_name = self._resolve_pob_target_character_name(
+                parsed,
+                parent_widget=dialog if (dialog is not None and dialog.isVisible()) else self.dashboard,
+            )
+            if not target_name:
+                if dialog is not None:
+                    dialog.set_status("", ok=None)
+                return
+
+            client_char = self._resolve_live_client_character()
+            if client_char is not None:
+                self.poe_oauth._last_client_char = client_char
+            synced, prof = self.poe_oauth.save_imported_pob_character(
+                parsed,
+                character_name=target_name,
+                fallback_league=fallback_league,
+                account_name=acct,
+            )
+            chars = self.poe_oauth.list_characters_auto(
+                client_log_char=client_char,
+                fallback_league=fallback_league,
+            )
+            self._cached_char_list = list(chars)
+            pob_ident = f"pob:{synced.name}"
+            if (
+                self.config.selected_char_league
+                and (synced.league or "") != self.config.selected_char_league
+            ):
+                self.config.selected_char_league = ""
+            self.dashboard.set_character_list(
+                chars,
+                selected_league=self.config.selected_char_league,
+                selected_name=pob_ident,
+            )
+            self._apply_synced_character(
+                synced,
+                pob_profile=prof,
+                identifier=pob_ident,
+                replace_gear=True,
+            )
+
+            feedback = t(
+                "char.pob.imported_ok",
+                name=synced.name,
+                level=synced.level,
+                gear=len(synced.equipped_by_slot),
+                passives=len(synced.allocated_passive_set()),
+            )
+            self.dashboard.set_upgrade_status(feedback, kind="info")
+            if source_ui == "build_tab":
+                self.dashboard.build_tab.show_import_feedback(feedback, ok=True)
+            if dialog is not None:
+                dialog.set_status(feedback, ok=True)
+                dialog.accept()
+
+        def _err(msg: str) -> None:
+            self._char_sync_in_flight = False
+            self.dashboard.set_char_sync_busy(False)
+            if dialog is not None:
+                dialog.set_busy(False)
+                dialog.set_status(msg, ok=False)
+            if source_ui == "build_tab":
+                self.dashboard.build_tab.show_import_feedback(msg, ok=False)
+            self.dashboard.set_upgrade_status(msg, kind="error")
+            self.dashboard.set_oauth_state(
+                self.poe_oauth.is_authenticated,
+                username=self.poe_oauth.tokens.username,
+                status_message=msg,
+                status_color="#F46060",
+            )
+
+        self._spawn(_task, _done, _err)
+
+    def _delete_pob_character(self, name_or_id: str) -> None:
+        raw = (name_or_id or "").strip()
+        if not raw:
+            return
+        clean_name = raw[4:].strip() if raw.lower().startswith("pob:") else raw
+        removed = self.poe_oauth.delete_pob_character(raw)
+        if not removed:
+            return
+        self.gear_store.delete_character(clean_name)
+
+        client_char = self._resolve_live_client_character()
+        fallback_league = (self.config.league or "Standard").strip() or "Standard"
+        chars = self.poe_oauth.list_characters_auto(
+            client_log_char=client_char,
+            fallback_league=fallback_league,
+        )
+        self._cached_char_list = list(chars)
+
+        if chars:
+            next_ch = chars[0]
+            next_ident = (
+                next_ch.id
+                if next_ch.id.startswith(("pob:", "local:", "ninja:", "client:"))
+                else next_ch.name
+            )
+            self.config.selected_char_name = next_ident
+            self.config.save()
+            self.dashboard.set_character_list(
+                chars,
+                selected_league=self.config.selected_char_league,
+                selected_name=next_ident,
+            )
+            if self._pob_dialog is not None and self._pob_dialog.isVisible():
+                self._pob_dialog.set_saved_pob_characters(chars, selected_identifier=next_ident)
+                self._pob_dialog.set_status(
+                    t("char.pob.deleted_ok", name=clean_name),
+                    ok=True,
+                )
+            self.sync_poe2_character(next_ident, background=False)
+        else:
+            self._synced_character = None
+            self.config.selected_char_name = ""
+            self.config.save()
+            self.dashboard.set_character_list([], selected_league="", selected_name="")
+            self.dashboard.set_synced_character(None)
+            self._load_equipped_gear_into_ui()
+            if hasattr(self.dashboard, "clear_upgrade_results"):
+                self.dashboard.clear_upgrade_results()
+            del_msg = t("char.pob.deleted_ok", name=clean_name)
+            self.dashboard.set_upgrade_status(del_msg, kind="info")
+            self.dashboard.set_oauth_state(
+                self.poe_oauth.is_authenticated,
+                username=self.poe_oauth.tokens.username,
+                status_message=del_msg,
+                status_color="#9DA7BE",
+            )
+            self._update_dock_character_badge()
+            if self._pob_dialog is not None and self._pob_dialog.isVisible():
+                self._pob_dialog.set_saved_pob_characters([], selected_identifier="")
+                self._pob_dialog.set_status(del_msg, ok=True)
 
     def _open_character_passive_tree_viewer(self) -> None:
         ch = self._synced_character
@@ -3050,8 +3347,22 @@ class PoE2OverlayController(QObject):
         suggestions = self.matcher.suggest_base_names_for_item(item)
         self.dashboard.set_upgrade_item_context(item, rows, suggested_names=suggestions)
 
+    def _sync_manual_gear_to_pob_store(self) -> None:
+        if self.poe_oauth.is_authenticated or self._synced_character is None:
+            return
+        cname = (self._synced_character.name or "").strip()
+        if not cname or self.poe_oauth.store.get_pob_character(cname) is None:
+            return
+        try:
+            self._synced_character.equipped_by_slot = dict(self.gear_store.load())
+            self.poe_oauth.store.save_pob_character(self._synced_character, self._build_profile)
+            self.poe_oauth.store.save_synced_character(self._synced_character)
+        except Exception as exc:
+            logger.debug("Failed to sync manual Paperdoll edit to PoB store: %s", exc)
+
     def _send_overlay_item_to_upgrade(self, item: ParsedItem) -> None:
         slot = self.gear_store.save_item(item)
+        self._sync_manual_gear_to_pob_store()
         self._load_equipped_gear_into_ui(selected_slot=slot)
         self.overlay.hide()
         self.dashboard.open_upgrade_tab()
@@ -3074,6 +3385,7 @@ class PoE2OverlayController(QObject):
         if hasattr(self.dashboard, "paperdoll") and hasattr(self.dashboard.paperdoll, "weapon_set"):
             pref_set = self.dashboard.paperdoll.weapon_set()
         slot = self.gear_store.save_item(item, slot=target_slot or None, preferred_weapon_set=pref_set)
+        self._sync_manual_gear_to_pob_store()
         self._load_equipped_gear_into_ui(selected_slot=slot)
         self.dashboard.set_upgrade_status(
             t("app.upg.added_slot", title=item.display_title, slot=slot_label(slot)),
@@ -3088,6 +3400,7 @@ class PoE2OverlayController(QObject):
 
     def _remove_equipped_gear(self, slot: str) -> None:
         self.gear_store.remove_slot(slot)
+        self._sync_manual_gear_to_pob_store()
         self._load_equipped_gear_into_ui()
 
     def _persist_upgrade_prefs(self, options: UpgradeSearchOptions) -> None:
@@ -4452,7 +4765,10 @@ class PoE2OverlayController(QObject):
         )
         self._reconfigure_char_sync_timer()
         if not self.poe_oauth.is_authenticated and self._has_zero_client_id_char_sources():
-            self.refresh_poe2_character_list(auto_sync_selected=True, background=True)
+            self.refresh_poe2_character_list(
+                auto_sync_selected=(self._synced_character is None),
+                background=True,
+            )
 
         if hasattr(self.dashboard, "news_ticker"):
             self.dashboard.news_ticker.set_ticker_enabled(bool(self.config.show_news_ticker))

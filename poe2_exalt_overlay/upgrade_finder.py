@@ -522,6 +522,30 @@ class EquippedGearStore:
             del raw[slot]
             self._write_raw(raw)
 
+    def delete_character(self, char_name: str) -> bool:
+        """Delete a character's persisted gear bucket from `equipped_gear.json`."""
+        key = _norm_gear_char_key(char_name)
+        if not key:
+            return False
+        data = self._read_file()
+        if not data or data.get("_schema") != _GEAR_SCHEMA_VERSION:
+            return False
+        chars_raw = data.get("characters")
+        if not isinstance(chars_raw, dict) or key not in chars_raw:
+            return False
+        chars = {str(k): dict(v) for k, v in chars_raw.items() if isinstance(v, dict) and str(k) != key}
+        active = str(data.get("active_character") or "")
+        if active == key:
+            active = next(iter(chars.keys()), "")
+            self._active_character = active
+        payload: dict[str, Any] = {
+            "_schema": _GEAR_SCHEMA_VERSION,
+            "active_character": active,
+            "characters": chars,
+        }
+        self._write_file(payload)
+        return True
+
 
 def extract_item_metrics(item: ParsedItem) -> dict[str, float]:
     """İki eşyayı sayısal olarak kıyaslamak için tüm temel metrikleri çıkarır."""
